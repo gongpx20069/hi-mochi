@@ -255,6 +255,33 @@ again. Cache size and translation batches are bounded. Cancellation cannot
 publish an unfinished result, and active Provider changes cancel translation.
 The normal foreground model-request deadline remains unchanged.
 
+Preparation is serial and precedes the first Agent model round, including
+schemas that discovery may never select for the current question. The
+30-second foreground deadline bounds each translation request, not total
+registry construction. A first conversation can therefore spend minutes in
+the initial Skilling state without any Agent model-round diagnostics yet.
+
+On 2026-11-30, the opt-in preparation diagnostic replayed 35 enabled external
+Tool schemas with non-Latin annotations against the active Azure Responses
+connection on a physical Android phone. All 11 enabled Skill descriptions
+were already English. The test used a new isolated cache and preserved the
+production cache and saved settings:
+
+| Preparation path | Model requests | Elapsed |
+| --- | ---: | ---: |
+| Cold external Tool schemas | 46 | 180,816 ms |
+| Sum of those translation requests | 46 | 180,376 ms |
+| Same schemas with the populated isolated cache | 0 | 82 ms |
+
+Translation requests accounted for 99.76% of cold preparation; multiple
+batches and possible non-Latin repair requests mean request count need not
+equal Tool count. The production cache had 27 older entries and eight written
+during that day's initial slow interaction. This controlled full-cold replay
+proves the preparation bottleneck, not the exact request count of that earlier
+partial-cache interaction. A prior screen-off/background-suspended trial failed
+and is excluded from these timings. Keep the diagnostic Activity foreground and
+the phone awake as specified in [Development](../DEVELOPMENT.md).
+
 Preparation errors surface explicitly and block Agent loading; there is no
 fallback to untranslated instructions. Saved connection metadata is retained
 if preparation fails and may be retried before use. Invalid derived cache entries

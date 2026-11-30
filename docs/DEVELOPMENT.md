@@ -514,6 +514,25 @@ This diagnostic consumes model quota and is never part of CI.
 synthetic gzip data without a provider. Current observations are summarized in
 [Technical design](architecture/TECHNICAL.md#transport-observations).
 
+`core.agent.PreparationDiagnosticTest#inspectAndReplayEnglishPreparation`
+requires `-e mochiPreparationDiagnostic true` and an already active Azure
+connection. It inventories preparation-cache write times, enabled metadata
+counts and metadata-loading durations without exporting names or text.
+With separate permission, `-e mochiColdPreparation true` replays English
+Skill-description and external Tool-schema preparation into a new isolated
+temporary cache, then repeats against that cache. This uses the saved model,
+consumes quota, and is bounded to 64 translation requests and ten minutes.
+It sends only the same metadata annotations as production preparation, never
+conversation history, persona, business Tool calls or credentials in reports.
+The original cache, Provider settings and speech settings must remain unchanged.
+The diagnostic keeps its own foreground Activity screen awake during measurement;
+keep the phone unlocked and do not switch apps. Each request records elapsed and
+uptime durations so device sleep is distinguishable from active request time.
+The temporary cache is deleted even on failure; numeric timing/count/error
+evidence is retained in `preparation-diagnostic.json` and instrumentation output.
+Use an instrumentation APK signed to match the installed app; never uninstall
+the app or clear its cache to create a cold sample.
+
 Speech profile regressions additionally cover `SpeechSettingsRepositoryTest`,
 `SpeechSynthesisSettingsTest`, `CloudSpeechRuntimeTest`, and `WakeBriefingTest`:
 legacy active/inactive migration, isolated same-provider accounts, non-overwriting
