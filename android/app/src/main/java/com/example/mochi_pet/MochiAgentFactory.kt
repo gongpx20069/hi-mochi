@@ -159,6 +159,7 @@ suspend fun MochiApplication.createAgentRunner(
                             includeBrowserInteractions,
                         taskScheduleId = taskScheduleId,
                         owner = owner,
+                        chatClient = chatClient,
                     )
                 },
             )
@@ -191,6 +192,7 @@ private suspend fun MochiApplication.executeSubagent(
     includeBrowserInteractions: Boolean,
     taskScheduleId: String?,
     owner: Job,
+    chatClient: OpenAiChatClient,
 ): String {
     withContext(Dispatchers.IO) { AgentResources.catalog.preloadToolDefinitions() }
     val tools = mutableListOf<AgentTool>()
@@ -231,7 +233,7 @@ private suspend fun MochiApplication.executeSubagent(
                 AgentPipelineStage.SUBAGENT,
                 "${type.displayName} · analyzing image",
             )
-            IsolatedSubagentImageAnalyzer(openAiChatClient).analyze(
+            IsolatedSubagentImageAnalyzer(chatClient).analyze(
                 type = type,
                 task = task,
                 provider = parentRequest.provider,
@@ -239,7 +241,7 @@ private suspend fun MochiApplication.executeSubagent(
             )
         }
         AgentOrchestrator(
-            chatClient = openAiChatClient,
+            chatClient = chatClient,
             toolRegistry = ToolRegistry(enabledTools, ::availableAgentToolNames, englishToolSchemas::prepareSchema) {
                 isAgentToolAvailable(it)
             },

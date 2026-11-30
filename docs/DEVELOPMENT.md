@@ -569,6 +569,22 @@ evidence is retained in `preparation-diagnostic.json` and instrumentation output
 Use an instrumentation APK signed to match the installed app; never uninstall
 the app or clear its cache to create a cold sample.
 
+`core.agent.llm.PhoneAiNetworkDiagnosticTest#traceReadOnlySwitchPrices`
+requires `-e mochiPhoneAiNetworkDiagnostic true` and explicit
+`mochiAzureResourceHost`/`mochiAzureDeployment` matching the active Azure
+Responses connection. It runs a synthetic public Switch 2 price lookup through
+the main Agent and researcher, with no private history and a guard permitting
+only Skill/discovery, delegation and Browser navigation/read/scroll.
+It does not log prompts, responses, credentials, URLs or Tool arguments.
+Per-request instrumentation records contain actor, DNS/TCP/TLS/HTTP phases,
+HTTP status/API error code, exception classes, bounded Azure request IDs and
+screen/idle state. DNS, socket, TLS, transport timeout and HTTP/protocol failures
+are classified separately; no response body text is exported. The summary
+is checkpointed to `phone-ai-network-diagnostic.json`. The fixture permits at
+most 60 model requests and four minutes, consumes quota, and is excluded from
+CI. It changes no power/network/provider settings and does not keep the screen
+awake. Run it only with explicit permission on matching signed app/test APKs.
+
 Speech profile regressions additionally cover `SpeechSettingsRepositoryTest`,
 `SpeechSynthesisSettingsTest`, `CloudSpeechRuntimeTest`, and `WakeBriefingTest`:
 legacy active/inactive migration, isolated same-provider accounts, non-overwriting
