@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "name": "tencent_docs_slide_find_text",
+  "source_sha256": "c559697e1a2f153eafcda82dbb1e155c0cfddcb681068cdff981af70975656cc",
+  "translations": {
+    "/function/parameters/properties/file_id/description": "Document ID; choose either this or file_url.",
+    "/function/parameters/properties/file_id/title": "Document ID",
+    "/function/parameters/properties/file_url/description": "Online presentation URL; choose either this or file_id.",
+    "/function/parameters/properties/file_url/title": "Document URL",
+    "/function/parameters/properties/search/description": "Search text",
+    "/function/parameters/properties/search/title": "Search text"
+  }
+}

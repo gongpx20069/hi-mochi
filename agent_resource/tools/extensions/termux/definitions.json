@@ -1,0 +1,60 @@
+{
+  "tools": [
+    {
+      "name": "termux_exec",
+      "description": "Run an unrestricted non-interactive shell command in Termux. Connected and enabled tools execute automatically for conversations, scheduled agents and subagents without per-call approval. Returns a task ID, not completion. Use termux_task to inspect it. Output goes to the model Provider.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "workdir": {
+            "type": "string",
+            "description": "Absolute directory; defaults to Termux HOME."
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1800,
+            "default": 120
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "additionalProperties": false
+      },
+      "riskLevel": "sensitive",
+      "defaultEnabled": true
+    },
+    {
+      "name": "termux_task",
+      "description": "List submitted tasks, read bounded output, stop a task, or forget a completed task. Never rerun an uncertain command. Stopping may not stop detached descendants.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "read",
+              "stop",
+              "forget"
+            ]
+          },
+          "task_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "riskLevel": "sensitive",
+      "defaultEnabled": true
+    }
+  ]
+}

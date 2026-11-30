@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "tencent_docs_doc_insert_image",
+  "source_sha256": "c8190887ac92306011b102ec80a81f973988b87823170ef83302371a990d8525",
+  "translations": {
+    "/function/parameters/properties/content/description": "Base64-encoded image content; choose either this or image_id. Suitable for smaller images.",
+    "/function/parameters/properties/file_id/description": "Unique identifier of the online DOC document (choose either this or file_url).",
+    "/function/parameters/properties/file_url/description": "URL link to the Tencent document (recommended); choose either this or file_id.",
+    "/function/parameters/properties/height/description": "Image height (pixels).",
+    "/function/parameters/properties/idx/description": "Index of the insertion position in the document.",
+    "/function/parameters/properties/image_id/description": "The image_id of the image; choose either this or content. Suitable for larger images.",
+    "/function/parameters/properties/version_info/description": "Version parameters.",
+    "/function/parameters/properties/version_info/properties/base_version/description": "Base version number; 0 means unspecified. Only the int32 range is supported.",
+    "/function/parameters/properties/version_info/properties/is_latest/description": "Whether to operate on the latest version.",
+    "/function/parameters/properties/width/description": "Image width (pixels)."
+  }
+}

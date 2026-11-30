@@ -1,0 +1,27 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_slide_find_text",
+    "description": "Use the Tencent Docs slide find text operation.",
+    "parameters": {
+      "properties": {
+        "file_id": {
+          "description": "文档ID，与 file_url 二选一",
+          "title": "文档ID",
+          "type": "string"
+        },
+        "file_url": {
+          "description": "在线幻灯片URL，与 file_id 二选一",
+          "title": "文档URL",
+          "type": "string"
+        },
+        "search": {
+          "description": "搜索文本",
+          "title": "搜索文本",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  }
+}

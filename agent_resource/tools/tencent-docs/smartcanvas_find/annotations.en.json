@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "name": "tencent_docs_smartcanvas_find",
+  "source_sha256": "a5f15913f6ca33d520b9e3ee0a57ab3ebf94577c759728e2b132bc15ebdd960b",
+  "translations": {
+    "/function/parameters/properties/file_id/description": "The unique identifier of the smart document.",
+    "/function/parameters/properties/query/description": "The search text. The system searches all pages of the document for Blocks containing this text and returns the IDs and MDX content of matching Blocks."
+  }
+}

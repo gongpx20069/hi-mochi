@@ -2885,47 +2885,10 @@ private const val BUILT_IN_TOOL_DEFAULTS_VERSION = 3
 private const val TENCENT_DOCS_CATALOG_VERSION = 2
 private const val TENCENT_CATALOG_REFRESH_ERROR =
     "Tencent Docs tools could not be refreshed. Check the connection and reopen Tools."
-private val TENCENT_DOCS_TOOL_DESCRIPTIONS = mapOf(
-    "query_space_node" to
-        "List files and folders in a Tencent Docs workspace.",
-    "search_space_file" to
-        "Search Tencent Docs files by title or content.",
-    "manage.search_file" to
-        "Search Tencent Docs files by title or content.",
-    "get_content" to
-        "Read the full content of a Tencent Docs document.",
-    "create_space_node" to
-        "Create a file, folder, document, or link in Tencent Docs.",
-    "delete_space_node" to
-        "Delete a Tencent Docs file or folder.",
-    "create_smartcanvas_by_mdx" to
-        "Create a Smart Canvas document with its body. For Markdown, set content_format=markdown and pass the body in mdx.",
-    "smartcanvas.read" to
-        "Read a Smart Canvas page as MDX with block IDs and pagination; use before editing and to verify writes.",
-    "smartcanvas.edit" to
-        "Insert, update, or delete Smart Canvas MDX blocks. Read first for exact block IDs; an insert without id appends.",
-    "create_smartcanvas_by_markdown" to
-        "Create a Smart Canvas document from Markdown.",
-    "smartcanvas.append_insert_smartcanvas_by_markdown" to
-        "Append Markdown content to a Smart Canvas document.",
-    "smartcanvas.update_element" to
-        "Update an element in a Smart Canvas document.",
-    "create_excel_by_markdown" to
-        "Create a Tencent Docs spreadsheet from Markdown data.",
-    "create_slide_by_markdown" to
-        "Create a Tencent Docs presentation from Markdown.",
-    "create_mind_by_markdown" to
-        "Create a Tencent Docs mind map from Markdown.",
-    "create_flowchart_by_mermaid" to
-        "Create a Tencent Docs flowchart from Mermaid.",
-    "create_word_by_markdown" to
-        "Create a Tencent Docs word-processing document from Markdown.",
-    "batch_update_sheet_range" to
-        "Update a range of cells in a Tencent Docs spreadsheet.",
-)
+
 
 private fun McpRemoteTool.withTencentEnglishDescription(): McpRemoteTool {
-    val description = TENCENT_DOCS_TOOL_DESCRIPTIONS[name]
+    val description = com.example.mochi_pet.core.resources.AgentResources.catalog.tencentDescriptions[name]
         ?: "Use the Tencent Docs ${name.toEnglishToolLabel()} operation."
     return copy(description = description)
 }

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "tencent_docs_doc_find_and_replace",
+  "source_sha256": "fcab4b18838e686d1d4fe5b1d3713ea7ebc9e3963c58708cee302b127fb5687e",
+  "translations": {
+    "/function/parameters/properties/file_id/description": "Unique identifier of the online DOC document (provide either file_id or file_url)",
+    "/function/parameters/properties/file_url/description": "URL link to the Tencent document (recommended; provide either file_url or file_id)",
+    "/function/parameters/properties/new_text/description": "New replacement text",
+    "/function/parameters/properties/old_text/description": "Original text to find",
+    "/function/parameters/properties/version_info/description": "Version parameters",
+    "/function/parameters/properties/version_info/properties/base_version/description": "Base version number; 0 means unspecified. Only the int32 range is supported.",
+    "/function/parameters/properties/version_info/properties/is_latest/description": "Whether to operate on the latest version"
+  }
+}

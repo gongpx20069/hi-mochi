@@ -1,0 +1,19 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_smartcanvas_get_top_level_pages",
+    "description": "Use the Tencent Docs smartcanvas get top level pages operation.",
+    "parameters": {
+      "properties": {
+        "file_id": {
+          "description": "智能文档的唯一标识符",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_id"
+      ],
+      "type": "object"
+    }
+  }
+}

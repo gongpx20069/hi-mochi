@@ -1,0 +1,23 @@
+{
+  "type": "function",
+  "function": {
+    "name": "amap_geocoding",
+    "description": "Convert a complete address to Amap GCJ-02 coordinates.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "type": "string",
+          "description": "Complete address"
+        },
+        "city": {
+          "type": "string",
+          "description": "Optional city or region"
+        }
+      },
+      "required": [
+        "address"
+      ]
+    }
+  }
+}

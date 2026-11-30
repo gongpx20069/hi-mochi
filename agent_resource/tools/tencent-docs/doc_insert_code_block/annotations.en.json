@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "tencent_docs_doc_insert_code_block",
+  "source_sha256": "81081b938ad88f1e4232b264a8e4e89869c3e4ebebc55d34f370925ad85c83a2",
+  "translations": {
+    "/function/parameters/properties/code/description": "Code content",
+    "/function/parameters/properties/file_id/description": "Unique identifier of the online DOC document (choose either this or file_url)",
+    "/function/parameters/properties/file_url/description": "URL link to the Tencent Docs document (recommended); choose either this or file_id",
+    "/function/parameters/properties/idx/description": "Insertion position index",
+    "/function/parameters/properties/language/description": "Code language tag",
+    "/function/parameters/properties/version_info/description": "Version parameters",
+    "/function/parameters/properties/version_info/properties/base_version/description": "Base version number; 0 means unspecified. Only the int32 range is supported.",
+    "/function/parameters/properties/version_info/properties/is_latest/description": "Whether to operate on the latest version"
+  }
+}

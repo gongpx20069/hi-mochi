@@ -37,6 +37,155 @@ class EnglishToolSchemasTest {
         assertTrue(folder.root.listFiles().orEmpty().isEmpty())
     }
 
+    @Test fun `bundled annotations preserve source and protocol values without provider or disk writes`() = runBlocking {
+        val source = schema("Read the record", nestedDescription = "需要读取的记录")
+        val replacements = ToolSchemaLanguage.texts(source).filterValues { !ToolSchemaLanguage.isEnglishText(it) }
+            .mapValues { "Record to read" }
+        val resolver = resolver(bundled = {
+            assertEquals(source, it)
+            replacements
+        }) { error("Bundled annotations must not contact a model") }
+        val prepared = resolver.prepareSchema(source)
+        assertEquals(ToolSchemaLanguage.replace(source, replacements), prepared)
+        assertEquals("Read the record", prepared.getValue("function").jsonObject.getValue("description").jsonPrimitive.content)
+        assertEquals("需要读取的记录", ToolSchemaLanguage.texts(source).getValue("/function/parameters/properties/状态/description"))
+        assertTrue(folder.root.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun `invalid bundled annotations fail without corrupting existing derived cache`() = runBlocking {
+        val source = schema("读取记录")
+        val cached = resolver(::translated).prepareSchema(source)
+        val file = folder.root.listFiles()!!.single()
+        val cacheText = file.readText()
+        for (invalid in listOf(
+            emptyMap(),
+            mapOf("/function/description" to "Read", "/function/name" to "Changed"),
+            mapOf("/function/description" to "仍然中文"),
+            mapOf("/function/description" to ""),
+        )) {
+            assertThrows(ToolSchemaTranslationException::class.java) {
+                runBlocking {
+                    resolver(bundled = { invalid }) { error("Invalid bundle must not fall through to a model") }
+                        .prepareSchema(source)
+                }
+            }
+            assertEquals(cacheText, file.readText())
+        }
+        assertEquals(cached, resolver { error("Existing cache must remain reusable") }.prepareSchema(source))
+    }
+
+    @Test fun `cancelled bundled lookup cannot publish a schema or touch cache`() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val resolver = resolver(bundled = {
+            entered.complete(Unit)
+            CompletableDeferred<Unit>().await()
+            mapOf("/function/description" to "Read")
+        }) { error("Cancelled bundle must not fall through") }
+        val work = async { resolver.prepareSchema(schema("读取记录")) }
+        entered.await()
+        work.cancelAndJoin()
+        assertTrue(folder.root.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun `cold disclosure skips disabled and unselected nested prose and reuses warm translations`() = runBlocking {
+        var calls = 0
+        val resolver = resolver { request ->
+            calls++
+            translated(request)
+        }
+        fun tool(name: String) = object : AgentTool {
+            override val name = name
+            override val schema = functionToolSchema(name, "Read remote records", buildJsonObject {
+                put("value", buildJsonObject {
+                    put("type", "string")
+                    put("description", "需要读取的记录")
+                })
+            }, emptyList())
+            override suspend fun execute(arguments: JsonObject, context: ToolExecutionContext) =
+                ToolResultEnvelope.success()
+        }
+        val tools = listOf(tool("selected"), tool("unselected"), tool("disabled"))
+        val registry = ToolRegistry(tools, availableNames = { it - "disabled" }, prepareSchema = resolver::prepareSchema)
+        val context = ToolExecutionContext(LocalDate.of(2026, 11, 30), MochiSurface.Face)
+        suspend fun select(discovery: ToolDiscovery) = discovery.execute(
+            "tool_search", """{"query":"selected","limit":1}""", context, setOf("tool_search"),
+        )
+        val first = ToolDiscovery(registry)
+        assertEquals(listOf(ToolDisclosurePolicy.searchSchema), first.schemas())
+        assertEquals(0, calls)
+        assertEquals("NOT_FOUND", first.execute(
+            "tool_search", """{"query":"disabled"}""", context, setOf("tool_search"),
+        ).code)
+        assertEquals(0, calls)
+        assertEquals("ok", select(first).status)
+        assertEquals(1, calls)
+        assertEquals(setOf("selected", "tool_search"), first.schemas().map(ToolDiscovery::schemaName).toSet())
+        assertEquals("ok", select(first).status)
+        assertEquals(1, calls)
+        val second = ToolDiscovery(registry)
+        assertEquals(listOf(ToolDisclosurePolicy.searchSchema), second.schemas())
+        assertEquals("ok", select(second).status)
+        assertEquals(1, calls)
+        assertTrue(ToolSchemaLanguage.texts(tools.first().schema).values.any { !ToolSchemaLanguage.isEnglishText(it) })
+    }
+
+    @Test fun `all external source families prepare selected nested annotations without preparing siblings`() = runBlocking {
+        val requests = mutableListOf<OpenAiChatRequest>()
+        val resolver = resolver { request ->
+            requests += request
+            translated(request)
+        }
+        val prefixes = listOf("notion", "feishu", "custom", "rest", "mijia", "termux", "webdav", "agentlink")
+        val tools = prefixes.flatMap { prefix ->
+            listOf(externalTool("${prefix}_read"), externalTool("${prefix}_write"))
+        }
+        val discovery = ToolDiscovery(ToolRegistry(tools, prepareSchema = resolver::prepareSchema))
+        val context = ToolExecutionContext(LocalDate.of(2026, 11, 30), MochiSurface.Face)
+        assertEquals(listOf(ToolDisclosurePolicy.searchSchema), discovery.schemas())
+        assertTrue(requests.isEmpty())
+        prefixes.forEachIndexed { index, prefix ->
+            val name = "${prefix}_read"
+            val result = discovery.execute(
+                "tool_search", """{"query":"$name","limit":1}""", context, setOf("tool_search"),
+            )
+            assertEquals(prefix, "ok", result.status)
+            assertEquals(prefix, index + 1, requests.size)
+            val visible = discovery.schemas()
+            assertEquals(prefix, prefixes.take(index + 1).map { "${it}_read" }.toSet() + "tool_search",
+                visible.map(ToolDiscovery::schemaName).toSet())
+            visible.forEach(ToolSchemaLanguage::requireEnglish)
+            assertEquals(setOf("/function/parameters/properties/value/description"),
+                Json.parseToJsonElement(requests.last().messages.last().content!!).jsonObject
+                    .getValue("translations").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }.toSet())
+        }
+        assertTrue(tools.all { ToolSchemaLanguage.texts(it.schema).values.any { text -> !ToolSchemaLanguage.isEnglishText(text) } })
+    }
+
+    @Test fun `unknown provider discovery translates top level metadata without unselected parameter prose`() = runBlocking {
+        val requests = mutableListOf<OpenAiChatRequest>()
+        val resolver = resolver { request ->
+            requests += request
+            translated(request)
+        }
+        val discovery = ToolDiscovery(ToolRegistry(listOf(
+            externalTool("custom_selected"),
+            externalTool("custom_unselected", description = "读取外部记录", nestedDescription = "未选择的参数说明"),
+        ), prepareSchema = resolver::prepareSchema))
+        val context = ToolExecutionContext(LocalDate.of(2026, 11, 30), MochiSurface.Face)
+        assertEquals(listOf(ToolDisclosurePolicy.searchSchema), discovery.schemas())
+        assertTrue(requests.isEmpty())
+        assertEquals("ok", discovery.execute(
+            "tool_search", """{"query":"custom_selected","limit":1}""", context, setOf("tool_search"),
+        ).status)
+        assertEquals(2, requests.size)
+        val metadataRows = Json.parseToJsonElement(requests.first().messages.last().content!!).jsonObject
+            .getValue("translations").jsonArray
+        assertEquals("/function/description", metadataRows.single().jsonObject.getValue("id").jsonPrimitive.content)
+        assertEquals("读取外部记录", metadataRows.single().jsonObject.getValue("text").jsonPrimitive.content)
+        assertTrue(requests.none { it.messages.last().content!!.contains("未选择的参数说明") })
+        assertEquals(setOf("custom_selected", "tool_search"), discovery.schemas().map(ToolDiscovery::schemaName).toSet())
+    }
+
     @Test fun `Skill preparation keeps English paragraphs unchanged and caches isolated translations`() = runBlocking {
         val requests = mutableListOf<OpenAiChatRequest>()
         val resolver = resolver { request ->
@@ -206,13 +355,35 @@ class EnglishToolSchemasTest {
         assertEquals(1, calls)
     }
 
-    private fun resolver(reply: suspend (OpenAiChatRequest) -> String) = EnglishToolSchemas(
+    private fun resolver(reply: suspend (OpenAiChatRequest) -> String) = resolver({ null }, reply)
+
+    private fun externalTool(
+        name: String,
+        description: String = "Read or write external records",
+        nestedDescription: String = "需要读取的记录",
+    ): AgentTool = object : AgentTool {
+        override val name = name
+        override val schema = functionToolSchema(name, description, buildJsonObject {
+            put("value", buildJsonObject {
+                put("type", "string")
+                put("description", nestedDescription)
+            })
+        }, emptyList())
+        override suspend fun execute(arguments: JsonObject, context: ToolExecutionContext): ToolResultEnvelope =
+            error("Schema disclosure must not execute a service")
+    }
+
+    private fun resolver(
+        bundled: suspend (JsonObject) -> Map<String, String>?,
+        reply: suspend (OpenAiChatRequest) -> String,
+    ) = EnglishToolSchemas(
         object : OpenAiChatClient {
             override suspend fun complete(config: OpenAiProviderConfig, request: OpenAiChatRequest) =
                 OpenAiChatResponse(listOf(OpenAiChoice(OpenAiChatMessage("assistant", reply(request)))))
         },
         { config },
         folder.root,
+        bundled,
     )
 
     private fun translated(request: OpenAiChatRequest): String {

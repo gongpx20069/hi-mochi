@@ -1,0 +1,37 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_slide_append_text",
+    "description": "Use the Tencent Docs slide append text operation.",
+    "parameters": {
+      "properties": {
+        "file_id": {
+          "description": "文档ID，与 file_url 二选一",
+          "title": "文档ID",
+          "type": "string"
+        },
+        "file_url": {
+          "description": "在线幻灯片URL，与 file_id 二选一",
+          "title": "文档URL",
+          "type": "string"
+        },
+        "page_index": {
+          "description": "幻灯片页索引，从 0 开始",
+          "title": "幻灯片页索引，从 0 开始",
+          "type": "integer"
+        },
+        "shape_id": {
+          "description": "shape ID",
+          "title": "shape ID",
+          "type": "string"
+        },
+        "text": {
+          "description": "追加文本",
+          "title": "追加文本",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  }
+}

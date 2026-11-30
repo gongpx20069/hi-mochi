@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "tencent_docs_create_mind_by_markdown",
+  "source_sha256": "c7cea08fdb00eea206606e9490d58e856e6b94ccad5ea35b7c3d18c499ebded9",
+  "translations": {
+    "/function/parameters/properties/markdown/description": "The content must be UTF-8 Markdown text. Special characters do not need to be escaped. It is used to generate a hierarchical mind map structure from Markdown. The parameter name must be \"markdown\"; do not use other names such as content, text, or body.",
+    "/function/parameters/properties/parent_id/description": "The parent node ID. If empty, create it in the space's root directory; if not empty, create it under the specified node.",
+    "/function/parameters/properties/title/description": "The mind map title, used to identify the name of the mind map being created. The parameter name must be \"title\"; do not use other names such as doc_title, name, or file_name."
+  }
+}

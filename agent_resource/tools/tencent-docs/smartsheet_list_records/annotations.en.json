@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "tencent_docs_smartsheet_list_records",
+  "source_sha256": "905be30a8a6c76941dd823412974a7444678dc76eb64bff4e18c7b6c96dd8691",
+  "translations": {
+    "/function/parameters/properties/field_titles/description": "An array of field titles.",
+    "/function/parameters/properties/file_id/description": "The unique identifier of the smart spreadsheet document.",
+    "/function/parameters/properties/filter_json/description": "Optional. A JSON string for filtering records by conditions, with the same structure as update_view's patch_json.filter, except that multiple conditions for the same field are allowed here: {\"conjunction\":\"and|or\",\"conditions\":[{\"field_id\":\"field ID\",\"operator\":\"operator\",\"value\":value}]}. First use list_fields to obtain actual field_id and option ID values. operator supports only is/is_not/contains/does_not_contain/is_greater/is_greater_or_equal/is_less/is_less_or_equal/is_empty/is_not_empty. For single-select and multi-select fields, value must be an array of option IDs, not option text; for numbers, a numeric value; for checkboxes, a Boolean; for text, a string; and for dates, an array of timestamps in milliseconds. Do not pass value for is_empty/is_not_empty. Multiple conditions for the same field are supported, such as lower and upper numeric bounds. When this parameter is provided, the view's own filter conditions are ignored.",
+    "/function/parameters/properties/include_computed_values/description": "Optional, defaults to false. When true, also returns the computed results of computed columns such as formulas, lookups, and bidirectional links (see computed_value.text). Enabling this increases request time; consider using field_titles to retrieve only the columns needed. Do not enable it when the results of these columns are not needed.",
+    "/function/parameters/properties/limit/description": "Page size, specifying how many records to return per page. If this parameter is omitted or set to 0, 100 rows are returned at once when the total exceeds 100, and all records are returned when the total is less than 100. The maximum limit is 100.",
+    "/function/parameters/properties/offset/description": "Offset, with an initial value of 0.",
+    "/function/parameters/properties/record_ids/description": "An array of record IDs.",
+    "/function/parameters/properties/sheet_id/description": "Worksheet ID.",
+    "/function/parameters/properties/sort/description": "Sort the returned records.",
+    "/function/parameters/properties/sort/items/properties/desc/description": "Whether to sort in descending order. Defaults to false.",
+    "/function/parameters/properties/sort/items/properties/field_title/description": "The title of the field to sort by.",
+    "/function/parameters/properties/view_id/description": "View ID. Determines the row order of returned records. When there is a user selection, selection.viewId must be passed. If omitted, records are ordered according to the first view."
+  }
+}

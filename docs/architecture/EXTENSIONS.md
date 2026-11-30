@@ -41,6 +41,16 @@ supported ABIs together rather than producing ABI splits. The host both defines 
 bind permission; defining the permission alone does not authorize the host to
 start the protected extension Service or configuration Activity.
 
+First-party model-facing Tool descriptors live in
+`agent_resource/tools/extensions/<id>/definitions.json`, not inline Kotlin.
+The shared API build copies these small descriptors into generated
+`extension_tools/` APK assets; `BundledExtensionTools` loads and caches typed,
+validated definitions. English annotation checks preserve enum/default/example
+literals. Executors, permissions, connection state and execution-context rules
+remain native Kotlin. WebDAV still injects its live connection revision after
+loading the static descriptor. Editing a resource cannot install or enable an
+extension or grant permission.
+
 ## 3. Installation and discovery
 
 The Tools surface contains a stable Mi Home card even when the package is

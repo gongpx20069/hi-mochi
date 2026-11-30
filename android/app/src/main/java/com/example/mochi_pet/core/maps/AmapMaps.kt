@@ -1,11 +1,11 @@
 package com.example.mochi_pet.core.maps
 
+import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.core.agent.tool.AgentTool
 import com.example.mochi_pet.core.agent.tool.ToolErrorCode
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.agent.tool.ToolInputException
 import com.example.mochi_pet.core.agent.tool.ToolResultEnvelope
-import com.example.mochi_pet.core.agent.tool.functionToolSchema
 import com.example.mochi_pet.core.agent.tool.optionalInt
 import com.example.mochi_pet.core.agent.tool.optionalString
 import com.example.mochi_pet.core.agent.tool.requiredEnum
@@ -20,8 +20,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
@@ -141,31 +139,7 @@ fun amapMapTools(
     client: AmapMapsClient,
     credentials: AmapCredentials,
 ): List<AgentTool> = listOf(
-    AmapTool(
-        name = "amap_search_poi",
-        description =
-            "Search Amap places or nearby merchants with optional city, " +
-                "category, distance, and sort constraints.",
-        properties = buildJsonObject {
-            put("keyword", stringProperty("Place or merchant search terms"))
-            put("city", stringProperty("Optional city or region"))
-            put("latitude", numberProperty("Trusted GCJ-02 latitude"))
-            put("longitude", numberProperty("Trusted GCJ-02 longitude"))
-            put("radius", integerProperty("Search radius in meters"))
-            put("types", stringProperty("Optional Amap POI type codes"))
-            put(
-                "sort",
-                enumProperty(
-                    "Nearby result order",
-                    "distance",
-                    "weight",
-                ),
-            )
-            put("page", integerProperty("Page number"))
-            put("limit", integerProperty("Results per page"))
-        },
-        required = emptyList(),
-    ) { arguments ->
+    AmapTool(name = "amap_search_poi") { arguments ->
         val keyword = arguments.boundedString("keyword", MAX_KEYWORD_CHARS)
         val city = arguments.boundedString("city", MAX_CITY_CHARS)
         val types = arguments.boundedString("types", MAX_TYPES_CHARS)
@@ -216,16 +190,7 @@ fun amapMapTools(
             )
         }
     },
-    AmapTool(
-        name = "amap_get_poi",
-        description =
-            "Read Amap place or merchant details including available rating, " +
-                "average cost, hours, phone, tags, and photos.",
-        properties = buildJsonObject {
-            put("poi_id", stringProperty("Amap POI ID from search results"))
-        },
-        required = listOf("poi_id"),
-    ) { arguments ->
+    AmapTool(name = "amap_get_poi") { arguments ->
         client.call(
             endpoint = AmapEndpoint.PLACE_DETAIL,
             credentials = credentials,
@@ -236,15 +201,7 @@ fun amapMapTools(
             ),
         )
     },
-    AmapTool(
-        name = "amap_geocoding",
-        description = "Convert a complete address to Amap GCJ-02 coordinates.",
-        properties = buildJsonObject {
-            put("address", stringProperty("Complete address"))
-            put("city", stringProperty("Optional city or region"))
-        },
-        required = listOf("address"),
-    ) { arguments ->
+    AmapTool(name = "amap_geocoding") { arguments ->
         client.call(
             endpoint = AmapEndpoint.GEOCODING,
             credentials = credentials,
@@ -259,16 +216,7 @@ fun amapMapTools(
             },
         )
     },
-    AmapTool(
-        name = "amap_reverse_geocoding",
-        description = "Convert trusted GCJ-02 coordinates to an address.",
-        properties = buildJsonObject {
-            put("latitude", numberProperty("Trusted GCJ-02 latitude"))
-            put("longitude", numberProperty("Trusted GCJ-02 longitude"))
-            put("radius", integerProperty("Optional search radius in meters"))
-        },
-        required = listOf("latitude", "longitude"),
-    ) { arguments ->
+    AmapTool(name = "amap_reverse_geocoding") { arguments ->
         val radius = arguments.optionalInt("radius") ?: DEFAULT_REGEOCODE_RADIUS
         require(radius in 0..MAX_REGEOCODE_RADIUS) {
             "radius must be between 0 and $MAX_REGEOCODE_RADIUS"
@@ -283,46 +231,7 @@ fun amapMapTools(
             ),
         )
     },
-    AmapTool(
-        name = "amap_direction",
-        description =
-            "Plan an Amap driving, walking, cycling, or transit route between " +
-                "trusted GCJ-02 coordinates.",
-        properties = buildJsonObject {
-            put(
-                "mode",
-                enumProperty(
-                    "Route mode",
-                    "driving",
-                    "walking",
-                    "cycling",
-                    "transit",
-                ),
-            )
-            put("origin_latitude", numberProperty("Origin GCJ-02 latitude"))
-            put("origin_longitude", numberProperty("Origin GCJ-02 longitude"))
-            put(
-                "destination_latitude",
-                numberProperty("Destination GCJ-02 latitude"),
-            )
-            put(
-                "destination_longitude",
-                numberProperty("Destination GCJ-02 longitude"),
-            )
-            put("origin_city_code", stringProperty("Transit origin citycode"))
-            put(
-                "destination_city_code",
-                stringProperty("Transit destination citycode"),
-            )
-        },
-        required = listOf(
-            "mode",
-            "origin_latitude",
-            "origin_longitude",
-            "destination_latitude",
-            "destination_longitude",
-        ),
-    ) { arguments ->
+    AmapTool(name = "amap_direction") { arguments ->
         val mode = arguments.requiredEnum<AmapRouteMode>("mode")
         val origin = arguments.requiredCoordinates("origin_")
         val destination = arguments.requiredCoordinates("destination_")
@@ -350,14 +259,7 @@ fun amapMapTools(
             },
         )
     },
-    AmapTool(
-        name = "amap_weather",
-        description = "Read Amap weather forecasts for an adcode.",
-        properties = buildJsonObject {
-            put("adcode", stringProperty("Administrative region code"))
-        },
-        required = listOf("adcode"),
-    ) { arguments ->
+    AmapTool(name = "amap_weather") { arguments ->
         client.call(
             endpoint = AmapEndpoint.WEATHER,
             credentials = credentials,
@@ -372,17 +274,9 @@ fun amapMapTools(
 
 private class AmapTool(
     override val name: String,
-    description: String,
-    properties: JsonObject,
-    required: List<String>,
     private val call: suspend (JsonObject) -> JsonObject,
 ) : AgentTool {
-    override val schema: JsonObject = functionToolSchema(
-        name = name,
-        description = description,
-        properties = properties,
-        required = required,
-    )
+    override val schema: JsonObject = AgentResources.toolDefinition(name)
 
     override suspend fun execute(
         arguments: JsonObject,
@@ -498,38 +392,6 @@ internal fun amapSign(
 
 private fun JsonObject.string(name: String): String? =
     this[name]?.jsonPrimitive?.content
-
-private fun stringProperty(description: String): JsonObject =
-    buildJsonObject {
-        put("type", "string")
-        put("description", description)
-    }
-
-private fun numberProperty(description: String): JsonObject =
-    buildJsonObject {
-        put("type", "number")
-        put("description", description)
-    }
-
-private fun integerProperty(description: String): JsonObject =
-    buildJsonObject {
-        put("type", "integer")
-        put("description", description)
-    }
-
-private fun enumProperty(
-    description: String,
-    vararg values: String,
-): JsonObject = buildJsonObject {
-    put("type", "string")
-    put("description", description)
-    put(
-        "enum",
-        buildJsonArray {
-            values.forEach { add(JsonPrimitive(it)) }
-        },
-    )
-}
 
 const val AMAP_CONSOLE_URL = "https://console.amap.com/"
 private const val AMAP_WEB_SERVICE_BASE_URL = "https://restapi.amap.com/"

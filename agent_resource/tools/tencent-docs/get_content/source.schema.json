@@ -1,0 +1,19 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_get_content",
+    "description": "Read the full content of a Tencent Docs document.",
+    "parameters": {
+      "properties": {
+        "file_id": {
+          "description": "文档唯一标识符，用于获取指定文档的内容",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_id"
+      ],
+      "type": "object"
+    }
+  }
+}

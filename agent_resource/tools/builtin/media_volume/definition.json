@@ -1,0 +1,29 @@
+{
+  "type": "function",
+  "function": {
+    "name": "media_volume",
+    "description": "Change only the phone's shared media volume (also affects Mochi speech), never ringtone, alarm or cast-device volume. Increase/decrease by one hardware step; set percent 0-100; mute sets zero. Use only for an explicit user volume request or an authorized scheduled task. Report actual applied volume.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "increase",
+            "decrease",
+            "set",
+            "mute"
+          ]
+        },
+        "percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "action"
+      ]
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_smartsheet_list_fields",
+    "description": "Use the Tencent Docs smartsheet list fields operation.",
+    "parameters": {
+      "properties": {
+        "field_ids": {
+          "description": "由字段ID组成的数组",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "field_titles": {
+          "description": "由字段标题组成的数组",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "file_id": {
+          "description": "智能表格文档的唯一标识符",
+          "type": "string"
+        },
+        "limit": {
+          "description": "分页大小，每页返回多少条数据；当不填写该参数或将该参数设置为0时，如果总数大于100，一次性返回100个字段，当总数小于100时，返回全部字段；limit最大值为100",
+          "type": "integer"
+        },
+        "offset": {
+          "description": "偏移量，初始值为0",
+          "type": "integer"
+        },
+        "sheet_id": {
+          "description": "工作表ID",
+          "type": "string"
+        },
+        "view_id": {
+          "description": "视图ID。决定返回字段的列顺序；有用户选区时必须传 selection.viewId。省略时按首个公开视图排序",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_id",
+        "sheet_id"
+      ],
+      "type": "object"
+    }
+  }
+}

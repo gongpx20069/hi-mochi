@@ -1,0 +1,53 @@
+{
+  "type": "function",
+  "function": {
+    "name": "amap_direction",
+    "description": "Plan an Amap driving, walking, cycling, or transit route between trusted GCJ-02 coordinates.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "description": "Route mode",
+          "enum": [
+            "driving",
+            "walking",
+            "cycling",
+            "transit"
+          ]
+        },
+        "origin_latitude": {
+          "type": "number",
+          "description": "Origin GCJ-02 latitude"
+        },
+        "origin_longitude": {
+          "type": "number",
+          "description": "Origin GCJ-02 longitude"
+        },
+        "destination_latitude": {
+          "type": "number",
+          "description": "Destination GCJ-02 latitude"
+        },
+        "destination_longitude": {
+          "type": "number",
+          "description": "Destination GCJ-02 longitude"
+        },
+        "origin_city_code": {
+          "type": "string",
+          "description": "Transit origin citycode"
+        },
+        "destination_city_code": {
+          "type": "string",
+          "description": "Transit destination citycode"
+        }
+      },
+      "required": [
+        "mode",
+        "origin_latitude",
+        "origin_longitude",
+        "destination_latitude",
+        "destination_longitude"
+      ]
+    }
+  }
+}

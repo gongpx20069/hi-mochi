@@ -1,0 +1,32 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_delete_space_node",
+    "description": "Delete a Tencent Docs file or folder.",
+    "parameters": {
+      "properties": {
+        "node_id": {
+          "description": "要删除的节点ID",
+          "type": "string"
+        },
+        "remove_type": {
+          "description": "删除类型：current（默认）仅删除当前节点，子节点自动挂载到上级节点；all 删除当前节点及其所有子节点，【谨慎使用，会递归删除所有子节点】",
+          "enum": [
+            "current",
+            "all"
+          ],
+          "type": "string"
+        },
+        "space_id": {
+          "description": "空间ID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "space_id"
+      ],
+      "type": "object"
+    }
+  }
+}

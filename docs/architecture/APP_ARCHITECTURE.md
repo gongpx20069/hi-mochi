@@ -199,6 +199,15 @@ Android `Context`, JSON maps, or navigation controllers through domain APIs.
   settings row, without an independent override. Schema 9 includes a journal
   FTS index synchronized with publication/deletion and a persistent settings
   revision that revokes in-flight explicit recall.
+- Repository-root `agent_resource/` is static Android build input, not another
+  runtime. It owns built-in Skill instructions/dependency metadata, references,
+  native and first-party extension Tool definitions, and fingerprint-bound
+  English annotations. Gradle generates the host APK asset index; the shared
+  extension API packages extension descriptors separately without duplicate
+  host copies. There is no checked-in generated copy.
+  `AgentResourceCatalog` caches immutable, integrity-checked resources only,
+  never authorization or user switches. Kotlin executors and the existing
+  Room/DataStore repositories own execution and live state.
 - Conversation storage, memory retrieval and their settings follow
   [Memory design](MEMORY_DESIGN.md#1-current-design).
 - The Home ViewModel owns the unsent Chat draft, dictation phase and callback

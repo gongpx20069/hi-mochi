@@ -1,0 +1,24 @@
+{
+  "type": "function",
+  "function": {
+    "name": "app_click",
+    "description": "Click one current app_read ref advertising click. Read again afterward. Never guess coordinates or selectors, replay uncertain actions, or handle login, payments, permission grants, sending or deletion. You should close obstructing ads and ordinary popups through role=dismiss refs, but never activate ad content, collect rewards, accept offers or buy anything. If no unambiguous dismiss control is exposed, ask the user rather than guessing.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "app_id": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "ref": {
+          "type": "string",
+          "maxLength": 100
+        }
+      },
+      "required": [
+        "app_id",
+        "ref"
+      ]
+    }
+  }
+}

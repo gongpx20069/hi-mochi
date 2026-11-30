@@ -1,0 +1,75 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_smartsheet_list_records",
+    "description": "Use the Tencent Docs smartsheet list records operation.",
+    "parameters": {
+      "properties": {
+        "field_titles": {
+          "description": "由字段标题组成的数组",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "file_id": {
+          "description": "智能表格文档的唯一标识符",
+          "type": "string"
+        },
+        "filter_json": {
+          "description": "可选，按条件筛选记录的 JSON 字符串，结构与 update_view 的 patch_json.filter 相同，区别是这里允许同一字段出现多个条件：{\"conjunction\":\"and|or\",\"conditions\":[{\"field_id\":\"字段ID\",\"operator\":\"操作符\",\"value\":值}]}。先用list_fields获取真实field_id和选项ID；operator仅支持is/is_not/contains/does_not_contain/is_greater/is_greater_or_equal/is_less/is_less_or_equal/is_empty/is_not_empty。单选多选value为选项ID数组，不能填选项文本；数字为数值、勾选为布尔、文本为字符串、日期为毫秒时间戳数组；is_empty/is_not_empty不传value；支持同一字段的多个条件（例如数值上下界）。传入后忽略视图自带的筛选条件",
+          "type": "string"
+        },
+        "include_computed_values": {
+          "description": "可选，默认 false。为 true 时额外返回公式、查找引用、双向关联等计算列的计算结果（见 computed_value.text）。开启会增加请求耗时，建议配合 field_titles 只取需要的列；不需要读取这些列的结果时不要开启",
+          "type": "boolean"
+        },
+        "limit": {
+          "description": "分页大小，每页返回多少条数据；当不填写该参数或将该参数设置为0时，如果总数大于100，一次性返回100行记录，当总数小于100时，返回全部记录；limit最大值为100",
+          "type": "integer"
+        },
+        "offset": {
+          "description": "偏移量，初始值为0",
+          "type": "integer"
+        },
+        "record_ids": {
+          "description": "由记录ID组成的数组",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sheet_id": {
+          "description": "工作表ID",
+          "type": "string"
+        },
+        "sort": {
+          "description": "对返回记录进行排序",
+          "items": {
+            "properties": {
+              "desc": {
+                "description": "是否进行降序排序，默认值为 false",
+                "type": "boolean"
+              },
+              "field_title": {
+                "description": "需要排序的字段标题",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "view_id": {
+          "description": "视图ID。决定返回记录的行顺序；有用户选区时必须传 selection.viewId。省略时按首个视图排序",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_id",
+        "sheet_id"
+      ],
+      "type": "object"
+    }
+  }
+}

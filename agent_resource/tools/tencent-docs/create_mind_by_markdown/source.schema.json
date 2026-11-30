@@ -1,0 +1,28 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_create_mind_by_markdown",
+    "description": "Create a Tencent Docs mind map from Markdown.",
+    "parameters": {
+      "properties": {
+        "markdown": {
+          "description": "内容必须是 UTF-8 格式的 Markdown 文本，特殊字符不需要转义，用于根据Markdown生成层次化的思维导图结构。参数名必须为 \"markdown\"，不要使用 content、text、body 等其他名称",
+          "type": "string"
+        },
+        "parent_id": {
+          "description": "父节点ID，为空时在空间根目录创建，不为空时在指定节点下创建",
+          "type": "string"
+        },
+        "title": {
+          "description": "思维导图标题，用于标识创建的思维导图名称。参数名必须为 \"title\"，不要使用 doc_title、name、file_name 等其他名称",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "markdown"
+      ],
+      "type": "object"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "tencent_docs_query_space_node",
+  "source_sha256": "a6eab54e92ed020d9f98d49b56748d79ed0d83ce0573def51e6efb39813bfce9",
+  "translations": {
+    "/function/parameters/properties/num/description": "Page number, starting from 0. Each page returns 20 nodes.",
+    "/function/parameters/properties/parent_id/description": "Parent node ID. When empty, returns the list of nodes at the root level.",
+    "/function/parameters/properties/space_id/description": "Space ID."
+  }
+}

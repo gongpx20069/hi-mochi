@@ -1,0 +1,20 @@
+{
+  "query_space_node": "List files and folders in a Tencent Docs workspace.",
+  "search_space_file": "Search Tencent Docs files by title or content.",
+  "manage.search_file": "Search Tencent Docs files by title or content.",
+  "get_content": "Read the full content of a Tencent Docs document.",
+  "create_space_node": "Create a file, folder, document, or link in Tencent Docs.",
+  "delete_space_node": "Delete a Tencent Docs file or folder.",
+  "create_smartcanvas_by_mdx": "Create a Smart Canvas document with its body. For Markdown, set content_format=markdown and pass the body in mdx.",
+  "smartcanvas.read": "Read a Smart Canvas page as MDX with block IDs and pagination; use before editing and to verify writes.",
+  "smartcanvas.edit": "Insert, update, or delete Smart Canvas MDX blocks. Read first for exact block IDs; an insert without id appends.",
+  "create_smartcanvas_by_markdown": "Create a Smart Canvas document from Markdown.",
+  "smartcanvas.append_insert_smartcanvas_by_markdown": "Append Markdown content to a Smart Canvas document.",
+  "smartcanvas.update_element": "Update an element in a Smart Canvas document.",
+  "create_excel_by_markdown": "Create a Tencent Docs spreadsheet from Markdown data.",
+  "create_slide_by_markdown": "Create a Tencent Docs presentation from Markdown.",
+  "create_mind_by_markdown": "Create a Tencent Docs mind map from Markdown.",
+  "create_flowchart_by_mermaid": "Create a Tencent Docs flowchart from Mermaid.",
+  "create_word_by_markdown": "Create a Tencent Docs word-processing document from Markdown.",
+  "batch_update_sheet_range": "Update a range of cells in a Tencent Docs spreadsheet."
+}

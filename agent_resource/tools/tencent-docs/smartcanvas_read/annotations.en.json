@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "tencent_docs_smartcanvas_read",
+  "source_sha256": "2d68c27c1546196c22d39746c53ac637ccdd7ad894fe5cef42691f26befdc6a9",
+  "translations": {
+    "/function/parameters/properties/file_id/description": "The unique identifier of the smart document.",
+    "/function/parameters/properties/format/description": "Output format. Empty or mdx (default) returns MDX text; blocks returns the raw Block structure (id/type/parent_id/children/props). Use blocks only when analyzing the Block structure; it consumes more tokens than mdx.",
+    "/function/parameters/properties/next_token/description": "Pagination cursor. Leave empty for the first request; for subsequent requests, pass the next_token returned by the previous request.",
+    "/function/parameters/properties/page_id/description": "The ID of the page to read. If empty, the document's first page is retrieved automatically.",
+    "/function/parameters/properties/size/description": "The number of child nodes returned per page. If size is less than or equal to 0 or greater than 20, the server treats it as 20."
+  }
+}

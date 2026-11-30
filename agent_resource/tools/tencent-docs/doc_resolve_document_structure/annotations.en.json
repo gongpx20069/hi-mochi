@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "name": "tencent_docs_doc_resolve_document_structure",
+  "source_sha256": "51b383f7be99bdff9740da5b3bfbd19874ac29c612a59f8f44a36eb4f60fd3c4",
+  "translations": {
+    "/function/parameters/properties/file_id/description": "Unique identifier of the online DOC document (choose either this or file_url)",
+    "/function/parameters/properties/file_url/description": "URL link to the Tencent document (recommended); choose either this or file_id",
+    "/function/parameters/properties/full_text/description": "true=Do not truncate preview text at all (paragraphs, table cells, and highlighted spans); ignore text_preview_length. Use only when you actually need to read complete paragraphs.",
+    "/function/parameters/properties/has_idx/description": "Whether idx was explicitly passed",
+    "/function/parameters/properties/has_text_preview_length/description": "Whether text_preview_length was explicitly passed (distinguishes between 'not set' and 'set to 0')",
+    "/function/parameters/properties/idx/description": "Optional character position index; returns only structural information for the block containing that position",
+    "/function/parameters/properties/include_highlights/description": "Whether to return highlight_spans (always returned when mode==full, regardless of this value)",
+    "/function/parameters/properties/include_table_cells/description": "Whether to return details of cells in tables (always returned when mode==full, regardless of this value)",
+    "/function/parameters/properties/include_textbox_children/description": "Whether to return text box child nodes (always returned when mode==full, regardless of this value)",
+    "/function/parameters/properties/limit/description": "Page size for the top-level node array; 0=unlimited (ignored when has_idx==true); default 150",
+    "/function/parameters/properties/mode/description": "Detail level mode: 0=outline (preview only for headings, skeleton-level); 1=compact (default, 10-character preview per node plus lightweight indicators such as has_highlights, row_count×col_count, children_count, and is_numbering); 2=full (all highlight_spans, table cell, and numbering details are populated)",
+    "/function/parameters/properties/offset/description": "Pagination offset for the top-level node array (ignored when has_idx==true)",
+    "/function/parameters/properties/text_preview_length/description": "Character limit for text_preview; 0=do not return a preview; negative or omitted=use the mode default",
+    "/function/parameters/properties/version_info/description": "Version parameters",
+    "/function/parameters/properties/version_info/properties/base_version/description": "Base version number; 0 means unspecified; only the int32 range is supported",
+    "/function/parameters/properties/version_info/properties/is_latest/description": "Whether to operate on the latest version"
+  }
+}

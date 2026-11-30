@@ -1,0 +1,201 @@
+{
+  "tools": [
+    {
+      "name": "mijia_list_devices",
+      "description": "List user-selected supported Mi Home devices and operations.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "riskLevel": "read",
+      "defaultEnabled": true
+    },
+    {
+      "name": "mijia_get_device_state",
+      "description": "Read supported state from one selected Mi Home device.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "device_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id"
+        ],
+        "additionalProperties": false
+      },
+      "riskLevel": "read",
+      "defaultEnabled": true
+    },
+    {
+      "name": "mijia_control_device",
+      "description": "Control one selected light, switch, plug, fan, climate, air, or curtain device.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "power",
+              "brightness",
+              "color_temperature",
+              "mode",
+              "fan_level",
+              "target_temperature",
+              "target_humidity",
+              "position",
+              "open",
+              "close",
+              "stop"
+            ]
+          },
+          "value": {}
+        },
+        "required": [
+          "device_id",
+          "operation"
+        ],
+        "additionalProperties": false
+      },
+      "riskLevel": "write",
+      "defaultEnabled": true
+    },
+    {
+      "name": "mijia_control_television",
+      "description": "Control one selected television using only declared MIoT capabilities.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "power",
+              "input",
+              "volume",
+              "mute",
+              "home",
+              "menu",
+              "settings",
+              "back",
+              "up",
+              "down",
+              "left",
+              "right",
+              "ok",
+              "enter",
+              "play",
+              "pause"
+            ]
+          },
+          "value": {}
+        },
+        "required": [
+          "device_id",
+          "operation"
+        ],
+        "additionalProperties": false
+      },
+      "riskLevel": "write",
+      "defaultEnabled": true
+    },
+    {
+      "name": "mijia_configure_camera",
+      "description": "Change one explicitly confirmed supported camera setting.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "setting": {
+            "type": "string",
+            "enum": [
+              "power",
+              "indicator_light",
+              "night_shot",
+              "image_rollover",
+              "wdr_mode",
+              "motion_detection",
+              "motion_tracking",
+              "recording_mode"
+            ]
+          },
+          "value": {},
+          "confirmed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "device_id",
+          "setting",
+          "value",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "riskLevel": "sensitive",
+      "defaultEnabled": true
+    },
+    {
+      "name": "mijia_get_latest_camera_event_image",
+      "description": "Retrieve the newest available motion or doorbell event image from one selected camera.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "device_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id"
+        ],
+        "additionalProperties": false
+      },
+      "riskLevel": "sensitive",
+      "defaultEnabled": true
+    },
+    {
+      "name": "mijia_list_scenes",
+      "description": "List enabled manually triggered scenes from selected homes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "riskLevel": "read",
+      "defaultEnabled": true
+    },
+    {
+      "name": "mijia_run_scene",
+      "description": "Run one exact Mi Home scene after explicit confirmation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scene_id": {
+            "type": "string"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "scene_id",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "riskLevel": "sensitive",
+      "defaultEnabled": true
+    }
+  ]
+}

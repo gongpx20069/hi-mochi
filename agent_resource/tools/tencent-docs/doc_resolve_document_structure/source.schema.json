@@ -1,0 +1,78 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_doc_resolve_document_structure",
+    "description": "Use the Tencent Docs doc resolve document structure operation.",
+    "parameters": {
+      "properties": {
+        "file_id": {
+          "description": "在线文档DOC的文档唯一标识符（与file_url二选一）",
+          "type": "string"
+        },
+        "file_url": {
+          "description": "腾讯文档的URL链接（推荐），与file_id二选一",
+          "type": "string"
+        },
+        "full_text": {
+          "description": "true=预览文本完全不截断（段落/表格单元格/高亮片段），忽略 text_preview_length；只在确实要读完整段落时使用",
+          "type": "boolean"
+        },
+        "has_idx": {
+          "description": "idx是否显式传入",
+          "type": "boolean"
+        },
+        "has_text_preview_length": {
+          "description": "text_preview_length 是否显式传入（区分「未设置」与「设为0」）",
+          "type": "boolean"
+        },
+        "idx": {
+          "description": "可选，传入字符位置索引，只返回包含该位置的块的结构信息",
+          "type": "integer"
+        },
+        "include_highlights": {
+          "description": "是否返回 highlight_spans（mode==full 时无论此值都返回）",
+          "type": "boolean"
+        },
+        "include_table_cells": {
+          "description": "是否返回表格内单元格详情（mode==full 时无论此值都返回）",
+          "type": "boolean"
+        },
+        "include_textbox_children": {
+          "description": "是否返回文本框子节点（mode==full 时无论此值都返回）",
+          "type": "boolean"
+        },
+        "limit": {
+          "description": "顶层节点数组分页条数；0=不限（has_idx==true 时忽略）；默认150",
+          "type": "integer"
+        },
+        "mode": {
+          "description": "详细程度模式：0=outline（只给标题出preview，骨架级）；1=compact（默认，每节点10字符preview + has_highlights/row_count×col_count/children_count/is_numbering等轻量信号位）；2=full（highlight_spans/table cells/numbering详情全部回填）",
+          "type": "integer"
+        },
+        "offset": {
+          "description": "顶层节点数组分页偏移（has_idx==true 时忽略）",
+          "type": "integer"
+        },
+        "text_preview_length": {
+          "description": "text_preview 字符上限；0=不返回预览；负数或不传=使用 mode 默认值",
+          "type": "integer"
+        },
+        "version_info": {
+          "description": "版本参数",
+          "properties": {
+            "base_version": {
+              "description": "基准版本号，0 表示不指定；仅支持 int32 范围",
+              "type": "integer"
+            },
+            "is_latest": {
+              "description": "是否操作最新版本",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    }
+  }
+}

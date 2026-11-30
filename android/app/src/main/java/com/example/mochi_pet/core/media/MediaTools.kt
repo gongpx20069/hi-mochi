@@ -1,12 +1,12 @@
 package com.example.mochi_pet.core.media
 
+import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.core.agent.tool.AgentTool
 import com.example.mochi_pet.core.agent.tool.AgentToolJson
 import com.example.mochi_pet.core.agent.tool.ToolErrorCode
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.agent.tool.ToolInputException
 import com.example.mochi_pet.core.agent.tool.ToolResultEnvelope
-import com.example.mochi_pet.core.agent.tool.functionToolSchema
 import com.example.mochi_pet.core.agent.tool.optionalInt
 import com.example.mochi_pet.core.agent.tool.requiredEnum
 import com.example.mochi_pet.core.agent.tool.requiredString
@@ -22,7 +22,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -106,7 +105,7 @@ class MediaToolRuntime(private val platform: MediaPlatform, private val mutation
         private val scope: ExtensionToolScope,
         private val enabled: suspend (String) -> Boolean,
     ) : AgentTool {
-        override val schema = mediaSchema(name)
+        override val schema = AgentResources.toolDefinition(name)
 
         private suspend fun checkEnabled() {
             currentCoroutineContext().ensureActive()
@@ -344,51 +343,4 @@ private fun JsonObject.onlyFields(allowed: Set<String>) {
             throw ToolInputException("$key has an invalid value type")
         }
     }
-}
-
-private fun mediaSchema(name: String): JsonObject = functionToolSchema(
-    name = name,
-    description = when (name) {
-        "media_read" -> "Discover available Android music apps, player IDs, search modes, active sessions, tracks and local media volume. " +
-            "Use returned player/session IDs, never guess. If the intended app is ambiguous, ask the user. " +
-            "Only user-selected apps are exposed. With player_id, title and optional artist, wait for exact playing-song verification without sending a playback or navigation command."
-        "media_play_from_search" -> "Request a song by title and optional artist in a player discovered by media_read. " +
-            "Requires notification access and a supported standard search route. Scheduled tasks can use existing searchable sessions only. " +
-            "Success requires matching track metadata and playing state. Never repeat an unconfirmed request automatically or substitute another app."
-        "media_control" -> "Control an existing player discovered by media_read. No song search, app launching, " +
-            "account actions or UI automation. Use only reported supported actions and the user's intended player. " +
-            "Success requires observed player state; never repeat a next/previous command after an uncertain outcome."
-        else -> "Change only the phone's shared media volume (also affects Mochi speech), never ringtone, " +
-            "alarm or cast-device volume. Increase/decrease by one hardware step; set percent 0-100; mute sets zero. " +
-            "Use only for an explicit user volume request or an authorized scheduled task. Report actual applied volume."
-    },
-    properties = buildJsonObject {
-        if (name == "media_control") {
-            put("session_id", buildJsonObject { put("type", "string") })
-            put("action", enumProperty(MediaAction.entries.map { it.name.lowercase() }))
-            put("position_ms", buildJsonObject { put("type", "integer"); put("minimum", 0); put("maximum", Int.MAX_VALUE) })
-        }
-        if (name == "media_volume") {
-            put("action", enumProperty(MediaVolumeAction.entries.map { it.name.lowercase() }))
-            put("percent", buildJsonObject { put("type", "integer"); put("minimum", 0); put("maximum", 100) })
-        }
-        if (name == "media_read" || name == "media_play_from_search") {
-            put("player_id", buildJsonObject { put("type", "string"); put("maxLength", 100) })
-        }
-        if (name == "media_play_from_search" || name == "media_read") {
-            put("title", buildJsonObject { put("type", "string"); put("maxLength", 200) })
-            put("artist", buildJsonObject { put("type", "string"); put("maxLength", 200) })
-        }
-    },
-    required = when (name) {
-        "media_control" -> listOf("session_id", "action")
-        "media_volume" -> listOf("action")
-        "media_play_from_search" -> listOf("player_id", "title")
-        else -> emptyList()
-    },
-)
-
-private fun enumProperty(values: List<String>) = buildJsonObject {
-    put("type", "string")
-    put("enum", JsonArray(values.map(::JsonPrimitive)))
 }

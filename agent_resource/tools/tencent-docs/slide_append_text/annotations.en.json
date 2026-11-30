@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "tencent_docs_slide_append_text",
+  "source_sha256": "dddce0d28b7031affa4bcf4cfc0594148bed6ce20d13fbd54122f4148a1702f5",
+  "translations": {
+    "/function/parameters/properties/file_id/description": "Document ID; choose either this or file_url.",
+    "/function/parameters/properties/file_id/title": "Document ID",
+    "/function/parameters/properties/file_url/description": "Online slide deck URL; choose either this or file_id.",
+    "/function/parameters/properties/file_url/title": "Document URL",
+    "/function/parameters/properties/page_index/description": "Slide page index, starting from 0.",
+    "/function/parameters/properties/page_index/title": "Slide page index, starting from 0",
+    "/function/parameters/properties/text/description": "Append text",
+    "/function/parameters/properties/text/title": "Append text"
+  }
+}

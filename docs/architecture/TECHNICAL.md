@@ -469,28 +469,6 @@ transparent decompression, separately counts encoded/decoded body bytes and
 records a bounded phase timeline without payloads or credentials.
 [Development](../DEVELOPMENT.md) owns its invocation and safety boundaries.
 
-On 2026-11-21, the connected Xiaomi ARM64 phone used its active Azure
-`gpt-6.1-terra` Responses deployment and the then-current 20-second deadline.
-Twelve requests compared default gzip negotiation with explicit identity,
-with two repetitions per schema set/variant. Eleven completed successfully
-over HTTP/2; five successes requested gzip and six requested identity.
-All eleven were uncompressed: encoded and decoded body sizes were identical.
-
-| Tool set | Successful / attempted | Request body | Response body, encoded = decoded |
-| --- | ---: | ---: | ---: |
-| No Tools | 3/4 | 171 B | 3,582 B |
-| Current 25 base Tools | 4/4 | 21,324 B | 35,830 B |
-| Base plus one large Tencent definition | 4/4 | 61,440 B | 105,404 B |
-
-The failed zero-Tool request reached its deadline during TCP connection, before
-uploading a body. Another zero-Tool request spent 15,597 ms connecting TCP and
-1,418 ms in TLS, finishing in 19,589 ms. Connected large-body samples spent
-about 2.0-5.9 seconds consuming their response bodies. Both connection delay
-and body transfer therefore matter; Tool volume is not the sole failure cause.
-These observations establish no gzip benefit on this tested deployment/path,
-not a universal lack of Azure/OpenAI/Kimi support or a long-term failure rate.
-No additional production compression behavior is justified by this sample.
-
 ### Request deadlines
 
 Foreground text and voice cap each model HTTP request at 30 seconds, including
@@ -501,9 +479,6 @@ explicit configuration probes. This is a per-request deadline, not a whole-task
 or Tool-execution deadline. Timing out fails the request without an application
 retry or replay of previous Tool actions. The stored Provider setting and
 Provider-share data are unchanged; Settings explains the foreground cap.
-The 30-second cap provides more time for connection and response transfer; it
-does not establish or fix the underlying cause of observed network stalls.
-
 The native Conversation surface sends text through `AgentOrchestrator`, applies
 validated UI directives, supports cancellation, and rejects stale results from
 superseded interactions.
@@ -551,6 +526,29 @@ optional capabilities do not block enablement. Provider-backed groups require
 the provider to be installed when applicable, connected, and enabled.
 Name-based loading rejects multiple enabled Skills with the same standard name;
 the user must rename or disable duplicates rather than silently selecting one.
+
+Built-in Skill sources live in the repository-root `agent_resource/skills/`,
+one directory per standard Skill name. `SKILL.md` is the single source for
+name, description, body and string-valued `metadata.mochi-*` host declarations:
+version, stable ID, display name, order, default enablement, legacy IDs,
+required/optional Tool names and optional provider label/prefix. Tool/legacy
+lists are space-separated strings. These namespaced metadata values are Mochi
+semantics, not portable permission grants. The build generates the Skill index.
+Saved Room overrides take precedence over defaults.
+
+The Android build validates the resources and generates an integrity index,
+packaging the source documents as APK assets. Runtime parses immutable resources
+once and retains live state in the existing repositories. `load_skill` accepts
+optional `resource_path` and `resource_cursor`; without a resource path it
+returns the main document and related-tool directory. A resource request returns only that
+registered reference or text asset, in lossless pages of at most 12 KiB UTF-8.
+Use `next_resource_cursor` with the same Skill/path to continue; the cursor is
+bound to the Skill/content revision and cannot be combined with `tool_cursor`.
+Paths are Skill-relative, normalize slash styles, and must match the generated
+resource allowlist. Absolute paths, traversal, metadata files and cross-Skill
+reads are rejected. Reading rechecks enablement and dependencies before
+publication and never executes scripts. Installed Skills currently contain
+only their stored main document; an unsupported resource returns `NOT_FOUND`.
 
 Model-facing Skill descriptions and loaded instructions are English, independent
 of UI locale. Built-ins are authored in English; installed/localized source

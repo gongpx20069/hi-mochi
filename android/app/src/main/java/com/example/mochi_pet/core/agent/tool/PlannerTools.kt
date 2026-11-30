@@ -1,5 +1,6 @@
 package com.example.mochi_pet.core.agent.tool
 
+import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.core.database.PlannerNotFoundException
 import com.example.mochi_pet.core.database.PlannerStore
 import com.example.mochi_pet.core.model.CalendarEvent
@@ -33,35 +34,7 @@ class ManageMochiCalendarTool(
 ) : AgentTool {
     override val name: String = "manage_mochi_calendar"
 
-    override val schema: JsonObject = functionToolSchema(
-        name = name,
-        description = "Manage events in Mochi's local calendar.",
-        properties = buildJsonObject {
-            put("operation", enumProperty(CalendarOperation.entries))
-            put("id", stringProperty())
-            put("scope", enumProperty(OccurrenceScope.entries))
-            put("revision", buildJsonObject { put("type", "integer") })
-            put("scheduled_date", stringProperty())
-            put("indefinite", booleanProperty())
-            put("offset", buildJsonObject { put("type", "integer"); put("minimum", 0) })
-            put("title", stringProperty())
-            put("priority", enumProperty(TodoPriority.entries))
-            put("status", enumProperty(TodoStatus.entries))
-            put("description", stringProperty())
-            put("start_iso", stringProperty())
-            put("end_iso", stringProperty())
-            put("all_day", booleanProperty())
-            put("timezone", stringProperty())
-            put("recurrence_rule", stringProperty())
-            put("location", stringProperty())
-            put("reminder_iso", stringProperty())
-            put("range_start_iso", stringProperty())
-            put("range_end_iso", stringProperty())
-            put("limit", integerProperty())
-            put("confirmed", booleanProperty())
-        },
-        required = listOf("operation"),
-    )
+    override val schema: JsonObject = AgentResources.toolDefinition(name)
 
     override suspend fun execute(
         arguments: JsonObject,
@@ -325,32 +298,6 @@ private fun JsonObject.updatedInstant(
         optionalString(name)?.let(Instant::parse)
     } else {
         current
-    }
-
-private fun stringProperty(): JsonObject =
-    buildJsonObject {
-        put("type", "string")
-    }
-
-private fun booleanProperty(): JsonObject =
-    buildJsonObject {
-        put("type", "boolean")
-    }
-
-private fun integerProperty(): JsonObject =
-    buildJsonObject {
-        put("type", "integer")
-        put("minimum", 1)
-        put("maximum", MAX_LIST_ITEMS)
-    }
-
-private fun <T : Enum<T>> enumProperty(values: List<T>): JsonObject =
-    buildJsonObject {
-        put("type", "string")
-        put(
-            "enum",
-            JsonArray(values.map { JsonPrimitive(it.name.lowercase()) }),
-        )
     }
 
 private fun JsonObject.listLimit(): Int {

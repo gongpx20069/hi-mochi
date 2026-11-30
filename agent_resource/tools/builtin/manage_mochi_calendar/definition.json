@@ -1,0 +1,106 @@
+{
+  "type": "function",
+  "function": {
+    "name": "manage_mochi_calendar",
+    "description": "Manage events in Mochi's local calendar.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "type": "string",
+          "enum": [
+            "create",
+            "list",
+            "get",
+            "update",
+            "complete",
+            "delete"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "this",
+            "future",
+            "all"
+          ]
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "scheduled_date": {
+          "type": "string"
+        },
+        "indefinite": {
+          "type": "boolean"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "title": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "high",
+            "normal",
+            "low"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "completed"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "start_iso": {
+          "type": "string"
+        },
+        "end_iso": {
+          "type": "string"
+        },
+        "all_day": {
+          "type": "boolean"
+        },
+        "timezone": {
+          "type": "string"
+        },
+        "recurrence_rule": {
+          "type": "string"
+        },
+        "location": {
+          "type": "string"
+        },
+        "reminder_iso": {
+          "type": "string"
+        },
+        "range_start_iso": {
+          "type": "string"
+        },
+        "range_end_iso": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "confirmed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "operation"
+      ]
+    }
+  }
+}

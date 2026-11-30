@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "name": "tencent_docs_smartsheet_add_view",
+  "source_sha256": "d9b70cff42d9d9cc8763fcabffe810a8b5e935ea36aa5082566f813549cec9a7",
+  "translations": {
+    "/function/parameters/properties/file_id/description": "Unique identifier of the smart spreadsheet document",
+    "/function/parameters/properties/sheet_id/description": "Worksheet ID",
+    "/function/parameters/properties/view_config/description": "View configuration; gantt and calendar require start and end date field IDs; query requires a query configuration",
+    "/function/parameters/properties/view_config/properties/end_date_field_id/description": "End date field ID, required for gantt and calendar views",
+    "/function/parameters/properties/view_config/properties/query/description": "Query page configuration, required for query views",
+    "/function/parameters/properties/view_config/properties/query/properties/condition_fields/description": "Query condition field configuration",
+    "/function/parameters/properties/view_config/properties/query/properties/condition_fields/items/properties/field_id/description": "Query condition field ID",
+    "/function/parameters/properties/view_config/properties/query/properties/condition_fields/items/properties/required/description": "Whether the field is required",
+    "/function/parameters/properties/view_config/properties/query/properties/condition_fields/items/properties/title/description": "Display title for the condition field; uses the field title if empty",
+    "/function/parameters/properties/view_config/properties/query/properties/condition_fields/items/properties/visible/description": "Whether to display this condition field",
+    "/function/parameters/properties/view_config/properties/query/properties/query_frequency_limit/description": "Query frequency limit count, which must be greater than or equal to 0",
+    "/function/parameters/properties/view_config/properties/query/properties/query_frequency_unit/description": "Query frequency limit unit: 0-unlimited, 1-total count, 2-per month, 3-per week, 4-per day",
+    "/function/parameters/properties/view_config/properties/query/properties/result_fields/description": "Query result field configuration; at least one field must be visible",
+    "/function/parameters/properties/view_config/properties/query/properties/result_fields/items/properties/editable/description": "Whether to allow editing this field in query results",
+    "/function/parameters/properties/view_config/properties/query/properties/result_fields/items/properties/field_id/description": "Query result field ID",
+    "/function/parameters/properties/view_config/properties/query/properties/result_fields/items/properties/visible/description": "Whether to display this result field",
+    "/function/parameters/properties/view_config/properties/query/properties/result_title/description": "Query results page title; uses the view title if empty",
+    "/function/parameters/properties/view_config/properties/query/properties/sticky_field_id/description": "Pinned field ID in query results, required for query views; must be the ID of an existing field in the worksheet",
+    "/function/parameters/properties/view_config/properties/query/properties/title/description": "Query page title; uses the view title if empty",
+    "/function/parameters/properties/view_config/properties/start_date_field_id/description": "Start date field ID, required for gantt and calendar views",
+    "/function/parameters/properties/view_title/description": "View title",
+    "/function/parameters/properties/view_type/description": "View type: grid-table, kanban-board, gallery-gallery, gantt-Gantt chart, calendar-calendar, form-form, query-query page"
+  }
+}

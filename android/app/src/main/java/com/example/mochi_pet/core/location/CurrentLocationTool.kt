@@ -1,10 +1,10 @@
 package com.example.mochi_pet.core.location
 
+import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.core.agent.tool.AgentTool
 import com.example.mochi_pet.core.agent.tool.ToolErrorCode
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.agent.tool.ToolResultEnvelope
-import com.example.mochi_pet.core.agent.tool.functionToolSchema
 import java.time.Clock
 import java.time.Instant
 import kotlin.math.pow
@@ -20,16 +20,7 @@ class CurrentLocationTool(
 ) : AgentTool {
     override val name: String = "get_current_location"
 
-    override val schema: JsonObject = functionToolSchema(
-        name = name,
-        description =
-            "Get the device's current permission-gated location. Use only " +
-                "when the user asks for their current position or clearly " +
-                "requests a location-dependent action such as nearby search " +
-                "or routing.",
-        properties = buildJsonObject {},
-        required = emptyList(),
-    )
+    override val schema: JsonObject = AgentResources.toolDefinition(name)
 
     override suspend fun execute(
         arguments: JsonObject,

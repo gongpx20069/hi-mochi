@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "tencent_docs_smartsheet_list_tables",
+  "source_sha256": "37eb6320a6832e93906e56c2ddda928658a8d8ff3a1a038aed0ef7d16bc70d73",
+  "translations": {
+    "/function/parameters/properties/file_id/description": "The unique identifier of the smart spreadsheet document.",
+    "/function/parameters/properties/include_views/description": "Optional. Returns a summary of views for each data table, increasing processing time.",
+    "/function/parameters/properties/with_stats/description": "Optional. Returns the row and column counts of data tables for which the user has full content access."
+  }
+}

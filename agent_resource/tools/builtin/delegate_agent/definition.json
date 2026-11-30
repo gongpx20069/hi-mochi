@@ -1,0 +1,32 @@
+{
+  "type": "function",
+  "function": {
+    "name": "delegate_agent",
+    "description": "Run exactly one serial Mochi subagent and return its isolated result. Use researcher for evidence collection. Use analyst when research also needs calculations or comparison.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "agent": {
+          "type": "string",
+          "enum": [
+            "researcher",
+            "analyst"
+          ],
+          "description": "Subagent type: researcher or analyst"
+        },
+        "task": {
+          "type": "string",
+          "description": "Self-contained task with required scope and output"
+        },
+        "include_image": {
+          "type": "boolean",
+          "description": "Set true only when the delegated task must analyze the validated camera image already returned in this run. The image can be handed to one Subagent only."
+        }
+      },
+      "required": [
+        "agent",
+        "task"
+      ]
+    }
+  }
+}

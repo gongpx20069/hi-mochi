@@ -1,6 +1,7 @@
 package com.example.mochi_pet.core.agent.tool
 
 import com.example.mochi_pet.core.model.MochiSurface
+import com.example.mochi_pet.core.agent.llm.ProviderConfigurationException
 import com.example.mochi_pet.core.skills.MochiSkill
 import com.example.mochi_pet.core.skills.SkillOrigin
 import java.time.Instant
@@ -20,6 +21,115 @@ import org.junit.Test
 
 class ToolDiscoveryTest {
     private val context = ToolExecutionContext(LocalDate.of(2026, 11, 17), MochiSurface.Face)
+
+    @Test fun `base preparation and matched definitions are cached per run without preparing siblings`() = runBlocking {
+        val tools = listOf(fixture("app_read", "Read apps"), fixture("remote_read", "Read remote"), fixture("remote_write", "Write remote"))
+        val prepared = mutableListOf<String>()
+        val registry = ToolRegistry(tools, prepareSchema = {
+            prepared += ToolDiscovery.schemaName(it)
+            it
+        })
+        val discovery = ToolDiscovery(registry)
+        assertEquals(setOf("app_read", "tool_search"), discovery.names())
+        assertEquals(listOf("app_read"), prepared)
+        assertEquals("ok", search(discovery, """{"query":"remote_read","limit":1}""").status)
+        assertEquals(setOf("app_read", "remote_read", "tool_search"), discovery.names())
+        assertEquals("ok", search(discovery, """{"query":"remote_read","limit":1}""").status)
+        assertEquals(listOf("app_read", "remote_read"), prepared)
+        assertEquals(setOf("app_read", "tool_search"), ToolDiscovery(registry).names())
+        assertEquals(listOf("app_read", "remote_read", "app_read"), prepared)
+    }
+
+    @Test fun `disclosure budgets count complete prepared schema instead of smaller source`() = runBlocking {
+        val tool = fixture("remote_read", "Read remote", 1)
+        val prepared = ToolSchemaLanguage.replace(tool.schema,
+            mapOf("/function/parameters/properties/value/description" to "English annotation ".repeat(100)))
+        val maximum = ToolDisclosurePolicy.budgetBytes(listOf(ToolDisclosurePolicy.searchSchema, tool.schema))
+        val discovery = ToolDiscovery(ToolRegistry(listOf(tool), prepareSchema = { prepared }), maxVisibleBytes = maximum)
+        val result = search(discovery, """{"query":"remote_read","limit":1}""")
+        assertEquals("CONFLICT", result.code)
+        assertEquals(prepared.toString().toByteArray(Charsets.UTF_8).size.toString(),
+            result.data!!.jsonObject.getValue("omitted_for_budget").jsonArray.single().jsonObject
+                .getValue("schema_bytes").jsonPrimitive.content)
+        assertEquals(setOf("tool_search"), discovery.names())
+    }
+
+    @Test fun `failed preparation cannot disclose a partially prepared selection`() = runBlocking {
+        val tools = listOf(fixture("a_remote", "Read remote"), fixture("b_remote", "Read remote"))
+        val discovery = ToolDiscovery(ToolRegistry(tools, prepareSchema = {
+            if (ToolDiscovery.schemaName(it) == "b_remote") throw ToolSchemaTranslationException("Invalid translation")
+            it
+        }))
+        assertEquals("PROVIDER_ERROR", search(discovery, """{"query":"Read remote","limit":2}""").code)
+        assertEquals(setOf("tool_search"), discovery.names())
+        val untranslated = ToolDiscovery(ToolRegistry(listOf(fixture("remote_read", "读取记录"))))
+        assertEquals("PROVIDER_ERROR", search(untranslated, """{"query":"remote_read"}""").code)
+        assertEquals(setOf("tool_search"), untranslated.names())
+    }
+
+    @Test fun `provider preparation failures retain their type and publish no deferred definitions`() = runBlocking {
+        val failure = ProviderConfigurationException("Provider unavailable")
+        for (base in listOf(false, true)) {
+            val discovery = ToolDiscovery(ToolRegistry(
+                listOf(fixture("remote_read", "Read remote")),
+                prepareSchema = { throw failure },
+            ), baseNames = if (base) setOf("remote_read") else emptySet())
+            val actual = assertThrows(ProviderConfigurationException::class.java) {
+                runBlocking {
+                    if (base) discovery.schemas() else search(discovery, """{"query":"remote_read"}""")
+                }
+            }
+            assertSame(failure, actual)
+            if (!base) assertEquals(setOf("tool_search"), discovery.names())
+        }
+    }
+
+    @Test fun `Tool and Skill revocation while preparing cannot publish stale matches`() = runBlocking {
+        for (revokeSkill in listOf(false, true)) {
+            var enabled = true
+            var currentSkill: MochiSkill? = skill("remote_read")
+            val discovery = ToolDiscovery(ToolRegistry(
+                listOf(fixture("remote_read", "Read remote")),
+                availableNames = { if (enabled) it else emptySet() },
+                prepareSchema = {
+                    if (revokeSkill) currentSkill = null else enabled = false
+                    it
+                },
+            ), skillProvider = { currentSkill })
+            val arguments = if (revokeSkill) """{"query":"remote_read","skill_name":"fixture"}"""
+                else """{"query":"remote_read"}"""
+            assertEquals(if (revokeSkill) "STALE_REF" else "PERMISSION_DENIED", search(discovery, arguments).code)
+            assertEquals(setOf("tool_search"), discovery.names())
+        }
+    }
+
+    @Test fun `cancellation during schema preparation leaves no newly visible definitions`() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val discovery = ToolDiscovery(ToolRegistry(
+            listOf(fixture("remote_read", "Read remote")),
+            prepareSchema = {
+                entered.complete(Unit)
+                CompletableDeferred<Unit>().await()
+                it
+            },
+        ))
+        val work = async { search(discovery, """{"query":"remote_read"}""") }
+        entered.await()
+        work.cancelAndJoin()
+        assertEquals(setOf("tool_search"), discovery.names())
+    }
+
+    @Test fun `base Tool revoked during preparation is excluded from first model request`() = runBlocking {
+        var enabled = true
+        val discovery = ToolDiscovery(ToolRegistry(
+            listOf(fixture("app_read", "Read apps")),
+            availableNames = { if (enabled) it else emptySet() },
+            prepareSchema = { enabled = false; it },
+        ))
+        assertEquals(setOf("tool_search"), discovery.names())
+        enabled = true
+        assertEquals(setOf("tool_search"), discovery.names())
+    }
 
     @Test fun `Skill scope filters before limit without changing global BM25 scores or requiring load`() = runBlocking {
         val tools = (1..8).map { fixture("other_$it", "Read document") } +
@@ -57,7 +167,7 @@ class ToolDiscoveryTest {
     @Test fun `Skill and optional tool revocation during search cannot publish stale definitions`() = runBlocking {
         for (revokeSkill in listOf(true, false)) {
             var reads = 0
-            val skill = skill("").copy(id = "builtin:app-assistant")
+            val skill = skill("").copy(id = "builtin:app-assistant", origin = SkillOrigin.BUILT_IN)
             val tools = ToolRegistry(listOf(fixture("app_read", "Read"), fixture("media_read", "Read")),
                 availableNames = { requested -> if (++reads == 1 || revokeSkill) requested else setOf("app_read") })
             var loads = 0

@@ -1,0 +1,224 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_smartsheet_update_records",
+    "description": "Use the Tencent Docs smartsheet update records operation.",
+    "parameters": {
+      "properties": {
+        "file_id": {
+          "description": "智能表格文档的唯一标识符",
+          "type": "string"
+        },
+        "records": {
+          "description": "要更新的记录信息列表",
+          "items": {
+            "properties": {
+              "field_values": {
+                "description": "字段值列表，每个元素包含字段标题和对应的值",
+                "items": {
+                  "properties": {
+                    "auto_number_value": {
+                      "description": "自动编号字段的值，自动编号字段无需传值，由服务端自动生成",
+                      "properties": {
+                        "seq": {
+                          "description": "序号",
+                          "type": "string"
+                        },
+                        "text": {
+                          "description": "内容",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "bool_value": {
+                      "description": "布尔类型的值，如 true/false。用于复选框字段",
+                      "type": "boolean"
+                    },
+                    "computed_value": {
+                      "description": "公式/查找引用/关联记录等计算列的计算结果，只读，仅在 include_computed_values=true 时返回；不可用于写入",
+                      "properties": {
+                        "bool_value": {
+                          "description": "计算结果为布尔时的值，仅 has_bool 为 true 时有意义",
+                          "type": "boolean"
+                        },
+                        "has_bool": {
+                          "description": "计算结果是否为布尔类型",
+                          "type": "boolean"
+                        },
+                        "has_number": {
+                          "description": "计算结果是否为数值类型",
+                          "type": "boolean"
+                        },
+                        "is_error": {
+                          "description": "公式计算是否出错，为 true 时 text 为错误信息",
+                          "type": "boolean"
+                        },
+                        "number": {
+                          "description": "计算结果为数值时的原始数值，仅 has_number 为 true 时有意义",
+                          "type": "number"
+                        },
+                        "text": {
+                          "description": "计算结果的展示文本，与表格中看到的内容一致，优先使用该字段",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "field": {
+                      "description": "字段标题",
+                      "type": "string"
+                    },
+                    "image_value": {
+                      "description": "图片类型的值列表，用于图片字段。items 每项传 {\"image_id\":\"图片ID\"}",
+                      "properties": {
+                        "items": {
+                          "description": "图片值数组",
+                          "items": {
+                            "properties": {
+                              "image_id": {
+                                "description": "图片ID，需要先调用 upload_image 工具上传图片获取",
+                                "type": "string"
+                              },
+                              "image_url": {
+                                "description": "图片访问URL",
+                                "type": "string"
+                              },
+                              "title": {
+                                "description": "图片文件名",
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "number_value": {
+                      "description": "数字类型的值，直接传数字，如 60。用于数字、进度、货币、百分数等字段",
+                      "type": "number"
+                    },
+                    "option_value": {
+                      "description": "选项类型的值列表，用于多选、单选字段。items 每项只需传 {\"text\":\"选项文本\"} 即可，id 由服务端解析，也可传 {\"id\":\"选项ID\"}",
+                      "properties": {
+                        "items": {
+                          "description": "选项值数组",
+                          "items": {
+                            "properties": {
+                              "id": {
+                                "description": "选项 ID",
+                                "type": "string"
+                              },
+                              "style": {
+                                "description": "选项颜色，枚举值：1-红色，2-橘黄色，3-蓝色，4-绿色，5-紫色，6-粉色，7-灰色，8-白色",
+                                "type": "string"
+                              },
+                              "text": {
+                                "description": "内容",
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "reference_value": {
+                      "description": "关联记录ID列表，用于关联字段。items 传关联记录ID字符串数组",
+                      "properties": {
+                        "items": {
+                          "description": "字符串值数组",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "string_value": {
+                      "description": "字符串类型的值，如 \"1785686400000\"（日期用毫秒级unix时间戳）。用于日期、电话、邮箱等字段",
+                      "type": "string"
+                    },
+                    "text_value": {
+                      "description": "文本类型的值列表，用于文本字段。items 每项格式：{\"text\":\"内容\",\"type\":\"text\"}，type 必填且固定为 \"text\"，缺 type 会报 22015 错误",
+                      "properties": {
+                        "items": {
+                          "description": "文本值数组，每项格式：{\"text\":\"内容\",\"type\":\"text\"}，type 必填且固定为 \"text\"",
+                          "items": {
+                            "properties": {
+                              "text": {
+                                "description": "文本内容，如：\"待办事项\"",
+                                "type": "string"
+                              },
+                              "type": {
+                                "description": "必填，固定值：\"text\"。缺省或传其他值会报 22015 错误。完整格式：{\"text\":\"内容\",\"type\":\"text\"}",
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "url_value": {
+                      "description": "超链接类型的值列表，用于超链接字段。items 每项格式：{\"text\":\"显示文本\",\"type\":\"url\",\"link\":\"https://...\"}",
+                      "properties": {
+                        "items": {
+                          "description": "超链接值数组",
+                          "items": {
+                            "properties": {
+                              "link": {
+                                "description": "超链接",
+                                "type": "string"
+                              },
+                              "text": {
+                                "description": "内容",
+                                "type": "string"
+                              },
+                              "type": {
+                                "description": "类型: url",
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "record_id": {
+                "description": "记录 ID",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "sheet_id": {
+          "description": "工作表ID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_id",
+        "sheet_id",
+        "records"
+      ],
+      "type": "object"
+    }
+  }
+}

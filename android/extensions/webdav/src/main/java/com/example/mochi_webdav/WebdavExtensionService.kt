@@ -5,12 +5,12 @@ import android.content.Intent
 import android.os.IBinder
 import android.os.RemoteException
 import android.util.Log
+import com.example.mochi_extension.BundledExtensionTools
 import com.example.mochi_extension.ExtensionApiValidator
 import com.example.mochi_extension.ExtensionConnectionState
 import com.example.mochi_extension.ExtensionConnectionStatus
 import com.example.mochi_extension.ExtensionExecutionContext
 import com.example.mochi_extension.ExtensionMetadata
-import com.example.mochi_extension.ExtensionRiskLevel
 import com.example.mochi_extension.ExtensionToolDefinition
 import com.example.mochi_extension.ExtensionToolRequest
 import com.example.mochi_extension.ExtensionToolResult
@@ -332,25 +332,6 @@ private fun JsonObject.flag(name: String): Boolean {
     return (value as JsonPrimitive).booleanOrNull == true
 }
 
-internal val WEBDAV_TOOLS = listOf(
-    ExtensionToolDefinition("webdav_list",
-        "List scoped WebDAV files or search file names. Recursive search is bounded; report truncation, not exhaustive results.",
-        """{"type":"object","properties":{"path":{"type":"string","maxLength":2048},"query":{"type":"string","maxLength":128},"recursive":{"type":"boolean"},"offset":{"type":"integer","minimum":0,"maximum":1000,"description":"Non-recursive pages only; use next_offset from the preceding response. Each page is a fresh listing."}},"additionalProperties":false}""",
-        ExtensionRiskLevel.READ, true),
-    ExtensionToolDefinition("webdav_read",
-        "Read a scoped UTF-8 text file up to 32 KiB, or metadata_only for any file/folder and its ETag. Binary bytes never enter model context.",
-        """{"type":"object","properties":{"path":{"type":"string","maxLength":2048},"metadata_only":{"type":"boolean"}},"required":["path"],"additionalProperties":false}""",
-        ExtensionRiskLevel.READ, true),
-    ExtensionToolDefinition("webdav_write",
-        "Create or update a UTF-8 text file after explicit user intent (confirmed=true). Omit expected_etag only for create; updates require the strong ETag read earlier. Never retry an uncertain write.",
-        """{"type":"object","properties":{"path":{"type":"string","maxLength":2048},"content":{"type":"string","maxLength":32768},"expected_etag":{"type":"string","maxLength":256},"confirmed":{"type":"boolean"}},"required":["path","content","confirmed"],"additionalProperties":false}""",
-        ExtensionRiskLevel.WRITE, false),
-    ExtensionToolDefinition("webdav_manage",
-        "Create a directory, copy, move, or delete within the configured root. Requires explicit user intent and confirmed=true. Existing resources require their strong expected_etag; folders additionally require recursive=true. Copy/move never overwrite. Root mutation is forbidden.",
-        """{"type":"object","properties":{"action":{"type":"string","enum":["mkdir","copy","move","delete"]},"path":{"type":"string","maxLength":2048},"destination":{"type":"string","maxLength":2048},"expected_etag":{"type":"string","maxLength":256},"recursive":{"type":"boolean"},"confirmed":{"type":"boolean"}},"required":["action","path","confirmed"],"additionalProperties":false}""",
-        ExtensionRiskLevel.SENSITIVE, false),
-    ExtensionToolDefinition("webdav_transfer",
-        "List staged files; download up to 32 MiB for native Save to device; upload a file_id explicitly imported through the system picker; or forget a staged copy. No raw local paths/URIs/base64. Upload/forget require confirmed user intent. Existing uploads require expected_etag. Files expire after one hour.",
-        """{"type":"object","properties":{"action":{"type":"string","enum":["list","download","upload","forget"]},"path":{"type":"string","maxLength":2048},"file_id":{"type":"string","maxLength":36},"expected_etag":{"type":"string","maxLength":256},"confirmed":{"type":"boolean"}},"required":["action"],"additionalProperties":false}""",
-        ExtensionRiskLevel.SENSITIVE, false),
-)
+internal val WEBDAV_TOOLS by lazy {
+    BundledExtensionTools.load(MochiExtensionProtocol.WEBDAV_EXTENSION_ID)
+}

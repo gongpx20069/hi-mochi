@@ -1,0 +1,19 @@
+{
+  "type": "function",
+  "function": {
+    "name": "amap_get_poi",
+    "description": "Read Amap place or merchant details including available rating, average cost, hours, phone, tags, and photos.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "poi_id": {
+          "type": "string",
+          "description": "Amap POI ID from search results"
+        }
+      },
+      "required": [
+        "poi_id"
+      ]
+    }
+  }
+}

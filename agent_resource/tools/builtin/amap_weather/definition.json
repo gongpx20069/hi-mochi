@@ -1,0 +1,19 @@
+{
+  "type": "function",
+  "function": {
+    "name": "amap_weather",
+    "description": "Read Amap weather forecasts for an adcode.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "adcode": {
+          "type": "string",
+          "description": "Administrative region code"
+        }
+      },
+      "required": [
+        "adcode"
+      ]
+    }
+  }
+}

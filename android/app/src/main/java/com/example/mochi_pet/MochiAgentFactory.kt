@@ -35,14 +35,17 @@ import com.example.mochi_pet.core.navigation.NavigationDecision
 import com.example.mochi_pet.core.navigation.NavigationPolicy
 import com.example.mochi_pet.core.navigation.UiDirectiveSink
 import com.example.mochi_pet.core.location.CurrentLocationTool
+import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.core.schedule.ManageMochiScheduleTool
 import com.example.mochi_pet.core.skills.LoadSkillTool
 import com.example.mochi_pet.core.weather.CurrentWeather
 import com.example.mochi_pet.core.weather.CurrentWeatherTool
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
+import kotlinx.coroutines.withContext
 
 suspend fun MochiApplication.createAgentRunner(
     sink: UiDirectiveSink,
@@ -56,6 +59,7 @@ suspend fun MochiApplication.createAgentRunner(
     taskTitle: String = "Conversation",
     chatClient: OpenAiChatClient = openAiChatClient,
 ): AgentRunner {
+    withContext(Dispatchers.IO) { AgentResources.catalog.preloadToolDefinitions() }
     val owner = currentCoroutineContext().job
     val diagnosticLogger = taskDiagnosticLogger(taskScheduleId, taskTitle, owner)
     val navigationPolicy = NavigationPolicy()
@@ -132,10 +136,9 @@ suspend fun MochiApplication.createAgentRunner(
             },
         )
     }
-    val modelTools = englishToolSchemas.prepare(tools)
     return AgentOrchestrator(
         chatClient = chatClient,
-        toolRegistry = ToolRegistry(modelTools, ::availableAgentToolNames) { isAgentToolAvailable(it) },
+        toolRegistry = ToolRegistry(tools, ::availableAgentToolNames, englishToolSchemas::prepareSchema) { isAgentToolAvailable(it) },
         navigationPolicy = navigationPolicy,
         uiDirectiveSink = recordingSink,
         appliedNavigationDecision = { appliedNavigation },
@@ -159,7 +162,9 @@ suspend fun MochiApplication.createAgentRunner(
                     )
                 },
             )
-            ToolRegistry(modelTools + DelegateAgentTool(coordinator), ::availableAgentToolNames) { isAgentToolAvailable(it) }
+            ToolRegistry(tools + DelegateAgentTool(coordinator), ::availableAgentToolNames, englishToolSchemas::prepareSchema) {
+                isAgentToolAvailable(it)
+            }
         },
         pipelineObserver = observer,
         diagnosticLogger = diagnosticLogger,
@@ -187,6 +192,7 @@ private suspend fun MochiApplication.executeSubagent(
     taskScheduleId: String?,
     owner: Job,
 ): String {
+    withContext(Dispatchers.IO) { AgentResources.catalog.preloadToolDefinitions() }
     val tools = mutableListOf<AgentTool>()
     if (includeBrowser) {
         tools += if (includeBrowserInteractions) {
@@ -217,7 +223,6 @@ private suspend fun MochiApplication.executeSubagent(
         )
     }
 
-    val modelTools = englishToolSchemas.prepare(enabledTools)
     parentObserver.onStage(AgentPipelineStage.SUBAGENT, type.displayName)
     agentBrowserRuntime.setActor(type.displayName)
     return try {
@@ -235,7 +240,9 @@ private suspend fun MochiApplication.executeSubagent(
         }
         AgentOrchestrator(
             chatClient = openAiChatClient,
-            toolRegistry = ToolRegistry(modelTools, ::availableAgentToolNames) { isAgentToolAvailable(it) },
+            toolRegistry = ToolRegistry(enabledTools, ::availableAgentToolNames, englishToolSchemas::prepareSchema) {
+                isAgentToolAvailable(it)
+            },
             navigationPolicy = NavigationPolicy(),
             uiDirectiveSink = UiDirectiveSink { },
             skillCatalogProvider = { availableSkills },

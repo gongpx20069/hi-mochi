@@ -314,6 +314,11 @@ class MochiApplication : Application() {
                 providerSettingsRepository.loadRuntimeConfig()
             },
             cacheDirectory = File(cacheDir, "english-tool-schemas"),
+            bundledAnnotations = { schema ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.example.mochi_pet.core.resources.AgentResources.catalog.englishAnnotations(schema)
+                }
+            },
         )
     }
 

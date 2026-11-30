@@ -5,11 +5,11 @@ import android.content.Intent
 import android.os.IBinder
 import android.os.RemoteException
 import android.util.Log
+import com.example.mochi_extension.BundledExtensionTools
 import com.example.mochi_extension.ExtensionApiValidator
 import com.example.mochi_extension.ExtensionConnectionState
 import com.example.mochi_extension.ExtensionConnectionStatus
 import com.example.mochi_extension.ExtensionMetadata
-import com.example.mochi_extension.ExtensionRiskLevel
 import com.example.mochi_extension.ExtensionToolDefinition
 import com.example.mochi_extension.ExtensionToolRequest
 import com.example.mochi_extension.ExtensionToolResult
@@ -175,20 +175,6 @@ class TermuxExtensionService : Service() {
     }
 }
 
-internal val TERMUX_TOOLS = listOf(
-    ExtensionToolDefinition(
-        "termux_exec",
-        "Run an unrestricted non-interactive shell command in Termux. Connected and enabled tools " +
-            "execute automatically for conversations, scheduled agents and subagents without per-call approval. " +
-            "Returns a task ID, not completion. Use termux_task to inspect it. Output goes to the model Provider.",
-        """{"type":"object","properties":{"command":{"type":"string","maxLength":16384},"workdir":{"type":"string","description":"Absolute directory; defaults to Termux HOME."},"timeout_seconds":{"type":"integer","minimum":1,"maximum":1800,"default":120}},"required":["command"],"additionalProperties":false}""",
-        ExtensionRiskLevel.SENSITIVE, true,
-    ),
-    ExtensionToolDefinition(
-        "termux_task",
-        "List submitted tasks, read bounded output, stop a task, or forget a completed task. " +
-            "Never rerun an uncertain command. Stopping may not stop detached descendants.",
-        """{"type":"object","properties":{"action":{"type":"string","enum":["list","read","stop","forget"]},"task_id":{"type":"string"}},"required":["action"],"additionalProperties":false}""",
-        ExtensionRiskLevel.SENSITIVE, true,
-    ),
-)
+internal val TERMUX_TOOLS by lazy {
+    BundledExtensionTools.load(MochiExtensionProtocol.TERMUX_EXTENSION_ID)
+}

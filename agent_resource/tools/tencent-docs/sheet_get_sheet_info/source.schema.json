@@ -1,0 +1,19 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_sheet_get_sheet_info",
+    "description": "Use the Tencent Docs sheet get sheet info operation.",
+    "parameters": {
+      "properties": {
+        "file_id": {
+          "description": "在线表格唯一标识",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_id"
+      ],
+      "type": "object"
+    }
+  }
+}

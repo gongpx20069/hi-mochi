@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "tencent_docs_smartsheet_list_fields",
+  "source_sha256": "21346ab9b975f60159d146e1a4210cbb590931b8c2c47d07005bc3e73dcdf129",
+  "translations": {
+    "/function/parameters/properties/field_ids/description": "An array of field IDs",
+    "/function/parameters/properties/field_titles/description": "An array of field titles",
+    "/function/parameters/properties/file_id/description": "The unique identifier of the smart spreadsheet document",
+    "/function/parameters/properties/limit/description": "Page size, specifying how many records to return per page. When this parameter is omitted or set to 0, 100 fields are returned at once if the total exceeds 100; all fields are returned if the total is less than 100. The maximum value of limit is 100.",
+    "/function/parameters/properties/offset/description": "Offset, with an initial value of 0",
+    "/function/parameters/properties/sheet_id/description": "Worksheet ID",
+    "/function/parameters/properties/view_id/description": "View ID. Determines the column order of the returned fields; selection.viewId must be passed when there is a user selection. When omitted, fields are ordered according to the first public view."
+  }
+}

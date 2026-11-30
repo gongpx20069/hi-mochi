@@ -1,0 +1,35 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_smartcanvas_read",
+    "description": "Read a Smart Canvas page as MDX with block IDs and pagination; use before editing and to verify writes.",
+    "parameters": {
+      "properties": {
+        "file_id": {
+          "description": "智能文档的唯一标识符",
+          "type": "string"
+        },
+        "format": {
+          "description": "输出格式。空/mdx（默认）返回MDX文本；blocks返回原始Block结构（id/type/parent_id/children/props），仅需要分析Block结构时使用，token消耗比mdx大",
+          "type": "string"
+        },
+        "next_token": {
+          "description": "分页游标，首次请求为空，后续请求传入上次返回的next_token",
+          "type": "string"
+        },
+        "page_id": {
+          "description": "要读取的页面ID，为空时自动获取文档的第一个页面",
+          "type": "string"
+        },
+        "size": {
+          "description": "每页返回的子节点数量；size 小于等于 0 或大于 20 时，服务端统一按 20 处理",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "file_id"
+      ],
+      "type": "object"
+    }
+  }
+}

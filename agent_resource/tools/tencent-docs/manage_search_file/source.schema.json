@@ -1,0 +1,114 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_manage_search_file",
+    "description": "Search Tencent Docs files by title or content.",
+    "parameters": {
+      "properties": {
+        "asc": {
+          "description": "是否升序排列，默认 false 即降序（最新在前）",
+          "type": "boolean"
+        },
+        "disable_ai_search": {
+          "description": "是否禁用 AI 搜索，true-仅执行普通搜索（响应更快），默认 false 即在满足条件时追加 AI 搜索结果",
+          "type": "boolean"
+        },
+        "file_types": {
+          "description": "文档类型过滤，多个类型取并集，不传则不过滤。可选值：doc-在线文档，sheet-在线表格，slide-在线幻灯片，form-收集表，pdf-PDF，smartcanvas-智能文档，smartsheet-智能表格，mind-思维导图，flowchart-流程图，board-白板，ofd-OFD，word-Word 类文件（doc/docx/wps 等），excel-Excel 类文件（xls/xlsx/csv 等），ppt-PPT 类文件（ppt/pptx/dps 等）",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "folder_id": {
+          "description": "文件夹ID，传入时只在该文件夹及其各级子文件夹内搜索；不能与 list_type、only_space 同时使用",
+          "type": "string"
+        },
+        "from": {
+          "description": "分页起始条目编号，从 0 开始，默认 0；翻页时传入上一次响应返回的 next",
+          "type": "integer"
+        },
+        "list_type": {
+          "description": "限定搜索的列表范围：my_doc-我的文档，recent-最近浏览，collaboration-共享空间，不传则不限定",
+          "enum": [
+            "my_doc",
+            "recent",
+            "collaboration"
+          ],
+          "type": "string"
+        },
+        "need_space_folder": {
+          "description": "是否在结果中包含空间文件夹，默认 false",
+          "type": "boolean"
+        },
+        "only_folder": {
+          "description": "是否仅搜索文件夹，true-仅返回文件夹，默认 false 不过滤",
+          "type": "boolean"
+        },
+        "only_link": {
+          "description": "是否仅搜索快捷方式（链接），true-仅返回快捷方式，默认 false 不过滤",
+          "type": "boolean"
+        },
+        "only_space": {
+          "description": "是否仅搜索协作空间内的文档，true-仅搜索协作空间，默认 false 不过滤",
+          "type": "boolean"
+        },
+        "owner_filter": {
+          "description": "所有者过滤：self-仅我拥有的文档，others-仅他人拥有的文档，不传则不过滤",
+          "enum": [
+            "self",
+            "others"
+          ],
+          "type": "string"
+        },
+        "range_by": {
+          "description": "时间范围过滤所使用的时间字段：access_time-访问时间，modify_time-修改时间（默认），create_time-创建时间；仅在传入 time_begin 或 time_end 时生效",
+          "enum": [
+            "access_time",
+            "modify_time",
+            "create_time"
+          ],
+          "type": "string"
+        },
+        "search_key": {
+          "description": "搜索关键字",
+          "type": "string"
+        },
+        "search_type": {
+          "description": "关键字匹配方式：title-按文档标题匹配（默认），owner_nick-按所有者昵称匹配，content-按正文内容匹配（需 VIP 或专业版）",
+          "enum": [
+            "title",
+            "owner_nick",
+            "content"
+          ],
+          "type": "string"
+        },
+        "size": {
+          "description": "单次返回条目数，取值 1~50，不传或传 0 时默认 20",
+          "type": "integer"
+        },
+        "sort_by": {
+          "description": "排序字段：access_time-访问时间，modify_time-修改时间（默认），create_time-创建时间",
+          "enum": [
+            "access_time",
+            "modify_time",
+            "create_time"
+          ],
+          "type": "string"
+        },
+        "time_begin": {
+          "description": "时间范围起点，毫秒级 Unix 时间戳，闭区间；不传或传 0 表示不限制起点",
+          "type": "integer"
+        },
+        "time_end": {
+          "description": "时间范围终点，毫秒级 Unix 时间戳，闭区间，须不小于 time_begin；不传或传 0 表示不限制终点",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "search_key"
+      ],
+      "type": "object"
+    }
+  }
+}

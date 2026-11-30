@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "name": "tencent_docs_smartcanvas_get_top_level_pages",
+  "source_sha256": "e9e12ca006e38075f5919851bcb44cf55d26cb14039d3690f84d2d0dd6e5e675",
+  "translations": {
+    "/function/parameters/properties/file_id/description": "The unique identifier of the smart document."
+  }
+}

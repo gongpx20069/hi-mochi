@@ -76,6 +76,13 @@ android {
     bundle { language { enableSplit = false } }
     buildFeatures { compose = true }
     testOptions { unitTests.isIncludeAndroidResources = true }
+    sourceSets.getByName("test").resources.srcDir(
+        project(":extension-api").layout.buildDirectory.dir("generated/extensionToolResources").get().asFile,
+    )
+}
+
+tasks.matching { it.name.startsWith("process") && it.name.endsWith("UnitTestJavaRes") }.configureEach {
+    dependsOn(":extension-api:generateExtensionToolAssets")
 }
 
 kotlin {

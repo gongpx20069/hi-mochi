@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "tencent_docs_sheet_get_cell_data",
+  "source_sha256": "f09c8e7ad9d5042cb28740639c073a4ea93017dd12191eac9939fd22cd3fac6f",
+  "translations": {
+    "/function/parameters/properties/end_col/description": "End column index",
+    "/function/parameters/properties/end_row/description": "End row index",
+    "/function/parameters/properties/file_id/description": "Unique identifier of the online spreadsheet",
+    "/function/parameters/properties/include_formula/description": "When true, returns both calculated values and formula source strings (values and formulas in one request). Only effective when return_csv=false.",
+    "/function/parameters/properties/return_csv/description": "Whether to return data in CSV format. When true, returns csv_data; when false, returns structured cells data.",
+    "/function/parameters/properties/sheet_id/description": "Sheet ID (required)",
+    "/function/parameters/properties/start_col/description": "Starting column index (0-based)",
+    "/function/parameters/properties/start_row/description": "Starting row index (0-based)"
+  }
+}

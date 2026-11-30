@@ -1,0 +1,87 @@
+{
+  "type": "function",
+  "function": {
+    "name": "navigate_mochi_ui",
+    "description": "Navigate Mochi's own UI after resolving conversational intent. enter_focus and exit_focus explicitly set (never toggle) Focus mode and require reason=explicit_ui_request. Enter preserves the current Home presentation, or opens Home from another page; exit preserves the current page. end_voice_session also requires reason=explicit_ui_request and accepts no planner arguments. Use it when the user asks to finish talking or stop follow-up listening, not for quoted or negated requests. It lets the current reply finish but prevents automatic follow-up STT for this interaction only, without changing the screen, Focus or wake-word settings. Returning from an external app uses app_navigate return, not this Tool: preserve Mochi's existing screen and Focus state.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "operate": {
+          "type": "string",
+          "enum": [
+            "end_voice_session",
+            "enter_focus",
+            "exit_focus",
+            "show_face",
+            "show_date_time",
+            "show_weather",
+            "show_conversation",
+            "show_schedule_results",
+            "show_settings",
+            "show_today",
+            "show_calendar_month",
+            "show_calendar_day",
+            "show_todo"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "current_time_date",
+            "current_weather",
+            "today_planner",
+            "other_date",
+            "todo_list",
+            "item_mutation",
+            "explicit_ui_request",
+            "generic_knowledge"
+          ]
+        },
+        "date": {
+          "type": "string",
+          "description": "ISO local date"
+        },
+        "month": {
+          "type": "string",
+          "description": "Year-month as YYYY-MM"
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "time",
+            "date",
+            "weather",
+            "agenda",
+            "events",
+            "todos"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "completed"
+          ]
+        },
+        "schedule_id": {
+          "type": "string",
+          "description": "Schedule ID for show_schedule_results"
+        },
+        "run_id": {
+          "type": "string",
+          "description": "Optional exact execution ID"
+        },
+        "highlight_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "operate",
+        "reason"
+      ]
+    }
+  }
+}

@@ -1,5 +1,6 @@
 package com.example.mochi_pet.core.agent
 
+import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.core.agent.llm.OpenAiChatContentPart
 import com.example.mochi_pet.core.agent.llm.OpenAiChatClient
 import com.example.mochi_pet.core.agent.llm.OpenAiChatMessage
@@ -12,13 +13,11 @@ import com.example.mochi_pet.core.agent.tool.ToolErrorCode
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.agent.tool.ToolInputException
 import com.example.mochi_pet.core.agent.tool.ToolResultEnvelope
-import com.example.mochi_pet.core.agent.tool.functionToolSchema
 import com.example.mochi_pet.core.agent.tool.optionalBoolean
 import java.util.Base64
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -254,58 +253,7 @@ class DelegateAgentTool(
 ) : AgentTool {
     override val name: String = "delegate_agent"
 
-    override val schema: JsonObject = functionToolSchema(
-        name = name,
-        description =
-            "Run exactly one serial Mochi subagent and return its isolated " +
-                "result. Use researcher for evidence collection. Use analyst " +
-                "when research also needs calculations or comparison.",
-        properties = buildJsonObject {
-            put(
-                "agent",
-                buildJsonObject {
-                    put("type", "string")
-                    put(
-                        "enum",
-                        kotlinx.serialization.json.JsonArray(
-                            listOf(
-                                JsonPrimitive("researcher"),
-                                JsonPrimitive("analyst"),
-                            ),
-                        ),
-                    )
-                    put(
-                        "description",
-                        "Subagent type: researcher or analyst",
-                    )
-                },
-            )
-            put(
-                "task",
-                buildJsonObject {
-                    put("type", "string")
-                    put(
-                        "description",
-                        "Self-contained task with required scope and output",
-                    )
-                },
-            )
-            put(
-                "include_image",
-                buildJsonObject {
-                    put("type", "boolean")
-                    put(
-                        "description",
-                        "Set true only when the delegated task must analyze " +
-                            "the validated camera image already returned in " +
-                            "this run. The image can be handed to one " +
-                            "Subagent only.",
-                    )
-                },
-            )
-        },
-        required = listOf("agent", "task"),
-    )
+    override val schema: JsonObject = AgentResources.toolDefinition(name)
 
     override suspend fun execute(
         arguments: JsonObject,

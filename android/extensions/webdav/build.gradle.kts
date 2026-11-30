@@ -50,12 +50,19 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED") }
     }
+    sourceSets.getByName("test").resources.srcDir(
+        project(":extension-api").layout.buildDirectory.dir("generated/extensionToolResources").get().asFile,
+    )
     lint {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
         informational += "GradleDependency"
     }
+}
+
+tasks.matching { it.name.startsWith("process") && it.name.endsWith("UnitTestJavaRes") }.configureEach {
+    dependsOn(":extension-api:generateExtensionToolAssets")
 }
 
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }

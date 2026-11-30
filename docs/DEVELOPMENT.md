@@ -7,6 +7,7 @@ defined by the documents linked from [`docs/README.md`](README.md).
 
 ```text
 android/   Kotlin applications, shared extension API, and Gradle wrapper
+agent_resource/  Reviewable Skill packages and Tool definition/translation resources
 docs/      Product, architecture, delivery, and development documentation
 AGENTS.md  Harness entry point and documentation routing
 README.md  User-facing project introduction
@@ -131,6 +132,41 @@ separate acceptance work. The workflow and its emulator setup are in
 
 For a narrow iteration, run the smallest affected Gradle test or compile task
 before returning to the full gates.
+
+### Bundled Agent resources
+
+Edit `agent_resource/skills/<name>/SKILL.md` or
+`agent_resource/tools/<provider>/...` directly; do not edit generated assets.
+Skill frontmatter contains standard `name`, `description` and string-valued
+`metadata.mochi-*` fields. Bundled metadata uses JSON-quoted scalar strings,
+which are valid YAML, with two-space indentation beneath `metadata`.
+Dependency lists are space-separated Tool names; empty optional lists use `""`.
+The original stable IDs and legacy IDs preserve existing Room preferences.
+
+`:app:generateAgentResources` validates identities, metadata, English Skill
+text, relative references, path safety and resource sizes, then packages the
+files and generated content-hash index into APK assets. Native Tool executors
+load their definitions by exact name; updating JSON does not implement a new
+executor or grant permission. Static source files use UTF-8/LF without trailing
+whitespace. Resource loading is covered by `SkillResourcesTest`; native Tool
+schemas, persisted Skill settings and discovery retain their existing suites.
+
+First-party extension definitions share
+`agent_resource/tools/extensions/<id>/definitions.json`. The shared API's
+`generateExtensionToolAssets` task and variant-specific counterparts package
+only those descriptors under `assets/extension_tools/`, separate from the
+host's indexed resources. `BundledExtensionToolsTest` checks their typed
+contracts and English annotations. `AgentResourceSmokeTest` in the API 29/35
+CI suite checks actual APK resources and runtime loading, not just JVM fixtures.
+Generated-asset tasks must write to the output directory supplied by AGP;
+successful JVM resource loading alone does not prove APK packaging.
+
+`BundledAnnotationsDiagnosticTest#exportExistingTencentAnnotationCacheOnly`
+is opt-in (`mochiExportBundledEnglish=true`) and excluded from CI smoke.
+It exports only enabled Tencent public Tool schemas and existing cached English
+annotations for maintaining bundled resources. Missing cache entries fail;
+it does not translate, invoke business Tools, export credentials or change cache.
+Run it only with authorization on a matching signed instrumentation build.
 
 Memory retrieval regression sources and diagnostic instructions are owned by
 [Memory design](architecture/MEMORY_DESIGN.md#2-diagnostics-and-verification).
@@ -511,7 +547,7 @@ under both variants for the fixture to pass. It records no URLs, IP addresses,
 headers beyond encoding categories, keys, prompts, output text or Tool arguments.
 This diagnostic consumes model quota and is never part of CI.
 `byteCountersDistinguishCompressedAndDecodedBodies` checks the counters against
-synthetic gzip data without a provider. Current observations are summarized in
+synthetic gzip data without a provider. Production transport behavior is described in
 [Technical design](architecture/TECHNICAL.md#transport-observations).
 
 `core.agent.PreparationDiagnosticTest#inspectAndReplayEnglishPreparation`

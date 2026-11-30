@@ -105,6 +105,10 @@ class BaseToolSchemasTest {
             put("totals", totals)
             put("tools", JsonArray(rows))
             put("chat_schemas", JsonArray(chatSchemas))
+            put("map_schemas", JsonArray(com.example.mochi_pet.core.maps.amapMapTools(
+                com.example.mochi_pet.core.maps.AmapMapsClient(),
+                com.example.mochi_pet.core.maps.AmapCredentials("non-secret-unused-fixture"),
+            ).map(AgentTool::schema)))
         }
         System.getProperty("mochi.schemaReport")?.let { File(it).writeText(report.toString()) }
         println("SCHEMA_SIZE_TOTALS=$totals")

@@ -1,0 +1,59 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_manage_create_file",
+    "description": "Use the Tencent Docs manage create file operation.",
+    "parameters": {
+      "properties": {
+        "file_type": {
+          "description": "文件类型，个人首页支持:doc-在线文档，sheet-在线表格，form-收集表，slide-幻灯片，mind-思维导图，flowchart-流程图，smartsheet-智能表格, smartcanvas-智能文档，board-白板，folder-文件夹。空间内创建文件 支持所有类型，其中wikilink-空间链接",
+          "enum": [
+            "doc",
+            "sheet",
+            "slide",
+            "form",
+            "mind",
+            "flowchart",
+            "smartsheet",
+            "smartcanvas",
+            "board",
+            "folder",
+            "wikilink"
+          ],
+          "type": "string"
+        },
+        "link_node": {
+          "description": "空间链接节点配置信息。仅当传入 space_id 且 file_type=wikilink 时必填，且 link_url 不能为空；个人首页不支持 wikilink",
+          "properties": {
+            "link_description": {
+              "description": "链接描述",
+              "type": "string"
+            },
+            "link_url": {
+              "description": "链接地址",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "parent_id": {
+          "description": "父节点ID。不传space_id时表示个人文件夹唯一标识；传入space_id时表示空间父节点ID；parent_id为空则在个人首页或空间的根路径创建",
+          "type": "string"
+        },
+        "space_id": {
+          "description": "知识库空间ID，传入时在空间中创建节点，不传时在个人首页中创建文件",
+          "type": "string"
+        },
+        "title": {
+          "description": "文件标题,长度不超过36字符",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "file_type"
+      ],
+      "type": "object"
+    }
+  }
+}

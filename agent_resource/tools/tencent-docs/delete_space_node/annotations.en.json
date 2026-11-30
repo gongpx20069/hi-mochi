@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "tencent_docs_delete_space_node",
+  "source_sha256": "7b0c5624710bd7549b4971a38ec130379238e9242c34a39306d017e437aa3cae",
+  "translations": {
+    "/function/parameters/properties/node_id/description": "ID of the node to delete",
+    "/function/parameters/properties/remove_type/description": "Deletion type: current (default) deletes only the current node, and its child nodes are automatically attached to the parent node; all deletes the current node and all its child nodes. Use with caution: this recursively deletes all child nodes.",
+    "/function/parameters/properties/space_id/description": "Space ID"
+  }
+}

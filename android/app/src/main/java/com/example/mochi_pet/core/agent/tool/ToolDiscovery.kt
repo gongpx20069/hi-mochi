@@ -1,5 +1,6 @@
 package com.example.mochi_pet.core.agent.tool
 
+import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.core.skills.MochiSkill
 import com.example.mochi_pet.core.skills.isValidSkillName
 import com.example.mochi_pet.core.skills.resolveTools
@@ -31,36 +32,7 @@ object ToolDisclosurePolicy {
         "run_sandboxed_javascript", "delegate_agent",
     )
 
-    val searchSchema = functionToolSchema(
-        name = SEARCH_NAME,
-        description = "Find this actor's available tools, without executing them. Query in English by service, " +
-            "operation and object, or exact tool name; translate the user's wording first. " +
-            "For capability searches within a known Skill, set skill_name. Complete definitions arrive in the NEXT request; " +
-            "do not call newly found tools in this response.",
-        properties = buildJsonObject {
-            put("query", buildJsonObject {
-                put("type", "string")
-                put("description", "English capability query (service, operation, object) or exact tool name, not just the user's topic.")
-                put("minLength", 1)
-                put("maxLength", 512)
-            })
-            put("limit", buildJsonObject {
-                put("type", "integer")
-                put("minimum", 1)
-                put("maximum", 8)
-                put("description", "Maximum matching tools to load; default 5.")
-            })
-            put("skill_name", buildJsonObject {
-                put("type", "string")
-                put("description", "Optional exact Skill name from Available Skills (same as load_skill), to narrow capability searches. " +
-                    "Omit for exact Tool-name lookups or cross-Skill/unknown workflows. No global fallback. " +
-                    "Does not require load_skill.")
-                put("minLength", 1)
-                put("maxLength", 64)
-            })
-        },
-        required = listOf("query"),
-    )
+    val searchSchema: JsonObject by lazy { AgentResources.toolDefinition(SEARCH_NAME) }
 
     fun arrayBytes(schemas: List<JsonObject>): Int =
         JsonArray(schemas).toString().toByteArray(Charsets.UTF_8).size
@@ -76,10 +48,9 @@ class ToolDiscovery(
     private val skillProvider: suspend (String) -> MochiSkill? = { null },
 ) {
     private val loaded = registry.names.intersect(baseNames).toMutableSet()
-    private val index = ToolSearchIndex(registry.schemas)
-    private val descriptions = registry.schemas.associate { schema ->
-        schemaName(schema) to schema.getValue("function").jsonObject["description"]?.jsonPrimitive?.content.orEmpty()
-    }
+    private val prepared = mutableMapOf<String, JsonObject>()
+    private var metadata: List<JsonObject>? = null
+    private var index: ToolSearchIndex? = null
     private val searchRegistry = ToolRegistry(listOf(object : AgentTool {
         override val name = ToolDisclosurePolicy.SEARCH_NAME
         override val schema = ToolDisclosurePolicy.searchSchema
@@ -97,7 +68,12 @@ class ToolDiscovery(
         val available = registry.availableSchemas()
         val availableNames = available.mapTo(mutableSetOf(), ::schemaName)
         loaded.retainAll(availableNames)
-        val visible = available.filter { schemaName(it) in loaded } + ToolDisclosurePolicy.searchSchema
+        val needsPreparation = loaded.any { it !in prepared }
+        val selected = available.filter { schemaName(it) in loaded }.map { prepare(it) }
+        val live = if (needsPreparation) registry.availableSchemas().mapTo(mutableSetOf(), ::schemaName) else availableNames
+        currentCoroutineContext().ensureActive()
+        loaded.retainAll(live)
+        val visible = selected.filter { schemaName(it) in loaded } + ToolDisclosurePolicy.searchSchema
         check(ToolDisclosurePolicy.budgetBytes(visible) <= maxVisibleBytes) {
             "Base Tool definitions exceed the model-visible schema budget"
         }
@@ -120,13 +96,54 @@ class ToolDiscovery(
                 "Tool was not supplied in this model request. Use tool_search and wait for the next round.",
             )
         }
-        return if (name == ToolDisclosurePolicy.SEARCH_NAME) {
-            searchRegistry.execute(name, argumentsJson, context)
-        } else {
-            registry.execute(name, argumentsJson, context.copy(
-                toolDirectory = if (name == "load_skill") ToolDirectorySnapshot(descriptions, suppliedNames) else null,
-            ))
+        return try {
+            if (name == ToolDisclosurePolicy.SEARCH_NAME) {
+                searchRegistry.execute(name, argumentsJson, context)
+            } else {
+                registry.execute(name, argumentsJson, context.copy(
+                    toolDirectory = if (name == "load_skill") ToolDirectorySnapshot(
+                        discoveryMetadata().associate { schema ->
+                            schemaName(schema) to schema.getValue("function").jsonObject
+                                .getValue("description").jsonPrimitive.content
+                        },
+                        suppliedNames,
+                    ) else null,
+                ))
+            }
+        } catch (_: ToolSchemaTranslationException) {
+            ToolResultEnvelope.error(
+                ToolErrorCode.PROVIDER_ERROR,
+                "English Tool schema preparation failed. Retry discovery; no partial definitions were loaded.",
+            )
         }
+    }
+
+    private suspend fun prepare(source: JsonObject): JsonObject {
+        val name = schemaName(source)
+        prepared[name]?.let { return it }
+        return prepareChecked(source).also { prepared[name] = it }
+    }
+
+    private suspend fun prepareChecked(source: JsonObject): JsonObject =
+        registry.prepareSchema(source).also {
+            currentCoroutineContext().ensureActive()
+            if (schemaName(it) != schemaName(source)) {
+                throw ToolSchemaTranslationException("Prepared Tool name changed")
+            }
+            ToolSchemaLanguage.requireEnglish(it)
+        }
+
+    private suspend fun discoveryMetadata(): List<JsonObject> {
+        metadata?.let { return it }
+        // Index and Skill directories need only names/descriptions, never parameter annotations.
+        val descriptions = registry.schemas.map { source ->
+            val description = source.getValue("function").jsonObject["description"]?.jsonPrimitive?.content.orEmpty()
+            val schema = functionToolSchema(schemaName(source), description, JsonObject(emptyMap()), emptyList())
+            if (ToolSchemaLanguage.isEnglishText(description)) schema else prepareChecked(schema)
+        }
+        currentCoroutineContext().ensureActive()
+        metadata = descriptions
+        return descriptions
     }
 
     private suspend fun search(arguments: JsonObject): ToolResultEnvelope {
@@ -158,7 +175,8 @@ class ToolDiscovery(
             skillName?.let { put("skill_name", it) }
             put("candidate_count", candidates.size)
         }
-        val ranked = index.search(query, candidates)
+        val searchIndex = index ?: ToolSearchIndex(discoveryMetadata()).also { index = it }
+        val ranked = searchIndex.search(query, candidates)
         if (ranked.isEmpty()) {
             return ToolResultEnvelope.error(
                 ToolErrorCode.NOT_FOUND,
@@ -169,10 +187,10 @@ class ToolDiscovery(
         val selected = mutableListOf<JsonObject>()
         val omitted = mutableListOf<JsonObject>()
         var bytes = ToolDisclosurePolicy.budgetBytes(
-            available.filterKeys { it in loaded }.values.toList() + ToolDisclosurePolicy.searchSchema,
+            available.filterKeys { it in loaded }.values.map { prepare(it) } + ToolDisclosurePolicy.searchSchema,
         )
         for (name in ranked.take(limit)) {
-            val schema = available.getValue(name)
+            val schema = prepare(available.getValue(name))
             val schemaBytes = schema.toString().toByteArray(Charsets.UTF_8).size
             val additionalBytes = if (name in loaded) 0 else schemaBytes + 3
             if (bytes + additionalBytes > maxVisibleBytes) {
@@ -182,10 +200,11 @@ class ToolDiscovery(
                 bytes += additionalBytes
             }
         }
-        // Recheck after suspending availability reads before publishing any selection.
+        // Preparation can suspend for translation; do not publish a revoked Tool or stale Skill.
+        val liveSkill = skillName?.let { skillProvider(it) }
         val live = registry.availableSchemas().mapTo(mutableSetOf(), ::schemaName)
         if (skillName != null &&
-            (skillProvider(skillName) != skill || skill?.resolveTools(live) != resolution)
+            (liveSkill != skill || skill?.resolveTools(live) != resolution)
         ) {
             return ToolResultEnvelope.error(ToolErrorCode.STALE_REF, "Skill or its associated Tools changed during search; search again.")
         }

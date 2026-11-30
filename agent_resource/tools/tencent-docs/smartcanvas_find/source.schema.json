@@ -1,0 +1,24 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_smartcanvas_find",
+    "description": "Use the Tencent Docs smartcanvas find operation.",
+    "parameters": {
+      "properties": {
+        "file_id": {
+          "description": "智能文档的唯一标识符",
+          "type": "string"
+        },
+        "query": {
+          "description": "搜索文本，系统将在文档所有页面中搜索包含该文本的Block，返回匹配Block的ID和MDX内容",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_id",
+        "query"
+      ],
+      "type": "object"
+    }
+  }
+}

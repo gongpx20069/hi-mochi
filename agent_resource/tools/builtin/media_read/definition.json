@@ -1,0 +1,25 @@
+{
+  "type": "function",
+  "function": {
+    "name": "media_read",
+    "description": "Discover available Android music apps, player IDs, search modes, active sessions, tracks and local media volume. Use returned player/session IDs, never guess. If the intended app is ambiguous, ask the user. Only user-selected apps are exposed. With player_id, title and optional artist, wait for exact playing-song verification without sending a playback or navigation command.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "player_id": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "artist": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": []
+    }
+  }
+}

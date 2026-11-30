@@ -1,0 +1,35 @@
+{
+  "type": "function",
+  "function": {
+    "name": "load_skill",
+    "description": "Load an enabled Skill's instructions and related Tool directory, or one registered reference by resource_path. Use an exact available_skills name; read referenced resources only when needed and reuse prior results. Loading never executes scripts or enables tools.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "skill_name": {
+          "type": "string",
+          "description": "Exact enabled skill name"
+        },
+        "tool_cursor": {
+          "type": "string",
+          "description": "Optional next_tool_cursor from this Skill's result; returns only the next related-tool directory page.",
+          "maxLength": 74
+        },
+        "resource_path": {
+          "type": "string",
+          "description": "Optional relative path from this Skill's instructions or resources list, such as references/spreadsheets.md. Returns only that resource. Cannot be combined with tool_cursor.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "resource_cursor": {
+          "type": "string",
+          "description": "Optional next_resource_cursor from the same Skill resource; requires resource_path. Continue until no cursor remains.",
+          "maxLength": 74
+        }
+      },
+      "required": [
+        "skill_name"
+      ]
+    }
+  }
+}
