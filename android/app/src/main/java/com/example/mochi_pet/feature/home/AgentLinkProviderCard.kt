@@ -3,7 +3,9 @@ package com.example.mochi_pet.feature.home
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -101,10 +103,12 @@ fun AgentLinkProviderCard(
             CapabilityAction({ close(); onAction(AgentLinkUiAction.Manager) }, enabled = state.installed && !loading) { Text("Manage access") }
             TextButton({ close(); onAction(AgentLinkUiAction.Revoke) }, enabled = !loading) { Text("Revoke") }
         }
-        TextButton({ onAction(AgentLinkUiAction.Refresh) }, enabled = !loading) { Text("Refresh") }
-        if (!state.authorized) {
-            TextButton({ onAction(AgentLinkUiAction.SetupGuide) }, enabled = !loading) {
-                Text("Desktop Bridge setup")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton({ onAction(AgentLinkUiAction.Refresh) }, modifier = Modifier.heightIn(min = 48.dp), enabled = !loading) { Text("Refresh") }
+            if (!state.authorized) {
+                TextButton({ onAction(AgentLinkUiAction.SetupGuide) }, modifier = Modifier.heightIn(min = 48.dp), enabled = !loading) {
+                    Text("Desktop Bridge setup")
+                }
             }
         }
         TextButton(

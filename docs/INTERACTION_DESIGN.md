@@ -493,6 +493,9 @@ It reuses the same rounded surface, spacing, localized typography, and Tool rows
 as other providers. The three Tools start collapsed behind **Show tools (3)**;
 each expanded row shows a localized name and description plus its technical ID.
 Action buttons wrap on narrow screens without hiding authorization or chat actions.
+Refresh and the disconnected-state Desktop Bridge setup link share a compact
+wrapping action row, rather than separate full-height rows; touch targets stay
+at least 48 dp.
 Tap **Connect/Open AgentLink**, confirm the scoped native authorization page,
 then return through its Activity result. Cancellation does not connect.
 Enable the provider and desired workspace/chat/control switches, then enable

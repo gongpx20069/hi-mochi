@@ -7,12 +7,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -162,6 +166,43 @@ class AgentLinkProviderCardTest {
         compose.onNodeWithText("Show tools (3)").assertIsDisplayed()
         compose.onNodeWithText("Manage access").assertDoesNotExist()
         compose.onAllNodes(isToggleable()).assertCountEquals(0)
+    }
+
+    @Test
+    fun `refresh and setup share a compact row and wrap without losing touch targets`() {
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        val scale = mutableStateOf(1f)
+        val actions = mutableListOf<AgentLinkUiAction>()
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale.value)) {
+                MaterialTheme {
+                    Column(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
+                        AgentLinkProviderCard(AgentLinkState(), false, actions::add)
+                    }
+                }
+            }
+        }
+        for (fontScale in listOf(1f, 2f)) {
+            compose.runOnIdle { scale.value = fontScale }
+            val refresh = compose.onNodeWithText(localizeUiText("Refresh"))
+            val guide = compose.onNodeWithText(localizeUiText("Desktop Bridge setup"))
+            guide.performScrollTo()
+            val first = refresh.getUnclippedBoundsInRoot()
+            val second = guide.getUnclippedBoundsInRoot()
+            assertTrue(first.bottom - first.top >= 48.dp && second.bottom - second.top >= 48.dp)
+            assertTrue(first.right - first.left >= 48.dp && second.right - second.left >= 48.dp)
+            if (fontScale == 1f) {
+                assertEquals(first.top, second.top)
+                assertTrue(second.left - first.right <= 8.dp)
+            } else {
+                assertTrue(second.left >= first.right || second.top >= first.bottom)
+                if (second.top >= first.bottom) assertTrue(second.top - first.bottom <= 1.dp)
+            }
+            refresh.performScrollTo().performClick()
+            guide.performScrollTo().performClick()
+        }
+        assertEquals(listOf(AgentLinkUiAction.Refresh, AgentLinkUiAction.SetupGuide,
+            AgentLinkUiAction.Refresh, AgentLinkUiAction.SetupGuide), actions)
     }
 
     @Test
