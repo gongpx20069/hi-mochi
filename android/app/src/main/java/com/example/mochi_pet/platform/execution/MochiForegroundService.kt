@@ -1,4 +1,4 @@
-package com.example.mochi_pet.platform.wake
+package com.example.mochi_pet.platform.execution
 
 import android.Manifest
 import android.app.Notification
@@ -19,19 +19,45 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.os.PowerManager
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import androidx.core.net.toUri
 import com.example.mochi_pet.MainActivity
 import com.example.mochi_pet.MochiApplication
 import com.example.mochi_pet.R
 import com.example.mochi_pet.core.settings.AppLanguage
 import com.example.mochi_pet.core.wake.WakeCaptureStatus
+import com.example.mochi_pet.core.tasks.ExecutionNotice
+import com.example.mochi_pet.core.tasks.ExecutionStatus
+import com.example.mochi_pet.platform.wake.SherpaWakeEngine
+import com.example.mochi_pet.platform.wake.readWakeKeyword
+import com.example.mochi_pet.platform.wake.matches
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
-class WakeCaptureService : Service() {
+class MochiForegroundService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val execution by lazy { (application as MochiApplication).executionHost }
+    private var foregroundStarted = false
+    private var lastNotification: Pair<Boolean, ExecutionNotice?>? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var noticeUpdate: kotlinx.coroutines.Job? = null
+    private var wakeDeadline: kotlinx.coroutines.Job? = null
+    private var waitingForUser = false
+    private var hasCommand = false
+    private var hostedRunId: String? = null
+    private var observedRevision: Pair<String, Long>? = null
+    private val executionActive: Boolean get() = execution.sessions.notice.value?.active == true
     private val worker = Executors.newSingleThreadExecutor()
     private val commandVersion = AtomicLong()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -62,7 +88,7 @@ class WakeCaptureService : Service() {
             }
             createNotificationChannel()
             createDetectedNotificationChannel()
-            if (enabled) {
+            if (enabled || executionActive) {
                 ensureForeground()
             }
             val manager = getSystemService(NotificationManager::class.java)
@@ -112,6 +138,25 @@ class WakeCaptureService : Service() {
                 }
             },
         )
+        scope.launch {
+            combine(execution.sessions.notice, execution.companion,
+                (application as MochiApplication).agentBrowserRuntime.assistance.request) { notice, companion, request ->
+                Triple(notice, companion, request != null)
+            }.collect { (notice, companion, waiting) ->
+                waitingForUser = waiting
+                updateExecutionProtection(notice, waiting)
+                if (!hasCommand) return@collect
+                val key = companion to notice?.copy(revision = 0, step = if (waiting) "waiting" else notice.step)
+                if (key != lastNotification) {
+                    lastNotification = key
+                    noticeUpdate?.cancel()
+                    noticeUpdate = scope.launch {
+                        if (notice?.active == true && notice.step.isNotEmpty()) delay(250)
+                        refreshForeground()
+                    }
+                }
+            }
+        }
     }
 
     override fun onStartCommand(
@@ -119,7 +164,29 @@ class WakeCaptureService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
+        hasCommand = true
         when (intent?.action ?: ACTION_START) {
+            ACTION_EXECUTION_START -> {
+                hostedRunId = execution.sessions.notice.value?.takeIf { it.active }?.id
+                try {
+                    if (!getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
+                        android.util.Log.w("MochiExecution", "Execution notification disabled; use conversation controls")
+                    }
+                    ensureForeground(forceDataSync = true)
+                    execution.sessions.notice.value?.takeIf { it.active }?.let {
+                        execution.sessions.acknowledge(it.id)
+                    }
+                    refreshForeground()
+                } catch (error: SecurityException) {
+                    interruptExecution(getString(R.string.agent_execution_blocked))
+                } catch (error: IllegalStateException) {
+                    interruptExecution(getString(R.string.agent_execution_blocked))
+                }
+            }
+            ACTION_EXECUTION_STOP -> {
+                intent?.getStringExtra(EXTRA_RUN_ID)?.let { execution.sessions.stop(it) }
+                refreshForeground()
+            }
             ACTION_STOP -> stopWakeService()
             ACTION_PAUSE -> pauseCapture()
             ACTION_RESUME -> resumeCapture()
@@ -129,7 +196,7 @@ class WakeCaptureService : Service() {
                     triggerSource = currentTriggerSource,
                     error = currentError,
                 )
-                if (!enabled) {
+                if (!enabled && !executionActive) {
                     stopSelf()
                 }
             }
@@ -142,9 +209,7 @@ class WakeCaptureService : Service() {
                         if (version == commandVersion.get()) {
                             if (restart) startCapture() else {
                                 publishState(if (enabled) WakeCaptureStatus.PAUSED else WakeCaptureStatus.DISABLED)
-                                if (enabled) {
-                                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
-                                }
+                                refreshForeground()
                             }
                         }
                     }
@@ -156,7 +221,7 @@ class WakeCaptureService : Service() {
                     return START_NOT_STICKY
                 }
                 handleVoiceTrigger("media_button")
-                if (!keepRunning) {
+                if (!keepRunning && !executionActive) {
                     removeForeground()
                     stopSelf()
                 }
@@ -169,6 +234,9 @@ class WakeCaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        hostedRunId?.let { execution.sessions.stop(it, getString(R.string.agent_execution_interrupted)) }
+        scope.cancel()
+        releaseExecutionProtection()
         commandVersion.incrementAndGet()
         mainHandler.removeCallbacks(resumeAfterDetection)
         unregisterReceiver(languageChangedReceiver)
@@ -266,8 +334,7 @@ class WakeCaptureService : Service() {
         worker.execute { engine?.stop() }
         publishState(WakeCaptureStatus.DISABLED)
         mediaSession?.isActive = false
-        removeForeground()
-        stopSelf()
+        refreshForeground()
     }
 
     private fun handleVoiceTrigger(source: String) {
@@ -310,19 +377,23 @@ class WakeCaptureService : Service() {
         }
     }
 
-    private fun ensureForeground() {
+    private fun ensureForeground(forceMicrophone: Boolean = false, forceDataSync: Boolean = false) {
         createNotificationChannel()
-        ensureMediaSession()
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
-            )
+        if (enabled) ensureMediaSession()
+        val microphone = forceMicrophone || (enabled && execution.companion.value)
+        val dataSync = executionActive || forceDataSync
+        val notification = if (execution.companion.value) buildNotification()
+            else buildExecutionNotification(execution.sessions.notice.value)
+        if (!microphone && !dataSync) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val types = (if (microphone && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0) or
+                (if (dataSync) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
+            startForeground(NOTIFICATION_ID, notification, types)
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        foregroundStarted = true
     }
 
     private fun ensureForegroundSafely(): Boolean {
@@ -337,11 +408,11 @@ class WakeCaptureService : Service() {
                 WakeCaptureStatus.ERROR,
                 error = "Microphone permission is required for wake word",
             )
-            stopSelf()
+            refreshForeground()
             return false
         }
         return try {
-            ensureForeground()
+            ensureForeground(forceMicrophone = true)
             true
         } catch (error: SecurityException) {
             enabled = false
@@ -349,7 +420,7 @@ class WakeCaptureService : Service() {
                 WakeCaptureStatus.ERROR,
                 error = "Android blocked background microphone access",
             )
-            stopSelf()
+            refreshForeground()
             false
         }
     }
@@ -378,14 +449,14 @@ class WakeCaptureService : Service() {
         val talk = PendingIntent.getService(
             this,
             1,
-            Intent(this, WakeCaptureService::class.java)
+            Intent(this, MochiForegroundService::class.java)
                 .setAction(ACTION_MEDIA_TRIGGER),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val stop = PendingIntent.getService(
             this,
             2,
-            Intent(this, WakeCaptureService::class.java)
+            Intent(this, MochiForegroundService::class.java)
                 .setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -404,6 +475,7 @@ class WakeCaptureService : Service() {
             )
             .setContentIntent(openApp)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(
@@ -550,10 +622,107 @@ class WakeCaptureService : Service() {
     }
 
     private fun removeForeground() {
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        if (foregroundStarted) stopForeground(STOP_FOREGROUND_REMOVE)
+        foregroundStarted = false
+    }
+
+    private fun refreshForeground() {
+        if (executionActive || (enabled && execution.companion.value)) {
+            try {
+                ensureForeground()
+            } catch (error: SecurityException) {
+                interruptExecution(getString(R.string.agent_execution_blocked))
+            } catch (error: IllegalStateException) {
+                interruptExecution(getString(R.string.agent_execution_blocked))
+            }
+        } else {
+            val notice = execution.sessions.notice.value
+            removeForeground()
+            if (!execution.companion.value && notice != null) {
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildExecutionNotification(notice))
+            }
+            if (!enabled || !execution.companion.value) stopSelf()
+        }
+    }
+
+    private fun updateExecutionProtection(notice: ExecutionNotice?, waiting: Boolean) {
+        if (notice?.active != true || waiting) {
+            releaseExecutionProtection()
+            return
+        }
+        val revision = notice.id to notice.revision
+        if (observedRevision == revision) return
+        observedRevision = revision
+        val lock = wakeLock ?: getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Mochi:AgentExecution")
+            .apply { setReferenceCounted(false) }.also { wakeLock = it }
+        lock.acquire(EXECUTION_IDLE_LIMIT_MILLIS)
+        wakeDeadline?.cancel()
+        wakeDeadline = scope.launch {
+            delay(EXECUTION_IDLE_LIMIT_MILLIS)
+            execution.sessions.stop(notice.id, getString(R.string.agent_execution_stalled))
+            releaseExecutionProtection()
+        }
+    }
+
+    private fun releaseExecutionProtection() {
+        wakeDeadline?.cancel()
+        wakeDeadline = null
+        wakeLock?.let { if (it.isHeld) it.release() }
+        observedRevision = null
+    }
+
+    private fun interruptExecution(reason: String) {
+        hostedRunId?.let { execution.sessions.stop(it, reason) }
+        releaseExecutionProtection()
+        android.util.Log.w("MochiExecution", reason)
+        removeForeground()
+        stopSelf()
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        interruptExecution(getString(R.string.agent_execution_interrupted))
+    }
+
+    private fun buildExecutionNotification(notice: ExecutionNotice?): Notification {
+        val context = AppLanguage.localizedContext(this)
+        val title = context.getString(when (notice?.status) {
+            ExecutionStatus.COMPLETED -> R.string.agent_notification_complete
+            ExecutionStatus.FAILED -> R.string.agent_notification_failed
+            ExecutionStatus.CANCELLED -> R.string.agent_notification_cancelled
+            else -> R.string.agent_notification_running
+        })
+        val text = if (notice?.status == ExecutionStatus.COMPLETED) notice.preview
+            else if (notice?.active == true) {
+                if (waitingForUser) context.getString(R.string.agent_notification_waiting)
+                else notice.step.ifBlank { context.getString(R.string.agent_notification_starting) }
+            } else ""
+        val open = PendingIntent.getActivity(this, 5,
+            Intent(this, MainActivity::class.java).setAction(ACTION_OPEN_CONVERSATION),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val public = Notification.Builder(this, CHANNEL_ID).setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title).setContentIntent(open).build()
+        val builder = Notification.Builder(this, CHANNEL_ID).setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title).setContentText(text).setContentIntent(open)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setOnlyAlertOnce(true).setOngoing(notice?.active == true).setAutoCancel(notice?.active != true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(public)
+        if (notice?.active == true) {
+            val stop = PendingIntent.getService(this, 6,
+                Intent(this, MochiForegroundService::class.java).setAction(ACTION_EXECUTION_STOP)
+                    .setData("mochi-execution:${notice.id}".toUri()).putExtra(EXTRA_RUN_ID, notice.id),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            builder.addAction(Notification.Action.Builder(null, context.getString(R.string.agent_notification_stop), stop).build())
+        }
+        return builder.build()
     }
 
     companion object {
+        const val ACTION_EXECUTION_START = "com.example.mochi_pet.action.START_EXECUTION"
+        const val ACTION_EXECUTION_STOP = "com.example.mochi_pet.action.STOP_EXECUTION"
+        const val ACTION_OPEN_CONVERSATION = "com.example.mochi_pet.action.OPEN_CONVERSATION"
+        private const val EXTRA_RUN_ID = "execution_run_id"
+        private const val EXECUTION_IDLE_LIMIT_MILLIS = 120_000L
         const val ACTION_START =
             "com.example.mochi_pet.action.START_WAKE_CAPTURE"
         const val ACTION_STOP =

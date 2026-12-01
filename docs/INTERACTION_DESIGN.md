@@ -2,6 +2,15 @@
 
 ## 1. Surfaces
 
+Chat execution notifications use the same localized pipeline step/detail as the
+conversation banner, including the active child actor. Updates are silent and
+coalesced; Stop targets the exact running request. Completion replaces progress
+with a dismissible plain-text reply preview of at most 60 visible characters;
+Markdown destinations and raw URLs are omitted. The public lock-screen version
+shows only status. Tapping the notification opens conversation history. Companion
+retains its wake-notification presentation and actions; switching modes does not
+cancel Agent work. A result notification does not retain execution protection.
+
 | Surface | Purpose |
 | --- | --- |
 | Face | Default Mochi expression and voice state |
@@ -991,6 +1000,13 @@ Selecting any card opens a rendered Markdown preview; market skills can switch
 between Preview and Edit after installation. The reader hides YAML frontmatter
 and renders headings, paragraphs, ordered/unordered lists, quotes, fenced code,
 inline emphasis/code/links, dividers, and horizontally scrollable tables.
+Skills and ordinary assistant chat bubbles share the native, selectable
+CommonMark/GFM-table renderer. Nested lists and reference links are supported;
+code and tables scroll horizontally, while the Skill reader retains its bounded
+outer vertical scroll. User messages remain literal text and trusted cards keep
+their own renderer. Only validated explicit HTTP(S) links are interactive. Images
+show alt text without fetching resources; HTML is never executed. Document parsing
+runs off the UI thread and is remembered only for the current text/composition.
 
 Option controls use filled color only for the selected value and an outlined
 transparent style for unselected values. Bottom navigation is the exception:

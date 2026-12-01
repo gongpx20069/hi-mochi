@@ -1,5 +1,7 @@
 package com.example.mochi_pet.platform.wake
 
+import com.example.mochi_pet.platform.execution.MochiForegroundService
+
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -42,20 +44,20 @@ class AndroidWakeRuntime(
                 refreshKeyword()
                 return
             }
-            if (intent?.action != WakeCaptureService.ACTION_STATE_CHANGED) {
+            if (intent?.action != MochiForegroundService.ACTION_STATE_CHANGED) {
                 return
             }
-            if (intent.getStringExtra(WakeCaptureService.EXTRA_KEYWORD) != mutableState.value.keyword.name) return
+            if (intent.getStringExtra(MochiForegroundService.EXTRA_KEYWORD) != mutableState.value.keyword.name) return
             val status = intent.getStringExtra(
-                WakeCaptureService.EXTRA_STATUS,
+                MochiForegroundService.EXTRA_STATUS,
             )?.let(WakeCaptureStatus::valueOf)
                 ?: WakeCaptureStatus.ERROR
             if (!shouldBeEnabled && status != WakeCaptureStatus.DISABLED) {
-                sendAction(WakeCaptureService.ACTION_STOP)
+                sendAction(MochiForegroundService.ACTION_STOP)
                 return
             }
             if (status in setOf(WakeCaptureStatus.STARTING, WakeCaptureStatus.LISTENING) && !canCapture) {
-                sendAction(WakeCaptureService.ACTION_PAUSE)
+                sendAction(MochiForegroundService.ACTION_PAUSE)
                 return
             }
             val event = when (status) {
@@ -64,12 +66,12 @@ class AndroidWakeRuntime(
                 WakeCaptureStatus.LISTENING -> WakeRuntimeEvent.Listening
                 WakeCaptureStatus.PAUSED -> WakeRuntimeEvent.Paused(
                     triggerSource = intent.getStringExtra(
-                        WakeCaptureService.EXTRA_TRIGGER_SOURCE,
+                        MochiForegroundService.EXTRA_TRIGGER_SOURCE,
                     ),
                 )
                 WakeCaptureStatus.ERROR -> WakeRuntimeEvent.Failed(
                     message = intent.getStringExtra(
-                        WakeCaptureService.EXTRA_ERROR,
+                        MochiForegroundService.EXTRA_ERROR,
                     ) ?: "Wake capture failed",
                 )
             }
@@ -104,12 +106,12 @@ class AndroidWakeRuntime(
         ContextCompat.registerReceiver(
             applicationContext,
             receiver,
-            IntentFilter(WakeCaptureService.ACTION_STATE_CHANGED).apply {
+            IntentFilter(MochiForegroundService.ACTION_STATE_CHANGED).apply {
                 addAction(Intent.ACTION_LOCALE_CHANGED)
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-        sendAction(WakeCaptureService.ACTION_QUERY_STATE)
+        sendAction(MochiForegroundService.ACTION_QUERY_STATE)
     }
 
     override fun enable() {
@@ -118,12 +120,12 @@ class AndroidWakeRuntime(
             mutableState.value,
             if (canCapture) WakeRuntimeEvent.Starting else WakeRuntimeEvent.Paused(),
         )
-        if (canCapture) sendAction(WakeCaptureService.ACTION_START, foreground = true)
+        if (canCapture) sendAction(MochiForegroundService.ACTION_START, foreground = true)
     }
 
     override fun disable() {
         preferences.edit { putBoolean(KEY_ENABLED, false) }
-        sendAction(WakeCaptureService.ACTION_STOP)
+        sendAction(MochiForegroundService.ACTION_STOP)
         mutableState.value = reduceWakeRuntimeState(
             mutableState.value,
             WakeRuntimeEvent.Disabled,
@@ -148,7 +150,7 @@ class AndroidWakeRuntime(
                 WakeCaptureStatus.STARTING
             } else mutableState.value.status,
         )
-        if (changed && mutableState.value.enabled) sendAction(WakeCaptureService.ACTION_SET_KEYWORD)
+        if (changed && mutableState.value.enabled) sendAction(MochiForegroundService.ACTION_SET_KEYWORD)
     }
 
     override fun pause(onPaused: () -> Unit) {
@@ -157,12 +159,12 @@ class AndroidWakeRuntime(
             return
         }
         if (mutableState.value.status == WakeCaptureStatus.PAUSED) {
-            sendAction(WakeCaptureService.ACTION_PAUSE)
+            sendAction(MochiForegroundService.ACTION_PAUSE)
             onPaused()
             return
         }
         pauseCallbacks += onPaused
-        sendAction(WakeCaptureService.ACTION_PAUSE)
+        sendAction(MochiForegroundService.ACTION_PAUSE)
     }
 
     override fun setCaptureAllowed(allowed: Boolean) {
@@ -173,7 +175,7 @@ class AndroidWakeRuntime(
 
     override fun resume() {
         if (mutableState.value.enabled && shouldBeEnabled && canCapture) {
-            sendAction(WakeCaptureService.ACTION_START, foreground = true)
+            sendAction(MochiForegroundService.ACTION_START, foreground = true)
         }
     }
 
@@ -186,7 +188,7 @@ class AndroidWakeRuntime(
         action: String,
         foreground: Boolean = false,
     ) {
-        val intent = Intent(applicationContext, WakeCaptureService::class.java)
+        val intent = Intent(applicationContext, MochiForegroundService::class.java)
             .setAction(action)
         try {
             if (foreground) {

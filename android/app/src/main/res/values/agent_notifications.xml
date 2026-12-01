@@ -1,0 +1,12 @@
+<resources>
+    <string name="agent_notification_running">Mochi is working</string>
+    <string name="agent_notification_starting">Preparing your request</string>
+    <string name="agent_notification_waiting">Waiting for your input</string>
+    <string name="agent_notification_complete">Mochi replied</string>
+    <string name="agent_notification_failed">Mochi could not finish</string>
+    <string name="agent_notification_cancelled">Mochi stopped</string>
+    <string name="agent_notification_stop">Stop request</string>
+    <string name="agent_execution_blocked">Android could not start the foreground task. Return to Mochi and try again.</string>
+    <string name="agent_execution_interrupted">Android stopped the running task. Return to Mochi to start a new request.</string>
+    <string name="agent_execution_stalled">The task made no progress for two minutes and was stopped. Previously completed actions were not replayed.</string>
+</resources>

@@ -471,6 +471,26 @@ records a bounded phase timeline without payloads or credentials.
 
 ### Request deadlines
 
+User-started conversation Jobs acquire an acknowledged foreground execution
+lease before preparing or calling the model. `MochiForegroundService` shares
+the native wake host, declares `dataSync` only for execution and `microphone`
+for the wake path, and never starts a second Agent queue. Main and child
+work use the same parent lease. Backgrounding does not cancel it; process
+termination is not resumable and completed Tools are never automatically replayed.
+
+Active execution holds a partial CPU wake lock, not a screen wake lock.
+Pipeline progress renews its two-minute no-progress window; an expired window
+stops that exact Job with an explicit interruption. Pending native user
+assistance releases the CPU lock and suspends this watchdog. Completion,
+failure, cancellation, service destruction and platform foreground-service
+timeout release protection. This does not bypass Android/OEM power restrictions.
+An OEM may still freeze a foreground UID and disable its wake lock; coroutine
+watchdogs cannot run while that process is frozen. Foreground protection is not
+a guarantee of uninterrupted screen-off execution.
+The existing per-request and per-Tool limits still apply. Notification permission
+denial does not grant hidden microphone access or prevent Android's permitted
+data-sync foreground execution; its missing drawer notification is logged.
+
 Foreground text and voice cap each model HTTP request at 30 seconds, including
 Tool continuations, final-response repair and delegated model/image requests.
 A shorter configured Provider timeout is preserved. Scheduled Agents and their

@@ -58,6 +58,8 @@ run in local JVM tests.
 | WebDAV extension process | Encrypted scoped connection, HTTPS/DNS policy, conditional file operations, private staging and native SAF import/export |
 | `TermuxRuntimeState` | Registry revocation generation and transient task views; no execution approval state |
 | `AgentTaskRuntime` | Bounded process-local run observations and exact foreground coroutine ownership |
+| `ExecutionSessions` / `AndroidExecutionHost` | Exact conversation-Job execution leases, foreground-start acknowledgement, progress and terminal notification identity; no second queue |
+| `MochiForegroundService` | Shared microphone/data-sync foreground lifecycle, mode-specific notification, bounded CPU wake protection and exact-run Stop |
 | `TaskCenterViewModel` | Read-only source aggregation, explicit source-specific actions and cancellable configuration reports |
 | `AgentBrowserRuntime` | per-turn WebView, mode, snapshots, handoff and serialized cleanup/deletion |
 | `MediaToolRuntime` / `AndroidMediaPlatform` | typed media actions, live Tool gates, serialized outcome checks, ephemeral player/session IDs, native discovery and search dispatch, weak resumed-Activity launch ownership and local media volume |
@@ -82,6 +84,15 @@ run in local JVM tests.
 
 No Composable may call the LLM, database DAO, SpeechRecognizer, TextToSpeech,
 or Android content provider directly.
+
+`core/text` owns the shared CommonMark parser with GFM tables and deterministic
+speech/notification plaintext conversion. It has no Android or Compose dependency.
+`ui/text/MarkdownContent` renders that syntax tree as selectable native Compose
+content for Skills and assistant chat, with worker-dispatcher parsing and
+composition-local memoization rather than a global document cache.
+`notificationPreview(text, maxCharacters = 60)` returns the first visible
+graphemes of normalized text, omitting URLs and code content; it neither posts
+notifications nor owns runtime state. Stored replies are never rewritten.
 
 Tool visibility and search-state invariants are defined in
 [Tool design](TOOL_DESIGN.md); executor availability and Skill readiness

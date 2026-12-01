@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="markdown_code_speech_cue">请在屏幕上查看代码。</string>
     <string name="app_name">Mochi</string>
     <string name="media_control_access">Mochi 媒体控制</string>
     <string name="app_assistance">Mochi 应用操作辅助</string>

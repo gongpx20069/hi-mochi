@@ -1,16 +1,17 @@
 package com.example.mochi_pet.platform.voice
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class SpeechTextTest {
     @Test
-    fun `only inline link destinations are omitted`() {
+    fun `formatting links references and bare URLs become readable speech`() {
         assertEquals(
-            "\u67e5\u770b\u5b98\u7f51\uff0c\u6216\u9605\u8bfb\u6587\u6863\u3002 https://example.org",
+            "Read the guide and notes. Run status.",
             speechText(
-                "\u67e5\u770b[\u5b98\u7f51](https://example.com)\uff0c" +
-                    "\u6216\u9605\u8bfb[\u6587\u6863](https://example.com/docs)\u3002 https://example.org",
+                "# Read **the [guide](https://example.com/a_(b))** and [notes][n].\n\n" +
+                    "Run `status`. https://example.org\n\n[n]: https://example.org \"Title\"",
             ),
         )
     }
@@ -36,21 +37,38 @@ class SpeechTextTest {
     }
 
     @Test
-    fun `plain text malformed links and reference links are unchanged`() {
-        val text = "Plain [text], [broken](https://example.com/a_(b), " +
-            "[bad](a b), [reference][guide], https://example.org."
-        assertEquals(text, speechText(text))
+    fun `fenced and indented code use a localized cue including unclosed fences`() {
+        assertEquals(
+            "说明 请在屏幕上查看代码。 结尾 请在屏幕上查看代码。",
+            speechText("说明\n\n    secret command\n\n结尾\n\n```sh\nanother secret", "请在屏幕上查看代码。"),
+        )
     }
 
     @Test
-    fun `literal code escaped links and images are unchanged`() {
-        val text = """`[code](https://example.com)` and ``[code with ` tick](url)`` """ +
-            """and \[escaped](https://example.com) and ![image](https://example.com/image.png)"""
-        assertEquals(text, speechText(text))
+    fun `tables quotes and nested lists retain cells and labels without syntax`() {
+        assertEquals(
+            "Name; Value One; 1 Two; 2 Quoted First Second",
+            speechText(
+                "| Name | Value |\n| --- | --- |\n| One | **1** |\n| Two | 2 |\n\n" +
+                    "> Quoted\n\n- First\n  - Second",
+            ),
+        )
     }
 
     @Test
-    fun `empty label has no destination to speak`() {
-        assertEquals("Before  after", speechText("Before [](https://example.com) after"))
+    fun `image labels survive without fetching and URL labels and malformed links do not speak URLs`() {
+        val result = speechText(
+            "![Diagram](https://example.org/image.png) <https://example.org> " +
+                "[broken](https://example.org/path [https://example.org](https://example.org)",
+        )
+        assertFalse(result.contains("https"))
+        assertFalse(result.contains("image.png"))
+        assertEquals("Diagram", speechText("![Diagram](https://example.org/image.png)"))
+    }
+
+    @Test
+    fun `empty links normalize spacing and HTML blocks are omitted`() {
+        assertEquals("Before after", speechText("Before [](https://example.com) after"))
+        assertEquals("Visible", speechText("<script>hidden()</script>\n\nVisible"))
     }
 }

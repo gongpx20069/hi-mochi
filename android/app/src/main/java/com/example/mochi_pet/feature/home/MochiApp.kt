@@ -135,14 +135,10 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -158,6 +154,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.example.mochi_pet.MochiApplication
 import com.example.mochi_pet.core.update.AppUpdate
+import com.example.mochi_pet.core.text.stripMarkdownFrontmatter
+import com.example.mochi_pet.ui.text.MarkdownContent
 import com.example.mochi_pet.core.agent.llm.DEFAULT_AZURE_API_VERSION
 import com.example.mochi_pet.core.model.CalendarEvent
 import com.example.mochi_pet.core.model.MochiSurface
@@ -222,32 +220,6 @@ private data class AddTodoRequest(
 )
 
 
-private sealed interface MarkdownBlock {
-    data class Heading(
-        val level: Int,
-        val text: String,
-    ) : MarkdownBlock
-
-    data class Paragraph(val text: String) : MarkdownBlock
-
-    data class ListItem(
-        val text: String,
-        val ordered: Boolean,
-        val number: Int?,
-    ) : MarkdownBlock
-
-    data class Quote(val text: String) : MarkdownBlock
-
-    data class Code(val text: String) : MarkdownBlock
-
-    data class Table(
-        val headers: List<String>,
-        val rows: List<List<String>>,
-    ) : MarkdownBlock
-
-    data object Divider : MarkdownBlock
-}
-
 @Composable
 fun MochiApp(
     voiceRuntime: VoiceRuntime,
@@ -259,6 +231,7 @@ fun MochiApp(
     launchAgentLink: (AgentLinkActivityRequest) -> Unit,
     plannerDates: Flow<com.example.mochi_pet.core.model.PlannerDestination> = kotlinx.coroutines.flow.emptyFlow(),
     appVisibility: Flow<Boolean> = kotlinx.coroutines.flow.emptyFlow(),
+    conversationRequests: Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
 ) {
     val context = LocalContext.current
     val application = context.applicationContext as MochiApplication
@@ -267,6 +240,12 @@ fun MochiApp(
         MochiHomeViewModel.factory(application, voiceRuntime, wakeRuntime)
     }
     val viewModel: MochiHomeViewModel = viewModel(factory = factory)
+    LaunchedEffect(conversationRequests) {
+        conversationRequests.collect {
+            viewModel.navigate(MochiNavigationIntent.ShowConversation)
+            viewModel.showConversationHistory()
+        }
+    }
     val journal: com.example.mochi_pet.feature.journal.JournalViewModel = viewModel(factory = remember(application) {
         viewModelFactory { initializer {
             com.example.mochi_pet.feature.journal.JournalViewModel(application.journalRepository, application.journalController)
@@ -4510,299 +4489,14 @@ private fun MarketSkillPreviewDialog(
 
 @Composable
 private fun SkillMarkdownContent(content: String) {
-    val blocks = remember(content) { parseMarkdown(content) }
-    Column(
+    MarkdownContent(
+        text = remember(content) { stripMarkdownFrontmatter(content) },
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = 520.dp)
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        blocks.forEach { block ->
-            when (block) {
-                is MarkdownBlock.Heading -> Text(
-                    text = inlineMarkdown(block.text),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = when (block.level) {
-                        1 -> MaterialTheme.typography.headlineSmall
-                        2 -> MaterialTheme.typography.titleLarge
-                        else -> MaterialTheme.typography.titleMedium
-                    },
-                    fontWeight = FontWeight.Bold,
-                )
-                is MarkdownBlock.Paragraph -> Text(
-                    text = inlineMarkdown(block.text),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                is MarkdownBlock.ListItem -> Text(
-                    text = inlineMarkdown(
-                        if (block.ordered) {
-                            "${block.number}. ${block.text}"
-                        } else {
-                            "• ${block.text}"
-                        },
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-                is MarkdownBlock.Quote -> Surface(
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                    shape = RoundedCornerShape(8.dp),
-                ) {
-                    Text(
-                        text = inlineMarkdown(block.text),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(10.dp),
-                    )
-                }
-                is MarkdownBlock.Code -> Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(8.dp),
-                ) {
-                    Text(
-                        text = block.text,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontFamily = FontFamily.Monospace,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(10.dp),
-                    )
-                }
-                is MarkdownBlock.Table -> MarkdownTable(block)
-                MarkdownBlock.Divider -> Spacer(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(MaterialTheme.colorScheme.outline),
-                )
-            }
-        }
-    }
+    )
 }
-
-@Composable
-private fun MarkdownTable(table: MarkdownBlock.Table) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-    ) {
-        MarkdownTableRow(
-            cells = table.headers,
-            header = true,
-        )
-        table.rows.forEach { row ->
-            MarkdownTableRow(cells = row, header = false)
-        }
-    }
-}
-
-@Composable
-private fun MarkdownTableRow(
-    cells: List<String>,
-    header: Boolean,
-) {
-    Row {
-        cells.forEach { cell ->
-            Text(
-                text = inlineMarkdown(cell),
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = if (header) FontWeight.Bold else FontWeight.Normal,
-                modifier = Modifier
-                    .width(150.dp)
-                    .background(
-                        if (header) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                        } else {
-                            Color.Transparent
-                        },
-                    )
-                    .padding(8.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun inlineMarkdown(text: String) = buildAnnotatedString {
-    var cursor = 0
-    INLINE_MARKDOWN_PATTERN.findAll(text).forEach { match ->
-        append(text.substring(cursor, match.range.first))
-        val token = match.value
-        when {
-            token.startsWith("**") -> withStyle(
-                SpanStyle(fontWeight = FontWeight.Bold),
-            ) {
-                append(token.removeSurrounding("**"))
-            }
-            token.startsWith("`") -> withStyle(
-                SpanStyle(
-                    fontFamily = FontFamily.Monospace,
-                    background = MaterialTheme.colorScheme.surfaceVariant,
-                ),
-            ) {
-                append(token.removeSurrounding("`"))
-            }
-            token.startsWith("[") -> {
-                val label = token.substringAfter('[').substringBefore(']')
-                withStyle(
-                    SpanStyle(
-                        color = MaterialTheme.colorScheme.primary,
-                        textDecoration = TextDecoration.Underline,
-                    ),
-                ) {
-                    append(label)
-                }
-            }
-        }
-        cursor = match.range.last + 1
-    }
-    append(text.substring(cursor))
-}
-
-private fun parseMarkdown(content: String): List<MarkdownBlock> {
-    val lines = stripFrontmatter(content).lines()
-    val blocks = mutableListOf<MarkdownBlock>()
-    var index = 0
-    while (index < lines.size) {
-        val line = lines[index].trimEnd()
-        when {
-            line.isBlank() -> index += 1
-            line.trim().startsWith("```") -> {
-                val code = mutableListOf<String>()
-                index += 1
-                while (
-                    index < lines.size &&
-                    !lines[index].trim().startsWith("```")
-                ) {
-                    code += lines[index]
-                    index += 1
-                }
-                if (index < lines.size) {
-                    index += 1
-                }
-                blocks += MarkdownBlock.Code(code.joinToString("\n"))
-            }
-            isMarkdownTable(lines, index) -> {
-                val headers = markdownCells(line)
-                index += 2
-                val rows = mutableListOf<List<String>>()
-                while (
-                    index < lines.size &&
-                    lines[index].contains('|') &&
-                    lines[index].isNotBlank()
-                ) {
-                    rows += markdownCells(lines[index])
-                    index += 1
-                }
-                blocks += MarkdownBlock.Table(headers, rows)
-            }
-            line.startsWith("### ") -> {
-                blocks += MarkdownBlock.Heading(3, line.removePrefix("### "))
-                index += 1
-            }
-            line.startsWith("## ") -> {
-                blocks += MarkdownBlock.Heading(2, line.removePrefix("## "))
-                index += 1
-            }
-            line.startsWith("# ") -> {
-                blocks += MarkdownBlock.Heading(1, line.removePrefix("# "))
-                index += 1
-            }
-            line.startsWith("- ") || line.startsWith("* ") -> {
-                blocks += MarkdownBlock.ListItem(
-                    text = line.drop(2),
-                    ordered = false,
-                    number = null,
-                )
-                index += 1
-            }
-            ORDERED_LIST_PATTERN.matches(line) -> {
-                val match = ORDERED_LIST_PATTERN.matchEntire(line)!!
-                blocks += MarkdownBlock.ListItem(
-                    text = match.groupValues[2],
-                    ordered = true,
-                    number = match.groupValues[1].toInt(),
-                )
-                index += 1
-            }
-            line.startsWith("> ") -> {
-                blocks += MarkdownBlock.Quote(line.removePrefix("> "))
-                index += 1
-            }
-            line.trim() in setOf("---", "***", "___") -> {
-                blocks += MarkdownBlock.Divider
-                index += 1
-            }
-            else -> {
-                val paragraph = mutableListOf(line.trim())
-                index += 1
-                while (
-                    index < lines.size &&
-                    lines[index].isNotBlank() &&
-                    !startsMarkdownBlock(lines, index)
-                ) {
-                    paragraph += lines[index].trim()
-                    index += 1
-                }
-                blocks += MarkdownBlock.Paragraph(paragraph.joinToString(" "))
-            }
-        }
-    }
-    return blocks
-}
-
-private fun stripFrontmatter(content: String): String {
-    val normalized = content.trim()
-    if (!normalized.startsWith("---\n")) {
-        return normalized
-    }
-    val end = normalized.indexOf("\n---", startIndex = 4)
-    return if (end < 0) normalized else normalized.substring(end + 4).trim()
-}
-
-private fun isMarkdownTable(
-    lines: List<String>,
-    index: Int,
-): Boolean =
-    index + 1 < lines.size &&
-        lines[index].contains('|') &&
-        TABLE_DIVIDER_PATTERN.matches(lines[index + 1].trim())
-
-private fun startsMarkdownBlock(
-    lines: List<String>,
-    index: Int,
-): Boolean {
-    val line = lines[index].trim()
-    return line.startsWith('#') ||
-        line.startsWith("- ") ||
-        line.startsWith("* ") ||
-        line.startsWith("> ") ||
-        line.startsWith("```") ||
-        ORDERED_LIST_PATTERN.matches(line) ||
-        isMarkdownTable(lines, index)
-}
-
-private fun markdownCells(line: String): List<String> =
-    line.trim()
-        .removePrefix("|")
-        .removeSuffix("|")
-        .split('|')
-        .map(String::trim)
-
-private val INLINE_MARKDOWN_PATTERN = Regex(
-    """(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+]\([^)]+\))""",
-)
-private val ORDERED_LIST_PATTERN = Regex("""(\d+)\.\s+(.+)""")
-private val TABLE_DIVIDER_PATTERN = Regex(
-    """\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?""",
-)
 internal fun uiDateFormatter(
     englishPattern: String,
     chinesePattern: String,
@@ -5301,19 +4995,19 @@ private fun ConversationBubble(
                         RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp)
                     },
                 ) {
-                    MaterialText(
-                        text = message.text,
-                        color = if (isUser) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(
-                            horizontal = 16.dp,
-                            vertical = 12.dp,
-                        ),
-                    )
+                    if (isUser) {
+                        MaterialText(
+                            text = message.text,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    } else {
+                        MarkdownContent(
+                            text = message.text,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    }
                 }
 
             } else {

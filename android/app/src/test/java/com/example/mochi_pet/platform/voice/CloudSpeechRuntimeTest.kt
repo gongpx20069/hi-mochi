@@ -115,12 +115,12 @@ class CloudSpeechRuntimeTest {
         val destination = "https://example.com/" + "path".repeat(100)
         voice.speak("See [the guide]($destination) and https://example.org.") { results += it }
         idle()
-        assertEquals(listOf("See the guide and https://example.org."), spoken)
+        assertEquals(listOf("See the guide and"), spoken)
         assertEquals(listOf(SpeechPlaybackResult.COMPLETED), results)
     }
 
     @Test
-    fun `system speech receives link labels without changing bare URLs`() {
+    fun `system speech receives link labels without reading bare URLs`() {
         val locale = AppLanguage.resolveContentLocale()
         ShadowTextToSpeech.addLanguageAvailability(locale)
         ShadowTextToSpeech.addVoice(Voice("offline", locale, 300, 300, false, emptySet()))
@@ -130,7 +130,7 @@ class CloudSpeechRuntimeTest {
         idle()
         voice.speak("See [the guide](https://example.com) or https://example.org.")
         idle()
-        assertEquals("See the guide or https://example.org.", tts.lastSpokenText)
+        assertEquals("See the guide or", tts.lastSpokenText)
     }
 
     @Test fun `preview uses the selected inactive account without switching normal speech`() {

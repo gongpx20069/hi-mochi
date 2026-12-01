@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performSemanticsAction
@@ -72,6 +73,20 @@ class CompactSurfacesUiTest {
     @Before fun english() { Locale.setDefault(Locale.ENGLISH) }
     @After fun restore() { Locale.setDefault(locale) }
 
+    @Test fun `assistant bubbles render Markdown while user text stays literal`() {
+        state.value = state.value.copy(messages = listOf(
+            ConversationMessage("user", ConversationRole.USER, "**Literal user**", java.time.Instant.EPOCH),
+            ConversationMessage("assistant", ConversationRole.ASSISTANT, "**Rendered reply**", java.time.Instant.EPOCH),
+        ))
+        renderConversation()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Rendered reply").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("**Literal user**").assertIsDisplayed()
+        compose.onNodeWithText("Rendered reply").assertIsDisplayed()
+        compose.onNodeWithText("**Rendered reply**").assertDoesNotExist()
+    }
+
     @Test fun `composer stays one row for long drafts and both send actions clear once`() {
         renderConversation()
         val composer = compose.onNodeWithTag("conversation-composer")
@@ -121,6 +136,11 @@ class CompactSurfacesUiTest {
         val after = composer.getUnclippedBoundsInRoot().top
         assertTrue("Composer positions: ${before.top}, $middle, $after; quick=${state.value.quickEntry}",
             middle > before.top && middle < after)
+        // Advancing animation time does not await Markdown parsing on its worker dispatcher.
+        compose.mainClock.autoAdvance = true
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Previous conversation").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Previous conversation").assertIsDisplayed()
         compose.onNodeWithTag("conversation-history-hint").assertDoesNotExist()
         compose.onNodeWithTag("conversation-entry-logo").assertDoesNotExist()

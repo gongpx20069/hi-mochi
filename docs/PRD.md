@@ -88,10 +88,25 @@ Chat with a short transition. Drafts and history are preserved. In-app navigatio
 and returns during an active reply use normal Chat. A cold start restores the
 persisted mode: Chat opens central entry, Companion opens its usual home view.
 First installation still defaults to Companion.
+User-started conversations acquire foreground execution protection while they
+run, including their serial children. Screen-off does not itself cancel work;
+Android/OEM restrictions and process termination remain possible. Chat's system
+notification shows the same current step as its pipeline banner and an exact-run
+Stop action. A completed reply becomes a dismissible notification with a
+plain-text, URL-free, at-most-60-visible-character preview. Its public lock-screen
+version contains only status. Notification entry opens the conversation history.
+Companion retains its wake notification style and actions. No result notification
+keeps an Agent service alive, and no new independent task-center category is added.
+
 Chat also has a persistent mute control beside the mode selector, away from
 the composer. It stops current reply playback and suppresses subsequent Chat
 replies, without muting Companion,
 dictation or explicit voice previews. Text responses remain available.
+Ordinary assistant replies render selectable native Markdown, including tables
+and code, without executing HTML or fetching remote images. User messages stay
+plain text and trusted cards retain their validated presentation. Speech reads
+the reply's meaningful text and link labels, omits URLs, and refers code blocks
+to the screen rather than reading their contents.
 Settings > Speech and wake defaults to **Follow system**: Chinese device languages
 use `老莫老莫`; English and other device languages use `Hi Mochi`. Users can
 disable capture, pin either phrase, or return to Follow system. Existing saved

@@ -347,6 +347,7 @@ class MochiHomeViewModel(
         ) -> AgentRunner)? = null,
     private val voiceRuntime: VoiceRuntime? = null,
     private val wakeRuntime: WakeRuntime? = null,
+    private val executionHost: com.example.mochi_pet.core.tasks.ExecutionLeaseHost? = null,
     private val skillRepository: SkillRepository? = null,
     private val skillMarketClient: SkillMarketClient? = null,
     private val toolCatalogRepository: ToolCatalogRepository? = null,
@@ -753,6 +754,7 @@ class MochiHomeViewModel(
         if (target.isHomePresentation() || target == MochiSurface.Conversation) {
             val companion = target.isHomePresentation()
             savedStateHandle["mochi_companion"] = companion
+            executionHost?.setCompanionMode(companion)
             mutableAgentSettingsState.update { it.copy(settings = it.settings.copy(companionMode = companion)) }
             if (agentSettingsRepository != null) companionModeChanges.trySend(companion)
         }
@@ -1142,8 +1144,10 @@ class MochiHomeViewModel(
         )
         agentJob = viewModelScope.launch(ioDispatcher) {
             var interactionWeather: CurrentWeather? = null
+            var executionLease: com.example.mochi_pet.core.tasks.ExecutionLease? = null
             try {
                 providerRuns.register(requireNotNull(kotlinx.coroutines.currentCoroutineContext()[Job]))
+                executionLease = executionHost?.acquire(requireNotNull(kotlinx.coroutines.currentCoroutineContext()[Job]))
                 val provider = settingsRepository.loadRuntimeConfig()
                     .forForegroundRequest()
                 val agentSettings = agentSettingsRepository?.load()
@@ -1172,6 +1176,9 @@ class MochiHomeViewModel(
                     }
                 }
                 val observer = AgentPipelineObserver { stage, detail ->
+                    executionLease?.progress(localizeUiText(
+                        detail?.takeIf(String::isNotBlank)?.take(120) ?: stage.toUiStage().displayText(),
+                    ))
                     if (version == interactionVersion) {
                         mutablePipelineState.value = ChatPipelineUiState(
                             stage = stage.toUiStage(),
@@ -1235,16 +1242,21 @@ class MochiHomeViewModel(
                         it.copy(errorMessage = message)
                     }
                 }
+                executionLease?.complete(com.example.mochi_pet.core.text.notificationPreview(deliveredText))
             } catch (error: CancellationException) {
                 if (version == interactionVersion) {
                     voiceRuntime?.stopListening()
                     voiceRuntime?.stopSpeaking()
-                    mutableConversationState.update { it.copy(isSending = false) }
+                    mutableConversationState.update { it.copy(
+                        isSending = false,
+                        errorMessage = if (error is com.example.mochi_pet.core.tasks.ExecutionInterrupted) error.message else it.errorMessage,
+                    ) }
                     mutablePipelineState.value = ChatPipelineUiState()
                     wakeRuntime?.resume()
                 }
                 throw error
             } catch (error: ProviderSettingsIncompleteException) {
+                executionLease?.fail()
                 if (version == interactionVersion) {
                     mutableConversationState.update {
                         it.copy(
@@ -1256,6 +1268,7 @@ class MochiHomeViewModel(
                     wakeRuntime?.resume()
                 }
             } catch (error: Exception) {
+                executionLease?.fail()
                 if (version == interactionVersion) {
                     AGENT_LOGGER.log(
                         Level.SEVERE,
@@ -1297,6 +1310,8 @@ class MochiHomeViewModel(
                         wakeRuntime?.resume()
                     }
                 }
+            } finally {
+                executionLease?.close()
             }
         }
     }
@@ -2846,6 +2861,7 @@ class MochiHomeViewModel(
             }
             withContext(mainDispatcher) {
                 val companion = savedStateHandle.get<Boolean>("mochi_companion") ?: settings.companionMode
+                executionHost?.setCompanionMode(companion)
                 savedStateHandle["mochi_companion"] = companion
                 if (navigationVersion == 0L) {
                     mutableSurface.value = if (companion) MochiSurface.Face else MochiSurface.Conversation
@@ -3460,6 +3476,7 @@ class MochiHomeViewModel(
                         },
                         voiceRuntime = voiceRuntime,
                         wakeRuntime = wakeRuntime,
+                        executionHost = application.executionHost,
                         skillRepository = application.skillRepository,
                         skillMarketClient = application.skillMarketClient,
                         toolCatalogRepository =

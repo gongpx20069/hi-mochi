@@ -1,5 +1,7 @@
 package com.example.mochi_pet.platform.wake
 
+import com.example.mochi_pet.platform.execution.MochiForegroundService
+
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -29,8 +31,8 @@ class MediaButtonReceiver : BroadcastReceiver() {
         }
         ContextCompat.startForegroundService(
             context,
-            Intent(context, WakeCaptureService::class.java)
-                .setAction(WakeCaptureService.ACTION_MEDIA_TRIGGER),
+            Intent(context, MochiForegroundService::class.java)
+                .setAction(MochiForegroundService.ACTION_MEDIA_TRIGGER),
         )
     }
 

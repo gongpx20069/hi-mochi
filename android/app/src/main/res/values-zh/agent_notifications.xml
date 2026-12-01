@@ -1,0 +1,12 @@
+<resources>
+    <string name="agent_notification_running">Mochi 正在处理</string>
+    <string name="agent_notification_starting">正在准备你的请求</string>
+    <string name="agent_notification_waiting">等待你的操作</string>
+    <string name="agent_notification_complete">Mochi 已回复</string>
+    <string name="agent_notification_failed">Mochi 未能完成</string>
+    <string name="agent_notification_cancelled">Mochi 已停止</string>
+    <string name="agent_notification_stop">停止请求</string>
+    <string name="agent_execution_blocked">Android 无法启动前台任务，请返回 Mochi 后重试。</string>
+    <string name="agent_execution_interrupted">Android 中断了正在执行的任务，请返回 Mochi 发起新请求。</string>
+    <string name="agent_execution_stalled">任务已两分钟没有进展，现已停止。之前完成的操作没有被重复执行。</string>
+</resources>

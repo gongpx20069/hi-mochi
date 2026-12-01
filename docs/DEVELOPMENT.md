@@ -133,6 +133,39 @@ separate acceptance work. The workflow and its emulator setup are in
 For a narrow iteration, run the smallest affected Gradle test or compile task
 before returning to the full gates.
 
+Conversation execution ownership and unified foreground-host regressions run with
+`:app:testDebugUnitTest --tests "*ExecutionSessionsTest" --tests
+"*MochiForegroundServiceTest" --tests "*AndroidWakeRuntimeTest" --tests
+"*MochiHomeViewModelTest"`. These cover stale notification actions, terminal
+identity, data-sync without microphone, private dismissible results and service
+timeout cancellation. Handset acceptance also checks Companion notification and
+headset/wake entry, exact Stop, and equal read-only requests with continuous
+screen-on versus natural screen-off. Record real run IDs, OEM freeze events,
+foreground-service types and resource release; a successful model run is not
+proof that a requested price or other business result was verified.
+
+`ForegroundExecutionSmokeTest` is an opt-in handset fixture, excluded from the
+CI suite. Run it on an unlocked, authorized device with
+`-e mochiExecutionSleepDiagnostic true` and a matching test APK. It exercises the
+real execution host through sixty seconds of screen-off progress, then checks
+the dismissible result and unchanged provider/Agent settings. It makes no model
+calls, changes no saved preferences and wakes the screen in cleanup. It does not
+replace a natural-sleep live Agent run or physical headset/microphone acceptance.
+
+### Markdown presentation and speech
+
+The host pins CommonMark and its GFM tables extension to 0.33.0. Native Compose
+rendering, speech plaintext and notification previews share this parser; no
+WebView or image-fetch dependency is involved. Focused JVM/Robolectric checks:
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest --tests "*MarkdownTextTest" `
+  --tests "*MarkdownContentTest" --tests "*SpeechTextTest" --no-daemon
+```
+
+These cover syntax, safe links, native code/table scrolling, text replacement,
+localized code cues, URL/code suppression and grapheme-safe previews.
+
 ### Bundled Agent resources
 
 Edit `agent_resource/skills/<name>/SKILL.md` or

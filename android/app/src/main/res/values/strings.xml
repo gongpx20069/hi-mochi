@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="markdown_code_speech_cue">View code on screen.</string>
     <string name="app_name">Mochi</string>
     <string name="media_control_access">Mochi media control</string>
     <string name="app_assistance">Mochi app assistance</string>

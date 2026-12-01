@@ -1,5 +1,7 @@
 package com.example.mochi_pet.platform.wake
 
+import com.example.mochi_pet.platform.execution.MochiForegroundService
+
 import android.app.Application
 import android.app.KeyguardManager
 import android.os.PowerManager
@@ -130,16 +132,16 @@ class AndroidWakeRuntimeTest {
             runtime.resume()
             assertEquals(WakeCaptureStatus.PAUSED, runtime.state.value.status)
             assertTrue(runtime.shouldBeEnabled)
-            assertFalse(startedActions().contains(WakeCaptureService.ACTION_START))
+            assertFalse(startedActions().contains(MochiForegroundService.ACTION_START))
             runtime.setCaptureAllowed(true)
-            assertTrue(startedActions().contains(WakeCaptureService.ACTION_START))
+            assertTrue(startedActions().contains(MochiForegroundService.ACTION_START))
             broadcast(runtime.state.value.keyword, WakeCaptureStatus.LISTENING)
             runtime.setCaptureAllowed(false)
             broadcast(runtime.state.value.keyword, WakeCaptureStatus.PAUSED)
             runtime.resume()
             broadcast(runtime.state.value.keyword, WakeCaptureStatus.LISTENING)
             assertEquals(WakeCaptureStatus.PAUSED, runtime.state.value.status)
-            assertFalse(startedActions().contains(WakeCaptureService.ACTION_START))
+            assertFalse(startedActions().contains(MochiForegroundService.ACTION_START))
             assertTrue(runtime.shouldBeEnabled)
         }
     }
@@ -154,12 +156,12 @@ class AndroidWakeRuntimeTest {
             power.setIsInteractive(false)
             runtime.resume()
             assertFalse(runtime.canCapture)
-            assertFalse(startedActions().contains(WakeCaptureService.ACTION_START))
+            assertFalse(startedActions().contains(MochiForegroundService.ACTION_START))
             power.setIsInteractive(true)
             keyguard.setKeyguardLocked(true)
             runtime.resume()
             assertFalse(runtime.canCapture)
-            assertFalse(startedActions().contains(WakeCaptureService.ACTION_START))
+            assertFalse(startedActions().contains(MochiForegroundService.ACTION_START))
             keyguard.setKeyguardLocked(false)
             runtime.disable()
             runtime.setCaptureAllowed(false)
@@ -169,7 +171,7 @@ class AndroidWakeRuntimeTest {
             assertFalse(runtime.canCapture)
             broadcast(runtime.state.value.keyword, WakeCaptureStatus.PAUSED)
             assertEquals(WakeCaptureStatus.DISABLED, runtime.state.value.status)
-            assertFalse(startedActions().contains(WakeCaptureService.ACTION_START))
+            assertFalse(startedActions().contains(MochiForegroundService.ACTION_START))
         }
     }
 
@@ -177,9 +179,9 @@ class AndroidWakeRuntimeTest {
 
     private fun broadcast(keyword: WakeKeyword, status: WakeCaptureStatus) {
         context.sendBroadcast(
-            Intent(WakeCaptureService.ACTION_STATE_CHANGED).setPackage(context.packageName)
-                .putExtra(WakeCaptureService.EXTRA_KEYWORD, keyword.name)
-                .putExtra(WakeCaptureService.EXTRA_STATUS, status.name),
+            Intent(MochiForegroundService.ACTION_STATE_CHANGED).setPackage(context.packageName)
+                .putExtra(MochiForegroundService.EXTRA_KEYWORD, keyword.name)
+                .putExtra(MochiForegroundService.EXTRA_STATUS, status.name),
         )
         ShadowLooper.idleMainLooper()
     }
