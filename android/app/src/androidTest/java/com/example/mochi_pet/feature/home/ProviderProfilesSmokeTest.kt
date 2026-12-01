@@ -223,6 +223,9 @@ class ProviderProfilesSmokeTest {
         compose.onNodeWithText(localizeUiText("Installed")).assertIsSelected()
         compose.onNodeWithText(localizeUiText("Explore")).assertIsDisplayed()
         compose.onNode(hasText(localizeUiText("Tools")) and hasClickAction()).performClick()
+        compose.waitUntil(10_000) {
+            compose.onNodeWithText(localizeUiText("Choose what Mochi may call")).isDisplayed()
+        }
         compose.onNodeWithText(localizeUiText("Choose what Mochi may call")).assertIsDisplayed()
         compose.onNode(hasText("Mochi") and hasClickAction()).performClick()
         compose.onNodeWithText(localizeUiText("Chat")).assertIsSelected()
