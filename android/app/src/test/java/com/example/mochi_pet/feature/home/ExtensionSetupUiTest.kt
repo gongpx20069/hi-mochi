@@ -2,7 +2,10 @@ package com.example.mochi_pet.feature.home
 
 import android.app.Application
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -13,7 +16,9 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
@@ -21,6 +26,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.example.mochi_pet.core.tools.ExtensionProviderSummary
+import com.example.mochi_pet.core.tools.ExtensionToolSummary
 import com.example.mochi_pet.core.tools.ToolCatalogSummary
 import com.example.mochi_pet.core.skills.MochiSkill
 import com.example.mochi_pet.core.skills.SkillOrigin
@@ -154,22 +160,70 @@ class ExtensionSetupUiTest {
     }
 
     @Test
-    fun `WebDAV descriptions use the shared medium body typography`() {
-        lateinit var expected: TextStyle
+    fun `extension titles and summaries match Memory Recall at large font scale`() {
+        val selected = mutableStateOf(-1)
+        val recall = MochiSkill(
+            id = "builtin:memory-recall", name = "Memory Recall", description = "Recall fixture summary", content = "# Fixture",
+            origin = SkillOrigin.BUILT_IN, source = "Mochi", sourceUrl = "",
+            upstreamDigest = "fixture", localDigest = "fixture", enabled = false,
+            modified = false, updateAvailable = false, installedAt = Instant.EPOCH, updatedAt = Instant.EPOCH,
+        )
+        val summary = ExtensionProviderSummary(
+            installed = true, trusted = true, detail = "Fixture error",
+            tools = listOf(ExtensionToolSummary("fixture_tool", "Fixture description", "read_only", false, "Fixture tool")),
+        )
         compose.setContent {
-            MochiTheme {
-                expected = androidx.compose.material3.MaterialTheme.typography.bodyMedium
-                WebdavProviderCard(ExtensionProviderSummary(), false) {}
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                MochiTheme {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        when (selected.value) {
+                            -1 -> InstalledSkillCard(recall, null, {}, { _, _ -> }, {}, {})
+                            0 -> MijiaExtensionCard(summary, true, false, {}, {}, {}, {}, {}, { _, _ -> })
+                            1 -> WebdavProviderCard(summary, false) {}
+                            else -> TermuxProviderCard(summary, false) {}
+                        }
+                    }
+                }
             }
         }
-        for (text in listOf(
-            "Browse a scoped WebDAV folder. File content may go to your model Provider. Foreground conversations only.",
-            "Read-only by default. Writing, deletion and file transfer require separate Tool switches.",
-        )) {
+        fun style(text: String): TextStyle {
             val layouts = mutableListOf<TextLayoutResult>()
-            compose.onNodeWithText(text).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            assertEquals(expected.fontSize, layouts.single().layoutInput.style.fontSize)
-            assertEquals(expected.lineHeight, layouts.single().layoutInput.style.lineHeight)
+            compose.onAllNodesWithText(text, useUnmergedTree = true)[0].performScrollTo()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            return layouts.single().layoutInput.style
+        }
+        fun assertStyle(expected: TextStyle, text: String) {
+            val actual = style(text)
+            assertEquals("$text font size", expected.fontSize, actual.fontSize)
+            assertEquals("$text line height", expected.lineHeight, actual.lineHeight)
+            assertEquals("$text weight", expected.fontWeight, actual.fontWeight)
+            assertEquals("$text font family", expected.fontFamily, actual.fontFamily)
+            assertEquals("$text color", expected.color, actual.color)
+        }
+        val title = style("Memory Recall")
+        val description = style("Recall fixture summary")
+        compose.runOnIdle { selected.value = 0 }
+        assertStyle(title, "Mi Home")
+        assertStyle(title, "Fixture tool")
+        assertStyle(description, "Installed · connection required")
+        assertStyle(description, "Lights, switches, climate and air devices, curtains, sensors, televisions, camera event images, scales, and scenes.")
+        assertStyle(description, "Fixture description")
+        val error = style("Fixture error")
+        val identifier = style("fixture_tool")
+        for (index in 1..2) {
+            compose.runOnIdle { selected.value = index }
+            assertStyle(title, if (index == 1) "WebDAV Files" else "Termux")
+            assertStyle(description, "Installed · connection required")
+            val descriptions = if (index == 1) listOf(
+                "Browse a scoped WebDAV folder. File content may go to your model Provider. Foreground conversations only.",
+                "Read-only by default. Writing, deletion and file transfer require separate Tool switches.",
+            ) else listOf("Enabled commands run automatically for conversations, Scheduled Agents, and Subagents. Output may go to your model Provider.")
+            descriptions.forEach { assertStyle(description, it) }
+            assertStyle(error, "Fixture error")
+            compose.onNodeWithText("Show tools").performScrollTo().performClick()
+            assertStyle(title, "Fixture tool")
+            assertStyle(description, "Fixture description")
+            assertStyle(identifier, "fixture_tool")
         }
     }
 

@@ -402,6 +402,16 @@ outlined rounded group with a subtle selected fill, not in place of the identity
 Labels wrap at large font sizes without shrinking touch targets.
 Skill/Tool card actions and switches use smaller visual
 controls while retaining 48 dp interaction targets and disabled/selected semantics.
+The **Memory Recall** Skill card is the Tools/Skills typography reference.
+Card/list titles share its `bodyLarge` in bold and `onSurface`;
+summaries share `bodySmall` and `onSurfaceVariant`, including extension and
+REST descriptions. Built-in, MCP, REST, Browser, media, app, map, extension,
+installed Skill and market Skill titles do not inherit ambient body typography.
+Extension status lines use the same small summary style. Mi Home, Termux and
+WebDAV share their Tool-row presentation: display name, summary, small monospace
+technical identifier and risk label. User-authored and remote names/descriptions
+retain their original text; configuration fields and Skill document bodies retain
+their separate typography. All sizes respect the system font scale.
 The speaker icon at the far right of the mode row remembers Chat-only reply
 muting. It appears only in Chat, separate from the composer so it cannot be
 mistaken for a recording control; its space remains reserved in Companion.

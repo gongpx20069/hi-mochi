@@ -3066,15 +3066,8 @@ private fun BuiltInToolGroupCard(
     onOpenJournalSettings: () -> Unit = {},
 ) {
     PlannerCard {
-        Text(
-            text = title,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = "$subtitle · ${tools.size} tools",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        CapabilityTitle(title)
+        CapabilitySummary("$subtitle · ${tools.size} tools")
         TextButton(
             onClick = onToggleExpanded,
             modifier = Modifier.fillMaxWidth(),
@@ -3130,16 +3123,8 @@ internal fun BuiltInToolRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = tool.displayName,
-                fontWeight = FontWeight.Medium,
-            )
-            Text(
-                text = tool.description,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 2,
-            )
+            CapabilityTitle(tool.displayName)
+            CapabilitySummary(tool.description, maxLines = 2)
             Text(
                 text = tool.name,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3282,16 +3267,10 @@ internal fun ToolsSurface(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Agent Browser",
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
+                            CapabilityTitle("Agent Browser")
+                            CapabilitySummary(
                                 text = "Private per-turn WebView · " +
                                     "${state.catalog.agentBrowser.tools.size} tools",
-                                color =
-                                    MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall,
                             )
                         }
 
@@ -3338,16 +3317,9 @@ internal fun ToolsSurface(
                                         Alignment.CenterVertically,
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = tool.displayName,
-                                            fontWeight = FontWeight.Medium,
-                                        )
-                                        Text(
+                                        CapabilityTitle(tool.displayName)
+                                        CapabilitySummary(
                                             text = tool.description,
-                                            color = MaterialTheme.colorScheme
-                                                .onSurfaceVariant,
-                                            style =
-                                                MaterialTheme.typography.bodySmall,
                                             maxLines = 2,
                                         )
                                         Text(
@@ -3399,19 +3371,13 @@ internal fun ToolsSurface(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Amap Maps",
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(
+                                CapabilityTitle("Amap Maps")
+                                CapabilitySummary(
                                     text = if (state.catalog.amap.connected) {
                                         "Connected · 6 map and merchant tools"
                                     } else {
                                         "Web Service Key required"
                                     },
-                                    color =
-                                        MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodySmall,
                                 )
                             }
                             if (state.catalog.amap.connected) {
@@ -3465,20 +3431,9 @@ internal fun ToolsSurface(
                                             Column(
                                                 modifier = Modifier.weight(1f),
                                             ) {
-                                                Text(
-                                                    text = tool.displayName,
-                                                    style = MaterialTheme
-                                                        .typography.bodyMedium,
-                                                    fontWeight =
-                                                        FontWeight.Medium,
-                                                )
-                                                Text(
+                                                CapabilityTitle(tool.displayName)
+                                                CapabilitySummary(
                                                     text = tool.description,
-                                                    color = MaterialTheme
-                                                        .colorScheme
-                                                        .onSurfaceVariant,
-                                                    style = MaterialTheme
-                                                        .typography.bodySmall,
                                                     maxLines = 2,
                                                 )
                                                 Text(
@@ -3655,7 +3610,7 @@ internal fun ToolsSurface(
 }
 
 @Composable
-private fun MijiaExtensionCard(
+internal fun MijiaExtensionCard(
     summary: ExtensionProviderSummary,
     toolsExpanded: Boolean,
     disabled: Boolean,
@@ -3692,11 +3647,9 @@ private fun MijiaExtensionCard(
                 )
             }
         }
-        Text(
+        CapabilitySummary(
             text = "Lights, switches, climate and air devices, curtains, " +
                 "sensors, televisions, camera event images, scales, and scenes.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
         )
         summary.detail?.let { detail ->
             Text(
@@ -3757,46 +3710,7 @@ private fun MijiaExtensionCard(
             AnimatedVisibility(visible = toolsExpanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     summary.tools.forEach { tool ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement =
-                                Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = tool.displayName,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Text(
-                                    text = tool.description,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 2,
-                                )
-                                Text(
-                                    text = tool.name,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                                Text(
-                                    text = tool.riskLevel,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                            CapabilitySwitch(
-                                checked = tool.enabled,
-                                onCheckedChange = {
-                                    onSetToolEnabled(tool.name, it)
-                                },
-                                enabled = summary.enabled && !disabled,
-                            )
-                        }
+                        ExtensionToolRow(tool, disabled || !summary.enabled, onSetToolEnabled)
                     }
                 }
             }
@@ -3836,11 +3750,8 @@ private fun McpServerCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                MaterialText(
-                    text = server.name,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
+                CapabilityTitle(server.name, localize = false)
+                CapabilitySummary(
                     text = when {
                         server.connected -> "Connected"
                         server.authMode == McpAuthMode.OAUTH ->
@@ -3849,8 +3760,6 @@ private fun McpServerCard(
                             "Personal token required"
                         else -> "Ready"
                     },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
                 )
                 MaterialText(
                     text = server.endpoint,
@@ -3920,20 +3829,12 @@ private fun McpServerCard(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                MaterialText(
-                                    text = tool.remoteName,
-                                    style =
-                                        MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                MaterialText(
+                                CapabilityTitle(tool.remoteName, localize = false)
+                                CapabilitySummary(
                                     text = tool.description.ifBlank {
                                         tool.alias
                                     },
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant,
-                                    style =
-                                        MaterialTheme.typography.bodySmall,
+                                    localize = false,
                                     maxLines = 2,
                                 )
                             }
@@ -4181,19 +4082,7 @@ internal fun InstalledSkillCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    if (skill.origin == SkillOrigin.BUILT_IN) {
-                        Text(
-                            text = skill.name,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    } else {
-                        MaterialText(
-                            text = skill.name,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
+                    CapabilityTitle(skill.name, localize = skill.origin == SkillOrigin.BUILT_IN)
                     if (skill.origin == SkillOrigin.BUILT_IN) {
                         Text(
                             text =
@@ -4240,19 +4129,7 @@ internal fun InstalledSkillCard(
                     }
                 }
             }
-            if (skill.origin == SkillOrigin.BUILT_IN) {
-                Text(
-                    text = skill.description,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            } else {
-                MaterialText(
-                    text = skill.description,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
+            CapabilitySummary(skill.description, localize = skill.origin == SkillOrigin.BUILT_IN)
             if (skill.id != "builtin:memory-recall" && readiness?.isReady == false) {
                 Text(
                     text = readiness.declarationError ?: (
@@ -4300,11 +4177,7 @@ private fun MarketSkillCard(
                 .fillMaxWidth()
                 .clickable(onClick = onView),
         ) {
-            MaterialText(
-                text = "#$rank  ${skill.name}",
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold,
-            )
+            CapabilityTitle("#$rank  ${skill.name}", localize = false)
             MaterialText(
                 text = skill.source,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

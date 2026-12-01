@@ -57,14 +57,10 @@ internal fun AppControlProviderCard(
     }
     PlannerCard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("App Control", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            CapabilityTitle("App Control", Modifier.weight(1f))
             CapabilitySwitch(summary.enabled, onSetEnabled, enabled = !disabled, modifier = Modifier.testTag("app-group-switch"))
         }
-        Text(
-            "Read and operate the apps you explicitly allow.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        CapabilitySummary("Read and operate the apps you explicitly allow.")
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ToolSettingsRow(
@@ -203,11 +199,10 @@ internal fun MediaProviderCard(
     }
     PlannerCard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Media Control", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            CapabilityTitle("Media Control", Modifier.weight(1f))
             CapabilitySwitch(summary.enabled, onSetEnabled, enabled = !disabled, modifier = Modifier.testTag("media-group-switch"))
         }
-        Text("Control playback, request songs and adjust media volume.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        CapabilitySummary("Control playback, request songs and adjust media volume.")
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         ToolSettingsRow(
             title = "Player access",

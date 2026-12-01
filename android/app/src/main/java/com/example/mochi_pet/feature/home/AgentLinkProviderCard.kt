@@ -73,11 +73,9 @@ fun AgentLinkProviderCard(
                 )
             }
         }
-        Text(
+        CapabilitySummary(
             text = "Confirm scoped access in AgentLink, then return here. " +
                 "Credentials stay in AgentLink. Remote tasks continue after Mochi closes.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
         )
         if (!state.installed || state.status == "incompatible") {
             CapabilityAction(onClick = { onAction(AgentLinkUiAction.Install) }, enabled = !loading, emphasized = true) {

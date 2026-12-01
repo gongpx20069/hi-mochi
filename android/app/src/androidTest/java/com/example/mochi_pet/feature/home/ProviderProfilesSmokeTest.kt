@@ -383,6 +383,7 @@ class ProviderProfilesSmokeTest {
     }
 
     @Test fun chatMuteSurvivesActivityRecreationWithoutChangingOtherPreferences() {
+        useConnectedLayout()
         val app = compose.activity.application as MochiApplication
         val repository = app.agentSettingsRepository
         val before = runBlocking(Dispatchers.IO) { repository.load() }
@@ -391,6 +392,9 @@ class ProviderProfilesSmokeTest {
                 compose.onNodeWithText(localizeUiText("Settings")).performClick()
             }
             compose.onNode(hasText("Mochi") and hasClickAction()).performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasText(localizeUiText("Chat")) and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+            }
             compose.onNode(hasText(localizeUiText("Chat")) and hasClickAction()).performClick()
         }
         try {

@@ -14,9 +14,18 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextClearance
 import com.example.mochi_pet.core.media.MEDIA_TOOL_NAMES
@@ -56,6 +65,65 @@ class MediaToolsUiTest {
         .map { BuiltInToolSummary(it.name, it.displayName, it.description, true) })
     @Before fun english() { Locale.setDefault(Locale.ENGLISH) }
     @After fun restore() { Locale.setDefault(locale) }
+
+    @Test fun `all Tools provider titles and summaries follow Memory Recall typography`() {
+        lateinit var titleStyle: TextStyle
+        lateinit var summaryStyle: TextStyle
+        val catalog = ToolCatalogSummary(
+            builtInTools = listOf(BuiltInToolSummary("recall_memory", "Memory Recall", "Recall fixture", false)),
+            servers = listOf("Tencent Docs", "Feishu", "Notion", "Custom MCP").map {
+                com.example.mochi_pet.core.tools.McpServerSummary(
+                    it, it, "https://example.test/mcp", false, false, false,
+                    com.example.mochi_pet.core.tools.McpAuthMode.NONE, emptyList(),
+                )
+            },
+            restConnections = listOf(com.example.mochi_pet.core.rest.RestConnectionSummary(
+                com.example.mochi_pet.core.rest.RestConnection(name = "Fixture REST", baseUrl = "https://example.test"), false,
+            )),
+        )
+        compose.setContent {
+            MochiTheme {
+                titleStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                summaryStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ToolsSurface(
+                    state = ToolsUiState(catalog = catalog, isLoading = false),
+                    onSetBuiltInEnabled = { _, _ -> }, onConnectNotion = {}, onDisconnectNotion = {},
+                    onFeishuAction = {}, onOpenTencentDocsTokenPage = {}, onConfigureTencentDocs = {},
+                    onDisconnectTencentDocs = {}, onOpenAmapConsole = {}, onConfigureAmap = { _, _ -> },
+                    onDisconnectAmap = {}, onSetAmapEnabled = {}, onSetAgentBrowserEnabled = {},
+                    onSetMediaEnabled = {}, onManageBrowser = {}, onAgentLinkAction = {},
+                    onInstallMijia = {}, onConfigureMijia = {}, onDisconnectMijia = {},
+                    onSetMijiaEnabled = {}, onSetMijiaToolEnabled = { _, _ -> },
+                    onTermuxAction = {}, onWebdavAction = {}, onAddServer = {},
+                    restActions = RestApiActions({}, { _, _, _ -> error("Not used") }),
+                    onRemoveServer = {}, onSetServerEnabled = { _, _ -> }, onSetToolEnabled = { _, _, _ -> },
+                )
+            }
+        }
+        fun check(text: String, expected: TextStyle) {
+            compose.onNodeWithTag("tools-list").performScrollToNode(hasText(text))
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onAllNodesWithText(text)[0].performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val actual = layouts.single().layoutInput.style
+            assertEquals("$text size", expected.fontSize, actual.fontSize)
+            assertEquals("$text line height", expected.lineHeight, actual.lineHeight)
+            assertEquals("$text weight", expected.fontWeight, actual.fontWeight)
+            assertEquals("$text color", expected.color, actual.color)
+        }
+        listOf("Mochi Built-ins", "Agent Browser", "App Control", "Media Control", "Amap Maps",
+            "Tencent Docs", "Feishu", "Notion", "Custom MCP", "Fixture REST",
+            "Mi Home", "Termux", "WebDAV Files", "AgentLink").forEach { check(it, titleStyle) }
+        listOf(
+            "Memory recall, schedules, weather, navigation, and sandbox · 1 tools",
+            "Private per-turn WebView · 0 tools", "Read and operate the apps you explicitly allow.",
+            "Control playback, request songs and adjust media volume.", "Web Service Key required",
+            "Foreground conversations only. Not included in sharing or scheduled Agents.",
+            "Lights, switches, climate and air devices, curtains, sensors, televisions, camera event images, scales, and scenes.",
+            "Enabled commands run automatically for conversations, Scheduled Agents, and Subagents. Output may go to your model Provider.",
+            "Browse a scoped WebDAV folder. File content may go to your model Provider. Foreground conversations only.",
+            "Confirm scoped access in AgentLink, then return here. Credentials stay in AgentLink. Remote tasks continue after Mochi closes.",
+        ).forEach { check(it, summaryStyle) }
+    }
 
     @Test fun `background permission entry explains manual setup and only opens Mochi app settings after confirmation`() {
         val application = RuntimeEnvironment.getApplication()

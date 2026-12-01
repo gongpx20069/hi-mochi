@@ -4,8 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
@@ -23,7 +25,42 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.mochi_pet.core.tools.ExtensionToolSummary
+
+@Composable
+internal fun CapabilityTitle(text: String, modifier: Modifier = Modifier, localize: Boolean = true) {
+    androidx.compose.material3.Text(
+        if (localize) localizeUiText(text) else text, modifier,
+        style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+}
+
+@Composable
+internal fun CapabilitySummary(text: String, modifier: Modifier = Modifier, localize: Boolean = true, maxLines: Int = Int.MAX_VALUE) {
+    androidx.compose.material3.Text(
+        if (localize) localizeUiText(text) else text, modifier,
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = maxLines,
+    )
+}
+
+@Composable
+internal fun ExtensionToolRow(tool: ExtensionToolSummary, disabled: Boolean, onSetEnabled: (String, Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            CapabilityTitle(tool.displayName)
+            CapabilitySummary(tool.description, maxLines = 2)
+            Text(tool.name, style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace)
+            Text(tool.riskLevel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        CapabilitySwitch(tool.enabled, { onSetEnabled(tool.name, it) }, enabled = !disabled)
+    }
+}
 
 @Composable
 internal fun CapabilitySwitch(

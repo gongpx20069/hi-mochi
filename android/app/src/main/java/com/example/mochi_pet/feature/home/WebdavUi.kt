@@ -1,6 +1,5 @@
 package com.example.mochi_pet.feature.home
 
-import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
@@ -9,8 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import com.example.mochi_pet.core.tools.ExtensionProviderSummary
 import com.example.mochi_ui.ExtensionCard
 import com.example.mochi_ui.ExtensionHeading
@@ -38,11 +35,9 @@ internal fun WebdavProviderCard(summary: ExtensionProviderSummary, disabled: Boo
         })) {
             CapabilitySwitch(summary.enabled, { onAction(WebdavUiAction.Enable(it)) }, enabled = summary.connected && !disabled)
         }
-        Text("Browse a scoped WebDAV folder. File content may go to your model Provider. Foreground conversations only.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Read-only by default. Writing, deletion and file transfer require separate Tool switches.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        summary.detail?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        CapabilitySummary("Browse a scoped WebDAV folder. File content may go to your model Provider. Foreground conversations only.")
+        CapabilitySummary("Read-only by default. Writing, deletion and file transfer require separate Tool switches.")
+        summary.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         ToolConnectionRow(
             hasConnection = summary.trusted && (summary.connected || summary.status == "error" || summary.detail != null),
             connectLabel = if (!summary.installed || !summary.trusted) "Install extension" else "Connect WebDAV",
@@ -69,10 +64,8 @@ internal fun WebdavProviderCard(summary: ExtensionProviderSummary, disabled: Boo
         if (summary.tools.isNotEmpty()) {
             TextButton({ expanded = !expanded }) { Text(if (expanded) "Hide tools" else "Show tools") }
             if (expanded) summary.tools.forEach { tool ->
-                Row {
-                    Text(tool.name, Modifier.weight(1f), fontFamily = FontFamily.Monospace)
-                    CapabilitySwitch(tool.enabled, { onAction(WebdavUiAction.EnableTool(tool.name, it)) },
-                        enabled = summary.enabled && !disabled)
+                ExtensionToolRow(tool, disabled || !summary.enabled) { name, enabled ->
+                    onAction(WebdavUiAction.EnableTool(name, enabled))
                 }
             }
         }
