@@ -1,0 +1,27 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_smartsheet_list_tables",
+    "description": "Use the Tencent Docs smartsheet list tables operation.",
+    "parameters": {
+      "properties": {
+        "file_id": {
+          "description": "智能表格文档的唯一标识符",
+          "type": "string"
+        },
+        "include_views": {
+          "description": "可选，返回各数据表的视图摘要，会增加耗时",
+          "type": "boolean"
+        },
+        "with_stats": {
+          "description": "可选，返回有完整内容权限的数据表行列数",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "file_id"
+      ],
+      "type": "object"
+    }
+  }
+}

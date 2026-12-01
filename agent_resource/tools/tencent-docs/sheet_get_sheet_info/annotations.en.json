@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "name": "tencent_docs_sheet_get_sheet_info",
+  "source_sha256": "efe97ab795b836095f3b4c1d607e987354cb1a91cf6945b02154e4b45df782fb",
+  "translations": {
+    "/function/parameters/properties/file_id/description": "Unique identifier of the online spreadsheet"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "type": "function",
+  "function": {
+    "name": "browser_click",
+    "description": "Click one temporary element reference from the latest browser snapshot. Dispatches once; a waiting result does not mean the click failed. Use browser_read to observe an unconfirmed action rather than clicking again.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "description": "Element reference such as e12"
+        },
+        "wait_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 30,
+          "description": "Maximum observation wait for this call, in seconds; default 30. 0 returns immediately with available state. New readable content can return sooner. Expiry does not stop loading or prove an action failed. The next call defaults to 30 again."
+        }
+      },
+      "required": [
+        "ref"
+      ]
+    }
+  }
+}

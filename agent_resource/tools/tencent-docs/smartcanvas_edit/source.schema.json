@@ -1,0 +1,36 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_smartcanvas_edit",
+    "description": "Insert, update, or delete Smart Canvas MDX blocks. Read first for exact block IDs; an insert without id appends.",
+    "parameters": {
+      "properties": {
+        "action": {
+          "description": "操作类型：INSERT_BEFORE（在指定元素前插入）、INSERT_AFTER（在指定元素后插入）、DELETE（删除指定元素）、UPDATE（修改指定元素）",
+          "type": "string"
+        },
+        "content": {
+          "description": "MDX格式的内容。INSERT_BEFORE/INSERT_AFTER/UPDATE时必填，为要插入或替换的内容；DELETE时不需要填写。内容必须严格符合mdx_references规范",
+          "type": "string"
+        },
+        "file_id": {
+          "description": "智能文档的唯一标识符",
+          "type": "string"
+        },
+        "id": {
+          "description": "锚点Block ID，即目标元素的唯一标识。INSERT_BEFORE/INSERT_AFTER时为插入位置的参考元素ID（INSERT_BEFORE为空则插入到页面开头，INSERT_AFTER为空则追加到页面末尾，目标页面由page_id指定，默认首个页面）；DELETE/UPDATE时为要操作的元素ID（必填）",
+          "type": "string"
+        },
+        "page_id": {
+          "description": "页面ID。仅INSERT_BEFORE/INSERT_AFTER且id为空时生效：为空时写入文档首个顶层页面，非空时写入指定页面（如smartcanvas.create_page返回的page_id）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_id",
+        "action"
+      ],
+      "type": "object"
+    }
+  }
+}

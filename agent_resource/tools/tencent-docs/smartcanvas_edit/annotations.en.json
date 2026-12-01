@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "tencent_docs_smartcanvas_edit",
+  "source_sha256": "2b70839dfe1cb304858c5b43b801473a97ec525826f1df98db07d654d293508c",
+  "translations": {
+    "/function/parameters/properties/action/description": "Operation type: INSERT_BEFORE (insert before the specified element), INSERT_AFTER (insert after the specified element), DELETE (delete the specified element), UPDATE (modify the specified element).",
+    "/function/parameters/properties/content/description": "Content in MDX format. Required for INSERT_BEFORE/INSERT_AFTER/UPDATE; this is the content to insert or replace with. Not required for DELETE. The content must strictly comply with the mdx_references specification.",
+    "/function/parameters/properties/file_id/description": "The unique identifier of the smart document.",
+    "/function/parameters/properties/id/description": "Anchor Block ID, the unique identifier of the target element. For INSERT_BEFORE/INSERT_AFTER, this is the ID of the reference element for the insertion position (if empty for INSERT_BEFORE, insert at the beginning of the page; if empty for INSERT_AFTER, append to the end of the page; the target page is specified by page_id and defaults to the first page). For DELETE/UPDATE, this is the ID of the element to operate on (required).",
+    "/function/parameters/properties/page_id/description": "Page ID. Takes effect only for INSERT_BEFORE/INSERT_AFTER when id is empty: if empty, write to the document's first top-level page; if non-empty, write to the specified page (such as the page_id returned by smartcanvas.create_page)."
+  }
+}

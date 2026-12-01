@@ -1,0 +1,28 @@
+{
+  "type": "function",
+  "function": {
+    "name": "amap_reverse_geocoding",
+    "description": "Convert trusted GCJ-02 coordinates to an address.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "latitude": {
+          "type": "number",
+          "description": "Trusted GCJ-02 latitude"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Trusted GCJ-02 longitude"
+        },
+        "radius": {
+          "type": "integer",
+          "description": "Optional search radius in meters"
+        }
+      },
+      "required": [
+        "latitude",
+        "longitude"
+      ]
+    }
+  }
+}

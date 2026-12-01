@@ -1,0 +1,32 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_create_smartcanvas_by_mdx",
+    "description": "Create a Smart Canvas document with its body. For Markdown, set content_format=markdown and pass the body in mdx.",
+    "parameters": {
+      "properties": {
+        "content_format": {
+          "description": "内容格式。仅值为 markdown（不区分大小写）时按 Markdown 处理；其他任意值（包括空值、mdx 和非枚举值）均按 MDX 处理",
+          "type": "string"
+        },
+        "mdx": {
+          "description": "文档正文内容，不能为空。默认按 MDX 处理；content_format 为 markdown 时传标准 Markdown。图片可使用 upload_image 返回的 image_id，也支持 http/https 外链：服务端会下载并转存，单张外链图片最大 10MB",
+          "type": "string"
+        },
+        "parent_id": {
+          "description": "目标文件夹ID（个人文件夹）。为空时创建在个人首页根目录",
+          "type": "string"
+        },
+        "title": {
+          "description": "文档标题，不能为空，最长 36 个字符（按 rune 计）。参数名必须为 title，不要使用 doc_title、name、file_name 等其他名称",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "mdx"
+      ],
+      "type": "object"
+    }
+  }
+}

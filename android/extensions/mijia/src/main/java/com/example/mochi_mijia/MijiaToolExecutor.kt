@@ -1,7 +1,7 @@
 package com.example.mochi_mijia
 
-import com.example.mochi_extension.ExtensionRiskLevel
-import com.example.mochi_extension.ExtensionToolDefinition
+import com.example.mochi_extension.BundledExtensionTools
+import com.example.mochi_extension.MochiExtensionProtocol
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -350,144 +350,9 @@ class MijiaToolExecutor(
         const val LIST_SCENES = "mijia_list_scenes"
         const val RUN_SCENE = "mijia_run_scene"
 
-        val DEFINITIONS = listOf(
-            definition(
-                LIST_DEVICES,
-                "List user-selected supported Mi Home devices and operations.",
-                ExtensionRiskLevel.READ,
-                """{"type":"object","properties":{},"additionalProperties":false}""",
-            ),
-            definition(
-                GET_DEVICE_STATE,
-                "Read supported state from one selected Mi Home device.",
-                ExtensionRiskLevel.READ,
-                deviceSchema(),
-            ),
-            definition(
-                CONTROL_DEVICE,
-                "Control one selected light, switch, plug, fan, climate, air, or curtain device.",
-                ExtensionRiskLevel.WRITE,
-                """
-                {
-                  "type":"object",
-                  "properties":{
-                    "device_id":{"type":"string"},
-                    "operation":{
-                      "type":"string",
-                      "enum":[
-                        "power","brightness","color_temperature","mode",
-                        "fan_level","target_temperature","target_humidity",
-                        "position","open","close","stop"
-                      ]
-                    },
-                    "value":{}
-                  },
-                  "required":["device_id","operation"],
-                  "additionalProperties":false
-                }
-                """.trimIndent(),
-            ),
-            definition(
-                CONTROL_TELEVISION,
-                "Control one selected television using only declared MIoT capabilities.",
-                ExtensionRiskLevel.WRITE,
-                """
-                {
-                  "type":"object",
-                  "properties":{
-                    "device_id":{"type":"string"},
-                    "operation":{
-                      "type":"string",
-                      "enum":[
-                        "power","input","volume","mute","home","menu",
-                        "settings","back","up","down","left","right",
-                        "ok","enter","play","pause"
-                      ]
-                    },
-                    "value":{}
-                  },
-                  "required":["device_id","operation"],
-                  "additionalProperties":false
-                }
-                """.trimIndent(),
-            ),
-            definition(
-                CONFIGURE_CAMERA,
-                "Change one explicitly confirmed supported camera setting.",
-                ExtensionRiskLevel.SENSITIVE,
-                """
-                {
-                  "type":"object",
-                  "properties":{
-                    "device_id":{"type":"string"},
-                    "setting":{
-                      "type":"string",
-                      "enum":[
-                        "power","indicator_light","night_shot",
-                        "image_rollover","wdr_mode","motion_detection",
-                        "motion_tracking","recording_mode"
-                      ]
-                    },
-                    "value":{},
-                    "confirmed":{"type":"boolean","const":true}
-                  },
-                  "required":["device_id","setting","value","confirmed"],
-                  "additionalProperties":false
-                }
-                """.trimIndent(),
-            ),
-            definition(
-                GET_CAMERA_EVENT_IMAGE,
-                "Retrieve the newest available motion or doorbell event image from one selected camera.",
-                ExtensionRiskLevel.SENSITIVE,
-                deviceSchema(),
-            ),
-            definition(
-                LIST_SCENES,
-                "List enabled manually triggered scenes from selected homes.",
-                ExtensionRiskLevel.READ,
-                """{"type":"object","properties":{},"additionalProperties":false}""",
-            ),
-            definition(
-                RUN_SCENE,
-                "Run one exact Mi Home scene after explicit confirmation.",
-                ExtensionRiskLevel.SENSITIVE,
-                """
-                {
-                  "type":"object",
-                  "properties":{
-                    "scene_id":{"type":"string"},
-                    "confirmed":{"type":"boolean","const":true}
-                  },
-                  "required":["scene_id","confirmed"],
-                  "additionalProperties":false
-                }
-                """.trimIndent(),
-            ),
-        )
-
-        private fun definition(
-            name: String,
-            description: String,
-            risk: String,
-            schema: String,
-        ) = ExtensionToolDefinition(
-            name = name,
-            description = description,
-            inputSchemaJson = schema,
-            riskLevel = risk,
-            defaultEnabled = true,
-        )
-
-        private fun deviceSchema() =
-            """
-            {
-              "type":"object",
-              "properties":{"device_id":{"type":"string"}},
-              "required":["device_id"],
-              "additionalProperties":false
-            }
-            """.trimIndent()
+        val DEFINITIONS by lazy {
+            BundledExtensionTools.load(MochiExtensionProtocol.MIJIA_EXTENSION_ID)
+        }
     }
 }
 

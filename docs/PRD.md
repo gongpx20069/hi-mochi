@@ -88,10 +88,25 @@ Chat with a short transition. Drafts and history are preserved. In-app navigatio
 and returns during an active reply use normal Chat. A cold start restores the
 persisted mode: Chat opens central entry, Companion opens its usual home view.
 First installation still defaults to Companion.
+User-started conversations acquire foreground execution protection while they
+run, including their serial children. Screen-off does not itself cancel work;
+Android/OEM restrictions and process termination remain possible. Chat's system
+notification shows the same current step as its pipeline banner and an exact-run
+Stop action. A completed reply becomes a dismissible notification with a
+plain-text, URL-free, at-most-60-visible-character preview. Its public lock-screen
+version contains only status. Notification entry opens the conversation history.
+Companion retains its wake notification style and actions. No result notification
+keeps an Agent service alive, and no new independent task-center category is added.
+
 Chat also has a persistent mute control beside the mode selector, away from
 the composer. It stops current reply playback and suppresses subsequent Chat
 replies, without muting Companion,
 dictation or explicit voice previews. Text responses remain available.
+Ordinary assistant replies render selectable native Markdown, including tables
+and code, without executing HTML or fetching remote images. User messages stay
+plain text and trusted cards retain their validated presentation. Speech reads
+the reply's meaningful text and link labels, omits URLs, and refers code blocks
+to the screen rather than reading their contents.
 Settings > Speech and wake defaults to **Follow system**: Chinese device languages
 use `老莫老莫`; English and other device languages use `Hi Mochi`. Users can
 disable capture, pin either phrase, or return to Follow system. Existing saved
@@ -234,7 +249,19 @@ contract are defined in [Memory design](architecture/MEMORY_DESIGN.md#17-daily-j
 
 ### 3.5 Provider onboarding
 
-- A new installation without a configured provider opens Settings directly.
+- Without a complete selected AI connection, only the Mochi tab shows connection
+  onboarding instead of Companion/Chat. Calendar, Skills, Tools and Settings
+  remain accessible; local operations do not require AI. Loading and storage
+  failure have separate states; failure never replaces saved settings.
+- Onboarding recommends ModelScope for Chinese UI and Groq for non-Chinese UI,
+  following the resolved app content language (not region). Each recommendation
+  states its account, availability and quota limits, while offering other
+  providers and import. Language changes never switch saved or active accounts.
+  New guided connections
+  must pass one bounded, synthetic tool-call check before saving and activating.
+  Existing complete connections retain the normal interface without a startup
+  network check. Saved but unselected connections can be explicitly selected.
+  Until ready, chat, voice input and Companion capture do not start.
 - Azure OpenAI is a first-class option with resource endpoint, deployment
   name and API key fields; dated API version applies to Chat Completions only.
 - Each AI connection independently selects Responses or Chat Completions under
@@ -258,6 +285,8 @@ contract are defined in [Memory design](architecture/MEMORY_DESIGN.md#17-daily-j
   never silently selects a replacement.
 - Legacy single-provider configuration and encrypted keys migrate in place.
 - Settings is always discoverable from the primary app shell.
+  Its five groups start collapsed; opening one closes the previous group.
+  Explicit Settings destinations expand their relevant group.
 - On Android 17 and newer, Settings offers an explicit local-network permission
   action for local AI/MCP servers. Public cloud connections do not require it;
   the grant remains device-local and is never requested automatically at startup.

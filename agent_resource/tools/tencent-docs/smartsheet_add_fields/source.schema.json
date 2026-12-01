@@ -1,0 +1,1099 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_smartsheet_add_fields",
+    "description": "Use the Tencent Docs smartsheet add fields operation.",
+    "parameters": {
+      "properties": {
+        "fields": {
+          "description": "要添加的字段的具体内容组成的数组",
+          "items": {
+            "properties": {
+              "before_field_id": {
+                "description": "可选。仅 add_fields 生效：插入到该 field_id 之前；省略则追加到列末尾。批量添加时，相同 before_field_id 的多个字段按数组顺序连续插在锚点前。须先通过 list_fields 取得目标 field_id。update_fields 忽略此字段。",
+                "type": "string"
+              },
+              "field_id": {
+                "description": "字段 ID，更新字段属性时需要填写该字段，但字段 ID 不能被更新",
+                "type": "string"
+              },
+              "field_title": {
+                "description": "需要更新为的字段标题",
+                "type": "string"
+              },
+              "field_type": {
+                "description": "字段类型。add_fields 时必传且必须同时传入对应 property（如 number 传 property_number）。⚠️ 修改已有列的类型请优先使用 update_field_type 工具（更简单：只需 target_type + 可选 extra，后端自动补 property、自动兜底 field_title、自动处理成员列 C 端 property_user_c 等），本工具的 field_type 仅建议用于 add_fields 或批量重命名场景。成员列：MCP 枚举只有 user；传 property_user 走 B 端，传 property_user_c 走 C 端（本服务为 C 端部署，务必传 property_user_c，否则 22044 'Smartsheet invalid user field'——文案字面值漏了字母 C，实际是 UserC 校验失败）。枚举：text-文本，number-数字，checkbox-复选框，dateTime-日期，image-图片，attachment-附件，url-超链接，select-多选，createdUser-创建人，modifiedUser-最后编辑人，createdTime-创建时间，modifiedTime-最后编辑时间，progress-进度，phoneNumber-电话，email-邮件，singleSelect-单选，reference-关联，twoWayLinkRecords-双向关联，autoNumber-自动编号，currency-货币，percentage-百分比，formula-公式，lookup-查找引用，user-成员(本服务配 property_user_c)，wwgroup-企业群(B 端 本环境不可用)",
+                "enum": [
+                  "text",
+                  "number",
+                  "checkbox",
+                  "dateTime",
+                  "image",
+                  "attachment",
+                  "url",
+                  "select",
+                  "createdUser",
+                  "modifiedUser",
+                  "createdTime",
+                  "modifiedTime",
+                  "progress",
+                  "phoneNumber",
+                  "email",
+                  "singleSelect",
+                  "reference",
+                  "twoWayLinkRecords",
+                  "autoNumber",
+                  "currency",
+                  "percentage",
+                  "formula",
+                  "lookup",
+                  "user"
+                ],
+                "type": "string"
+              },
+              "property_attachment": {
+                "description": "附件类型的字段属性，附件类型字段不需要额外的配置属性",
+                "type": "object"
+              },
+              "property_auto_number": {
+                "description": "自动编号类型的字段属性，包含编号类型和自定义规则配置",
+                "properties": {
+                  "rules": {
+                    "description": "自定义规则列表，type为2时生效",
+                    "items": {
+                      "properties": {
+                        "type": {
+                          "description": "规则类型，枚举值：1-自增ID，2-固定字符，3-创建时间",
+                          "type": "integer"
+                        },
+                        "value": {
+                          "description": "规则值，存放创建时间格式或固定字符，自增数字位数",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "type": {
+                    "description": "编号类型，枚举值：1-自增数字类型，2-自定义类型",
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "property_checkbox": {
+                "description": "复选框类型的字段属性，包含默认勾选状态配置",
+                "properties": {
+                  "checked": {
+                    "description": "新增时是否默认勾选",
+                    "type": "boolean"
+                  },
+                  "icon_config": {
+                    "description": "勾选方块的外观样式（图标形状与颜色），省略表示不设置。update_fields 为整块替换：若只想改其他属性又想保留已有样式，需原样回传 list_fields 返回的 icon_config",
+                    "properties": {
+                      "style": {
+                        "description": "图标颜色，枚举值：1-红色，2-橘黄色，3-蓝色，4-绿色，5-紫色，6-粉色，7-灰色，8-白色；0-不设置",
+                        "type": "integer"
+                      },
+                      "type": {
+                        "description": "图标形状，枚举值：1-对勾，2-叉，3-星形，4-爱心，5-图钉，6-旗帜；0-不设置",
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "property_created_time": {
+                "description": "创建时间类型的字段属性，包含时间格式配置",
+                "properties": {
+                  "format": {
+                    "description": "创建时间格式，支持格式：yyyy\"年\"m\"月\"d\"日\" - 2018 年 4 月 20 日，yyyy-mm-dd - 2018-04-20，yyyy/m/d - 2018/4/20，m\"月\"d\"日\" - 4 月 20 日，[$-804]yyyy\"年\"m\"月\"d\"日\" dddd - 2018 年 4 月 20 日 星期五，yyyy\"年\"m\"月\"d\"日\" hh:mm - 2018 年 4 月 20 日 14:00，yyyy-mm-dd hh:mm - 2018-04-20 14:00，m/d/yyyy - 4/20/2018，d/m/yyyy - 20/4/2018",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "property_created_user": {
+                "description": "创建人类型的字段属性，创建人类型字段不需要额外的配置属性",
+                "type": "object"
+              },
+              "property_currency": {
+                "description": "货币类型的字段属性，包含货币种类和小数位数配置",
+                "properties": {
+                  "currency_type": {
+                    "description": "货币类型，枚举值：1-CNY人民币，2-USD美元，3-EUR欧元，4-GBP英镑，5-JPY日元，6-KRW韩元，7-HKD港元，8-MOP澳门元，9-TWD台币，10-AED迪拉姆，11-AUD澳元，12-BRL巴西雷亚尔，13-CAD加元，14-CHF瑞士法郎，15-IDR印尼盾，16-INR印度卢比，17-MXN墨西哥比索，18-MYR马来西亚林吉特，19-PHP菲律宾比索，20-PLN波兰兹罗提，21-RUB俄罗斯卢布，22-SGD新加坡元，23-THB泰铢，24-TRY土耳其里拉，25-VND越南盾",
+                    "type": "integer"
+                  },
+                  "decimal_places": {
+                    "description": "小数位数，范围0-4",
+                    "type": "integer"
+                  },
+                  "use_separate": {
+                    "description": "是否使用千位符",
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              "property_date_time": {
+                "description": "日期时间类型的字段属性，包含格式和自动填充配置",
+                "properties": {
+                  "auto_fill": {
+                    "description": "新建记录时，是否自动填充时间",
+                    "type": "boolean"
+                  },
+                  "format": {
+                    "description": "日期时间格式，支持格式：yyyy\"年\"m\"月\"d\"日\" - 2018 年 4 月 20 日，yyyy-mm-dd - 2018-04-20，yyyy/m/d - 2018/4/20，m\"月\"d\"日\" - 4 月 20 日，[$-804]yyyy\"年\"m\"月\"d\"日\" dddd - 2018 年 4 月 20 日 星期五，yyyy\"年\"m\"月\"d\"日\" hh:mm - 2018 年 4 月 20 日 14:00，yyyy-mm-dd hh:mm - 2018-04-20 14:00，m/d/yyyy - 4/20/2018，d/m/yyyy - 20/4/2018",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "property_email": {
+                "description": "邮件类型的字段属性，邮件类型字段不需要额外的配置属性",
+                "type": "object"
+              },
+              "property_formula": {
+                "description": "公式类型的字段属性，包含公式表达式模型和展示格式配置",
+                "properties": {
+                  "formatter": {
+                    "description": "展示格式设置，用于设置公式计算结果的展示格式，展示格式的类型不一定与计算结果类型一致。可选，不填则由系统自动推断格式。填写时必须同时设置 formatter.type(字段名就是 type，不是 formatter_type) 和与之匹配的 property_xxx，例如展示为人民币金额：{\"type\": 26, \"property_currency\": {\"currency_type\": 1, \"decimal_places\": 2, \"use_separate\": true}}；只填 property_xxx 而漏填 type 会被服务端拒绝",
+                    "properties": {
+                      "property_auto_number": {
+                        "description": "自动编号类型的展示格式属性，包含编号类型和自定义规则配置",
+                        "properties": {
+                          "rules": {
+                            "description": "自定义规则列表，type为2时生效",
+                            "items": {
+                              "properties": {
+                                "type": {
+                                  "description": "规则类型，枚举值：1-自增ID，2-固定字符，3-创建时间",
+                                  "type": "integer"
+                                },
+                                "value": {
+                                  "description": "规则值，存放创建时间格式或固定字符，自增数字位数",
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "type": {
+                            "description": "编号类型，枚举值：1-自增数字类型，2-自定义类型",
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_checkbox": {
+                        "description": "复选框类型的展示格式属性，包含默认勾选状态配置",
+                        "properties": {
+                          "checked": {
+                            "description": "新增时是否默认勾选",
+                            "type": "boolean"
+                          },
+                          "icon_config": {
+                            "description": "勾选方块的外观样式（图标形状与颜色），省略表示不设置。update_fields 为整块替换：若只想改其他属性又想保留已有样式，需原样回传 list_fields 返回的 icon_config",
+                            "properties": {
+                              "style": {
+                                "description": "图标颜色，枚举值：1-红色，2-橘黄色，3-蓝色，4-绿色，5-紫色，6-粉色，7-灰色，8-白色；0-不设置",
+                                "type": "integer"
+                              },
+                              "type": {
+                                "description": "图标形状，枚举值：1-对勾，2-叉，3-星形，4-爱心，5-图钉，6-旗帜；0-不设置",
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_created_time": {
+                        "description": "创建时间类型的展示格式属性，包含时间格式配置",
+                        "properties": {
+                          "format": {
+                            "description": "创建时间格式，支持格式：yyyy\"年\"m\"月\"d\"日\" - 2018 年 4 月 20 日，yyyy-mm-dd - 2018-04-20，yyyy/m/d - 2018/4/20，m\"月\"d\"日\" - 4 月 20 日，[$-804]yyyy\"年\"m\"月\"d\"日\" dddd - 2018 年 4 月 20 日 星期五，yyyy\"年\"m\"月\"d\"日\" hh:mm - 2018 年 4 月 20 日 14:00，yyyy-mm-dd hh:mm - 2018-04-20 14:00，m/d/yyyy - 4/20/2018，d/m/yyyy - 20/4/2018",
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_created_user": {
+                        "description": "创建人类型的展示格式属性，创建人类型不需要额外的配置属性",
+                        "type": "object"
+                      },
+                      "property_currency": {
+                        "description": "货币类型的展示格式属性，包含货币种类和小数位数配置",
+                        "properties": {
+                          "currency_type": {
+                            "description": "货币类型，枚举值：1-CNY人民币，2-USD美元，3-EUR欧元，4-GBP英镑，5-JPY日元，6-KRW韩元，7-HKD港元，8-MOP澳门元，9-TWD台币，10-AED迪拉姆，11-AUD澳元，12-BRL巴西雷亚尔，13-CAD加元，14-CHF瑞士法郎，15-IDR印尼盾，16-INR印度卢比，17-MXN墨西哥比索，18-MYR马来西亚林吉特，19-PHP菲律宾比索，20-PLN波兰兹罗提，21-RUB俄罗斯卢布，22-SGD新加坡元，23-THB泰铢，24-TRY土耳其里拉，25-VND越南盾",
+                            "type": "integer"
+                          },
+                          "decimal_places": {
+                            "description": "小数位数，范围0-4",
+                            "type": "integer"
+                          },
+                          "use_separate": {
+                            "description": "是否使用千位符",
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_date_time": {
+                        "description": "日期时间类型的展示格式属性，包含格式和自动填充配置",
+                        "properties": {
+                          "auto_fill": {
+                            "description": "新建记录时，是否自动填充时间",
+                            "type": "boolean"
+                          },
+                          "format": {
+                            "description": "日期时间格式，支持格式：yyyy\"年\"m\"月\"d\"日\" - 2018 年 4 月 20 日，yyyy-mm-dd - 2018-04-20，yyyy/m/d - 2018/4/20，m\"月\"d\"日\" - 4 月 20 日，[$-804]yyyy\"年\"m\"月\"d\"日\" dddd - 2018 年 4 月 20 日 星期五，yyyy\"年\"m\"月\"d\"日\" hh:mm - 2018 年 4 月 20 日 14:00，yyyy-mm-dd hh:mm - 2018-04-20 14:00，m/d/yyyy - 4/20/2018，d/m/yyyy - 20/4/2018",
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_email": {
+                        "description": "邮件类型的展示格式属性，邮件类型不需要额外的配置属性",
+                        "type": "object"
+                      },
+                      "property_image": {
+                        "description": "图片类型的展示格式属性，图片类型不需要额外的配置属性",
+                        "type": "object"
+                      },
+                      "property_modified_time": {
+                        "description": "最后编辑时间类型的展示格式属性，包含时间格式配置",
+                        "properties": {
+                          "format": {
+                            "description": "最后编辑时间格式，支持格式：yyyy\"年\"m\"月\"d\"日\" - 2018 年 4 月 20 日，yyyy-mm-dd - 2018-04-20，yyyy/m/d - 2018/4/20，m\"月\"d\"日\" - 4 月 20 日，[$-804]yyyy\"年\"m\"月\"d\"日\" dddd - 2018 年 4 月 20 日 星期五，yyyy\"年\"m\"月\"d\"日\" hh:mm - 2018 年 4 月 20 日 14:00，yyyy-mm-dd hh:mm - 2018-04-20 14:00，m/d/yyyy - 4/20/2018，d/m/yyyy - 20/4/2018",
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_modified_user": {
+                        "description": "最后编辑人类型的展示格式属性，最后编辑人类型不需要额外的配置属性",
+                        "type": "object"
+                      },
+                      "property_number": {
+                        "description": "数字类型的展示格式属性，包含精度和千位符等配置",
+                        "properties": {
+                          "decimal_places": {
+                            "description": "小数位数；-1表示保留原始精度，非负数表示固定小数位",
+                            "type": "integer"
+                          },
+                          "use_separate": {
+                            "description": "是否使用千位符，设置此属性后数字字段将以英文逗号分隔千分位，如 1,000",
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_percentage": {
+                        "description": "百分比类型的展示格式属性，包含小数位数和千位符配置",
+                        "properties": {
+                          "decimal_places": {
+                            "description": "小数位数，范围-1到4",
+                            "type": "integer"
+                          },
+                          "use_separate": {
+                            "description": "是否使用千位符",
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_phone_number": {
+                        "description": "电话类型的展示格式属性，电话类型不需要额外的配置属性",
+                        "type": "object"
+                      },
+                      "property_progress": {
+                        "description": "进度类型的展示格式属性，包含小数位数配置",
+                        "properties": {
+                          "decimal_places": {
+                            "description": "小数位数；-1表示保留原始精度，非负数表示固定小数位",
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_reference": {
+                        "description": "关联类型的展示格式属性，包含关联子表、字段和多选配置",
+                        "properties": {
+                          "field_id": {
+                            "description": "关联的字段ID",
+                            "type": "string"
+                          },
+                          "is_multiple": {
+                            "description": "是否允许多选",
+                            "type": "boolean"
+                          },
+                          "sub_id": {
+                            "description": "关联的子表ID，为空时表示关联本子表",
+                            "type": "string"
+                          },
+                          "view_id": {
+                            "description": "关联视图ID",
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_select": {
+                        "description": "多选类型的展示格式属性，包含选项和选择模式配置",
+                        "properties": {
+                          "is_multiple": {
+                            "description": "是否多选，用户不需要设置该参数",
+                            "type": "boolean"
+                          },
+                          "is_quick_add": {
+                            "description": "是否允许填写时新增选项，用户不需要设置该参数",
+                            "type": "boolean"
+                          },
+                          "options": {
+                            "description": "多选选项的格式设置",
+                            "items": {
+                              "properties": {
+                                "id": {
+                                  "description": "选项 ID",
+                                  "type": "string"
+                                },
+                                "style": {
+                                  "description": "选项颜色，枚举值：1-红色，2-橘黄色，3-蓝色，4-绿色，5-紫色，6-粉色，7-灰色，8-白色",
+                                  "type": "integer"
+                                },
+                                "text": {
+                                  "description": "要填写的选项内容",
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_single_select": {
+                        "description": "单选类型的展示格式属性，包含选项和选择模式配置",
+                        "properties": {
+                          "is_multiple": {
+                            "description": "是否多选，用户不需要设置该参数",
+                            "type": "boolean"
+                          },
+                          "is_quick_add": {
+                            "description": "是否允许填写时新增选项，用户不需要设置该参数",
+                            "type": "boolean"
+                          },
+                          "options": {
+                            "description": "单选选项的格式设置",
+                            "items": {
+                              "properties": {
+                                "id": {
+                                  "description": "选项 ID",
+                                  "type": "string"
+                                },
+                                "style": {
+                                  "description": "选项颜色，枚举值：1-红色，2-橘黄色，3-蓝色，4-绿色，5-紫色，6-粉色，7-灰色，8-白色",
+                                  "type": "integer"
+                                },
+                                "text": {
+                                  "description": "要填写的选项内容",
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_text": {
+                        "description": "文本类型的展示格式属性，文本类型不需要额外的配置属性",
+                        "type": "object"
+                      },
+                      "property_url": {
+                        "description": "超链接类型的展示格式属性，包含展示样式配置",
+                        "properties": {
+                          "type": {
+                            "description": "超链接展示样式 枚举值：0-未知，1-文字，2-图标文字",
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_user": {
+                        "description": "用户类型的展示格式属性，用户类型不需要额外的配置属性",
+                        "type": "object"
+                      },
+                      "type": {
+                        "description": "展示格式对应的列类型(FieldType)，必填且不能为0，它决定使用下方哪个 property 字段(如 26 对应 property_currency)。枚举值：1-文本，2-数字，3-勾选，4-日期，5-图片，7-用户，8-URL，9-多选，10-创建人，11-最后编辑人，12-创建时间，13-修改时间，14-进度，15-电话，16-邮箱，17-单选，18-引用，25-自动编号，26-货币，28-百分比。注意不能填19(公式)/20(查找引用)，展示格式本身不能再是公式或查找引用",
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "formula_model": {
+                    "description": "公式表达式模型，由文本片段与列引用片段按顺序组成，不能为空",
+                    "items": {
+                      "properties": {
+                        "field_id": {
+                          "description": "被引用的列ID，type为列引用类型时生效，必须为已存在的列",
+                          "type": "string"
+                        },
+                        "table_id": {
+                          "description": "被引用列所在的子表ID，为空时表示引用本子表",
+                          "type": "string"
+                        },
+                        "text": {
+                          "description": "文本片段内容，type为1时生效",
+                          "type": "string"
+                        },
+                        "type": {
+                          "description": "公式项类型，枚举值：1-文本片段，2-列引用，5-列引用(.列)，6-表.列引用，9-关联列引用",
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "property_image": {
+                "description": "图片类型的字段属性，图片类型字段不需要额外的配置属性",
+                "type": "object"
+              },
+              "property_lookup": {
+                "description": "查找引用类型的字段属性，包含关联列、被查找列、统计类型和筛选配置",
+                "properties": {
+                  "filter": {
+                    "description": "查找引用的筛选条件，仅在按条件查找(upgrade_type=1)时生效",
+                    "properties": {
+                      "conditions": {
+                        "description": "筛选条件列表",
+                        "items": {
+                          "properties": {
+                            "condition_id": {
+                              "description": "条件ID，用于唯一标识一条筛选条件，同一 filter 内不能重复(如 cdt1、cdt2)；不填时由服务端按顺序自动生成",
+                              "type": "string"
+                            },
+                            "field_id": {
+                              "description": "筛选条件作用的列ID，必须为被查找目标表中已存在的列，不能为空",
+                              "type": "string"
+                            },
+                            "field_type": {
+                              "description": "列类型(FieldType)，枚举值：1-文本，2-数字，3-勾选，4-日期，8-URL，9-多选，12-创建时间，13-修改时间，14-进度，15-电话，16-邮箱，17-单选，18-引用，24-标题，28-百分比",
+                              "type": "integer"
+                            },
+                            "match_value": {
+                              "description": "匹配值。当 operator 为 9(为空)/10(不为空) 时无需设置；其余操作符必须设置，否则条件非法会被拒绝",
+                              "properties": {
+                                "computed_key_type": {
+                                  "description": "被比较值对应的列类型(FieldType)，与具体值比较时必填。枚举值：1-文本，2-数字，3-勾选，4-日期，8-URL，9-多选，12-创建时间，13-修改时间，14-进度，15-电话，16-邮箱，17-单选，18-引用，24-标题，28-百分比。它决定使用下方哪个 value 字段",
+                                  "type": "integer"
+                                },
+                                "field_id": {
+                                  "description": "与列比较时(value_type=1)生效，为被比较的目标表列ID，必须已存在",
+                                  "type": "string"
+                                },
+                                "value_bool": {
+                                  "description": "勾选类匹配值，用于勾选(3)",
+                                  "type": "boolean"
+                                },
+                                "value_date_time": {
+                                  "description": "日期时间类匹配值，用于日期(4)/创建时间(12)/修改时间(13)",
+                                  "properties": {
+                                    "timestamps": {
+                                      "description": "毫秒时间戳列表：type=1填1个，type=2(范围)填2个(起止时间)，相对类型(今天/本周等)可不填",
+                                      "items": {
+                                        "type": "integer"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "type": {
+                                      "description": "日期匹配类型，枚举值：1-具体时间，2-具体时间范围，3-今天，4-明天，5-昨天，6-本周，7-上周，8-本月",
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "value_number": {
+                                  "description": "数字类匹配值，用于数字(2)/进度(14)/百分比(28)",
+                                  "type": "number"
+                                },
+                                "value_selects": {
+                                  "description": "选项类匹配值，为选项ID列表，用于多选(9)/单选(17)/人员(7)/创建人(10)/修改人(11)等",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                "value_text": {
+                                  "description": "文本类匹配值，用于文本(1)/URL(8)/电话(15)/邮箱(16)/引用(18)/标题(24)",
+                                  "type": "string"
+                                },
+                                "value_type": {
+                                  "description": "匹配值类型，枚举值：0-与具体值比较，1-与目标表另一列比较",
+                                  "type": "integer"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "operator": {
+                              "description": "筛选操作符，枚举值：1-等于，2-不等于，3-包含，4-不包含，5-大于，6-大于等于，7-小于，8-小于等于，9-为空，10-不为空。除9(为空)/10(不为空) 外，其余操作符必须同时设置 match_value",
+                              "type": "integer"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "conjunction": {
+                        "description": "条件组合方式，枚举值：1-and，2-or",
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "formatter": {
+                    "description": "统计格式设置，用于设置查找引用结果的展示格式，展示格式的类型不一定与计算结果类型一致。可选，不填则由系统自动推断格式。填写时必须同时设置 formatter.type(字段名就是 type，不是 formatter_type) 和与之匹配的 property_xxx，只填 property_xxx 而漏填 type 会被服务端拒绝",
+                    "properties": {
+                      "property_auto_number": {
+                        "description": "自动编号类型的展示格式属性，包含编号类型和自定义规则配置",
+                        "properties": {
+                          "rules": {
+                            "description": "自定义规则列表，type为2时生效",
+                            "items": {
+                              "properties": {
+                                "type": {
+                                  "description": "规则类型，枚举值：1-自增ID，2-固定字符，3-创建时间",
+                                  "type": "integer"
+                                },
+                                "value": {
+                                  "description": "规则值，存放创建时间格式或固定字符，自增数字位数",
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "type": {
+                            "description": "编号类型，枚举值：1-自增数字类型，2-自定义类型",
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_checkbox": {
+                        "description": "复选框类型的展示格式属性，包含默认勾选状态配置",
+                        "properties": {
+                          "checked": {
+                            "description": "新增时是否默认勾选",
+                            "type": "boolean"
+                          },
+                          "icon_config": {
+                            "description": "勾选方块的外观样式（图标形状与颜色），省略表示不设置。update_fields 为整块替换：若只想改其他属性又想保留已有样式，需原样回传 list_fields 返回的 icon_config",
+                            "properties": {
+                              "style": {
+                                "description": "图标颜色，枚举值：1-红色，2-橘黄色，3-蓝色，4-绿色，5-紫色，6-粉色，7-灰色，8-白色；0-不设置",
+                                "type": "integer"
+                              },
+                              "type": {
+                                "description": "图标形状，枚举值：1-对勾，2-叉，3-星形，4-爱心，5-图钉，6-旗帜；0-不设置",
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_created_time": {
+                        "description": "创建时间类型的展示格式属性，包含时间格式配置",
+                        "properties": {
+                          "format": {
+                            "description": "创建时间格式，支持格式：yyyy\"年\"m\"月\"d\"日\" - 2018 年 4 月 20 日，yyyy-mm-dd - 2018-04-20，yyyy/m/d - 2018/4/20，m\"月\"d\"日\" - 4 月 20 日，[$-804]yyyy\"年\"m\"月\"d\"日\" dddd - 2018 年 4 月 20 日 星期五，yyyy\"年\"m\"月\"d\"日\" hh:mm - 2018 年 4 月 20 日 14:00，yyyy-mm-dd hh:mm - 2018-04-20 14:00，m/d/yyyy - 4/20/2018，d/m/yyyy - 20/4/2018",
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_created_user": {
+                        "description": "创建人类型的展示格式属性，创建人类型不需要额外的配置属性",
+                        "type": "object"
+                      },
+                      "property_currency": {
+                        "description": "货币类型的展示格式属性，包含货币种类和小数位数配置",
+                        "properties": {
+                          "currency_type": {
+                            "description": "货币类型，枚举值：1-CNY人民币，2-USD美元，3-EUR欧元，4-GBP英镑，5-JPY日元，6-KRW韩元，7-HKD港元，8-MOP澳门元，9-TWD台币，10-AED迪拉姆，11-AUD澳元，12-BRL巴西雷亚尔，13-CAD加元，14-CHF瑞士法郎，15-IDR印尼盾，16-INR印度卢比，17-MXN墨西哥比索，18-MYR马来西亚林吉特，19-PHP菲律宾比索，20-PLN波兰兹罗提，21-RUB俄罗斯卢布，22-SGD新加坡元，23-THB泰铢，24-TRY土耳其里拉，25-VND越南盾",
+                            "type": "integer"
+                          },
+                          "decimal_places": {
+                            "description": "小数位数，范围0-4",
+                            "type": "integer"
+                          },
+                          "use_separate": {
+                            "description": "是否使用千位符",
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_date_time": {
+                        "description": "日期时间类型的展示格式属性，包含格式和自动填充配置",
+                        "properties": {
+                          "auto_fill": {
+                            "description": "新建记录时，是否自动填充时间",
+                            "type": "boolean"
+                          },
+                          "format": {
+                            "description": "日期时间格式，支持格式：yyyy\"年\"m\"月\"d\"日\" - 2018 年 4 月 20 日，yyyy-mm-dd - 2018-04-20，yyyy/m/d - 2018/4/20，m\"月\"d\"日\" - 4 月 20 日，[$-804]yyyy\"年\"m\"月\"d\"日\" dddd - 2018 年 4 月 20 日 星期五，yyyy\"年\"m\"月\"d\"日\" hh:mm - 2018 年 4 月 20 日 14:00，yyyy-mm-dd hh:mm - 2018-04-20 14:00，m/d/yyyy - 4/20/2018，d/m/yyyy - 20/4/2018",
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_email": {
+                        "description": "邮件类型的展示格式属性，邮件类型不需要额外的配置属性",
+                        "type": "object"
+                      },
+                      "property_image": {
+                        "description": "图片类型的展示格式属性，图片类型不需要额外的配置属性",
+                        "type": "object"
+                      },
+                      "property_modified_time": {
+                        "description": "最后编辑时间类型的展示格式属性，包含时间格式配置",
+                        "properties": {
+                          "format": {
+                            "description": "最后编辑时间格式，支持格式：yyyy\"年\"m\"月\"d\"日\" - 2018 年 4 月 20 日，yyyy-mm-dd - 2018-04-20，yyyy/m/d - 2018/4/20，m\"月\"d\"日\" - 4 月 20 日，[$-804]yyyy\"年\"m\"月\"d\"日\" dddd - 2018 年 4 月 20 日 星期五，yyyy\"年\"m\"月\"d\"日\" hh:mm - 2018 年 4 月 20 日 14:00，yyyy-mm-dd hh:mm - 2018-04-20 14:00，m/d/yyyy - 4/20/2018，d/m/yyyy - 20/4/2018",
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_modified_user": {
+                        "description": "最后编辑人类型的展示格式属性，最后编辑人类型不需要额外的配置属性",
+                        "type": "object"
+                      },
+                      "property_number": {
+                        "description": "数字类型的展示格式属性，包含精度和千位符等配置",
+                        "properties": {
+                          "decimal_places": {
+                            "description": "小数位数；-1表示保留原始精度，非负数表示固定小数位",
+                            "type": "integer"
+                          },
+                          "use_separate": {
+                            "description": "是否使用千位符，设置此属性后数字字段将以英文逗号分隔千分位，如 1,000",
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_percentage": {
+                        "description": "百分比类型的展示格式属性，包含小数位数和千位符配置",
+                        "properties": {
+                          "decimal_places": {
+                            "description": "小数位数，范围-1到4",
+                            "type": "integer"
+                          },
+                          "use_separate": {
+                            "description": "是否使用千位符",
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_phone_number": {
+                        "description": "电话类型的展示格式属性，电话类型不需要额外的配置属性",
+                        "type": "object"
+                      },
+                      "property_progress": {
+                        "description": "进度类型的展示格式属性，包含小数位数配置",
+                        "properties": {
+                          "decimal_places": {
+                            "description": "小数位数；-1表示保留原始精度，非负数表示固定小数位",
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_reference": {
+                        "description": "关联类型的展示格式属性，包含关联子表、字段和多选配置",
+                        "properties": {
+                          "field_id": {
+                            "description": "关联的字段ID",
+                            "type": "string"
+                          },
+                          "is_multiple": {
+                            "description": "是否允许多选",
+                            "type": "boolean"
+                          },
+                          "sub_id": {
+                            "description": "关联的子表ID，为空时表示关联本子表",
+                            "type": "string"
+                          },
+                          "view_id": {
+                            "description": "关联视图ID",
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_select": {
+                        "description": "多选类型的展示格式属性，包含选项和选择模式配置",
+                        "properties": {
+                          "is_multiple": {
+                            "description": "是否多选，用户不需要设置该参数",
+                            "type": "boolean"
+                          },
+                          "is_quick_add": {
+                            "description": "是否允许填写时新增选项，用户不需要设置该参数",
+                            "type": "boolean"
+                          },
+                          "options": {
+                            "description": "多选选项的格式设置",
+                            "items": {
+                              "properties": {
+                                "id": {
+                                  "description": "选项 ID",
+                                  "type": "string"
+                                },
+                                "style": {
+                                  "description": "选项颜色，枚举值：1-红色，2-橘黄色，3-蓝色，4-绿色，5-紫色，6-粉色，7-灰色，8-白色",
+                                  "type": "integer"
+                                },
+                                "text": {
+                                  "description": "要填写的选项内容",
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_single_select": {
+                        "description": "单选类型的展示格式属性，包含选项和选择模式配置",
+                        "properties": {
+                          "is_multiple": {
+                            "description": "是否多选，用户不需要设置该参数",
+                            "type": "boolean"
+                          },
+                          "is_quick_add": {
+                            "description": "是否允许填写时新增选项，用户不需要设置该参数",
+                            "type": "boolean"
+                          },
+                          "options": {
+                            "description": "单选选项的格式设置",
+                            "items": {
+                              "properties": {
+                                "id": {
+                                  "description": "选项 ID",
+                                  "type": "string"
+                                },
+                                "style": {
+                                  "description": "选项颜色，枚举值：1-红色，2-橘黄色，3-蓝色，4-绿色，5-紫色，6-粉色，7-灰色，8-白色",
+                                  "type": "integer"
+                                },
+                                "text": {
+                                  "description": "要填写的选项内容",
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_text": {
+                        "description": "文本类型的展示格式属性，文本类型不需要额外的配置属性",
+                        "type": "object"
+                      },
+                      "property_url": {
+                        "description": "超链接类型的展示格式属性，包含展示样式配置",
+                        "properties": {
+                          "type": {
+                            "description": "超链接展示样式 枚举值：0-未知，1-文字，2-图标文字",
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "property_user": {
+                        "description": "用户类型的展示格式属性，用户类型不需要额外的配置属性",
+                        "type": "object"
+                      },
+                      "type": {
+                        "description": "展示格式对应的列类型(FieldType)，必填且不能为0，它决定使用下方哪个 property 字段(如 26 对应 property_currency)。枚举值：1-文本，2-数字，3-勾选，4-日期，5-图片，7-用户，8-URL，9-多选，10-创建人，11-最后编辑人，12-创建时间，13-修改时间，14-进度，15-电话，16-邮箱，17-单选，18-引用，25-自动编号，26-货币，28-百分比。注意不能填19(公式)/20(查找引用)，展示格式本身不能再是公式或查找引用",
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "link_records_field_id": {
+                    "description": "本表中的关联列ID，必须为已存在的关联列。仅在按关联查找(upgrade_type=0)时必填；按条件查找(upgrade_type=1)时无需填写",
+                    "type": "string"
+                  },
+                  "lookup_field_id": {
+                    "description": "被查找目标表中的列ID，必须为已存在的列",
+                    "type": "string"
+                  },
+                  "lookup_sub_id": {
+                    "description": "被查找目标表的子表ID，为空时表示本子表",
+                    "type": "string"
+                  },
+                  "rollup_type": {
+                    "description": "统计类型，枚举值：0-原样引用，1-去重引用，2-求和，3-计数，4-去重计数，5-平均值，6-最大值，7-最小值",
+                    "type": "integer"
+                  },
+                  "upgrade_type": {
+                    "description": "查找引用方式，枚举值：0-按关联查找(通过本表关联列做桥梁，需填写link_records_field_id)，1-按条件查找(通过 filter 筛选条件，无需 link_records_field_id)",
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "property_modified_time": {
+                "description": "最后编辑时间类型的字段属性，包含时间格式配置",
+                "properties": {
+                  "format": {
+                    "description": "最后编辑时间格式，支持格式：yyyy\"年\"m\"月\"d\"日\" - 2018 年 4 月 20 日，yyyy-mm-dd - 2018-04-20，yyyy/m/d - 2018/4/20，m\"月\"d\"日\" - 4 月 20 日，[$-804]yyyy\"年\"m\"月\"d\"日\" dddd - 2018 年 4 月 20 日 星期五，yyyy\"年\"m\"月\"d\"日\" hh:mm - 2018 年 4 月 20 日 14:00，yyyy-mm-dd hh:mm - 2018-04-20 14:00，m/d/yyyy - 4/20/2018，d/m/yyyy - 20/4/2018",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "property_modified_user": {
+                "description": "最后编辑人类型的字段属性，最后编辑人类型字段不需要额外的配置属性",
+                "type": "object"
+              },
+              "property_number": {
+                "description": "数字类型的字段属性，包含精度和千位符等配置",
+                "properties": {
+                  "decimal_places": {
+                    "description": "小数位数；-1表示保留原始精度，非负数表示固定小数位",
+                    "type": "integer"
+                  },
+                  "use_separate": {
+                    "description": "是否使用千位符，设置此属性后数字字段将以英文逗号分隔千分位，如 1,000",
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              "property_percentage": {
+                "description": "百分比类型的字段属性，包含小数位数和千位符配置",
+                "properties": {
+                  "decimal_places": {
+                    "description": "小数位数，范围-1到4",
+                    "type": "integer"
+                  },
+                  "use_separate": {
+                    "description": "是否使用千位符",
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              "property_phone_number": {
+                "description": "电话类型的字段属性，电话类型字段不需要额外的配置属性",
+                "type": "object"
+              },
+              "property_progress": {
+                "description": "进度类型的字段属性，包含小数位数配置",
+                "properties": {
+                  "decimal_places": {
+                    "description": "小数位数；-1表示保留原始精度，非负数表示固定小数位",
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "property_reference": {
+                "description": "关联类型的字段属性，包含关联子表、字段和多选配置",
+                "properties": {
+                  "field_id": {
+                    "description": "关联的字段ID",
+                    "type": "string"
+                  },
+                  "is_multiple": {
+                    "description": "是否允许多选",
+                    "type": "boolean"
+                  },
+                  "sub_id": {
+                    "description": "关联的子表ID，为空时表示关联本子表",
+                    "type": "string"
+                  },
+                  "view_id": {
+                    "description": "关联视图ID",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "property_select": {
+                "description": "多选类型的字段属性，包含选项和选择模式配置",
+                "properties": {
+                  "is_multiple": {
+                    "description": "是否多选，用户不需要设置该参数",
+                    "type": "boolean"
+                  },
+                  "is_quick_add": {
+                    "description": "是否允许填写时新增选项，用户不需要设置该参数",
+                    "type": "boolean"
+                  },
+                  "options": {
+                    "description": "多选选项的格式设置",
+                    "items": {
+                      "properties": {
+                        "id": {
+                          "description": "选项 ID",
+                          "type": "string"
+                        },
+                        "style": {
+                          "description": "选项颜色，枚举值：1-红色，2-橘黄色，3-蓝色，4-绿色，5-紫色，6-粉色，7-灰色，8-白色",
+                          "type": "integer"
+                        },
+                        "text": {
+                          "description": "要填写的选项内容",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "property_single_select": {
+                "description": "单选类型的字段属性，包含选项和选择模式配置",
+                "properties": {
+                  "is_multiple": {
+                    "description": "是否多选，用户不需要设置该参数",
+                    "type": "boolean"
+                  },
+                  "is_quick_add": {
+                    "description": "是否允许填写时新增选项，用户不需要设置该参数",
+                    "type": "boolean"
+                  },
+                  "options": {
+                    "description": "单选选项的格式设置",
+                    "items": {
+                      "properties": {
+                        "id": {
+                          "description": "选项 ID",
+                          "type": "string"
+                        },
+                        "style": {
+                          "description": "选项颜色，枚举值：1-红色，2-橘黄色，3-蓝色，4-绿色，5-紫色，6-粉色，7-灰色，8-白色",
+                          "type": "integer"
+                        },
+                        "text": {
+                          "description": "要填写的选项内容",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "property_text": {
+                "description": "文本类型的字段属性，文本类型字段不需要额外的配置属性",
+                "type": "object"
+              },
+              "property_two_way_link_records": {
+                "description": "双向关联类型字段属性；新增时 sub_id 必填，back_field_id 仅在响应中返回",
+                "properties": {
+                  "back_field_id": {
+                    "description": "服务端生成的反向字段ID；请求时不得指定，仅在响应中返回",
+                    "type": "string"
+                  },
+                  "field_id": {
+                    "description": "目标表展示字段ID；可选，默认主字段",
+                    "type": "string"
+                  },
+                  "is_multiple": {
+                    "description": "是否允许多选",
+                    "type": "boolean"
+                  },
+                  "sub_id": {
+                    "description": "目标子表ID；首期仅支持同文档跨子表关联",
+                    "type": "string"
+                  },
+                  "view_id": {
+                    "description": "目标视图ID；可选",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "property_url": {
+                "description": "超链接类型的字段属性，包含展示样式配置",
+                "properties": {
+                  "type": {
+                    "description": "超链接展示样式 枚举值：0-未知，1-文字，2-图标文字",
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "property_user": {
+                "description": "用户类型的字段属性，用户类型字段不需要额外的配置属性",
+                "type": "object"
+              },
+              "property_user_c": {
+                "description": "成员类型的字段属性，包含多选和通知配置",
+                "properties": {
+                  "is_multiple": {
+                    "description": "是否允许添加多个成员，默认 false",
+                    "type": "boolean"
+                  },
+                  "is_notified": {
+                    "description": "添加成员时是否通知该成员，默认 true",
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "file_id": {
+          "description": "智能表格文档的唯一标识符",
+          "type": "string"
+        },
+        "sheet_id": {
+          "description": "工作表ID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_id",
+        "sheet_id",
+        "fields"
+      ],
+      "type": "object"
+    }
+  }
+}

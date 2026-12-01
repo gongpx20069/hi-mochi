@@ -25,6 +25,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+apply(from = rootProject.file("agent-resources.gradle.kts"))
+
 android {
     namespace = "com.example.mochi_pet"
     compileSdk = 37
@@ -123,7 +125,35 @@ android {
 
     sourceSets {
         getByName("test").resources.srcDir("$projectDir/schemas")
+        getByName("test").resources.srcDir(layout.buildDirectory.dir("generated/agentResources").get().asFile)
     }
+}
+
+abstract class AgentResourceAssets : DefaultTask() {
+    @get:InputDirectory
+    abstract val sourceDirectory: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun packageResources() {
+        project.sync {
+            from(sourceDirectory)
+            into(outputDirectory)
+        }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val assets = tasks.register<AgentResourceAssets>("package${variant.name.replaceFirstChar(Char::uppercaseChar)}AgentResources") {
+        dependsOn("generateAgentResources")
+        sourceDirectory.set(layout.buildDirectory.dir("generated/agentResources/assets"))
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(assets, AgentResourceAssets::outputDirectory)
+}
+tasks.matching { it.name.endsWith("UnitTestJavaRes") }.configureEach {
+    dependsOn("generateAgentResources")
 }
 
 kotlin {
@@ -187,7 +217,7 @@ val downloadSherpaOnnx by tasks.registering {
 }
 
 tasks.named("preBuild").configure {
-    dependsOn(downloadSherpaOnnx)
+    dependsOn(downloadSherpaOnnx, "generateAgentResources")
 }
 
 dependencies {
@@ -214,6 +244,8 @@ dependencies {
     //noinspection NewerVersionAvailable
     implementation("com.squareup.okhttp3:okhttp:5.4.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    implementation("org.commonmark:commonmark:0.33.0")
+    implementation("org.commonmark:commonmark-ext-gfm-tables:0.33.0")
     implementation(files(sherpaOnnxAar))
 
     ksp("androidx.room:room-compiler:2.8.4")

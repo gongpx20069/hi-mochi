@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "name": "tencent_docs_slide_get_page_info",
+  "source_sha256": "010eebaaee9bde3f37f6bee5bb76bd24354ebb4fa5d3accb934c966beb1ec80d",
+  "translations": {
+    "/function/parameters/properties/file_id/description": "Document ID; provide either file_id or file_url.",
+    "/function/parameters/properties/file_id/title": "Document ID",
+    "/function/parameters/properties/file_url/description": "Online presentation URL; provide either file_url or file_id.",
+    "/function/parameters/properties/file_url/title": "Document URL",
+    "/function/parameters/properties/page_index/description": "Target slide page index, starting from 0.",
+    "/function/parameters/properties/page_index/title": "Page index"
+  }
+}

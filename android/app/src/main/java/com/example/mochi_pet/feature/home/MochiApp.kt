@@ -135,14 +135,10 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -158,6 +154,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.example.mochi_pet.MochiApplication
 import com.example.mochi_pet.core.update.AppUpdate
+import com.example.mochi_pet.core.text.stripMarkdownFrontmatter
+import com.example.mochi_pet.ui.text.MarkdownContent
 import com.example.mochi_pet.core.agent.llm.DEFAULT_AZURE_API_VERSION
 import com.example.mochi_pet.core.model.CalendarEvent
 import com.example.mochi_pet.core.model.MochiSurface
@@ -193,6 +191,7 @@ import com.example.mochi_pet.core.agentlink.AgentLinkAuthorizationResult
 import com.example.mochi_pet.core.agentlink.AgentLinkUiAction
 import com.example.mochi_pet.core.tools.ToolShareSelection
 import com.example.mochi_pet.core.voice.VoiceRuntime
+import com.example.mochi_pet.core.settings.connectionTitle
 import com.example.mochi_pet.core.voice.VoiceInputTrigger
 import com.example.mochi_pet.core.voice.VoiceRuntimeState
 import com.example.mochi_pet.core.wake.WakeCaptureStatus
@@ -222,32 +221,6 @@ private data class AddTodoRequest(
 )
 
 
-private sealed interface MarkdownBlock {
-    data class Heading(
-        val level: Int,
-        val text: String,
-    ) : MarkdownBlock
-
-    data class Paragraph(val text: String) : MarkdownBlock
-
-    data class ListItem(
-        val text: String,
-        val ordered: Boolean,
-        val number: Int?,
-    ) : MarkdownBlock
-
-    data class Quote(val text: String) : MarkdownBlock
-
-    data class Code(val text: String) : MarkdownBlock
-
-    data class Table(
-        val headers: List<String>,
-        val rows: List<List<String>>,
-    ) : MarkdownBlock
-
-    data object Divider : MarkdownBlock
-}
-
 @Composable
 fun MochiApp(
     voiceRuntime: VoiceRuntime,
@@ -259,6 +232,7 @@ fun MochiApp(
     launchAgentLink: (AgentLinkActivityRequest) -> Unit,
     plannerDates: Flow<com.example.mochi_pet.core.model.PlannerDestination> = kotlinx.coroutines.flow.emptyFlow(),
     appVisibility: Flow<Boolean> = kotlinx.coroutines.flow.emptyFlow(),
+    conversationRequests: Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
 ) {
     val context = LocalContext.current
     val application = context.applicationContext as MochiApplication
@@ -267,6 +241,12 @@ fun MochiApp(
         MochiHomeViewModel.factory(application, voiceRuntime, wakeRuntime)
     }
     val viewModel: MochiHomeViewModel = viewModel(factory = factory)
+    LaunchedEffect(conversationRequests) {
+        conversationRequests.collect {
+            viewModel.navigate(MochiNavigationIntent.ShowConversation)
+            viewModel.showConversationHistory()
+        }
+    }
     val journal: com.example.mochi_pet.feature.journal.JournalViewModel = viewModel(factory = remember(application) {
         viewModelFactory { initializer {
             com.example.mochi_pet.feature.journal.JournalViewModel(application.journalRepository, application.journalController)
@@ -348,7 +328,10 @@ fun MochiApp(
         ScheduleResultsSheet(it, viewModel.plannerActions, viewModel::dismissPlannerResults)
     }
     val startVoice = { trigger: VoiceInputTrigger ->
-        if (
+        val provider = viewModel.providerSettingsState.value
+        if (provider.isLoading || provider.loadFailed || !provider.summary.isReady) {
+            viewModel.startVoiceInput()
+        } else if (
             ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.RECORD_AUDIO,
@@ -418,6 +401,8 @@ fun MochiApp(
                     else -> MochiNavigationIntent.ShowTools
                 })
                 when (target) {
+                    RepairTarget.MODEL -> viewModel.openSettingsPart(SettingsPart.AI)
+                    RepairTarget.SPEECH -> viewModel.openSettingsPart(SettingsPart.SPEECH)
                     RepairTarget.PERMISSIONS -> context.startActivity(Intent(
                         android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         "package:${context.packageName}".toUri(),
@@ -506,6 +491,9 @@ private fun MochiAppContent(
         viewModel.conversationState.collectAsStateWithLifecycle()
     val providerSettingsState by
         viewModel.providerSettingsState.collectAsStateWithLifecycle()
+    val requestedSettingsPart by viewModel.requestedSettingsPart.collectAsStateWithLifecycle()
+    val providerReady = !providerSettingsState.isLoading && !providerSettingsState.loadFailed &&
+        providerSettingsState.summary.isReady
     val speechSettingsState by
         viewModel.speechSettingsState.collectAsStateWithLifecycle()
     val speechVoiceState by viewModel.speechVoiceState.collectAsStateWithLifecycle()
@@ -532,7 +520,8 @@ private fun MochiAppContent(
     val assistanceRequest by viewModel.assistanceRequest.collectAsStateWithLifecycle()
     var showBrowserManager by rememberSaveable(surface) { mutableStateOf(false) }
     var addTodoRequest by remember { mutableStateOf<AddTodoRequest?>(null) }
-    val focusMode by viewModel.focusMode.collectAsStateWithLifecycle()
+    val requestedFocusMode by viewModel.focusMode.collectAsStateWithLifecycle()
+    val focusMode = requestedFocusMode && providerReady
     var focusStandby by rememberSaveable { mutableStateOf(false) }
     var standbyResetVersion by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
@@ -543,7 +532,7 @@ private fun MochiAppContent(
     var availableUpdate by remember { mutableStateOf<AppUpdate?>(null) }
     val homePresentation = surface.isHomePresentation()
     val taskCenterState by taskCenter.state.collectAsStateWithLifecycle()
-    val companionVisible = homePresentation && !taskCenterState.visible && assistanceRequest == null &&
+    val companionVisible = providerReady && homePresentation && !taskCenterState.visible && assistanceRequest == null &&
         !browserState.active && !showBrowserManager && availableUpdate == null &&
         providerShareState.pendingImportLink == null
     val quickEntryAllowed by rememberUpdatedState(
@@ -750,7 +739,7 @@ private fun MochiAppContent(
         }
     }
 
-    val companionFaceVisible = surface == MochiSurface.Face &&
+    val companionFaceVisible = providerReady && surface == MochiSurface.Face &&
         !(browserState.active && !browserState.manual && assistanceRequest?.browser != true)
     val renderSurface: @Composable (Modifier) -> Unit = { modifier ->
         val performCardAction:
@@ -822,6 +811,9 @@ private fun MochiAppContent(
             journalDay = { date, showControls -> com.example.mochi_pet.feature.journal.JournalDay(journal, date, showControls) },
             conversationState = conversationState,
             providerSettingsState = providerSettingsState,
+            requestedSettingsPart = requestedSettingsPart,
+            onSettingsPartFocused = viewModel::consumeSettingsPart,
+            onOpenSettingsPart = viewModel::openSettingsPart,
             speechSettingsState = speechSettingsState,
             speechVoiceState = speechVoiceState,
             providerShareState = providerShareState,
@@ -1023,7 +1015,7 @@ private fun MochiAppContent(
                         else viewModel.navigate(MochiNavigationIntent.ShowSettings)
                     },
                 )
-                if (homePresentation || surface == MochiSurface.Conversation) {
+                if (providerReady && (homePresentation || surface == MochiSurface.Conversation)) {
                     MochiModeSwitch(
                         companion = homePresentation,
                         onNavigate = viewModel::navigate,
@@ -1561,6 +1553,9 @@ private fun SurfaceContent(
     plannerState: PlannerSurfaceState,
     conversationState: ConversationUiState,
     providerSettingsState: ProviderSettingsUiState,
+    requestedSettingsPart: SettingsPart?,
+    onSettingsPartFocused: () -> Unit,
+    onOpenSettingsPart: (SettingsPart) -> Unit,
     speechSettingsState: SpeechSettingsUiState,
     speechVoiceState: SpeechVoiceUiState,
     providerShareState: ProviderShareUiState,
@@ -1655,7 +1650,11 @@ private fun SurfaceContent(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        when (surface) {
+        if ((surface.isHomePresentation() || surface == MochiSurface.Conversation) &&
+            (providerSettingsState.isLoading || providerSettingsState.loadFailed || !providerSettingsState.summary.isReady)
+        ) {
+            ProviderOnboarding(providerSettingsState, onProviderProfileAction, onOpenSettingsPart)
+        } else when (surface) {
             MochiSurface.Face,
             MochiSurface.DateTime,
             MochiSurface.Weather,
@@ -1685,7 +1684,7 @@ private fun SurfaceContent(
                 onFinishDictation = onFinishDictation,
                 onCancelDictation = onCancelDictation,
                 onOpenSpeechSettings = {
-                    onNavigate(MochiNavigationIntent.ShowSettings)
+                    onOpenSettingsPart(SettingsPart.SPEECH)
                 },
                 onCardAction = onCardAction,
                 onRemoteTask = { onAgentLinkAction(AgentLinkUiAction.OpenChat(it.link)) },
@@ -1694,6 +1693,8 @@ private fun SurfaceContent(
                 journalSettings = journalSettings,
                 focusJournalSettings = focusJournalSettings,
                 onJournalSettingsFocused = { focusJournalSettings = false },
+                requestedPart = requestedSettingsPart,
+                onPartFocused = onSettingsPartFocused,
                 state = providerSettingsState,
                 speechState = speechSettingsState,
                 speechVoiceState = speechVoiceState,
@@ -3066,15 +3067,8 @@ private fun BuiltInToolGroupCard(
     onOpenJournalSettings: () -> Unit = {},
 ) {
     PlannerCard {
-        Text(
-            text = title,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = "$subtitle · ${tools.size} tools",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        CapabilityTitle(title)
+        CapabilitySummary("$subtitle · ${tools.size} tools")
         TextButton(
             onClick = onToggleExpanded,
             modifier = Modifier.fillMaxWidth(),
@@ -3130,16 +3124,8 @@ internal fun BuiltInToolRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = tool.displayName,
-                fontWeight = FontWeight.Medium,
-            )
-            Text(
-                text = tool.description,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 2,
-            )
+            CapabilityTitle(tool.displayName)
+            CapabilitySummary(tool.description, maxLines = 2)
             Text(
                 text = tool.name,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3282,16 +3268,10 @@ internal fun ToolsSurface(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Agent Browser",
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
+                            CapabilityTitle("Agent Browser")
+                            CapabilitySummary(
                                 text = "Private per-turn WebView · " +
                                     "${state.catalog.agentBrowser.tools.size} tools",
-                                color =
-                                    MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall,
                             )
                         }
 
@@ -3338,16 +3318,9 @@ internal fun ToolsSurface(
                                         Alignment.CenterVertically,
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = tool.displayName,
-                                            fontWeight = FontWeight.Medium,
-                                        )
-                                        Text(
+                                        CapabilityTitle(tool.displayName)
+                                        CapabilitySummary(
                                             text = tool.description,
-                                            color = MaterialTheme.colorScheme
-                                                .onSurfaceVariant,
-                                            style =
-                                                MaterialTheme.typography.bodySmall,
                                             maxLines = 2,
                                         )
                                         Text(
@@ -3399,19 +3372,13 @@ internal fun ToolsSurface(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Amap Maps",
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(
+                                CapabilityTitle("Amap Maps")
+                                CapabilitySummary(
                                     text = if (state.catalog.amap.connected) {
                                         "Connected · 6 map and merchant tools"
                                     } else {
                                         "Web Service Key required"
                                     },
-                                    color =
-                                        MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodySmall,
                                 )
                             }
                             if (state.catalog.amap.connected) {
@@ -3465,20 +3432,9 @@ internal fun ToolsSurface(
                                             Column(
                                                 modifier = Modifier.weight(1f),
                                             ) {
-                                                Text(
-                                                    text = tool.displayName,
-                                                    style = MaterialTheme
-                                                        .typography.bodyMedium,
-                                                    fontWeight =
-                                                        FontWeight.Medium,
-                                                )
-                                                Text(
+                                                CapabilityTitle(tool.displayName)
+                                                CapabilitySummary(
                                                     text = tool.description,
-                                                    color = MaterialTheme
-                                                        .colorScheme
-                                                        .onSurfaceVariant,
-                                                    style = MaterialTheme
-                                                        .typography.bodySmall,
                                                     maxLines = 2,
                                                 )
                                                 Text(
@@ -3655,7 +3611,7 @@ internal fun ToolsSurface(
 }
 
 @Composable
-private fun MijiaExtensionCard(
+internal fun MijiaExtensionCard(
     summary: ExtensionProviderSummary,
     toolsExpanded: Boolean,
     disabled: Boolean,
@@ -3692,11 +3648,9 @@ private fun MijiaExtensionCard(
                 )
             }
         }
-        Text(
+        CapabilitySummary(
             text = "Lights, switches, climate and air devices, curtains, " +
                 "sensors, televisions, camera event images, scales, and scenes.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
         )
         summary.detail?.let { detail ->
             Text(
@@ -3757,46 +3711,7 @@ private fun MijiaExtensionCard(
             AnimatedVisibility(visible = toolsExpanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     summary.tools.forEach { tool ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement =
-                                Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = tool.displayName,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Text(
-                                    text = tool.description,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 2,
-                                )
-                                Text(
-                                    text = tool.name,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                                Text(
-                                    text = tool.riskLevel,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                            CapabilitySwitch(
-                                checked = tool.enabled,
-                                onCheckedChange = {
-                                    onSetToolEnabled(tool.name, it)
-                                },
-                                enabled = summary.enabled && !disabled,
-                            )
-                        }
+                        ExtensionToolRow(tool, disabled || !summary.enabled, onSetToolEnabled)
                     }
                 }
             }
@@ -3836,11 +3751,8 @@ private fun McpServerCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                MaterialText(
-                    text = server.name,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
+                CapabilityTitle(server.name, localize = false)
+                CapabilitySummary(
                     text = when {
                         server.connected -> "Connected"
                         server.authMode == McpAuthMode.OAUTH ->
@@ -3849,8 +3761,6 @@ private fun McpServerCard(
                             "Personal token required"
                         else -> "Ready"
                     },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
                 )
                 MaterialText(
                     text = server.endpoint,
@@ -3920,20 +3830,12 @@ private fun McpServerCard(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                MaterialText(
-                                    text = tool.remoteName,
-                                    style =
-                                        MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                MaterialText(
+                                CapabilityTitle(tool.remoteName, localize = false)
+                                CapabilitySummary(
                                     text = tool.description.ifBlank {
                                         tool.alias
                                     },
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant,
-                                    style =
-                                        MaterialTheme.typography.bodySmall,
+                                    localize = false,
                                     maxLines = 2,
                                 )
                             }
@@ -4181,19 +4083,7 @@ internal fun InstalledSkillCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    if (skill.origin == SkillOrigin.BUILT_IN) {
-                        Text(
-                            text = skill.name,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    } else {
-                        MaterialText(
-                            text = skill.name,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
+                    CapabilityTitle(skill.name, localize = skill.origin == SkillOrigin.BUILT_IN)
                     if (skill.origin == SkillOrigin.BUILT_IN) {
                         Text(
                             text =
@@ -4240,19 +4130,7 @@ internal fun InstalledSkillCard(
                     }
                 }
             }
-            if (skill.origin == SkillOrigin.BUILT_IN) {
-                Text(
-                    text = skill.description,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            } else {
-                MaterialText(
-                    text = skill.description,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
+            CapabilitySummary(skill.description, localize = skill.origin == SkillOrigin.BUILT_IN)
             if (skill.id != "builtin:memory-recall" && readiness?.isReady == false) {
                 Text(
                     text = readiness.declarationError ?: (
@@ -4300,11 +4178,7 @@ private fun MarketSkillCard(
                 .fillMaxWidth()
                 .clickable(onClick = onView),
         ) {
-            MaterialText(
-                text = "#$rank  ${skill.name}",
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold,
-            )
+            CapabilityTitle("#$rank  ${skill.name}", localize = false)
             MaterialText(
                 text = skill.source,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -4510,299 +4384,14 @@ private fun MarketSkillPreviewDialog(
 
 @Composable
 private fun SkillMarkdownContent(content: String) {
-    val blocks = remember(content) { parseMarkdown(content) }
-    Column(
+    MarkdownContent(
+        text = remember(content) { stripMarkdownFrontmatter(content) },
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = 520.dp)
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        blocks.forEach { block ->
-            when (block) {
-                is MarkdownBlock.Heading -> Text(
-                    text = inlineMarkdown(block.text),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = when (block.level) {
-                        1 -> MaterialTheme.typography.headlineSmall
-                        2 -> MaterialTheme.typography.titleLarge
-                        else -> MaterialTheme.typography.titleMedium
-                    },
-                    fontWeight = FontWeight.Bold,
-                )
-                is MarkdownBlock.Paragraph -> Text(
-                    text = inlineMarkdown(block.text),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                is MarkdownBlock.ListItem -> Text(
-                    text = inlineMarkdown(
-                        if (block.ordered) {
-                            "${block.number}. ${block.text}"
-                        } else {
-                            "• ${block.text}"
-                        },
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-                is MarkdownBlock.Quote -> Surface(
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                    shape = RoundedCornerShape(8.dp),
-                ) {
-                    Text(
-                        text = inlineMarkdown(block.text),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(10.dp),
-                    )
-                }
-                is MarkdownBlock.Code -> Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(8.dp),
-                ) {
-                    Text(
-                        text = block.text,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontFamily = FontFamily.Monospace,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(10.dp),
-                    )
-                }
-                is MarkdownBlock.Table -> MarkdownTable(block)
-                MarkdownBlock.Divider -> Spacer(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(MaterialTheme.colorScheme.outline),
-                )
-            }
-        }
-    }
+    )
 }
-
-@Composable
-private fun MarkdownTable(table: MarkdownBlock.Table) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-    ) {
-        MarkdownTableRow(
-            cells = table.headers,
-            header = true,
-        )
-        table.rows.forEach { row ->
-            MarkdownTableRow(cells = row, header = false)
-        }
-    }
-}
-
-@Composable
-private fun MarkdownTableRow(
-    cells: List<String>,
-    header: Boolean,
-) {
-    Row {
-        cells.forEach { cell ->
-            Text(
-                text = inlineMarkdown(cell),
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = if (header) FontWeight.Bold else FontWeight.Normal,
-                modifier = Modifier
-                    .width(150.dp)
-                    .background(
-                        if (header) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                        } else {
-                            Color.Transparent
-                        },
-                    )
-                    .padding(8.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun inlineMarkdown(text: String) = buildAnnotatedString {
-    var cursor = 0
-    INLINE_MARKDOWN_PATTERN.findAll(text).forEach { match ->
-        append(text.substring(cursor, match.range.first))
-        val token = match.value
-        when {
-            token.startsWith("**") -> withStyle(
-                SpanStyle(fontWeight = FontWeight.Bold),
-            ) {
-                append(token.removeSurrounding("**"))
-            }
-            token.startsWith("`") -> withStyle(
-                SpanStyle(
-                    fontFamily = FontFamily.Monospace,
-                    background = MaterialTheme.colorScheme.surfaceVariant,
-                ),
-            ) {
-                append(token.removeSurrounding("`"))
-            }
-            token.startsWith("[") -> {
-                val label = token.substringAfter('[').substringBefore(']')
-                withStyle(
-                    SpanStyle(
-                        color = MaterialTheme.colorScheme.primary,
-                        textDecoration = TextDecoration.Underline,
-                    ),
-                ) {
-                    append(label)
-                }
-            }
-        }
-        cursor = match.range.last + 1
-    }
-    append(text.substring(cursor))
-}
-
-private fun parseMarkdown(content: String): List<MarkdownBlock> {
-    val lines = stripFrontmatter(content).lines()
-    val blocks = mutableListOf<MarkdownBlock>()
-    var index = 0
-    while (index < lines.size) {
-        val line = lines[index].trimEnd()
-        when {
-            line.isBlank() -> index += 1
-            line.trim().startsWith("```") -> {
-                val code = mutableListOf<String>()
-                index += 1
-                while (
-                    index < lines.size &&
-                    !lines[index].trim().startsWith("```")
-                ) {
-                    code += lines[index]
-                    index += 1
-                }
-                if (index < lines.size) {
-                    index += 1
-                }
-                blocks += MarkdownBlock.Code(code.joinToString("\n"))
-            }
-            isMarkdownTable(lines, index) -> {
-                val headers = markdownCells(line)
-                index += 2
-                val rows = mutableListOf<List<String>>()
-                while (
-                    index < lines.size &&
-                    lines[index].contains('|') &&
-                    lines[index].isNotBlank()
-                ) {
-                    rows += markdownCells(lines[index])
-                    index += 1
-                }
-                blocks += MarkdownBlock.Table(headers, rows)
-            }
-            line.startsWith("### ") -> {
-                blocks += MarkdownBlock.Heading(3, line.removePrefix("### "))
-                index += 1
-            }
-            line.startsWith("## ") -> {
-                blocks += MarkdownBlock.Heading(2, line.removePrefix("## "))
-                index += 1
-            }
-            line.startsWith("# ") -> {
-                blocks += MarkdownBlock.Heading(1, line.removePrefix("# "))
-                index += 1
-            }
-            line.startsWith("- ") || line.startsWith("* ") -> {
-                blocks += MarkdownBlock.ListItem(
-                    text = line.drop(2),
-                    ordered = false,
-                    number = null,
-                )
-                index += 1
-            }
-            ORDERED_LIST_PATTERN.matches(line) -> {
-                val match = ORDERED_LIST_PATTERN.matchEntire(line)!!
-                blocks += MarkdownBlock.ListItem(
-                    text = match.groupValues[2],
-                    ordered = true,
-                    number = match.groupValues[1].toInt(),
-                )
-                index += 1
-            }
-            line.startsWith("> ") -> {
-                blocks += MarkdownBlock.Quote(line.removePrefix("> "))
-                index += 1
-            }
-            line.trim() in setOf("---", "***", "___") -> {
-                blocks += MarkdownBlock.Divider
-                index += 1
-            }
-            else -> {
-                val paragraph = mutableListOf(line.trim())
-                index += 1
-                while (
-                    index < lines.size &&
-                    lines[index].isNotBlank() &&
-                    !startsMarkdownBlock(lines, index)
-                ) {
-                    paragraph += lines[index].trim()
-                    index += 1
-                }
-                blocks += MarkdownBlock.Paragraph(paragraph.joinToString(" "))
-            }
-        }
-    }
-    return blocks
-}
-
-private fun stripFrontmatter(content: String): String {
-    val normalized = content.trim()
-    if (!normalized.startsWith("---\n")) {
-        return normalized
-    }
-    val end = normalized.indexOf("\n---", startIndex = 4)
-    return if (end < 0) normalized else normalized.substring(end + 4).trim()
-}
-
-private fun isMarkdownTable(
-    lines: List<String>,
-    index: Int,
-): Boolean =
-    index + 1 < lines.size &&
-        lines[index].contains('|') &&
-        TABLE_DIVIDER_PATTERN.matches(lines[index + 1].trim())
-
-private fun startsMarkdownBlock(
-    lines: List<String>,
-    index: Int,
-): Boolean {
-    val line = lines[index].trim()
-    return line.startsWith('#') ||
-        line.startsWith("- ") ||
-        line.startsWith("* ") ||
-        line.startsWith("> ") ||
-        line.startsWith("```") ||
-        ORDERED_LIST_PATTERN.matches(line) ||
-        isMarkdownTable(lines, index)
-}
-
-private fun markdownCells(line: String): List<String> =
-    line.trim()
-        .removePrefix("|")
-        .removeSuffix("|")
-        .split('|')
-        .map(String::trim)
-
-private val INLINE_MARKDOWN_PATTERN = Regex(
-    """(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+]\([^)]+\))""",
-)
-private val ORDERED_LIST_PATTERN = Regex("""(\d+)\.\s+(.+)""")
-private val TABLE_DIVIDER_PATTERN = Regex(
-    """\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?""",
-)
 internal fun uiDateFormatter(
     englishPattern: String,
     chinesePattern: String,
@@ -5301,19 +4890,19 @@ private fun ConversationBubble(
                         RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp)
                     },
                 ) {
-                    MaterialText(
-                        text = message.text,
-                        color = if (isUser) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(
-                            horizontal = 16.dp,
-                            vertical = 12.dp,
-                        ),
-                    )
+                    if (isUser) {
+                        MaterialText(
+                            text = message.text,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    } else {
+                        MarkdownContent(
+                            text = message.text,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    }
                 }
 
             } else {
@@ -5428,13 +5017,17 @@ internal fun ProviderSettingsSurface(
     journalSettings: @Composable () -> Unit = {},
     focusJournalSettings: Boolean = false,
     onJournalSettingsFocused: () -> Unit = {},
+    requestedPart: SettingsPart? = null,
+    onPartFocused: () -> Unit = {},
 ) {
     val settingsListState = rememberLazyListState()
-    LaunchedEffect(focusJournalSettings) {
-        if (focusJournalSettings) {
-            // Share/import (2), AI (2), speech/wake (3), conversation heading (1).
-            settingsListState.scrollToItem(if (Build.VERSION.SDK_INT >= 37) 9 else 8)
-            onJournalSettingsFocused()
+    var expandedPart by rememberSaveable { mutableStateOf<SettingsPart?>(null) }
+    LaunchedEffect(focusJournalSettings, requestedPart) {
+        val target = if (focusJournalSettings) SettingsPart.CONVERSATION else requestedPart
+        if (target != null) {
+            expandedPart = target
+            settingsListState.requestScrollToItem(target.ordinal)
+            if (focusJournalSettings) onJournalSettingsFocused() else onPartFocused()
         }
     }
     var recentTurns by remember(agentSettingsState.settings) {
@@ -5524,9 +5117,6 @@ internal fun ProviderSettingsSurface(
             }
         }
         val providerShareSection: LazyListScope.() -> Unit = {
-            item {
-                SettingsPartHeading("Share and import", "Choose what to share, or add trusted connections.")
-            }
             item {
                 PlannerCard {
                     Text(
@@ -5869,21 +5459,44 @@ internal fun ProviderSettingsSurface(
             state = settingsListState,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            providerShareSection()
-            item { SettingsPartHeading("AI connections", "Save multiple providers and choose the connection Mochi uses.") }
-            item { ProviderConnectionsSection(state, onProviderAction) }
-            if (Build.VERSION.SDK_INT >= 37) {
-                item { LocalNetworkPermissionSettings() }
+            SettingsPart.entries.forEach { part ->
+                item(key = "part-${part.name}") {
+                    val aiLoaded = !state.isLoading && !state.loadFailed
+                    val speechLoaded = !speechState.isLoading && !speechState.loadFailed
+                    SettingsPartHeading(
+                        part, expandedPart == part,
+                        connectionName = when (part) {
+                            SettingsPart.AI -> state.profiles.active?.preset?.title.takeIf { aiLoaded }
+                            SettingsPart.SPEECH -> speechState.summary.provider.connectionTitle.takeIf { speechLoaded }
+                            else -> null
+                        },
+                        isConfigured = when (part) {
+                            SettingsPart.AI -> aiLoaded && state.profiles.active?.settings?.isReady == true
+                            SettingsPart.SPEECH -> speechLoaded && speechState.summary.isReady &&
+                                speechState.summary.provider != SpeechProvider.SYSTEM
+                            else -> false
+                        },
+                        hasLoadError = when (part) {
+                            SettingsPart.AI -> state.loadFailed
+                            SettingsPart.SPEECH -> speechState.loadFailed
+                            else -> false
+                        },
+                    ) {
+                        expandedPart = part.takeUnless { expandedPart == it }
+                        if (expandedPart != null) settingsListState.requestScrollToItem(part.ordinal)
+                    }
+                }
+                if (expandedPart == part) when (part) {
+                    SettingsPart.SHARE -> providerShareSection()
+                    SettingsPart.AI -> {
+                        item { ProviderConnectionsSection(state, onProviderAction) }
+                        if (Build.VERSION.SDK_INT >= 37) item { LocalNetworkPermissionSettings() }
+                    }
+                    SettingsPart.SPEECH -> { speechSection(); wakeSection() }
+                    SettingsPart.CONVERSATION -> { conversationSection(); personaSection() }
+                    SettingsPart.DISPLAY -> { appLanguageSection(); focusStandbySection() }
+                }
             }
-            item { SettingsPartHeading("Speech and wake", "Configure recognition, reply voices, and hands-free wake.") }
-            speechSection()
-            wakeSection()
-            item { SettingsPartHeading("Conversation and persona", "Control conversation context and Mochi's personality.") }
-            conversationSection()
-            personaSection()
-            item { SettingsPartHeading("Display and language", "Choose the app language and fullscreen standby behavior.") }
-            appLanguageSection()
-            focusStandbySection()
         }
         (
             agentSettingsState.feedback

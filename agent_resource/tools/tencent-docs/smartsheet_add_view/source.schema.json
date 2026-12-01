@@ -1,0 +1,128 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_smartsheet_add_view",
+    "description": "Use the Tencent Docs smartsheet add view operation.",
+    "parameters": {
+      "properties": {
+        "file_id": {
+          "description": "智能表格文档的唯一标识符",
+          "type": "string"
+        },
+        "sheet_id": {
+          "description": "工作表ID",
+          "type": "string"
+        },
+        "view_config": {
+          "description": "视图配置；gantt 和 calendar 必须提供开始、结束日期字段ID；query 必须提供 query 配置",
+          "properties": {
+            "end_date_field_id": {
+              "description": "结束日期字段ID，gantt 和 calendar 视图必填",
+              "type": "string"
+            },
+            "query": {
+              "description": "查询页配置，query 视图必填",
+              "properties": {
+                "condition_fields": {
+                  "description": "查询条件字段配置",
+                  "items": {
+                    "properties": {
+                      "field_id": {
+                        "description": "查询条件字段ID",
+                        "type": "string"
+                      },
+                      "required": {
+                        "description": "是否必填",
+                        "type": "boolean"
+                      },
+                      "title": {
+                        "description": "条件字段展示标题；为空时使用字段标题",
+                        "type": "string"
+                      },
+                      "visible": {
+                        "description": "是否展示该条件字段",
+                        "type": "boolean"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "query_frequency_limit": {
+                  "description": "查询频率限制次数，必须大于等于0",
+                  "type": "integer"
+                },
+                "query_frequency_unit": {
+                  "description": "查询频率限制单位：0-不限，1-总次数，2-每月，3-每周，4-每天",
+                  "type": "integer"
+                },
+                "result_fields": {
+                  "description": "查询结果字段配置，至少一个字段必须可见",
+                  "items": {
+                    "properties": {
+                      "editable": {
+                        "description": "是否允许在查询结果中编辑该字段",
+                        "type": "boolean"
+                      },
+                      "field_id": {
+                        "description": "查询结果字段ID",
+                        "type": "string"
+                      },
+                      "visible": {
+                        "description": "是否展示该结果字段",
+                        "type": "boolean"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "result_title": {
+                  "description": "查询结果页标题；为空时使用视图标题",
+                  "type": "string"
+                },
+                "sticky_field_id": {
+                  "description": "查询结果置顶字段ID，query 视图必填；须为工作表中已存在的字段ID",
+                  "type": "string"
+                },
+                "title": {
+                  "description": "查询页标题；为空时使用视图标题",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "start_date_field_id": {
+              "description": "开始日期字段ID，gantt 和 calendar 视图必填",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "view_title": {
+          "description": "视图标题",
+          "type": "string"
+        },
+        "view_type": {
+          "description": "视图类型：grid-表格，kanban-看板，gallery-画廊，gantt-甘特，calendar-日历，form-表单，query-查询页",
+          "enum": [
+            "grid",
+            "kanban",
+            "gallery",
+            "gantt",
+            "calendar",
+            "form",
+            "query"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_id",
+        "sheet_id",
+        "view_title"
+      ],
+      "type": "object"
+    }
+  }
+}

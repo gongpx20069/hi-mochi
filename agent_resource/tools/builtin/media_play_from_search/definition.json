@@ -1,0 +1,28 @@
+{
+  "type": "function",
+  "function": {
+    "name": "media_play_from_search",
+    "description": "Request a song by title and optional artist in a player discovered by media_read. Requires notification access and a supported standard search route. Scheduled tasks can use existing searchable sessions only. Success requires matching track metadata and playing state. Never repeat an unconfirmed request automatically or substitute another app.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "player_id": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "artist": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "player_id",
+        "title"
+      ]
+    }
+  }
+}

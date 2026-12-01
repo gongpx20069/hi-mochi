@@ -8,6 +8,11 @@ duplicate text bubble. Messages without a card use the normal text bubble. The
 accepted reply text remains available for speech synthesis, conversation history,
 and fallback.
 
+Ordinary assistant bubbles use the shared native Markdown renderer; this does
+not expand the trusted card catalog or permit model-authored HTML, scripts,
+remote images, or arbitrary UI. Speech uses the shared readable plaintext
+conversion of the accepted reply, not the card's visual content.
+
 The implementation is intentionally smaller than a general server-driven UI
 engine. The model cannot generate Kotlin, Compose, HTML, JavaScript, colors,
 dimensions, or arbitrary actions. Android owns the component catalog, styling,

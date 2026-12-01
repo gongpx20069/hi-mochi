@@ -1,0 +1,32 @@
+{
+  "type": "function",
+  "function": {
+    "name": "app_scroll",
+    "description": "Scroll forward or backward using a current app_read ref advertising that direction. Read again afterward. Never use coordinates or guessed refs.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "app_id": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "ref": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "forward",
+            "backward"
+          ]
+        }
+      },
+      "required": [
+        "app_id",
+        "ref",
+        "direction"
+      ]
+    }
+  }
+}

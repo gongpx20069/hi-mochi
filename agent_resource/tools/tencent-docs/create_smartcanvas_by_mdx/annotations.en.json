@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "name": "tencent_docs_create_smartcanvas_by_mdx",
+  "source_sha256": "d51e96d241f7c183a48186698fbd8ae9fa48dce52ae86a71eff7f1af9cec8b3c",
+  "translations": {
+    "/function/parameters/properties/content_format/description": "Content format. Only the value markdown (case-insensitive) is treated as Markdown; any other value, including an empty value, mdx, and values outside the enum, is treated as MDX.",
+    "/function/parameters/properties/mdx/description": "Document body content; cannot be empty. Treated as MDX by default; pass standard Markdown when content_format is markdown. Images can use the image_id returned by upload_image. External HTTP/HTTPS links are also supported: the server will download and store them, with a maximum size of 10 MB per externally linked image.",
+    "/function/parameters/properties/parent_id/description": "Target folder ID (personal folder). If empty, the document is created in the root directory of the personal home page.",
+    "/function/parameters/properties/title/description": "Document title; cannot be empty and must be no longer than 36 characters, counted in runes. The parameter name must be title; do not use other names such as doc_title, name, or file_name."
+  }
+}

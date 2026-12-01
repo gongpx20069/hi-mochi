@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "tencent_docs_doc_get_last_operable_pos",
+  "source_sha256": "7103be1a311b2bf3f7bbb215c1855a03a440b914ee9de74fa5e48c6192203c66",
+  "translations": {
+    "/function/parameters/properties/file_id/description": "Unique identifier of the online DOC document (provide either file_id or file_url).",
+    "/function/parameters/properties/file_url/description": "URL link to the Tencent document (recommended); provide either file_url or file_id.",
+    "/function/parameters/properties/version_info/description": "Version parameters.",
+    "/function/parameters/properties/version_info/properties/base_version/description": "Base version number; 0 means unspecified. Only values within the int32 range are supported.",
+    "/function/parameters/properties/version_info/properties/is_latest/description": "Whether to operate on the latest version."
+  }
+}

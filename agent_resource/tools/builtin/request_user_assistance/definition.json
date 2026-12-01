@@ -1,0 +1,35 @@
+{
+  "type": "function",
+  "function": {
+    "name": "request_user_assistance",
+    "description": "Ask the user for needed information or hand over the current browser for login/verification. Generate a short, natural message in the user's language explaining why help is needed and what happens next. This suspends the task until the user responds; it is not a final reply. Do not ask to use an already working login session. Never request passwords, tokens or verification codes in chat. Browser completion means only that the user finished; call browser_read to verify and continue. On cancellation or timeout do not repeat the request or retry writes; explain or use another approach. Do not use user assistance to bypass SSL, unsafe-site or URL-policy errors.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "question",
+            "browser"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "description": "Context-specific explanation, up to 1000 characters. Spoken and displayed to the user."
+        },
+        "options": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "description": "Optional short answer choice; no secrets"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "message"
+      ]
+    }
+  }
+}

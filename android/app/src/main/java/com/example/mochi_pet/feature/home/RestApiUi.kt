@@ -99,9 +99,9 @@ internal fun RestApiConnectionCard(summary: RestConnectionSummary, actions: Rest
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row {
                 Column(Modifier.weight(1f)) {
-                    Text(connection.name, style = MaterialTheme.typography.titleMedium)
+                    CapabilityTitle(connection.name, localize = false)
                     Text("REST API", style = MaterialTheme.typography.labelMedium)
-                    Text(connection.baseUrl, style = MaterialTheme.typography.bodySmall)
+                    CapabilitySummary(connection.baseUrl, localize = false)
                 }
                 CapabilitySwitch(
                     checked = connection.enabled,
@@ -109,7 +109,7 @@ internal fun RestApiConnectionCard(summary: RestConnectionSummary, actions: Rest
                     enabled = !busy,
                 )
             }
-            Text("Foreground conversations only. Not included in sharing or scheduled Agents.", style = MaterialTheme.typography.bodySmall)
+            CapabilitySummary("Foreground conversations only. Not included in sharing or scheduled Agents.")
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Row {
                 TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide tools" else "Show tools") }
@@ -121,8 +121,11 @@ internal fun RestApiConnectionCard(summary: RestConnectionSummary, actions: Rest
                     Column {
                         Row {
                             Column(Modifier.weight(1f)) {
-                                Text(tool.name)
-                                Text("${tool.method} ${tool.path}", style = MaterialTheme.typography.bodySmall)
+                                CapabilityTitle(tool.name, localize = false)
+                                if (tool.description.isNotBlank()) CapabilitySummary(tool.description, localize = false, maxLines = 2)
+                                Text("${tool.method} ${tool.path}", style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             CapabilitySwitch(
                                 checked = tool.enabled,

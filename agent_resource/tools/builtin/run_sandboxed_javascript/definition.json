@@ -1,0 +1,22 @@
+{
+  "type": "function",
+  "function": {
+    "name": "run_sandboxed_javascript",
+    "description": "Run a short, pure JavaScript function body in an isolated local sandbox. Use only for bounded calculations or JSON transforms. The code must return a JSON-compatible value. No network, files, packages, Android APIs, or other tools are available.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "JavaScript function body. Read JSON from input and explicitly return a JSON-compatible value."
+        },
+        "input": {
+          "description": "Optional JSON value exposed to the code as input."
+        }
+      },
+      "required": [
+        "code"
+      ]
+    }
+  }
+}

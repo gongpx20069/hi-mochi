@@ -1,0 +1,33 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tool_search",
+    "description": "Find this actor's available tools, without executing them. Query in English by service, operation and object, or exact tool name; translate the user's wording first. For capability searches within a known Skill, set skill_name. Complete definitions arrive in the NEXT request; do not call newly found tools in this response.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "English capability query (service, operation, object) or exact tool name, not just the user's topic.",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "description": "Maximum matching tools to load; default 5."
+        },
+        "skill_name": {
+          "type": "string",
+          "description": "Optional exact Skill name from Available Skills (same as load_skill), to narrow capability searches. Omit for exact Tool-name lookups or cross-Skill/unknown workflows. No global fallback. Does not require load_skill.",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  }
+}

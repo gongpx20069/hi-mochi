@@ -20,6 +20,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -51,6 +53,33 @@ import org.junit.runner.RunWith
 class ProviderProfilesSmokeTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private var originalOrientation: Int? = null
+    private var syntheticConnectionId: String? = null
+
+    private fun useConnectedLayout() {
+        val app = compose.activity.application as MochiApplication
+        val repository = app.providerSettingsRepository
+        runBlocking(Dispatchers.IO) {
+            val before = repository.loadProfiles()
+            if (before.active?.settings?.isReady != true) {
+                check(before.profiles.isEmpty()) { "Layout fixtures must not replace existing unselected connections" }
+                val saved = repository.saveProfile(com.example.mochi_pet.core.settings.ProviderProfileInput(
+                    name = "Synthetic layout fixture", preset = com.example.mochi_pet.core.settings.ProviderPreset.CUSTOM,
+                    settings = com.example.mochi_pet.core.settings.ProviderSettingsInput(
+                        endpoint = "http://127.0.0.1:9/v1", model = "layout-only", apiKeyReplacement = "synthetic-layout-key",
+                    ),
+                ))
+                syntheticConnectionId = checkNotNull(saved.activeId)
+            }
+        }
+        val model = compose.runOnUiThread {
+            androidx.lifecycle.ViewModelProvider(compose.activity)[MochiHomeViewModel::class.java].also {
+                it.handleProviderProfileAction(ProviderProfileAction.Reload)
+            }
+        }
+        compose.waitUntil(10_000) {
+            !model.providerSettingsState.value.isLoading && model.providerSettingsState.value.summary.isReady
+        }
+    }
 
     private fun usePortraitLayout() {
         compose.runOnUiThread {
@@ -82,10 +111,52 @@ class ProviderProfilesSmokeTest {
     }
 
     @After fun restoreTestWindowState() {
+        syntheticConnectionId?.let { id ->
+            runBlocking(Dispatchers.IO) {
+                (compose.activity.application as MochiApplication).providerSettingsRepository.deleteProfile(id)
+            }
+        }
         compose.runOnUiThread {
             compose.activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             originalOrientation?.let { compose.activity.requestedOrientation = it }
         }
+    }
+
+    private fun useOnboardingLayout() {
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                MochiTheme {
+                    ProviderOnboarding(ProviderSettingsUiState(isLoading = false),
+                        { check(it == ProviderProfileAction.CancelCheck) { "Preview must not change connections" } },
+                        { error("Preview must not navigate to settings") })
+                }
+            }
+        }
+    }
+
+    @Test fun onboardingRecommendationOpensLocalizedSetupWithoutSaving() {
+        useOnboardingLayout()
+        val chinese = java.util.Locale.getDefault().language == java.util.Locale.CHINESE.language
+        val expected = if (chinese) com.example.mochi_pet.core.settings.ProviderPreset.MODELSCOPE
+            else com.example.mochi_pet.core.settings.ProviderPreset.GROQ
+        compose.onNodeWithTag("onboarding-recommended-provider").performScrollTo().performClick()
+        compose.onNodeWithText(localizeUiText("${expected.title} setup")).performScrollTo().assertIsDisplayed()
+        if (chinese) {
+            compose.onNodeWithText(localizeUiText("Advanced connection settings")).performScrollTo().performClick()
+        }
+        compose.onNodeWithText(localizeUiText("API endpoint")).performScrollTo().assertTextContains(expected.endpoint)
+        compose.onNodeWithText(localizeUiText("Verify and start")).assertIsNotEnabled()
+        compose.onNodeWithText(localizeUiText("Cancel")).performClick()
+        compose.onNodeWithTag("onboarding-recommended-provider").assertIsDisplayed()
+    }
+
+    @Test fun onboardingHelpClosesWithSystemBackWithoutChangingConnections() {
+        useOnboardingLayout()
+        compose.onNodeWithTag("onboarding-help").performClick()
+        compose.onNodeWithTag("personal-agent-help").assertIsDisplayed()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithTag("personal-agent-help").assertDoesNotExist()
+        compose.onNodeWithTag("onboarding-help").assertIsDisplayed()
     }
 
     @Test fun holdGestureFinalizesAndCancelsWithoutRecordingOrSending() {
@@ -130,6 +201,7 @@ class ProviderProfilesSmokeTest {
     }
 
     @Test fun homeBrowserShortcutReturnsToBothModesWithoutChangingTheDraft() {
+        useConnectedLayout()
         compose.onNode(hasText("Mochi") and hasClickAction()).performClick()
         compose.onNode(hasText(localizeUiText("Chat")) and hasClickAction()).performClick()
         compose.onNodeWithTag("conversation-input").performTextInput("Browser shortcut draft")
@@ -150,6 +222,7 @@ class ProviderProfilesSmokeTest {
     }
 
     @Test fun compactComposerAndCapabilityPagesRemainReachableWithoutSending() {
+        useConnectedLayout()
         compose.runOnUiThread { compose.activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         val app = compose.activity.application as MochiApplication
         val before = runBlocking(Dispatchers.IO) { app.providerSettingsRepository.loadProfiles() }
@@ -189,6 +262,9 @@ class ProviderProfilesSmokeTest {
         compose.onNodeWithText(localizeUiText("Installed")).assertIsSelected()
         compose.onNodeWithText(localizeUiText("Explore")).assertIsDisplayed()
         compose.onNode(hasText(localizeUiText("Tools")) and hasClickAction()).performClick()
+        compose.waitUntil(10_000) {
+            compose.onNodeWithText(localizeUiText("Choose what Mochi may call")).isDisplayed()
+        }
         compose.onNodeWithText(localizeUiText("Choose what Mochi may call")).assertIsDisplayed()
         compose.onNode(hasText("Mochi") and hasClickAction()).performClick()
         compose.onNodeWithText(localizeUiText("Chat")).assertIsSelected()
@@ -230,6 +306,7 @@ class ProviderProfilesSmokeTest {
         compose.onNodeWithText(localizeUiText("AI connections")).assertIsDisplayed()
         compose.onNodeWithTag("settings-parts")
             .performScrollToNode(hasTestTag("settings-part-Speech and wake"))
+        compose.onNodeWithTag("settings-part-Speech and wake").performClick()
         val editSpeech = hasText(localizeUiText("Edit")) and
             hasAnyAncestor(hasTestTag("speech-profile-${speechBefore.activeId}"))
         compose.waitUntil(timeoutMillis = 10_000) {
@@ -277,6 +354,7 @@ class ProviderProfilesSmokeTest {
     }
 
     @Test fun externalReturnCentersIdleChatButPauseAndInternalNavigationDoNot() {
+        useConnectedLayout()
         usePortraitLayout()
         compose.runOnUiThread { compose.activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         if (compose.onAllNodesWithText(localizeUiText("Settings")).fetchSemanticsNodes().isNotEmpty()) {
@@ -347,6 +425,7 @@ class ProviderProfilesSmokeTest {
     }
 
     @Test fun chatMuteSurvivesActivityRecreationWithoutChangingOtherPreferences() {
+        useConnectedLayout()
         val app = compose.activity.application as MochiApplication
         val repository = app.agentSettingsRepository
         val before = runBlocking(Dispatchers.IO) { repository.load() }
@@ -355,6 +434,9 @@ class ProviderProfilesSmokeTest {
                 compose.onNodeWithText(localizeUiText("Settings")).performClick()
             }
             compose.onNode(hasText("Mochi") and hasClickAction()).performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasText(localizeUiText("Chat")) and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+            }
             compose.onNode(hasText(localizeUiText("Chat")) and hasClickAction()).performClick()
         }
         try {

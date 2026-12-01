@@ -3,11 +3,18 @@ package com.example.mochi_pet.feature.home
 import com.example.mochi_pet.core.agent.llm.ApiProtocol
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -28,11 +35,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
@@ -44,8 +57,19 @@ import com.example.mochi_pet.core.settings.ProviderSettingsSummary
 
 sealed interface ProviderProfileAction {
     class Save(val input: ProviderProfileInput) : ProviderProfileAction
+    class Connect(val input: ProviderProfileInput) : ProviderProfileAction
+    data object CancelCheck : ProviderProfileAction
+    data object Reload : ProviderProfileAction
     data class Activate(val id: String) : ProviderProfileAction
     data class Delete(val id: String) : ProviderProfileAction
+}
+
+internal enum class SettingsPart(val title: String, val description: String) {
+    SHARE("Share and import", "Choose what to share, or add trusted connections."),
+    AI("AI connections", "Save multiple providers and choose the connection Mochi uses."),
+    SPEECH("Speech and wake", "Configure recognition, reply voices, and hands-free wake."),
+    CONVERSATION("Conversation and persona", "Control conversation context and Mochi's personality."),
+    DISPLAY("Display and language", "Choose the app language and fullscreen standby behavior."),
 }
 
 private val modelScopeModels = mapOf(
@@ -55,15 +79,56 @@ private val modelScopeModels = mapOf(
 )
 
 @Composable
-internal fun SettingsPartHeading(title: String, description: String) {
+internal fun RecommendationLabel() {
+    Surface(color = MaterialTheme.colorScheme.primary.copy(alpha = .12f), shape = RoundedCornerShape(6.dp)) {
+        Text("Recommended", Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+internal fun SettingsPartHeading(
+    part: SettingsPart,
+    expanded: Boolean,
+    connectionName: String? = null,
+    isConfigured: Boolean = false,
+    hasLoadError: Boolean = false,
+    onToggle: () -> Unit,
+) {
+    val accent = if (hasLoadError) MaterialTheme.colorScheme.error else Color(0xFFA8D5B3)
+    val highlighted = isConfigured || hasLoadError
+    val title = if (connectionName == null) localizeUiText(part.title) else
+        localizeUiText("%s (%s)").format(localizeUiText(part.title), localizeUiText(connectionName))
     Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        color = if (highlighted) accent.copy(alpha = .10f).compositeOver(MaterialTheme.colorScheme.surface)
+            else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, if (highlighted) accent.copy(alpha = .35f)
+            else MaterialTheme.colorScheme.outline.copy(alpha = if (expanded) .6f else .3f)),
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().testTag("settings-part-$title"),
+        modifier = Modifier.fillMaxWidth().testTag("settings-part-${part.title}")
+            .clickable(role = Role.Button, onClick = onToggle)
+            .semantics {
+                stateDescription = listOfNotNull(
+                    localizeUiText(if (expanded) "Expanded" else "Collapsed"),
+                    if (hasLoadError) localizeUiText("Could not load connections")
+                    else if (isConfigured) localizeUiText("Configured") else null,
+                ).joinToString(" · ")
+            },
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-            Text(description, style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (part == SettingsPart.SPEECH) RecommendationLabel()
+                    androidx.compose.material3.Text(title, fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                }
+                Text(if (hasLoadError) "Could not load connections" else part.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (hasLoadError) accent else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (isConfigured && !hasLoadError) Box(Modifier.size(6.dp).background(accent, CircleShape))
+            Text(if (expanded) "−" else "+", style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -166,10 +231,12 @@ internal fun ProviderConnectionDialog(
     state: ProviderSettingsUiState,
     onDismiss: () -> Unit,
     onSave: (ProviderProfileInput) -> Unit,
+    initialPreset: ProviderPreset = ProviderPreset.OPENAI,
+    verifyBeforeSave: Boolean = false,
 ) {
     val original = profile?.settings ?: ProviderSettingsSummary()
-    var preset by remember(profile) { mutableStateOf(profile?.preset ?: ProviderPreset.OPENAI) }
-    var name by remember(profile) { mutableStateOf(profile?.name ?: ProviderPreset.OPENAI.title) }
+    var preset by remember(profile) { mutableStateOf(profile?.preset ?: initialPreset) }
+    var name by remember(profile) { mutableStateOf(profile?.name ?: initialPreset.title) }
     var endpoint by remember(profile) { mutableStateOf(profile?.settings?.endpoint ?: preset.endpoint) }
     var model by remember(profile) { mutableStateOf(original.model) }
     var version by remember(profile) { mutableStateOf(original.apiVersion) }
@@ -230,6 +297,14 @@ internal fun ProviderConnectionDialog(
                     Text("Official presets use provider APIs, not Coding Plans. Free quotas, billing, and regional availability depend on your account; endpoints remain editable.")
                 }
                 ProviderSetupGuide(preset, openGuide)
+                if (preset == ProviderPreset.MODELSCOPE) {
+                    Text("Free inference is subject to account credits, model availability and rate limits. A linked, real-name verified Alibaba Cloud account is required.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                if (verifyBeforeSave) {
+                    Text("Verification sends a fixed test with a simulated tool, uses a small amount of provider quota, and never reads your conversations or executes real Tools.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 linkError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (preset != ProviderPreset.MODELSCOPE) {
                     ProviderEndpointFields(preset, endpoint, apiProtocol, state.isSaving) { endpoint = it }
@@ -337,9 +412,11 @@ internal fun ProviderConnectionDialog(
                         ),
                     ))
                 },
-            ) { Text(if (state.isSaving) "Saving..." else "Save connection") }
+            ) { Text(if (verifyBeforeSave) {
+                if (state.isSaving) "Checking connection..." else "Verify and start"
+            } else if (state.isSaving) "Saving..." else "Save connection") }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !state.isSaving) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !state.isSaving || verifyBeforeSave) { Text("Cancel") } },
     )
 }
 

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "name": "tencent_docs_manage_query_folder_meta",
+  "source_sha256": "7d7aa08c18e118ddecb06e0aea17318ce8f669114174b97a9d78034e70757669",
+  "translations": {
+    "/function/parameters/properties/folder_id/description": "Folder ID"
+  }
+}

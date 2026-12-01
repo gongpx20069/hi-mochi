@@ -1,0 +1,29 @@
+{
+  "type": "function",
+  "function": {
+    "name": "app_input",
+    "description": "Enter text into a current app_read ref advertising input. Currently limited to recognized search fields; never passwords, codes or payment data. Read again afterward.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "app_id": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "ref": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "app_id",
+        "ref",
+        "text"
+      ]
+    }
+  }
+}

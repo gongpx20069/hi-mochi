@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "tencent_docs_smartsheet_delete_records",
+  "source_sha256": "17f68580ce742f815b5ea1ec9b1fa45f2a65e973f70dfafed9615891f1165c89",
+  "translations": {
+    "/function/parameters/properties/file_id/description": "The unique identifier of the smart spreadsheet document.",
+    "/function/parameters/properties/record_ids/description": "The list of record IDs to delete.",
+    "/function/parameters/properties/sheet_id/description": "The worksheet ID."
+  }
+}

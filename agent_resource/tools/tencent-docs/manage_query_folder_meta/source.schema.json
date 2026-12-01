@@ -1,0 +1,19 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_manage_query_folder_meta",
+    "description": "Use the Tencent Docs manage query folder meta operation.",
+    "parameters": {
+      "properties": {
+        "folder_id": {
+          "description": "文件夹ID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "folder_id"
+      ],
+      "type": "object"
+    }
+  }
+}

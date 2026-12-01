@@ -58,6 +58,8 @@ run in local JVM tests.
 | WebDAV extension process | Encrypted scoped connection, HTTPS/DNS policy, conditional file operations, private staging and native SAF import/export |
 | `TermuxRuntimeState` | Registry revocation generation and transient task views; no execution approval state |
 | `AgentTaskRuntime` | Bounded process-local run observations and exact foreground coroutine ownership |
+| `ExecutionSessions` / `AndroidExecutionHost` | Exact conversation-Job execution leases, foreground-start acknowledgement, progress and terminal notification identity; no second queue |
+| `MochiForegroundService` | Shared microphone/data-sync foreground lifecycle, mode-specific notification, bounded CPU wake protection and exact-run Stop |
 | `TaskCenterViewModel` | Read-only source aggregation, explicit source-specific actions and cancellable configuration reports |
 | `AgentBrowserRuntime` | per-turn WebView, mode, snapshots, handoff and serialized cleanup/deletion |
 | `MediaToolRuntime` / `AndroidMediaPlatform` | typed media actions, live Tool gates, serialized outcome checks, ephemeral player/session IDs, native discovery and search dispatch, weak resumed-Activity launch ownership and local media volume |
@@ -82,6 +84,15 @@ run in local JVM tests.
 
 No Composable may call the LLM, database DAO, SpeechRecognizer, TextToSpeech,
 or Android content provider directly.
+
+`core/text` owns the shared CommonMark parser with GFM tables and deterministic
+speech/notification plaintext conversion. It has no Android or Compose dependency.
+`ui/text/MarkdownContent` renders that syntax tree as selectable native Compose
+content for Skills and assistant chat, with worker-dispatcher parsing and
+composition-local memoization rather than a global document cache.
+`notificationPreview(text, maxCharacters = 60)` returns the first visible
+graphemes of normalized text, omitting URLs and code content; it neither posts
+notifications nor owns runtime state. Stored replies are never rewritten.
 
 Tool visibility and search-state invariants are defined in
 [Tool design](TOOL_DESIGN.md); executor availability and Skill readiness
@@ -148,6 +159,13 @@ Android `Context`, JSON maps, or navigation controllers through domain APIs.
   keys remain separately encrypted per profile using Android Keystore. The
   application-scoped provider-run coordinator gates foreground/scheduled Agent
   startup against active-configuration changes and cancellation, not UI state.
+  Mochi onboarding derives readiness from loaded, nonfailed active-profile
+  summaries; it has no separate persisted first-run flag or startup network
+  probe. The home ViewModel owns a cancellable guided connection check using
+  the typed LLM client and transient draft credentials: one synthetic tool call,
+  at most thirty seconds, no real Tool execution. It saves/activates only after
+  validation and rejects late cancelled results. Other navigation remains
+  independent; missing configuration blocks chat and voice/capture entry.
 - The speech DataStore owns `speech.profiles.v1`, a named per-account catalog and
   active ID, with a permanent Android system profile. Migration atomically retains
   active and inactive legacy cloud credentials/voices without decrypting their
@@ -199,6 +217,15 @@ Android `Context`, JSON maps, or navigation controllers through domain APIs.
   settings row, without an independent override. Schema 9 includes a journal
   FTS index synchronized with publication/deletion and a persistent settings
   revision that revokes in-flight explicit recall.
+- Repository-root `agent_resource/` is static Android build input, not another
+  runtime. It owns built-in Skill instructions/dependency metadata, references,
+  native and first-party extension Tool definitions, and fingerprint-bound
+  English annotations. Gradle generates the host APK asset index; the shared
+  extension API packages extension descriptors separately without duplicate
+  host copies. There is no checked-in generated copy.
+  `AgentResourceCatalog` caches immutable, integrity-checked resources only,
+  never authorization or user switches. Kotlin executors and the existing
+  Room/DataStore repositories own execution and live state.
 - Conversation storage, memory retrieval and their settings follow
   [Memory design](MEMORY_DESIGN.md#1-current-design).
 - The Home ViewModel owns the unsent Chat draft, dictation phase and callback

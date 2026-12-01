@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "tencent_docs_create_flowchart_by_mermaid",
+  "source_sha256": "cffc55ecae2339ce36e9596754391317131cd3c32735707ee95bc3642140435b",
+  "translations": {
+    "/function/parameters/properties/mermaid/description": "The content must be Mermaid text in UTF-8 format and must not contain Chinese characters. Special characters do not need to be escaped. It is used to generate the flowchart structure and connections from Mermaid. The parameter name must be \"mermaid\"; do not use other names such as content, text, code, or body.",
+    "/function/parameters/properties/parent_id/description": "Parent node ID. If empty, create it in the space's root directory; otherwise, create it under the specified node.",
+    "/function/parameters/properties/title/description": "Flowchart title, used to identify the name of the created flowchart. The parameter name must be \"title\"; do not use other names such as doc_title, name, or file_name."
+  }
+}

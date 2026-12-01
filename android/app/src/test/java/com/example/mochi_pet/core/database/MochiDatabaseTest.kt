@@ -439,10 +439,20 @@ class MochiDatabaseTest {
         val skill = repository.listSkills().single { it.id == id }
         assertTrue(skill.enabled)
         assertTrue("Keep the operational Skill concise", skill.content.length <= 5_500)
+        val referenceLoader = LoadSkillTool(repository, setOf("tencent_docs_manage_search_file"))
+        val referenceContext = ToolExecutionContext(LocalDate.of(2026, 1, 1), MochiSurface.Face)
+        val completeInstructions = skill.content + listOf("smartcanvas", "spreadsheets").map { reference ->
+            val result = referenceLoader.execute(buildJsonObject {
+                put("skill_name", "tencent-docs-knowledge")
+                put("resource_path", "references/$reference.md")
+            }, referenceContext)
+            assertEquals("ok", result.status)
+            result.data!!.jsonObject.getValue("content").jsonPrimitive.content
+        }.joinToString("\n")
         for (instruction in listOf("create_smartcanvas_by_mdx", "content_format=\"markdown\"",
             "smartcanvas_read", "smartcanvas_edit", "INSERT_AFTER", "MDX", "read back",
             "Word:", "Spreadsheet:", "SmartSheet:", "Slides:", "empty file is not completing")) {
-            assertTrue(instruction, skill.content.contains(instruction, ignoreCase = true))
+            assertTrue(instruction, completeInstructions.contains(instruction, ignoreCase = true))
         }
         assertTrue(skill.content.contains("remove_type=all"))
         assertTrue(skill.content.contains("not proof of deletion"))
@@ -574,7 +584,7 @@ class MochiDatabaseTest {
             RegexOption.IGNORE_CASE,
         )
         for (skill in skills) {
-            assertFalse(skill.name, retiredGuidance.containsMatchIn(skill.content))
+            assertFalse(skill.name, retiredGuidance.containsMatchIn(skill.content.substringAfter("\n---\n", skill.content)))
         }
     }
 

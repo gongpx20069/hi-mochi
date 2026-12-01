@@ -1,0 +1,170 @@
+{
+  "tools": [
+    {
+      "name": "webdav_list",
+      "description": "List scoped WebDAV files or search file names. Recursive search is bounded; report truncation, not exhaustive results.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "recursive": {
+            "type": "boolean"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Non-recursive pages only; use next_offset from the preceding response. Each page is a fresh listing."
+          }
+        },
+        "additionalProperties": false
+      },
+      "riskLevel": "read",
+      "defaultEnabled": true
+    },
+    {
+      "name": "webdav_read",
+      "description": "Read a scoped UTF-8 text file up to 32 KiB, or metadata_only for any file/folder and its ETag. Binary bytes never enter model context.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "metadata_only": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "riskLevel": "read",
+      "defaultEnabled": true
+    },
+    {
+      "name": "webdav_write",
+      "description": "Create or update a UTF-8 text file after explicit user intent (confirmed=true). Omit expected_etag only for create; updates require the strong ETag read earlier. Never retry an uncertain write.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 32768
+          },
+          "expected_etag": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "confirmed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "content",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "riskLevel": "write",
+      "defaultEnabled": false
+    },
+    {
+      "name": "webdav_manage",
+      "description": "Create a directory, copy, move, or delete within the configured root. Requires explicit user intent and confirmed=true. Existing resources require their strong expected_etag; folders additionally require recursive=true. Copy/move never overwrite. Root mutation is forbidden.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "mkdir",
+              "copy",
+              "move",
+              "delete"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "destination": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "expected_etag": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "recursive": {
+            "type": "boolean"
+          },
+          "confirmed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action",
+          "path",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      "riskLevel": "sensitive",
+      "defaultEnabled": false
+    },
+    {
+      "name": "webdav_transfer",
+      "description": "List staged files; download up to 32 MiB for native Save to device; upload a file_id explicitly imported through the system picker; or forget a staged copy. No raw local paths/URIs/base64. Upload/forget require confirmed user intent. Existing uploads require expected_etag. Files expire after one hour.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "download",
+              "upload",
+              "forget"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "file_id": {
+            "type": "string",
+            "maxLength": 36
+          },
+          "expected_etag": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "confirmed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "riskLevel": "sensitive",
+      "defaultEnabled": false
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "tencent_docs_manage_create_file",
+  "source_sha256": "c13725a333cea08e9e02419f072f93288363737d8f6ad47f89f028fb2377b886",
+  "translations": {
+    "/function/parameters/properties/file_type/description": "File type. The personal home page supports: doc - online document, sheet - online spreadsheet, form - collection form, slide - presentation, mind - mind map, flowchart - flowchart, smartsheet - smart spreadsheet, smartcanvas - smart document, board - whiteboard, folder - folder. Creating files in a space supports all types, including wikilink - space link.",
+    "/function/parameters/properties/link_node/description": "Space link node configuration. Required only when space_id is provided and file_type=wikilink, and link_url cannot be empty. The personal home page does not support wikilink.",
+    "/function/parameters/properties/link_node/properties/link_description/description": "Link description",
+    "/function/parameters/properties/link_node/properties/link_url/description": "Link URL",
+    "/function/parameters/properties/parent_id/description": "Parent node ID. When space_id is not provided, this is the unique identifier of a personal folder; when space_id is provided, this is the space parent node ID. If parent_id is empty, the file is created at the root of the personal home page or space.",
+    "/function/parameters/properties/space_id/description": "Knowledge base space ID. When provided, a node is created in the space; when not provided, a file is created on the personal home page.",
+    "/function/parameters/properties/title/description": "File title, no more than 36 characters long."
+  }
+}

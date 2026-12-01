@@ -1,10 +1,10 @@
 package com.example.mochi_pet.core.weather
 
+import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.core.agent.tool.AgentTool
 import com.example.mochi_pet.core.agent.tool.ToolErrorCode
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.agent.tool.ToolResultEnvelope
-import com.example.mochi_pet.core.agent.tool.functionToolSchema
 import com.example.mochi_pet.core.location.DeviceLocationException
 import com.example.mochi_pet.core.location.toToolResultEnvelope
 import kotlinx.serialization.json.JsonObject
@@ -17,14 +17,7 @@ class CurrentWeatherTool(
 ) : AgentTool {
     override val name: String = "get_current_weather"
 
-    override val schema: JsonObject = functionToolSchema(
-        name = name,
-        description =
-            "Get current weather for the device location, including " +
-                "temperature, apparent temperature, and humidity.",
-        properties = buildJsonObject {},
-        required = emptyList(),
-    )
+    override val schema: JsonObject = AgentResources.toolDefinition(name)
 
     override suspend fun execute(
         arguments: JsonObject,

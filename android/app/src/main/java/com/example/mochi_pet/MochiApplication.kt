@@ -314,10 +314,16 @@ class MochiApplication : Application() {
                 providerSettingsRepository.loadRuntimeConfig()
             },
             cacheDirectory = File(cacheDir, "english-tool-schemas"),
+            bundledAnnotations = { schema ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.example.mochi_pet.core.resources.AgentResources.catalog.englishAnnotations(schema)
+                }
+            },
         )
     }
 
     val agentTaskRuntime = com.example.mochi_pet.core.tasks.AgentTaskRuntime()
+    val executionHost by lazy { com.example.mochi_pet.platform.execution.AndroidExecutionHost(this) }
 
     val locationPermissionGate: LocationPermissionGate by lazy {
         LocationPermissionGate {

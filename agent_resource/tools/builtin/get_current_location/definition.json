@@ -1,0 +1,12 @@
+{
+  "type": "function",
+  "function": {
+    "name": "get_current_location",
+    "description": "Get the device's current permission-gated location. Use only when the user asks for their current position or clearly requests a location-dependent action such as nearby search or routing.",
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_create_flowchart_by_mermaid",
+    "description": "Create a Tencent Docs flowchart from Mermaid.",
+    "parameters": {
+      "properties": {
+        "mermaid": {
+          "description": "内容必须是不包含中文的 UTF-8 格式的 mermaid 文本，特殊字符不需要转义，用于根据Mermaid生成流程图结构和连接关系。参数名必须为 \"mermaid\"，不要使用 content、text、code、body 等其他名称",
+          "type": "string"
+        },
+        "parent_id": {
+          "description": "父节点ID，为空时在空间根目录创建，不为空时在指定节点下创建",
+          "type": "string"
+        },
+        "title": {
+          "description": "流程图标题，用于标识创建的流程图名称。参数名必须为 \"title\"，不要使用 doc_title、name、file_name 等其他名称",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "mermaid"
+      ],
+      "type": "object"
+    }
+  }
+}

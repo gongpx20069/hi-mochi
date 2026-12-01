@@ -66,10 +66,12 @@ adding an exception.
 ## Maintenance rules
 
 - Keep one authoritative definition and link to it elsewhere.
-- Separate current behavior from planned behavior.
-- Describe current contracts and proposed future design, not changelogs or
-  superseded-version comparisons. Retain compatibility requirements and
-  measurement provenance where they are needed to interpret current behavior.
+- Describe only the current implementation in implementation documents; keep
+  proposals in the designated planning documents.
+- Delete superseded designs and historical implementation narratives. Do not
+  append changelogs or before/after comparisons.
+- Retain upgrade compatibility requirements that the current implementation
+  still enforces.
 - Update the relevant contract in the same change as behavior.
 - Keep general setup and verification commands in `DEVELOPMENT.md`, linking
   to domain-owned diagnostic details instead of copying them.

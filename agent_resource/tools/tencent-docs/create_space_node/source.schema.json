@@ -1,0 +1,84 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_create_space_node",
+    "description": "Create a file, folder, document, or link in Tencent Docs.",
+    "parameters": {
+      "properties": {
+        "is_before": {
+          "description": "插入位置：true表示插入到父节点子列表的开头，false表示插入到末尾",
+          "type": "boolean"
+        },
+        "link_node": {
+          "description": "链接节点配置信息，node_type为link时必填",
+          "properties": {
+            "link_description": {
+              "description": "链接描述",
+              "type": "string"
+            },
+            "link_url": {
+              "description": "链接地址",
+              "type": "string"
+            },
+            "title": {
+              "description": "链接标题",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "node_type": {
+          "description": "节点类型：wiki_folder(文件夹)、wiki_tdoc(在线文档)、link(链接)",
+          "enum": [
+            "wiki_folder",
+            "wiki_tdoc",
+            "link"
+          ],
+          "type": "string"
+        },
+        "parent_node_id": {
+          "description": "父节点ID，为空或在根目录创建时可不传",
+          "type": "string"
+        },
+        "space_id": {
+          "description": "空间id",
+          "type": "string"
+        },
+        "title": {
+          "description": "节点标题，即文档或文件夹的显示名称",
+          "type": "string"
+        },
+        "wiki_folder_node": {
+          "description": "文件夹节点配置信息，node_type为wiki_folder时必填",
+          "properties": {
+            "title": {
+              "description": "文件夹名",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "wiki_tdoc_node": {
+          "description": "在线文档节点配置信息，node_type为wiki_tdoc时必填",
+          "properties": {
+            "doc_type": {
+              "description": "在线文档类型：word是文字处理格式，excel是电子表格，form是收集表，slide是幻灯片，smartcanvas是文档，smartsheet是智能表格，mind是思维导图，flowchart是流程图",
+              "type": "string"
+            },
+            "title": {
+              "description": "文档标题",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "title",
+        "node_type",
+        "space_id"
+      ],
+      "type": "object"
+    }
+  }
+}

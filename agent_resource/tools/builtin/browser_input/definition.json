@@ -1,0 +1,49 @@
+{
+  "type": "function",
+  "function": {
+    "name": "browser_input",
+    "description": "Type text, select a value, or send a supported key to the page. Dispatches once and observes the page. A waiting result does not prove input or submission failed; use browser_read instead of repeating an unconfirmed action.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "type": "string",
+          "enum": [
+            "type",
+            "select",
+            "key"
+          ]
+        },
+        "ref": {
+          "type": "string",
+          "description": "Target element reference"
+        },
+        "text": {
+          "type": "string",
+          "description": "Text for type"
+        },
+        "value": {
+          "type": "string",
+          "description": "Value for select"
+        },
+        "key": {
+          "type": "string",
+          "description": "Key such as Enter, Escape, or Tab"
+        },
+        "clear": {
+          "type": "boolean",
+          "description": "Clear existing text before typing"
+        },
+        "wait_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 30,
+          "description": "Maximum observation wait for this call, in seconds; default 30. 0 returns immediately with available state. New readable content can return sooner. Expiry does not stop loading or prove an action failed. The next call defaults to 30 again."
+        }
+      },
+      "required": [
+        "operation"
+      ]
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "type": "function",
+  "function": {
+    "name": "browser_scroll",
+    "description": "Scroll the page or a referenced scrollable element and return the current snapshot or waiting state. Use browser_read to continue observing without scrolling again.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "direction": {
+          "type": "string",
+          "enum": [
+            "up",
+            "down"
+          ]
+        },
+        "amount": {
+          "type": "string",
+          "enum": [
+            "half_page",
+            "page",
+            "start",
+            "end"
+          ]
+        },
+        "ref": {
+          "type": "string",
+          "description": "Optional scrollable element reference"
+        },
+        "wait_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 30,
+          "description": "Maximum observation wait for this call, in seconds; default 30. 0 returns immediately with available state. New readable content can return sooner. Expiry does not stop loading or prove an action failed. The next call defaults to 30 again."
+        }
+      },
+      "required": [
+        "direction"
+      ]
+    }
+  }
+}

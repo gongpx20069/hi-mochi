@@ -15,7 +15,7 @@ Foreground service
 ```
 
 The native app now implements this pipeline with the pinned sherpa-onnx AAR,
-quantized KWS model files, Silero VAD, `WakeCaptureService`, and typed wake state.
+quantized KWS model files, Silero VAD, `MochiForegroundService`, and typed wake state.
 The build downloads the AAR from the upstream release and verifies its pinned
 SHA-256 before use. Settings > Speech > Wake word defaults to **Follow system**:
 Chinese device locales use `老莫老莫`; English and other locales use `Hi Mochi`.
@@ -71,13 +71,13 @@ conversion would invalidate its verified byte length.
 
 | Component | Responsibility |
 | --- | --- |
-| `WakeForegroundService` | foreground lifecycle and notification |
+| `MochiForegroundService` | foreground lifecycle and notification |
 | `WakeAudioController` | AudioRecord ownership and worker lifecycle |
 | `KeywordSpotterEngine` | model loading, stream processing, debounce |
 | `VoiceSessionController` | wake acceptance, cancellation, STT transition |
 | `AudioFocusCoordinator` | exclusive ownership across wake, STT, and TTS |
 
-`WakeCaptureService` also owns the active MediaSession and persistent
+`MochiForegroundService` also owns the active MediaSession and persistent
 notification. Notification actions and headset media keys enter the same voice
 path. Wake capture requires visible foreground Companion and an interactive,
 unlocked screen. Chat, other destinations, covering full-screen surfaces,
@@ -85,6 +85,16 @@ Activity pause and screen-off close the runtime capture gate. Service startup,
 worker initialization, delayed resumes and wake delivery recheck it. The service
 is non-sticky; no background/lock-screen wake detection or silent keep-alive
 playback runs. Temporary pauses preserve the saved enable preference.
+
+The same host accepts conversation execution leases independently of microphone
+permission. Chat uses a private progress/result notification instead of the wake
+presentation; Companion keeps the existing wake title, keyword and controls.
+Returning to Chat does not extend microphone capture. An execution Stop action
+cancels only its matching conversation Job, whereas the Companion wake Stop
+action disables capture without cancelling the Agent. When neither capture nor
+execution needs a foreground host, it releases foreground resources; a Chat
+result is a dismissible ordinary notification. Execution CPU protection and
+interruption rules are owned by [Technical design](TECHNICAL.md#request-deadlines).
 
 Leaving Companion ends automatic listening for the current interaction without
 cancelling Agent work or suppressing its final history entry or reply playback
@@ -269,14 +279,15 @@ Only installed offline
 voices are used for Android output; missing selected voices fail visibly. Local
 Android voice IDs are stored separately and excluded from cross-device shares.
 
-Before truncation or synthesis chunking, the shared speech path replaces inline
-Markdown links (`[label](destination)`) with their labels, omitting destinations
-and optional link titles for Android, iFlytek, and Azure alike. This affects
-speech only: displayed/persisted replies and model context retain the original
-text. Bare URLs, reference-style links, images, and backtick-delimited code are
-unchanged.
-Balanced parentheses and escaped brackets in inline links are supported;
-malformed links remain unchanged. No extra model call or setting is required.
+Before truncation or synthesis chunking, the shared CommonMark/GFM-table parser
+produces readable plaintext for Android, iFlytek, and Azure alike. Headings,
+emphasis, lists and quotes retain their words; inline and reference links retain
+only labels, bare URLs are omitted, and images retain only alt text. Inline code
+retains its content; fenced/indented code becomes a localized “View code on screen”
+cue. Table cells are separated rather than reading Markdown delimiters. HTML
+blocks are omitted and inline HTML tags are not spoken. Explicit fixed-text voice
+previews bypass Markdown conversion. No extra model call or setting is required.
+Persisted replies and model context retain the original Markdown.
 
 Reply text is split at sentence boundaries where possible, with at most 300
 Unicode code points per request (strictly below iFlytek's 8000-byte limit).

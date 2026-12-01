@@ -1,17 +1,16 @@
 package com.example.mochi_pet.core.schedule
 
+import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.core.agent.tool.AgentTool
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.agent.tool.ToolInputException
 import com.example.mochi_pet.core.agent.tool.ToolResultEnvelope
-import com.example.mochi_pet.core.agent.tool.functionToolSchema
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -42,59 +41,7 @@ class ManageMochiScheduleTool(
     private val controller: AgentScheduleController,
 ) : AgentTool {
     override val name = "manage_mochi_schedule"
-    override val schema = functionToolSchema(
-        name = name,
-        description =
-            "Create, update, list, remove, or immediately run Mochi Agent " +
-                "schedules shown in Planner.",
-        properties = buildJsonObject {
-            put("operation", enumSchema(ScheduleOperation.entries))
-            put("id", stringSchema("Schedule ID for update, delete, get, results, or run"))
-            put("output_offset", integerSchema("Character offset into a specific run output"))
-            put("revision", integerSchema("Required current revision for update"))
-            put("run_id", stringSchema("Exact execution ID for a result"))
-            put("ends_at", stringSchema("Inclusive ISO-8601 cutoff; updates retain the existing cutoff unless explicitly changed"))
-            put("max_runs", integerSchema("Number of planned occurrences; manual runs do not consume it"))
-            put("indefinite", buildJsonObject { put("type", "boolean") })
-            put("confirmed", buildJsonObject { put("type", "boolean") })
-            put("limit", integerSchema("Page size, 1 to 100"))
-            put("offset", integerSchema("Zero-based page offset"))
-            put("name", stringSchema("Short user-facing schedule name"))
-            put("prompt", stringSchema("Prompt executed by the main Mochi Agent"))
-            put(
-                "schedule_type",
-                enumSchema(AgentScheduleType.entries),
-            )
-            put(
-                "run_at",
-                stringSchema("ISO-8601 instant for a one-time schedule"),
-            )
-            put(
-                "local_time",
-                stringSchema("Local HH:mm time for daily or weekly schedules"),
-            )
-            put(
-                "days",
-                stringSchema(
-                    "Comma-separated weekdays for weekly schedules, " +
-                        "for example MONDAY,FRIDAY",
-                ),
-            )
-            put(
-                "interval_minutes",
-                integerSchema("Interval of at least 15 minutes"),
-            )
-            put("timezone", stringSchema("IANA timezone such as Asia/Shanghai"))
-            put(
-                "enabled",
-                buildJsonObject {
-                    put("type", "boolean")
-                    put("description", "Whether the schedule is active")
-                },
-            )
-        },
-        required = listOf("operation"),
-    )
+    override val schema = AgentResources.toolDefinition(name)
 
     override suspend fun execute(
         arguments: JsonObject,
@@ -318,24 +265,3 @@ private fun JsonObject.boolean(name: String): Boolean? {
     val value = this[name] ?: return null
     return value.jsonPrimitive.booleanOrNull ?: throw ToolInputException("$name must be a boolean")
 }
-
-private fun stringSchema(description: String): JsonObject =
-    buildJsonObject {
-        put("type", "string")
-        put("description", description)
-    }
-
-private fun integerSchema(description: String): JsonObject =
-    buildJsonObject {
-        put("type", "integer")
-        put("description", description)
-    }
-
-private fun <T : Enum<T>> enumSchema(values: List<T>): JsonObject =
-    buildJsonObject {
-        put("type", "string")
-        put(
-            "enum",
-            JsonArray(values.map { JsonPrimitive(it.name.lowercase()) }),
-        )
-    }

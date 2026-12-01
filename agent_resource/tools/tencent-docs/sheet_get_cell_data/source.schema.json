@@ -1,0 +1,48 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_sheet_get_cell_data",
+    "description": "Use the Tencent Docs sheet get cell data operation.",
+    "parameters": {
+      "properties": {
+        "end_col": {
+          "description": "结束列索引",
+          "type": "integer"
+        },
+        "end_row": {
+          "description": "结束行索引",
+          "type": "integer"
+        },
+        "file_id": {
+          "description": "在线表格的唯一标识符",
+          "type": "string"
+        },
+        "include_formula": {
+          "description": "true时同时返回计算值和公式源串（值+公式一次拿回），仅return_csv=false时生效",
+          "type": "boolean"
+        },
+        "return_csv": {
+          "description": "是否以CSV格式返回数据，true返回csv_data，false返回cells结构化数据",
+          "type": "boolean"
+        },
+        "sheet_id": {
+          "description": "子表 ID(必填)",
+          "type": "string"
+        },
+        "start_col": {
+          "description": "起始列索引（0-based）",
+          "type": "integer"
+        },
+        "start_row": {
+          "description": "起始行索引（0-based）",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "file_id",
+        "sheet_id"
+      ],
+      "type": "object"
+    }
+  }
+}

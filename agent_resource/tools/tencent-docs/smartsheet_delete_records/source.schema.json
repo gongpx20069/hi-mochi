@@ -1,0 +1,32 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_smartsheet_delete_records",
+    "description": "Use the Tencent Docs smartsheet delete records operation.",
+    "parameters": {
+      "properties": {
+        "file_id": {
+          "description": "智能表格文档的唯一标识符",
+          "type": "string"
+        },
+        "record_ids": {
+          "description": "要删除的记录ID列表",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sheet_id": {
+          "description": "工作表ID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_id",
+        "sheet_id",
+        "record_ids"
+      ],
+      "type": "object"
+    }
+  }
+}

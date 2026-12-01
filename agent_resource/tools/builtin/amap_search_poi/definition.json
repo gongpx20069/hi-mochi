@@ -1,0 +1,53 @@
+{
+  "type": "function",
+  "function": {
+    "name": "amap_search_poi",
+    "description": "Search Amap places or nearby merchants with optional city, category, distance, and sort constraints.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "keyword": {
+          "type": "string",
+          "description": "Place or merchant search terms"
+        },
+        "city": {
+          "type": "string",
+          "description": "Optional city or region"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Trusted GCJ-02 latitude"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Trusted GCJ-02 longitude"
+        },
+        "radius": {
+          "type": "integer",
+          "description": "Search radius in meters"
+        },
+        "types": {
+          "type": "string",
+          "description": "Optional Amap POI type codes"
+        },
+        "sort": {
+          "type": "string",
+          "description": "Nearby result order",
+          "enum": [
+            "distance",
+            "weight"
+          ]
+        },
+        "page": {
+          "type": "integer",
+          "description": "Page number"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Results per page"
+        }
+      },
+      "required": []
+    }
+  }
+}

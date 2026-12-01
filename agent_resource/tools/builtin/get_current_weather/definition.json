@@ -1,0 +1,12 @@
+{
+  "type": "function",
+  "function": {
+    "name": "get_current_weather",
+    "description": "Get current weather for the device location, including temperature, apparent temperature, and humidity.",
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  }
+}

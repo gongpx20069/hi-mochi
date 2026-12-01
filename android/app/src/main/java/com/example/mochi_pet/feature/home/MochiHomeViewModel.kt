@@ -8,6 +8,7 @@ import android.widget.FrameLayout
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.ensureActive
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.SavedStateHandle
@@ -247,6 +248,7 @@ data class ProviderSettingsUiState(
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
     val feedback: String? = null,
+    val loadFailed: Boolean = false,
     val profiles: com.example.mochi_pet.core.settings.ProviderProfilesSummary =
         com.example.mochi_pet.core.settings.ProviderProfilesSummary(),
 )
@@ -256,6 +258,7 @@ data class SpeechSettingsUiState(
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
     val feedback: String? = null,
+    val loadFailed: Boolean = false,
     val profiles: com.example.mochi_pet.core.settings.SpeechProfilesSummary =
         com.example.mochi_pet.core.settings.SpeechProfilesSummary(),
 )
@@ -347,6 +350,8 @@ class MochiHomeViewModel(
         ) -> AgentRunner)? = null,
     private val voiceRuntime: VoiceRuntime? = null,
     private val wakeRuntime: WakeRuntime? = null,
+    private val executionHost: com.example.mochi_pet.core.tasks.ExecutionLeaseHost? = null,
+    private val providerConnectionCheck: (suspend (ProviderSettingsInput) -> Unit)? = null,
     private val skillRepository: SkillRepository? = null,
     private val skillMarketClient: SkillMarketClient? = null,
     private val toolCatalogRepository: ToolCatalogRepository? = null,
@@ -746,6 +751,7 @@ class MochiHomeViewModel(
             return
         }
         val target = MochiNavigationReducer.reduce(intent, mutableSurface.value)
+        if (target != mutableSurface.value) cancelProviderCheck()
         navigationVersion++
         showConversationHistory()
         if (target != mutableSurface.value) cancelDictation()
@@ -753,6 +759,7 @@ class MochiHomeViewModel(
         if (target.isHomePresentation() || target == MochiSurface.Conversation) {
             val companion = target.isHomePresentation()
             savedStateHandle["mochi_companion"] = companion
+            executionHost?.setCompanionMode(companion)
             mutableAgentSettingsState.update { it.copy(settings = it.settings.copy(companionMode = companion)) }
             if (agentSettingsRepository != null) companionModeChanges.trySend(companion)
         }
@@ -778,9 +785,20 @@ class MochiHomeViewModel(
         else MochiNavigationIntent.ShowConversation,
     )
 
+    private val mutableSettingsPart = MutableStateFlow<SettingsPart?>(null)
+    internal val requestedSettingsPart = mutableSettingsPart.asStateFlow()
+
+    internal fun openSettingsPart(part: SettingsPart) {
+        mutableSettingsPart.value = part
+        navigate(MochiNavigationIntent.ShowSettings)
+    }
+
+    internal fun consumeSettingsPart() { mutableSettingsPart.value = null }
+
     fun setCompanionVisible(visible: Boolean) {
-        wakeRuntime?.setCaptureAllowed(visible)
-        if (!visible) {
+        val allowed = visible && providerAvailable
+        wakeRuntime?.setCaptureAllowed(allowed)
+        if (!allowed) {
             endedVoiceInteractionVersion = interactionVersion
             if (voiceInteraction && mutablePipelineState.value.stage == ChatPipelineStage.LISTENING) stopVoiceInput()
         }
@@ -1104,6 +1122,10 @@ class MochiHomeViewModel(
         query: String,
         continueListeningAfterReply: Boolean,
     ) {
+        if (!providerAvailable) {
+            mutableConversationState.update { it.copy(errorMessage = "Connect an AI service on the Mochi page first.") }
+            return
+        }
         closeManualBrowser()
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
@@ -1142,8 +1164,10 @@ class MochiHomeViewModel(
         )
         agentJob = viewModelScope.launch(ioDispatcher) {
             var interactionWeather: CurrentWeather? = null
+            var executionLease: com.example.mochi_pet.core.tasks.ExecutionLease? = null
             try {
                 providerRuns.register(requireNotNull(kotlinx.coroutines.currentCoroutineContext()[Job]))
+                executionLease = executionHost?.acquire(requireNotNull(kotlinx.coroutines.currentCoroutineContext()[Job]))
                 val provider = settingsRepository.loadRuntimeConfig()
                     .forForegroundRequest()
                 val agentSettings = agentSettingsRepository?.load()
@@ -1172,6 +1196,9 @@ class MochiHomeViewModel(
                     }
                 }
                 val observer = AgentPipelineObserver { stage, detail ->
+                    executionLease?.progress(localizeUiText(
+                        detail?.takeIf(String::isNotBlank)?.take(120) ?: stage.toUiStage().displayText(),
+                    ))
                     if (version == interactionVersion) {
                         mutablePipelineState.value = ChatPipelineUiState(
                             stage = stage.toUiStage(),
@@ -1235,16 +1262,21 @@ class MochiHomeViewModel(
                         it.copy(errorMessage = message)
                     }
                 }
+                executionLease?.complete(com.example.mochi_pet.core.text.notificationPreview(deliveredText))
             } catch (error: CancellationException) {
                 if (version == interactionVersion) {
                     voiceRuntime?.stopListening()
                     voiceRuntime?.stopSpeaking()
-                    mutableConversationState.update { it.copy(isSending = false) }
+                    mutableConversationState.update { it.copy(
+                        isSending = false,
+                        errorMessage = if (error is com.example.mochi_pet.core.tasks.ExecutionInterrupted) error.message else it.errorMessage,
+                    ) }
                     mutablePipelineState.value = ChatPipelineUiState()
                     wakeRuntime?.resume()
                 }
                 throw error
             } catch (error: ProviderSettingsIncompleteException) {
+                executionLease?.fail()
                 if (version == interactionVersion) {
                     mutableConversationState.update {
                         it.copy(
@@ -1256,6 +1288,7 @@ class MochiHomeViewModel(
                     wakeRuntime?.resume()
                 }
             } catch (error: Exception) {
+                executionLease?.fail()
                 if (version == interactionVersion) {
                     AGENT_LOGGER.log(
                         Level.SEVERE,
@@ -1297,6 +1330,8 @@ class MochiHomeViewModel(
                         wakeRuntime?.resume()
                     }
                 }
+            } finally {
+                executionLease?.close()
             }
         }
     }
@@ -1374,6 +1409,10 @@ class MochiHomeViewModel(
     }
 
     fun startVoiceInput(acknowledgeWake: Boolean = false) {
+        if (!providerAvailable) {
+            mutableWakeFeedback.value = "Connect an AI service on the Mochi page first."
+            return
+        }
         cancelDictation()
         stopVoicePreview()
         val runtime = voiceRuntime ?: return
@@ -1564,7 +1603,54 @@ class MochiHomeViewModel(
             "Microphone and notification permissions are required"
     }
 
+    private var providerCheckJob: Job? = null
+    private val providerAvailable: Boolean
+        get() = providerSettingsRepository == null || mutableProviderSettingsState.value.let {
+            !it.isLoading && !it.loadFailed && it.summary.isReady
+        }
+
+    private fun cancelProviderCheck() {
+        val job = providerCheckJob ?: return
+        providerCheckJob = null
+        if (!job.isActive) return
+        job.cancel()
+        mutableProviderSettingsState.update { it.copy(isSaving = false, feedback = null) }
+    }
+
+    private fun connectProvider(input: com.example.mochi_pet.core.settings.ProviderProfileInput) {
+        val repository = providerSettingsRepository ?: return
+        if (mutableProviderSettingsState.value.isSaving) return
+        mutableProviderSettingsState.update { it.copy(isSaving = true, feedback = null) }
+        providerCheckJob = viewModelScope.launch(ioDispatcher) {
+            try {
+                checkNotNull(providerConnectionCheck) { "Connection verification is unavailable" }.invoke(input.settings)
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val profiles = repository.saveProfile(input.copy(useAfterSave = true))
+                mutableProviderSettingsState.value = ProviderSettingsUiState(
+                    summary = profiles.active?.settings ?: ProviderSettingsSummary(),
+                    profiles = profiles, isLoading = false, feedback = "AI connection saved",
+                )
+            } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                mutableProviderSettingsState.update { it.copy(isSaving = false,
+                    feedback = "The AI service timed out. Check your network and provider status.") }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                mutableProviderSettingsState.update { it.copy(isSaving = false,
+                    feedback = if (error is IllegalArgumentException) "Invalid provider settings" else conversationErrorMessage(error)) }
+            }
+        }
+    }
+
     fun handleProviderProfileAction(action: ProviderProfileAction) {
+        when (action) {
+            is ProviderProfileAction.Connect -> { connectProvider(action.input); return }
+            ProviderProfileAction.CancelCheck -> { cancelProviderCheck(); return }
+            ProviderProfileAction.Reload -> { loadProviderSettings(); return }
+            else -> Unit
+        }
         val repository = providerSettingsRepository ?: return
         mutableProviderSettingsState.update {
             it.copy(isSaving = true, feedback = null)
@@ -2768,6 +2854,7 @@ class MochiHomeViewModel(
             return
         }
 
+        mutableProviderSettingsState.update { it.copy(isLoading = true, loadFailed = false, feedback = null) }
         viewModelScope.launch(ioDispatcher) {
             try {
                 val profiles = repository.loadProfiles()
@@ -2780,22 +2867,16 @@ class MochiHomeViewModel(
                 throw error
             } catch (_: IllegalArgumentException) {
                 mutableProviderSettingsState.update {
-                    it.copy(isLoading = false, feedback = "AI connections could not be loaded. Stored settings have not been replaced.")
+                    it.copy(isLoading = false, loadFailed = true, feedback = "AI connections could not be loaded. Stored settings have not been replaced.")
                 }
             } catch (_: IllegalStateException) {
                 mutableProviderSettingsState.update {
-                    it.copy(isLoading = false, feedback = "AI connections could not be loaded. Stored settings have not been replaced.")
+                    it.copy(isLoading = false, loadFailed = true, feedback = "AI connections could not be loaded. Stored settings have not been replaced.")
                 }
             } catch (_: IOException) {
                 mutableProviderSettingsState.update {
-                    it.copy(isLoading = false, feedback = "AI connections could not be loaded. Stored settings have not been replaced.")
+                    it.copy(isLoading = false, loadFailed = true, feedback = "AI connections could not be loaded. Stored settings have not been replaced.")
                 }
-            }
-            if (
-                !mutableProviderSettingsState.value.summary.isReady &&
-                mutableSurface.value == MochiSurface.Face
-            ) {
-                mutableSurface.value = MochiSurface.Settings
             }
         }
     }
@@ -2815,9 +2896,9 @@ class MochiHomeViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (_: IllegalStateException) {
-                mutableSpeechSettingsState.update { it.copy(isLoading = false, feedback = "Speech connections could not be loaded. Stored settings have not been replaced.") }
+                mutableSpeechSettingsState.update { it.copy(isLoading = false, loadFailed = true, feedback = "Speech connections could not be loaded. Stored settings have not been replaced.") }
             } catch (_: IOException) {
-                mutableSpeechSettingsState.update { it.copy(isLoading = false, feedback = "Speech connections could not be loaded. Stored settings have not been replaced.") }
+                mutableSpeechSettingsState.update { it.copy(isLoading = false, loadFailed = true, feedback = "Speech connections could not be loaded. Stored settings have not been replaced.") }
             }
         }
     }
@@ -2846,6 +2927,7 @@ class MochiHomeViewModel(
             }
             withContext(mainDispatcher) {
                 val companion = savedStateHandle.get<Boolean>("mochi_companion") ?: settings.companionMode
+                executionHost?.setCompanionMode(companion)
                 savedStateHandle["mochi_companion"] = companion
                 if (navigationVersion == 0L) {
                     mutableSurface.value = if (companion) MochiSurface.Face else MochiSurface.Conversation
@@ -3432,6 +3514,7 @@ class MochiHomeViewModel(
         ): ViewModelProvider.Factory =
             viewModelFactory {
                 initializer {
+                    val connectionCheckClient by lazy { com.example.mochi_pet.core.agent.llm.OkHttpOpenAiChatClient() }
                     MochiHomeViewModel(
                         plannerStore = application.plannerStore,
                         agentScheduleStore = application.agentScheduleStore,
@@ -3460,6 +3543,8 @@ class MochiHomeViewModel(
                         },
                         voiceRuntime = voiceRuntime,
                         wakeRuntime = wakeRuntime,
+                        executionHost = application.executionHost,
+                        providerConnectionCheck = { checkProviderConnection(it, connectionCheckClient) },
                         skillRepository = application.skillRepository,
                         skillMarketClient = application.skillMarketClient,
                         toolCatalogRepository =

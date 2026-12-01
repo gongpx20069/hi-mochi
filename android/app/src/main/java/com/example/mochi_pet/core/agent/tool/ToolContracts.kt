@@ -145,6 +145,7 @@ interface AgentTool {
 class ToolRegistry(
     tools: List<AgentTool>,
     private val availableNames: (suspend (Set<String>) -> Set<String>)? = null,
+    val prepareSchema: suspend (JsonObject) -> JsonObject = { it },
     private val isAvailable: suspend (String) -> Boolean = { true },
 ) {
     private val toolsByName: Map<String, AgentTool>
@@ -159,8 +160,9 @@ class ToolRegistry(
         toolsByName = tools.associateBy(AgentTool::name)
     }
 
-    val schemas: List<JsonObject> =
-        toolsByName.values.map(AgentTool::schema)
+    private val sourceSchemas = toolsByName.mapValues { (_, tool) -> tool.schema }
+
+    val schemas: List<JsonObject> = sourceSchemas.values.toList()
 
     val names: Set<String> = toolsByName.keys
 
@@ -168,7 +170,7 @@ class ToolRegistry(
         currentCoroutineContext().ensureActive()
         val snapshot = availableNames?.invoke(names) ?: names.filterTo(mutableSetOf()) { isAvailable(it) }
         currentCoroutineContext().ensureActive()
-        return toolsByName.filterKeys { it in snapshot }.values.map(AgentTool::schema)
+        return sourceSchemas.filterKeys { it in snapshot }.values.toList()
     }
 
     suspend fun execute(

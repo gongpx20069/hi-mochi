@@ -2,6 +2,15 @@
 
 ## 1. Surfaces
 
+Chat execution notifications use the same localized pipeline step/detail as the
+conversation banner, including the active child actor. Updates are silent and
+coalesced; Stop targets the exact running request. Completion replaces progress
+with a dismissible plain-text reply preview of at most 60 visible characters;
+Markdown destinations and raw URLs are omitted. The public lock-screen version
+shows only status. Tapping the notification opens conversation history. Companion
+retains its wake-notification presentation and actions; switching modes does not
+cancel Agent work. A result notification does not retain execution protection.
+
 | Surface | Purpose |
 | --- | --- |
 | Face | Default Mochi expression and voice state |
@@ -393,6 +402,16 @@ outlined rounded group with a subtle selected fill, not in place of the identity
 Labels wrap at large font sizes without shrinking touch targets.
 Skill/Tool card actions and switches use smaller visual
 controls while retaining 48 dp interaction targets and disabled/selected semantics.
+The **Memory Recall** Skill card is the Tools/Skills typography reference.
+Card/list titles share its `bodyLarge` in bold and `onSurface`;
+summaries share `bodySmall` and `onSurfaceVariant`, including extension and
+REST descriptions. Built-in, MCP, REST, Browser, media, app, map, extension,
+installed Skill and market Skill titles do not inherit ambient body typography.
+Extension status lines use the same small summary style. Mi Home, Termux and
+WebDAV share their Tool-row presentation: display name, summary, small monospace
+technical identifier and risk label. User-authored and remote names/descriptions
+retain their original text; configuration fields and Skill document bodies retain
+their separate typography. All sizes respect the system font scale.
 The speaker icon at the far right of the mode row remembers Chat-only reply
 muting. It appears only in Chat, separate from the composer so it cannot be
 mistaken for a recording control; its space remains reserved in Companion.
@@ -474,6 +493,9 @@ It reuses the same rounded surface, spacing, localized typography, and Tool rows
 as other providers. The three Tools start collapsed behind **Show tools (3)**;
 each expanded row shows a localized name and description plus its technical ID.
 Action buttons wrap on narrow screens without hiding authorization or chat actions.
+Refresh and the disconnected-state Desktop Bridge setup link share a compact
+wrapping action row, rather than separate full-height rows; touch targets stay
+at least 48 dp.
 Tap **Connect/Open AgentLink**, confirm the scoped native authorization page,
 then return through its Activity result. Cancellation does not connect.
 Enable the provider and desired workspace/chat/control switches, then enable
@@ -539,11 +561,58 @@ dates or Details for historical projections. Details separates historical
 results from editing/running the current plan; deleted-plan results remain readable.
 Past-date journals lead the scrollable list, never a fake midnight task.
 
-Settings is always available from the top-right app action. If no provider is
-configured, first launch opens a guided connection screen before normal use.
+Settings is always available from the top-right app action. Without a complete
+selected AI connection, only Mochi shows a connection introduction. Calendar,
+Skills, Tools and Settings remain usable; connected users retain the existing
+Companion/Chat interface. Loading shows progress, while storage failure offers
+Retry rather than treating unreadable accounts as a fresh installation.
+New users with Chinese UI see ModelScope recommended, its credit/rate/model
+limits and required real-name-verified Alibaba Cloud binding. Non-Chinese UI
+recommends Groq, with free-tier request/token limits and regional/account
+availability. The resolved app content language chooses the card identity,
+disclosure, primary action and matching guided editor; changing language never
+changes a saved or active provider. Both retain other-provider and import actions.
+The introduction uses a centered, width-bounded layout with the Mochi illustration
+at its original 280:240 aspect ratio, never stretched to fill the page width.
+A restrained outlined recommendation card separates provider identity, its small
+recommendation badge, quota disclosure and primary action. Alternate-provider and
+import actions remain secondary but visible; compact windows and large text scroll
+instead of squeezing illustrations or touch targets.
+The upper-left onboarding help action combines an outlined question-mark icon
+with a small, muted `Personal Agent` label and a minimum 48dp touch target.
+It opens an on-demand translucent native dialog explaining model reasoning,
+Mochi's orchestration of enabled memory/Skills/Tools, a Xiaohongshu camping-tips
+example, and provider choice. The example uses enabled browser tools to read
+accessible content and asks the user to sign in when needed; it does not promise
+access to every post. It does not imply other AI products cannot use tools.
+The dialog scrolls at large text sizes, keeps its acknowledgement reachable,
+and closes through the close action, acknowledgement, system Back or outside tap.
+Opening help performs no provider checks, tool execution or settings changes.
+The introduction explicitly separates its two phrases with a line break:
+`聊聊天，查资料，办事情` / `从你选择的AI服务开始`.
+Below import, a small muted lock icon and `密钥加密保存在本地` describe local
+credential storage, not a promise that model requests stay offline.
+Saved but unselected connections offer Use/Edit instead of requiring registration.
+Guided additions use **Verify and start**: one synthetic tool-call request,
+at most thirty seconds, with no conversation data or actual Tool execution.
+Only success saves and activates the connection. Failure leaves an editable
+draft and safe error; Cancel or leaving Mochi cancels the pending check.
+Existing complete profiles require no startup network verification. Import opens
+Share/import; existing Settings editors retain their ordinary Save behavior.
 The Settings groups are ordered **Share/import**, **AI connections**,
 **Speech/wake**, **Conversation/persona**, **Display/language**, with visible
-section headings and descriptions. Share/import precedes every other group.
+section headings and descriptions. All start collapsed; only one group can be
+expanded at a time, and collapsed contents are not composed. Share/import
+precedes every other group. Direct destinations such as speech repair, AI repair,
+import and Daily journal expand and scroll to the relevant group.
+AI and speech headings include the currently selected provider, for example
+**AI connections (OpenAI)** and **Speech and wake (iFlytek Speech)**. Complete,
+selected AI/cloud-speech configurations use a muted green surface and status dot;
+this means configured, not network-verified. Saved but unselected or incomplete
+connections do not receive the ready color. Speech has a separate **Recommended**
+badge; the built-in Android default is named explicitly and retains a neutral
+surface. Loading does not advertise a selection, and storage failure shows an
+error rather than a successful/default connection.
 
 **Conversation/persona** includes a rounded **Daily journal / 每日小记** card.
 The switch defaults off; enabling first explains use of saved records, the
@@ -991,6 +1060,13 @@ Selecting any card opens a rendered Markdown preview; market skills can switch
 between Preview and Edit after installation. The reader hides YAML frontmatter
 and renders headings, paragraphs, ordered/unordered lists, quotes, fenced code,
 inline emphasis/code/links, dividers, and horizontally scrollable tables.
+Skills and ordinary assistant chat bubbles share the native, selectable
+CommonMark/GFM-table renderer. Nested lists and reference links are supported;
+code and tables scroll horizontally, while the Skill reader retains its bounded
+outer vertical scroll. User messages remain literal text and trusted cards keep
+their own renderer. Only validated explicit HTTP(S) links are interactive. Images
+show alt text without fetching resources; HTML is never executed. Document parsing
+runs off the UI thread and is remembered only for the current text/composition.
 
 Option controls use filled color only for the selected value and an outlined
 transparent style for unselected values. Bottom navigation is the exception:

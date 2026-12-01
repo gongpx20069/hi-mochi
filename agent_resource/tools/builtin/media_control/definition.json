@@ -1,0 +1,34 @@
+{
+  "type": "function",
+  "function": {
+    "name": "media_control",
+    "description": "Control an existing player discovered by media_read. No song search, app launching, account actions or UI automation. Use only reported supported actions and the user's intended player. Success requires observed player state; never repeat a next/previous command after an uncertain outcome.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "play",
+            "pause",
+            "next",
+            "previous",
+            "seek"
+          ]
+        },
+        "position_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "session_id",
+        "action"
+      ]
+    }
+  }
+}

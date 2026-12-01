@@ -19,8 +19,10 @@ definitions after search. Being registered, enabled, model-visible, and
 authorized to execute are different states.
 
 - `ToolCatalogRepository` owns configuration and live availability.
-- `ToolRegistry` owns immutable definitions, argument dispatch and availability
-  checks; executors retain their existing live revision/permission checks.
+- `ToolRegistry` owns immutable source definitions, a preparation callback,
+  argument dispatch and availability checks; executors retain their existing
+  live revision/permission checks. Prepared model definitions belong to the
+  run's disclosure state, not the original provider catalog.
 - `EnglishToolSchemas` owns prepared model-facing annotation copies and their
   source-versioned derived cache, never original UI metadata or execution.
 - `AgentOrchestrator` owns one disclosure state per run, continuation history,
@@ -180,8 +182,8 @@ the invoking model request**. A Skill using only available base Tools has no
 appendix or empty heading. The existing `allowed-tools` header is unchanged.
 
 Each directory line is `name: description`. Names are complete; descriptions
-come from the prepared English schema's top-level description, never another
-translation or summary request. Whitespace is collapsed. Descriptions of at
+come from the English discovery metadata, not preparation of nested parameter
+annotations or a separate summarization request. Whitespace is collapsed. Descriptions of at
 most 100 Unicode code points are preserved; longer descriptions use at most
 97 code points, ending at a word boundary when possible, followed by `...`.
 The inclusive cap is 100 code points, not bytes or tokens. Full schemas and
@@ -246,45 +248,52 @@ additional isolated request rewrites only the affected annotations. Both
 responses must satisfy the same final constraints; there is no unbounded retry
 or language-validation bypass.
 
+Static native Tool definitions are authored in
+`agent_resource/tools/builtin/<name>/definition.json`; Kotlin retains typed
+execution and live authorization. Tencent's curated discovery descriptions and
+fingerprint-bound English annotation maps live under
+`agent_resource/tools/tencent-docs/`. The build packages these read-only
+resources with an integrity index. A bundled annotation map applies only to
+the exact Tool name, source-schema fingerprint and translation-policy version.
+Only recognized prose annotations change; the original schema remains the
+authority for identifiers, validation and literal values. A source change
+misses the bundled map and uses the existing source-keyed cache/translation
+path. Bundled resources are not app-cache entries and survive cache clearing.
+
+English preparation is source-independent: native Tools, first-party extension
+Tools, Notion/Feishu/custom MCP, REST and AgentLink use the same annotation
+policy. First-party static definitions are authored and checked in English.
+Only reviewed, fingerprint-matched external schemas have bundled annotation
+maps; a provider name never implies that its live catalog is already English.
+Unseen or changed remote schemas retain the shared cache/translation path.
+Non-English enum, const, default and example literals are preserved rather
+than translated as instructions.
+
+Discovery prepares only names/top-level descriptions for its local index.
+Runner construction does not translate unselected complete schemas. The first
+model request prepares the available base set; search prepares only selected
+complete definitions and caches successful preparations in the run. Byte
+budgets use the prepared schemas, not an estimate from original text.
+Cancellation, current Tool availability and Skill revisions are rechecked
+after preparation before publication. No incomplete or stale definition is
+disclosed. Unselected nested annotations do not delay ordinary conversation.
+
 MCP connection/discovery/import and REST metadata updates warm the cache after
 the configuration transaction, never inside it. Extensions, old configurations
-and evicted cache entries are prepared before main/child registry construction.
+and evicted cache entries are prepared when selected for disclosure.
 Content-addressed app-private cache entries include the source schema and
 translation-policy version in their key; source changes require preparation
 again. Cache size and translation batches are bounded. Cancellation cannot
 publish an unfinished result, and active Provider changes cancel translation.
-The normal foreground model-request deadline remains unchanged.
+The foreground model-request deadline applies to each translation request,
+not the entire preparation pass.
 
-Preparation is serial and precedes the first Agent model round, including
-schemas that discovery may never select for the current question. The
-30-second foreground deadline bounds each translation request, not total
-registry construction. A first conversation can therefore spend minutes in
-the initial Skilling state without any Agent model-round diagnostics yet.
-
-On 2026-11-30, the opt-in preparation diagnostic replayed 35 enabled external
-Tool schemas with non-Latin annotations against the active Azure Responses
-connection on a physical Android phone. All 11 enabled Skill descriptions
-were already English. The test used a new isolated cache and preserved the
-production cache and saved settings:
-
-| Preparation path | Model requests | Elapsed |
-| --- | ---: | ---: |
-| Cold external Tool schemas | 46 | 180,816 ms |
-| Sum of those translation requests | 46 | 180,376 ms |
-| Same schemas with the populated isolated cache | 0 | 82 ms |
-
-Translation requests accounted for 99.76% of cold preparation; multiple
-batches and possible non-Latin repair requests mean request count need not
-equal Tool count. The production cache had 27 older entries and eight written
-during that day's initial slow interaction. This controlled full-cold replay
-proves the preparation bottleneck, not the exact request count of that earlier
-partial-cache interaction. A prior screen-off/background-suspended trial failed
-and is excluded from these timings. Keep the diagnostic Activity foreground and
-the phone awake as specified in [Development](../DEVELOPMENT.md).
-
-Preparation errors surface explicitly and block Agent loading; there is no
-fallback to untranslated instructions. Saved connection metadata is retained
-if preparation fails and may be retried before use. Invalid derived cache entries
+Preparation errors surface explicitly; there is no fallback to untranslated
+instructions. Initial base-schema or discovery-metadata failures block that
+initial disclosure. Selected deferred-schema failures stop that discovery
+result without publishing a partial definition set. An unselected Tool's
+nested annotations do not require preparation. Saved connection metadata is
+retained if preparation fails and may be retried before use. Invalid derived cache entries
 are removed with an explicit error; the next preparation attempt regenerates
 them. Cache misses can consume model quota; English schemas and valid cache
 hits do not. A final Agent-loop guard
@@ -394,20 +403,11 @@ Do not convert byte counts into claimed model token usage without tokenization.
 `BaseToolSchemasTest` constructs all real foreground base definitions with
 fail-fast dependencies, asserts exact membership of the base policy, and
 serializes both protocol arrays without executing any Tool or calling a model.
-Current measurement (all 25 available; compact UTF-8 bytes):
-
-| Set | Chat Completions | Responses |
-| --- | ---: | ---: |
-| Complete 25-entry base set | **21,105 bytes (20.61 KiB)** | **21,155 bytes (20.66 KiB)** |
-| `tool_search` definition | 1,037 bytes | 1,039 bytes |
-
-The largest individual Chat definitions are `manage_mochi_schedule`
-(1,877 bytes), `navigate_mochi_ui` (1,824), and `recall_memory` (1,704).
+It reports the measured sizes and enforces the 32 KiB budget for both APIs.
 Actual actor runs may send less when a base capability is unavailable.
 
-The base array occupies about 65% of the 32 KiB regression budget and avoids a
-discovery round for common Browser, App and Media tasks. Large or uncommon
-provider schemas stay deferred.
+The base array avoids a discovery round for common Browser, App and Media
+tasks. Large or uncommon provider schemas stay deferred.
 This is a payload-size decision, not a measured token, accuracy or end-to-end
 latency guarantee. The regression test fails if either protocol's actual base
 array crosses 32 KiB; rerun it when a base schema changes.
@@ -433,164 +433,4 @@ Acceptance covers:
   task latency/selection quality still need real deployment/device evaluation.
 
 Small schemas reduce transfer overhead; they do not fix TCP/TLS delays or
-guarantee every model request finishes before the unchanged foreground limit.
-
-### Device measurements
-
-Measured on 2026-11-21 with a Xiaomi M2012K11AC (alioth, ARM64), debug app
-version 1.0.20, unchanged connections/permissions and warm English caches.
-There were 74 catalog-ready Tools and 77 observed registry schemas.
-Fixtures and opt-in reproduction instructions are in
-[Development](../DEVELOPMENT.md). No private history/persona/memory is used.
-
-**Description budget:** the current phone audit covers all 77 observed English
-definitions, including 53 deferred Tools. Shipped optional extension and
-AgentLink descriptions were also inspected; unconfigured remote catalogs are
-not represented by phone measurements. Using the same whitespace/word-boundary
-rule gives:
-
-| Description cap | Deferred descriptions preserved in full | Combined excerpt bytes, excluding names/headings |
-| --- | ---: | ---: |
-| 60 characters | 33/53 | 2,795 |
-| 80 characters | 36/53 | 3,155 |
-| 100 characters | 38/53 | 3,514 |
-
-The 100-character cap preserves the complete 92-character Amap route description
-and 100-character place-search description. Tencent's routine descriptions
-are mostly already below the cap; reducing to 80 saves only 70 bytes across its
-35 directory lines and 359 excerpt bytes across all deferred Tools. These are
-size/completeness observations, not a model-accuracy ablation of the three
-lengths. Even 100 characters can omit multi-operation details and constraints;
-the exact name and subsequently loaded full schema remain authoritative.
-
-The current appendices include their heading/notice, but exclude the Skill
-body and JSON envelope. All fit on one page:
-
-| Skill | Deferred entries | Appendix UTF-8 bytes | Pure render median / P95 |
-| --- | ---: | ---: | ---: |
-| Tencent Docs | 35 | 3,441 (3.36 KiB) | 0.975 / 1.144 ms |
-| Notion | 12 | 1,588 (1.55 KiB) | 2.365 / 3.741 ms |
-| Travel planning | 5 | 632 (0.62 KiB) | 0.327 / 0.356 ms |
-| Merchant discovery | 2 | 436 (0.43 KiB) | 0.257 / 0.395 ms |
-| Nine base-only Skills | 0 each | 0 each | Each P95 below 0.04 ms |
-
-Renderer measurements use five warmups and 100 samples per Skill, including
-normalization/truncation and cursor revision work. They exclude live relation
-resolution, Skill translation, model inference and network latency; they are
-not whole-`load_skill` timings. Long source descriptions still require scanning
-before truncation, so entry count alone does not predict render time.
-
-**Paired retrieval:** 44 fixed English queries plus 53 generated exact names;
-89 positive queries run both globally and with Skill scope, alternating pair
-order. Eight no-dedicated-integration negatives run globally, for 186 searches.
-Every observed ranking agrees with the in-memory index. All positive global
-rankings remain unchanged by the directory addition; one negative query's
-unrelated candidates change as the loader description changes corpus statistics.
-Top-1/Top-5 mean one designated target ranks first/within five,
-not exhaustive relevance precision or business-task success.
-
-| Query group | Cases | Global Top-1 / Top-5 | Scoped Top-1 / Top-5 |
-| --- | ---: | ---: | ---: |
-| Explicit service + operation + object | 24 | 23/24 / 24/24 | 23/24 / 24/24 |
-| Manually authored natural paraphrases | 12 | 1/12 / 7/12 | 2/12 / 8/12 |
-| Exact deferred names | 53 | 53/53 / 53/53 | 53/53 / 53/53 |
-
-Across the 36 descriptive queries, Top-5 target recall is **86.1% globally
-and 88.9% scoped**. Scope removes cross-provider interference, not within-provider
-lexical mismatches such as "columns"/"fields" and "rows"/"records".
-The manually authored paraphrases are not queries generated by the main model.
-Six of eight negative queries return generic/unrelated candidates; a nonempty
-result is not proof of dedicated service support. Browser/App workarounds may
-exist. This curated set is not a production accuracy estimate.
-
-For the same 36 descriptive-query pairs:
-
-| Metric | Global median / P95 | Scoped median / P95 |
-| --- | ---: | ---: |
-| Eligible candidates | 77 / 77 | 23.5 / 35 |
-| Warm BM25 scoring | 0.130 / 0.166 ms | 0.102 / 0.137 ms |
-| Search through next request's schema readiness | 41 / 51 ms | 61.5 / 74.75 ms |
-| Search result envelope | 359 / 396 bytes | 375 / 434 bytes |
-| Next-request Tool array | 27,607 / 71,946 bytes | 27,596.5 / 71,946 bytes |
-
-BM25 measurements use five warmup passes and 720 timed samples per variant.
-Host timings include current permission/schema checks and, for scope, fresh
-Skill resolution and revalidation; they exclude factory work, model inference
-and business execution. Scoping saves scoring work but adds about 20.5 ms to
-the measured median host path. Exact-name queries should omit redundant scope.
-Phone scheduling, GC and thermal state are not controlled; these are observations,
-not latency guarantees.
-
-**Payload:** for the same 36 descriptive queries, the current result envelopes
-total 12,316 bytes globally and 13,385 bytes scoped. Adding duplicate descriptions
-from the returned schemas to those same results would produce 35,018 and
-35,987 bytes respectively: omitting duplication saves **64.8% / 62.8%**.
-The next-request Tool arrays total 1,193,380 / 1,195,931 bytes; this set does not
-establish schema-payload savings from scope alone. These are compact UTF-8 bytes,
-not tokenizer counts or billed tokens. Scope narrows eligible Tools but does
-not guarantee fewer matches, smaller definitions or a faster overall turn.
-
-**Chinese request to main-model query:** 44 synthetic fixtures per arm,
-132 measurements on the active `gpt-6.1-terra` connection, Responses, with the
-then-current 20-second request deadline. Each arm receives the same capability-only
-instruction followed by the Chinese request; labels remain hidden. The model
-selects the final operation without missing-ID assistance or prerequisite
-lookups. Only `load_skill`/`tool_search` can execute; observation stops at the
-next request boundary after the first search batch.
-
-Variant order rotates per fixture. Transport ablations remove Skills entirely,
-retain Skills without the directory, or use the production directory. They
-share the production registry/live checks; baseline host timings still include
-directory preparation before its text is removed. This measures controlled
-capability selection, not natural routing or completed business-task accuracy.
-
-| Metric | No Skills | Skills only | Skills + directory |
-| --- | ---: | ---: | ---: |
-| Positive cases reaching search | 35/36 | 36/36 | 36/36 |
-| Top-1 final target, all positive cases | 31/36 | 32/36 | 32/36 |
-| Top-5 final target, all positive cases | 34/36 (94.4%) | 35/36 (97.2%) | 36/36 (100%) |
-| Provider failures | 1 | 0 | 0 |
-| Negative queries returning generic/unrelated candidates | 6/8 | 6/8 | 6/8 |
-| English search queries | 43/43 | 44/44 | 44/44 |
-| Cases requesting a Skill / receiving directory text | 0 / 0 | 10 / 0 | 8 / 3 |
-| Total model requests | 44 | 49 | 47 |
-| Total serialized request-representation bytes | 1,057,824 | 1,391,614 | 1,337,781 |
-
-The no-Skills failure was a network exception after 20,019 ms; it remains in
-the all-positive denominator. Conditional on reaching search, its Top-1/Top-5
-are 31/35 and 34/35. No cases replied without search or attempted business calls.
-The four Tencent paraphrases hit 3/4, 3/4 and 4/4 respectively; appending a row
-missed in the first two arms. All three cases that actually received a
-directory selected an exact name and hit rank one. The row-query improvement
-occurred without directory exposure, so it must not be attributed to reading
-the appendix. This single small run does not isolate causal benefit or model
-variance. Negative-query precision remains a limitation in every arm.
-
-| Live latency, median / P95 | No Skills | Skills only | Skills + directory |
-| --- | ---: | ---: | ---: |
-| Individual model request | 2,332 / 3,346.65 ms | 2,329 / 3,396.6 ms | 2,246 / 3,126.5 ms |
-| Search response through next request readiness | 67 / 86.1 ms | 71.5 / 143.55 ms | 68.5 / 131.05 ms |
-| Agent start through search results, excluding factory | 2,490 / 3,347.6 ms | 2,699.5 / 4,651.85 ms | 2,467 / 3,738.55 ms |
-
-Model-request samples are 44/49/47; search-path samples are 43/44/44 and exclude
-the failed case. Live host timings can include same-response Skill loads and
-multiple searches; stage medians are not additive. Directory-arm aggregate
-request representation is 3.9% smaller than Skills-only because the observed
-run uses two fewer model requests, not because descriptions are free.
-Skills-only and directory arms both exceed the no-Skills payload. These counts
-serialize the shared Chat request representation, not Responses wire bytes or
-billed tokens. No tokens/s, server threads/memory, throughput or sustained
-latency improvement is established by this client-side experiment.
-
-| Connected-phone validation | Observed result |
-| --- | --- |
-| English Skill inputs | All 13 enabled Skills pass |
-| Live read-only weather | Search, next-request schema, one Shanghai Amap call and final reply pass |
-| Authorized browser/document task | Taobao search pages read; Tencent Smart Canvas created, updated and read back |
-| Product qualification and cart | Detail pages did not open; no verified qualifying minimum price/product link, and no cart addition |
-
-The shopping goal remains blocked, not a passed purchase workflow. Search-page
-prices in the task document are explicitly unverified. No order or payment was
-made; the document-target guard also passes a separate no-business-call test.
-Account data, real document identifiers and shopping evidence stay out of the
-repository. This does not certify arbitrary provider writes.
+guarantee every model request finishes before the foreground deadline.

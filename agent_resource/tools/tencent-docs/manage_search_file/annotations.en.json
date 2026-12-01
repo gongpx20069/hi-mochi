@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "name": "tencent_docs_manage_search_file",
+  "source_sha256": "33323367be09177a7dcea847bf1ecdd6f8695c232bac79bbc6f6c9a265df5223",
+  "translations": {
+    "/function/parameters/properties/asc/description": "Whether to sort in ascending order. The default is false, meaning descending order (newest first).",
+    "/function/parameters/properties/disable_ai_search/description": "Whether to disable AI search. true performs only a normal search (faster response). The default is false, which appends AI search results when the conditions are met.",
+    "/function/parameters/properties/file_types/description": "Document type filter. Multiple types are combined as a union; if omitted, no filter is applied. Possible values: doc-online document, sheet-online spreadsheet, slide-online presentation, form-collection form, pdf-PDF, smartcanvas-smart document, smartsheet-smart spreadsheet, mind-mind map, flowchart-flowchart, board-whiteboard, ofd-OFD, word-Word-type files (doc/docx/wps, etc.), excel-Excel-type files (xls/xlsx/csv, etc.), ppt-PPT-type files (ppt/pptx/dps, etc.).",
+    "/function/parameters/properties/folder_id/description": "Folder ID. When provided, searches only within this folder and its subfolders at all levels; cannot be used together with list_type or only_space.",
+    "/function/parameters/properties/from/description": "Starting entry index for pagination, beginning at 0; defaults to 0. When paging, pass the next value returned in the previous response.",
+    "/function/parameters/properties/list_type/description": "Restricts the list scope of the search: my_doc-my documents, recent-recently viewed, collaboration-shared space. If omitted, the scope is unrestricted.",
+    "/function/parameters/properties/need_space_folder/description": "Whether to include space folders in the results. Defaults to false.",
+    "/function/parameters/properties/only_folder/description": "Whether to search only for folders. true returns only folders; the default, false, applies no filter.",
+    "/function/parameters/properties/only_link/description": "Whether to search only for shortcuts (links). true returns only shortcuts; the default, false, applies no filter.",
+    "/function/parameters/properties/only_space/description": "Whether to search only for documents in collaboration spaces. true searches only collaboration spaces; the default, false, applies no filter.",
+    "/function/parameters/properties/owner_filter/description": "Owner filter: self-only documents owned by me, others-only documents owned by others. If omitted, no filter is applied.",
+    "/function/parameters/properties/range_by/description": "Time field used for the time range filter: access_time-access time, modify_time-modification time (default), create_time-creation time. Takes effect only when time_begin or time_end is provided.",
+    "/function/parameters/properties/search_key/description": "Search keyword.",
+    "/function/parameters/properties/search_type/description": "Keyword matching method: title-match by document title (default), owner_nick-match by owner's nickname, content-match by body content (requires VIP or Professional edition).",
+    "/function/parameters/properties/size/description": "Number of entries returned per request, from 1 to 50. Defaults to 20 if omitted or set to 0.",
+    "/function/parameters/properties/sort_by/description": "Sort field: access_time-access time, modify_time-modification time (default), create_time-creation time.",
+    "/function/parameters/properties/time_begin/description": "Start of the time range, as a Unix timestamp in milliseconds, inclusive. If omitted or set to 0, the start is unrestricted.",
+    "/function/parameters/properties/time_end/description": "End of the time range, as a Unix timestamp in milliseconds, inclusive; must be greater than or equal to time_begin. If omitted or set to 0, the end is unrestricted."
+  }
+}

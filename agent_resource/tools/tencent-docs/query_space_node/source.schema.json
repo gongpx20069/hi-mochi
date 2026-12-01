@@ -1,0 +1,27 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_query_space_node",
+    "description": "List files and folders in a Tencent Docs workspace.",
+    "parameters": {
+      "properties": {
+        "num": {
+          "description": "分页页码，从0开始，每页返回20个节点",
+          "type": "integer"
+        },
+        "parent_id": {
+          "description": "父节点ID，为空时返回根层级的节点列表",
+          "type": "string"
+        },
+        "space_id": {
+          "description": "空间id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "space_id"
+      ],
+      "type": "object"
+    }
+  }
+}

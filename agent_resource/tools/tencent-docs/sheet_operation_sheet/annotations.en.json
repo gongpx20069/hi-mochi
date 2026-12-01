@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "tencent_docs_sheet_operation_sheet",
+  "source_sha256": "185babec8b2b4e5b7121ae12033cd606995d92d187cc826dad87c5690fe68392",
+  "translations": {
+    "/function/parameters/properties/file_id/description": "The unique identifier of the online spreadsheet.",
+    "/function/parameters/properties/js_script/description": "The JS script to execute in the sandbox. Row and column indexes start at 0. Access spreadsheet data through the Spreadsheet object to perform various operations.",
+    "/function/parameters/properties/sheet_id/description": "The ID of the sheet to operate on."
+  }
+}

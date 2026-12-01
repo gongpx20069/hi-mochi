@@ -1,10 +1,10 @@
 package com.example.mochi_pet.core.navigation
 
+import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.core.agent.tool.AgentTool
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.agent.tool.ToolInputException
 import com.example.mochi_pet.core.agent.tool.ToolResultEnvelope
-import com.example.mochi_pet.core.agent.tool.functionToolSchema
 import com.example.mochi_pet.core.agent.tool.optionalEnum
 import com.example.mochi_pet.core.agent.tool.optionalString
 import com.example.mochi_pet.core.agent.tool.optionalStringList
@@ -333,39 +333,7 @@ class NavigateMochiUiTool(
 ) : AgentTool {
     override val name: String = "navigate_mochi_ui"
 
-    override val schema: JsonObject = functionToolSchema(
-        name = name,
-        description =
-            "Navigate Mochi's own UI after resolving conversational intent. enter_focus and exit_focus explicitly set (never toggle) Focus mode " +
-                "and require reason=explicit_ui_request. Enter preserves the current Home presentation, or opens Home from another page; exit preserves the current page. " +
-                "end_voice_session also requires reason=explicit_ui_request and accepts no planner arguments. " +
-                "Use it when the user asks to finish talking or stop follow-up listening, not for quoted or negated requests. " +
-                "It lets the current reply finish but prevents automatic follow-up STT for this interaction only, without changing the screen, Focus or wake-word settings. " +
-                "Returning from an external app uses app_navigate return, not this Tool: preserve Mochi's existing screen and Focus state.",
-        properties = buildJsonObject {
-            put("operate", stringProperty(NavigationOperation.entries))
-            put("reason", stringProperty(NavigationReason.entries))
-            put("date", stringProperty(description = "ISO local date"))
-            put("month", stringProperty(description = "Year-month as YYYY-MM"))
-            put("section", stringProperty(UiSection.entries))
-            put("status", stringProperty(TodoStatus.entries))
-            put("schedule_id", stringProperty(description = "Schedule ID for show_schedule_results"))
-            put("run_id", stringProperty(description = "Optional exact execution ID"))
-            put(
-                "highlight_ids",
-                buildJsonObject {
-                    put("type", "array")
-                    put(
-                        "items",
-                        buildJsonObject {
-                            put("type", "string")
-                        },
-                    )
-                },
-            )
-        },
-        required = listOf("operate", "reason"),
-    )
+    override val schema: JsonObject = AgentResources.toolDefinition(name)
 
     override suspend fun execute(
         arguments: JsonObject,
@@ -438,18 +406,3 @@ private fun MochiSurface.toDirective(): UiDirective = when (this) {
     is MochiSurface.CalendarDay -> UiDirective("calendar_day", date = date)
     is MochiSurface.Todo -> UiDirective("todo", date = date, status = status)
 }
-
-private fun stringProperty(
-    values: List<Enum<*>>? = null,
-    description: String? = null,
-): JsonObject =
-    buildJsonObject {
-        put("type", "string")
-        description?.let { put("description", it) }
-        values?.let {
-            put(
-                "enum",
-                JsonArray(it.map { value -> JsonPrimitive(value.name.lowercase()) }),
-            )
-        }
-    }

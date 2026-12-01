@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "name": "tencent_docs_get_content",
+  "source_sha256": "be2c80f4dcd38d0528e0c5b2b03afe91de86dfd3301167f8a263e7796c35667c",
+  "translations": {
+    "/function/parameters/properties/file_id/description": "The document's unique identifier, used to retrieve the content of the specified document."
+  }
+}

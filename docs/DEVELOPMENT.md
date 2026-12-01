@@ -7,6 +7,7 @@ defined by the documents linked from [`docs/README.md`](README.md).
 
 ```text
 android/   Kotlin applications, shared extension API, and Gradle wrapper
+agent_resource/  Reviewable Skill packages and Tool definition/translation resources
 docs/      Product, architecture, delivery, and development documentation
 AGENTS.md  Harness entry point and documentation routing
 README.md  User-facing project introduction
@@ -131,6 +132,84 @@ separate acceptance work. The workflow and its emulator setup are in
 
 For a narrow iteration, run the smallest affected Gradle test or compile task
 before returning to the full gates.
+
+Provider onboarding and Settings regressions run with
+`:app:testDebugUnitTest --tests "*ProviderProfilesUiTest" --tests
+"*ProviderConnectionCheckTest" --tests "*MochiHomeViewModelTest"`.
+They cover collapsed groups, explicit destinations, alternate providers,
+load failures, unavailable-AI guards and cancelled checks without persistence.
+Connected-layout instrumentation creates a synthetic loopback-only connection
+only when the catalog is empty, sends no AI requests and deletes only its own
+profile afterward. Existing complete accounts are reused unchanged; incomplete
+or unselected real accounts fail the fixture rather than being replaced.
+
+Conversation execution ownership and unified foreground-host regressions run with
+`:app:testDebugUnitTest --tests "*ExecutionSessionsTest" --tests
+"*MochiForegroundServiceTest" --tests "*AndroidWakeRuntimeTest" --tests
+"*MochiHomeViewModelTest"`. These cover stale notification actions, terminal
+identity, data-sync without microphone, private dismissible results and service
+timeout cancellation. Handset acceptance also checks Companion notification and
+headset/wake entry, exact Stop, and equal read-only requests with continuous
+screen-on versus natural screen-off. Record real run IDs, OEM freeze events,
+foreground-service types and resource release; a successful model run is not
+proof that a requested price or other business result was verified.
+
+`ForegroundExecutionSmokeTest` is an opt-in handset fixture, excluded from the
+CI suite. Run it on an unlocked, authorized device with
+`-e mochiExecutionSleepDiagnostic true` and a matching test APK. It exercises the
+real execution host through sixty seconds of screen-off progress, then checks
+the dismissible result and unchanged provider/Agent settings. It makes no model
+calls, changes no saved preferences and wakes the screen in cleanup. It does not
+replace a natural-sleep live Agent run or physical headset/microphone acceptance.
+
+### Markdown presentation and speech
+
+The host pins CommonMark and its GFM tables extension to 0.33.0. Native Compose
+rendering, speech plaintext and notification previews share this parser; no
+WebView or image-fetch dependency is involved. Focused JVM/Robolectric checks:
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest --tests "*MarkdownTextTest" `
+  --tests "*MarkdownContentTest" --tests "*SpeechTextTest" --no-daemon
+```
+
+These cover syntax, safe links, native code/table scrolling, text replacement,
+localized code cues, URL/code suppression and grapheme-safe previews.
+
+### Bundled Agent resources
+
+Edit `agent_resource/skills/<name>/SKILL.md` or
+`agent_resource/tools/<provider>/...` directly; do not edit generated assets.
+Skill frontmatter contains standard `name`, `description` and string-valued
+`metadata.mochi-*` fields. Bundled metadata uses JSON-quoted scalar strings,
+which are valid YAML, with two-space indentation beneath `metadata`.
+Dependency lists are space-separated Tool names; empty optional lists use `""`.
+The original stable IDs and legacy IDs preserve existing Room preferences.
+
+`:app:generateAgentResources` validates identities, metadata, English Skill
+text, relative references, path safety and resource sizes, then packages the
+files and generated content-hash index into APK assets. Native Tool executors
+load their definitions by exact name; updating JSON does not implement a new
+executor or grant permission. Static source files use UTF-8/LF without trailing
+whitespace. Resource loading is covered by `SkillResourcesTest`; native Tool
+schemas, persisted Skill settings and discovery retain their existing suites.
+
+First-party extension definitions share
+`agent_resource/tools/extensions/<id>/definitions.json`. The shared API's
+`generateExtensionToolAssets` task and variant-specific counterparts package
+only those descriptors under `assets/extension_tools/`, separate from the
+host's indexed resources. `BundledExtensionToolsTest` checks their typed
+contracts and English annotations. `AgentResourceSmokeTest` in the API 29/35
+CI suite checks actual APK resources and runtime loading, not just JVM fixtures.
+Generated-asset tasks must write to the output directory supplied by AGP;
+successful JVM resource loading alone does not prove APK packaging.
+
+`BundledAnnotationsDiagnosticTest#exportExistingTencentAnnotationCacheOnly`
+is opt-in (`mochiExportBundledEnglish=true`) and excluded from CI smoke.
+It exports only enabled Tencent public Tool schemas and existing cached English
+annotations for maintaining bundled resources. Missing cache entries fail;
+it does not translate, invoke business Tools, export credentials or change cache.
+Run it only with authorization on a matching signed instrumentation build.
 
 Memory retrieval regression sources and diagnostic instructions are owned by
 [Memory design](architecture/MEMORY_DESIGN.md#2-diagnostics-and-verification).
@@ -511,7 +590,7 @@ under both variants for the fixture to pass. It records no URLs, IP addresses,
 headers beyond encoding categories, keys, prompts, output text or Tool arguments.
 This diagnostic consumes model quota and is never part of CI.
 `byteCountersDistinguishCompressedAndDecodedBodies` checks the counters against
-synthetic gzip data without a provider. Current observations are summarized in
+synthetic gzip data without a provider. Production transport behavior is described in
 [Technical design](architecture/TECHNICAL.md#transport-observations).
 
 `core.agent.PreparationDiagnosticTest#inspectAndReplayEnglishPreparation`
@@ -532,6 +611,22 @@ The temporary cache is deleted even on failure; numeric timing/count/error
 evidence is retained in `preparation-diagnostic.json` and instrumentation output.
 Use an instrumentation APK signed to match the installed app; never uninstall
 the app or clear its cache to create a cold sample.
+
+`core.agent.llm.PhoneAiNetworkDiagnosticTest#traceReadOnlySwitchPrices`
+requires `-e mochiPhoneAiNetworkDiagnostic true` and explicit
+`mochiAzureResourceHost`/`mochiAzureDeployment` matching the active Azure
+Responses connection. It runs a synthetic public Switch 2 price lookup through
+the main Agent and researcher, with no private history and a guard permitting
+only Skill/discovery, delegation and Browser navigation/read/scroll.
+It does not log prompts, responses, credentials, URLs or Tool arguments.
+Per-request instrumentation records contain actor, DNS/TCP/TLS/HTTP phases,
+HTTP status/API error code, exception classes, bounded Azure request IDs and
+screen/idle state. DNS, socket, TLS, transport timeout and HTTP/protocol failures
+are classified separately; no response body text is exported. The summary
+is checkpointed to `phone-ai-network-diagnostic.json`. The fixture permits at
+most 60 model requests and four minutes, consumes quota, and is excluded from
+CI. It changes no power/network/provider settings and does not keep the screen
+awake. Run it only with explicit permission on matching signed app/test APKs.
 
 Speech profile regressions additionally cover `SpeechSettingsRepositoryTest`,
 `SpeechSynthesisSettingsTest`, `CloudSpeechRuntimeTest`, and `WakeBriefingTest`:

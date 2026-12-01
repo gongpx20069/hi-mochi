@@ -1,8 +1,5 @@
 package com.example.mochi_pet.feature.home
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
@@ -11,9 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
 import com.example.mochi_pet.core.tools.ExtensionProviderSummary
 import com.example.mochi_ui.ExtensionCard
 import com.example.mochi_ui.ExtensionHeading
@@ -51,9 +45,8 @@ internal fun TermuxProviderCard(
             CapabilitySwitch(summary.enabled, { onAction(TermuxUiAction.Enable(it)) },
                 enabled = summary.connected && !disabled)
         }
-        Text("Enabled commands run automatically for conversations, Scheduled Agents, and Subagents. Output may go to your model Provider.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        summary.detail?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        CapabilitySummary("Enabled commands run automatically for conversations, Scheduled Agents, and Subagents. Output may go to your model Provider.")
+        summary.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         ToolConnectionRow(
             hasConnection = summary.connected && summary.trusted,
             connectLabel = if (!summary.installed || !summary.trusted) "Install extension" else "Configure Termux",
@@ -82,10 +75,8 @@ internal fun TermuxProviderCard(
         if (summary.tools.isNotEmpty()) {
             TextButton({ expanded = !expanded }) { Text(if (expanded) "Hide tools" else "Show tools") }
             if (expanded) summary.tools.forEach { tool ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(tool.name, Modifier.weight(1f), fontFamily = FontFamily.Monospace)
-                    CapabilitySwitch(tool.enabled, { onAction(TermuxUiAction.EnableTool(tool.name, it)) },
-                        enabled = summary.enabled && !disabled)
+                ExtensionToolRow(tool, disabled || !summary.enabled) { name, enabled ->
+                    onAction(TermuxUiAction.EnableTool(name, enabled))
                 }
             }
         }

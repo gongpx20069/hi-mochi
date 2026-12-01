@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "name": "tencent_docs_create_space_node",
+  "source_sha256": "454a9a5da353e7c78a374aa9c3fc835827203092b8e2567fa61fcb61c4cb7651",
+  "translations": {
+    "/function/parameters/properties/is_before/description": "Insertion position: true inserts at the beginning of the parent node's child list; false inserts at the end.",
+    "/function/parameters/properties/link_node/description": "Link node configuration information, required when node_type is link.",
+    "/function/parameters/properties/link_node/properties/link_description/description": "Link description.",
+    "/function/parameters/properties/link_node/properties/link_url/description": "Link URL.",
+    "/function/parameters/properties/link_node/properties/title/description": "Link title.",
+    "/function/parameters/properties/node_type/description": "Node type: wiki_folder (folder), wiki_tdoc (online document), link (link).",
+    "/function/parameters/properties/parent_node_id/description": "Parent node ID; may be omitted if empty or when creating in the root directory.",
+    "/function/parameters/properties/space_id/description": "Space ID.",
+    "/function/parameters/properties/title/description": "Node title, the display name of the document or folder.",
+    "/function/parameters/properties/wiki_folder_node/description": "Folder node configuration information, required when node_type is wiki_folder.",
+    "/function/parameters/properties/wiki_folder_node/properties/title/description": "Folder name.",
+    "/function/parameters/properties/wiki_tdoc_node/description": "Online document node configuration information, required when node_type is wiki_tdoc.",
+    "/function/parameters/properties/wiki_tdoc_node/properties/doc_type/description": "Online document type: word is a word-processing format, excel is a spreadsheet, form is a collection form, slide is a presentation, smartcanvas is a document, smartsheet is a smart spreadsheet, mind is a mind map, and flowchart is a flowchart.",
+    "/function/parameters/properties/wiki_tdoc_node/properties/title/description": "Document title."
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "type": "function",
+  "function": {
+    "name": "tencent_docs_doc_insert_paragraph_with_text",
+    "description": "Use the Tencent Docs doc insert paragraph with text operation.",
+    "parameters": {
+      "properties": {
+        "file_id": {
+          "description": "在线文档DOC的文档唯一标识符（与file_url二选一）",
+          "type": "string"
+        },
+        "file_url": {
+          "description": "腾讯文档的URL链接（推荐），与file_id二选一",
+          "type": "string"
+        },
+        "idx": {
+          "description": "插入位置索引，-1 表示在文档开头插入（即在第一段之前）",
+          "type": "integer"
+        },
+        "indent_count": {
+          "description": "编号前缩进空格数",
+          "type": "integer"
+        },
+        "level": {
+          "description": "标题级别",
+          "type": "string"
+        },
+        "numbering_lvl": {
+          "description": "编号级别",
+          "type": "string"
+        },
+        "text": {
+          "description": "段落文本内容",
+          "type": "string"
+        },
+        "type": {
+          "description": "编号类别",
+          "type": "string"
+        },
+        "version_info": {
+          "description": "版本参数",
+          "properties": {
+            "base_version": {
+              "description": "基准版本号，0 表示不指定；仅支持 int32 范围",
+              "type": "integer"
+            },
+            "is_latest": {
+              "description": "是否操作最新版本",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "idx",
+        "text"
+      ],
+      "type": "object"
+    }
+  }
+}

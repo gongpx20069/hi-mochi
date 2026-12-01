@@ -1,0 +1,146 @@
+package com.example.mochi_pet.platform.execution
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import androidx.test.core.app.ApplicationProvider
+import com.example.mochi_pet.MochiApplication
+import com.example.mochi_pet.R
+import com.example.mochi_pet.core.settings.AppLanguage
+import com.example.mochi_pet.core.tasks.ExecutionStatus
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Job
+import org.junit.Before
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29, 35], application = MochiApplication::class)
+class MochiForegroundServiceTest {
+    @Before fun grantManifestSignaturePermission() {
+        val app = ApplicationProvider.getApplicationContext<MochiApplication>()
+        shadowOf(app).grantPermissions("${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+    }
+
+    @Test fun `chat uses data sync without microphone and leaves a private dismissible result`() {
+        val app = ApplicationProvider.getApplicationContext<MochiApplication>()
+        val host = app.executionHost
+        host.setCompanionMode(false)
+        val owner = Job()
+        val (lease, ready) = host.sessions.begin(owner)
+        val service = Robolectric.buildService(MochiForegroundService::class.java).create()
+        try {
+            service.get().onStartCommand(Intent(app, MochiForegroundService::class.java)
+                .setAction(MochiForegroundService.ACTION_EXECUTION_START), 0, 2)
+            ShadowLooper.idleMainLooper()
+            assertTrue(ready.isCompleted)
+            assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC, service.get().foregroundServiceType)
+            lease.progress("Researcher is reading")
+            ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS)
+            val notifications = shadowOf(app.getSystemService(NotificationManager::class.java))
+            val active = notifications.getNotification(1002)
+            assertEquals("Researcher is reading", active.extras.getString(Notification.EXTRA_TEXT))
+            assertEquals(Notification.VISIBILITY_PRIVATE, active.visibility)
+            assertFalse(active.publicVersion.extras.getString(Notification.EXTRA_TEXT).orEmpty().contains("Researcher"))
+            lease.complete("Answer preview")
+            ShadowLooper.idleMainLooper()
+            val completed = notifications.getNotification(1002)
+            assertEquals("Answer preview", completed.extras.getString(Notification.EXTRA_TEXT))
+            assertEquals(0, completed.flags and Notification.FLAG_ONGOING_EVENT)
+            assertTrue(owner.isActive)
+        } finally {
+            service.destroy()
+            owner.cancel()
+        }
+    }
+
+    @Test fun `system timeout cancels the exact request and does not restart it`() {
+        val app = ApplicationProvider.getApplicationContext<MochiApplication>()
+        app.executionHost.setCompanionMode(false)
+        val owner = Job()
+        app.executionHost.sessions.begin(owner)
+        val service = Robolectric.buildService(MochiForegroundService::class.java).create()
+        try {
+            service.get().onStartCommand(Intent(app, MochiForegroundService::class.java)
+                .setAction(MochiForegroundService.ACTION_EXECUTION_START), 0, 1)
+            service.get().onTimeout(1, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            assertTrue(owner.isCancelled)
+            assertEquals(ExecutionStatus.FAILED, app.executionHost.sessions.notice.value!!.status)
+        } finally {
+            service.destroy()
+        }
+    }
+
+    @Test fun `destroying an old host cannot cancel a replacement awaiting service startup`() {
+        val app = ApplicationProvider.getApplicationContext<MochiApplication>()
+        val host = app.executionHost
+        host.setCompanionMode(false)
+        val oldOwner = Job()
+        val (oldLease, _) = host.sessions.begin(oldOwner)
+        val service = Robolectric.buildService(MochiForegroundService::class.java).create()
+        service.get().onStartCommand(Intent(app, MochiForegroundService::class.java)
+            .setAction(MochiForegroundService.ACTION_EXECUTION_START), 0, 1)
+        oldLease.complete("First result")
+        val newOwner = Job()
+        val (_, ready) = host.sessions.begin(newOwner)
+        try {
+            service.destroy()
+            assertTrue(newOwner.isActive)
+            assertFalse(ready.isCompleted)
+            assertEquals(ExecutionStatus.RUNNING, host.sessions.notice.value!!.status)
+        } finally {
+            oldOwner.cancel()
+            newOwner.cancel()
+        }
+    }
+
+    @Test fun `companion controls and media entry survive mode switching without cancelling execution`() {
+        val app = ApplicationProvider.getApplicationContext<MochiApplication>()
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val host = app.executionHost
+        host.setCompanionMode(true)
+        app.wakeRuntime.setCaptureAllowed(false)
+        val owner = Job()
+        host.sessions.begin(owner)
+        val service = Robolectric.buildService(MochiForegroundService::class.java).create()
+        fun command(action: String) = service.get().onStartCommand(Intent(app, MochiForegroundService::class.java)
+            .setAction(action), 0, 1)
+        val notifications = shadowOf(app.getSystemService(NotificationManager::class.java))
+        try {
+            command(MochiForegroundService.ACTION_EXECUTION_START)
+            command(MochiForegroundService.ACTION_START)
+            ShadowLooper.idleMainLooper()
+            val companion = notifications.getNotification(1002)
+            assertEquals(AppLanguage.localizedContext(app).getString(R.string.wake_notification_title),
+                companion.extras.getString(Notification.EXTRA_TITLE))
+            assertEquals(2, companion.actions.size)
+
+            host.setCompanionMode(false)
+            ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS)
+            assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC, service.get().foregroundServiceType)
+            val stopRequest = shadowOf(notifications.getNotification(1002).actions.single().actionIntent).savedIntent
+            command(MochiForegroundService.ACTION_STOP)
+            assertTrue(owner.isActive)
+
+            command(MochiForegroundService.ACTION_MEDIA_TRIGGER)
+            assertTrue(shadowOf(app).broadcastIntents.any { it.action == MochiForegroundService.ACTION_VOICE_TRIGGERED })
+            assertTrue(owner.isActive)
+            service.get().onStartCommand(stopRequest, 0, 2)
+            assertTrue(owner.isCancelled)
+            assertEquals(ExecutionStatus.CANCELLED, host.sessions.notice.value!!.status)
+        } finally {
+            service.destroy()
+            owner.cancel()
+        }
+    }
+}

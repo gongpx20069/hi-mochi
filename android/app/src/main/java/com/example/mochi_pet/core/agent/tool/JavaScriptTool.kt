@@ -1,5 +1,6 @@
 package com.example.mochi_pet.core.agent.tool
 
+import com.example.mochi_pet.core.resources.AgentResources
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -29,37 +30,7 @@ class SandboxedJavaScriptTool(
 ) : AgentTool {
     override val name: String = "run_sandboxed_javascript"
 
-    override val schema: JsonObject = functionToolSchema(
-        name = name,
-        description =
-            "Run a short, pure JavaScript function body in an isolated local " +
-                "sandbox. Use only for bounded calculations or JSON transforms. " +
-                "The code must return a JSON-compatible value. No network, files, " +
-                "packages, Android APIs, or other tools are available.",
-        properties = buildJsonObject {
-            put(
-                "code",
-                buildJsonObject {
-                    put("type", "string")
-                    put(
-                        "description",
-                        "JavaScript function body. Read JSON from input and " +
-                            "explicitly return a JSON-compatible value.",
-                    )
-                },
-            )
-            put(
-                "input",
-                buildJsonObject {
-                    put(
-                        "description",
-                        "Optional JSON value exposed to the code as input.",
-                    )
-                },
-            )
-        },
-        required = listOf("code"),
-    )
+    override val schema: JsonObject = AgentResources.toolDefinition(name)
 
     override suspend fun execute(
         arguments: JsonObject,

@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "tencent_docs_doc_insert_paragraph_with_text",
+  "source_sha256": "1c420dd67198312e19dd52982e33710ed6418a1e99d5d67b2af8fa22fcb5a7e9",
+  "translations": {
+    "/function/parameters/properties/file_id/description": "Unique identifier of the online DOC document (provide either this or file_url)",
+    "/function/parameters/properties/file_url/description": "URL link to the Tencent document (recommended); provide either this or file_id",
+    "/function/parameters/properties/idx/description": "Insertion position index; -1 means inserting at the beginning of the document (before the first paragraph)",
+    "/function/parameters/properties/indent_count/description": "Number of indentation spaces before the numbering",
+    "/function/parameters/properties/level/description": "Heading level",
+    "/function/parameters/properties/numbering_lvl/description": "Numbering level",
+    "/function/parameters/properties/text/description": "Paragraph text content",
+    "/function/parameters/properties/type/description": "Numbering type",
+    "/function/parameters/properties/version_info/description": "Version parameters",
+    "/function/parameters/properties/version_info/properties/base_version/description": "Base version number; 0 means unspecified; only values in the int32 range are supported",
+    "/function/parameters/properties/version_info/properties/is_latest/description": "Whether to operate on the latest version"
+  }
+}

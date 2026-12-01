@@ -18,7 +18,7 @@ import androidx.core.content.ContextCompat
 import com.example.mochi_pet.core.voice.VoiceInputTrigger
 import com.example.mochi_pet.core.agentlink.AgentLinkAuthorizationResult
 import com.example.mochi_pet.feature.home.MochiApp
-import com.example.mochi_pet.platform.wake.WakeCaptureService
+import com.example.mochi_pet.platform.execution.MochiForegroundService
 import com.example.mochi_pet.ui.theme.MochiTheme
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 class MainActivity : AppCompatActivity() {
     private val voiceTriggers = Channel<VoiceInputTrigger>(Channel.BUFFERED)
     private val appVisibility = Channel<Boolean>(Channel.BUFFERED)
+    private val conversationRequests = Channel<Unit>(Channel.BUFFERED)
     private val oauthCallbacks = Channel<String>(Channel.BUFFERED)
     private val providerShareCallbacks = Channel<String>(Channel.BUFFERED)
     private val agentLinkResults = Channel<AgentLinkAuthorizationResult>(Channel.BUFFERED)
@@ -45,10 +46,10 @@ class MainActivity : AppCompatActivity() {
             context: Context?,
             intent: Intent?,
         ) {
-            if (intent?.action == WakeCaptureService.ACTION_VOICE_TRIGGERED) {
+            if (intent?.action == MochiForegroundService.ACTION_VOICE_TRIGGERED) {
                 acceptVoiceTrigger(
                     intent.getStringExtra(
-                        WakeCaptureService.EXTRA_TRIGGER_SOURCE,
+                        MochiForegroundService.EXTRA_TRIGGER_SOURCE,
                     ),
                 )
             }
@@ -62,6 +63,7 @@ class MainActivity : AppCompatActivity() {
         handleOAuthIntent(intent)
         handleProviderShareIntent(intent)
         handlePlannerIntent(intent)
+        handleConversationIntent(intent)
         enableEdgeToEdge()
         setContent {
             MochiTheme {
@@ -70,6 +72,7 @@ class MainActivity : AppCompatActivity() {
                     wakeRuntime = application.wakeRuntime,
                     voiceTriggers = voiceTriggers.receiveAsFlow(),
                     appVisibility = appVisibility.receiveAsFlow(),
+                    conversationRequests = conversationRequests.receiveAsFlow(),
                     oauthCallbacks = oauthCallbacks.receiveAsFlow(),
                     providerShareCallbacks =
                         providerShareCallbacks.receiveAsFlow(),
@@ -96,6 +99,14 @@ class MainActivity : AppCompatActivity() {
         handleOAuthIntent(intent)
         handleProviderShareIntent(intent)
         handlePlannerIntent(intent)
+        handleConversationIntent(intent)
+    }
+
+    private fun handleConversationIntent(intent: Intent) {
+        if (intent.action == MochiForegroundService.ACTION_OPEN_CONVERSATION) {
+            intent.action = null
+            conversationRequests.trySend(Unit)
+        }
     }
 
     private fun handlePlannerIntent(intent: Intent) {
@@ -128,7 +139,7 @@ class MainActivity : AppCompatActivity() {
         ContextCompat.registerReceiver(
             this,
             wakeTriggerReceiver,
-            IntentFilter(WakeCaptureService.ACTION_VOICE_TRIGGERED),
+            IntentFilter(MochiForegroundService.ACTION_VOICE_TRIGGERED),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
     }
@@ -166,6 +177,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         appVisibility.close()
+        conversationRequests.close()
         voiceTriggers.close()
         oauthCallbacks.close()
         providerShareCallbacks.close()
@@ -174,7 +186,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleVoiceTriggerIntent(intent: Intent?) {
-        if (intent?.action != WakeCaptureService.ACTION_OPEN_VOICE) {
+        if (intent?.action != MochiForegroundService.ACTION_OPEN_VOICE) {
             return
         }
 
@@ -189,14 +201,14 @@ class MainActivity : AppCompatActivity() {
             )
         }
         acceptVoiceTrigger(
-            intent.getStringExtra(WakeCaptureService.EXTRA_TRIGGER_SOURCE),
+            intent.getStringExtra(MochiForegroundService.EXTRA_TRIGGER_SOURCE),
         )
     }
 
     private fun acceptVoiceTrigger(source: String?) {
         if (source?.startsWith("wake:") == true && !(application as MochiApplication).wakeRuntime.canCapture) return
         getSystemService(NotificationManager::class.java)
-            .cancel(WakeCaptureService.DETECTED_NOTIFICATION_ID)
+            .cancel(MochiForegroundService.DETECTED_NOTIFICATION_ID)
         voiceTriggers.trySend(
             if (source?.startsWith("wake:") == true) {
                 VoiceInputTrigger.WAKE_WORD
