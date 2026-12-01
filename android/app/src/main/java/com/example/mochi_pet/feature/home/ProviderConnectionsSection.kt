@@ -3,12 +3,18 @@ package com.example.mochi_pet.feature.home
 import com.example.mochi_pet.core.agent.llm.ApiProtocol
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +35,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -70,19 +79,55 @@ private val modelScopeModels = mapOf(
 )
 
 @Composable
-internal fun SettingsPartHeading(part: SettingsPart, expanded: Boolean, onToggle: () -> Unit) {
+internal fun RecommendationLabel() {
+    Surface(color = MaterialTheme.colorScheme.primary.copy(alpha = .12f), shape = RoundedCornerShape(6.dp)) {
+        Text("Recommended", Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+internal fun SettingsPartHeading(
+    part: SettingsPart,
+    expanded: Boolean,
+    connectionName: String? = null,
+    isConfigured: Boolean = false,
+    hasLoadError: Boolean = false,
+    onToggle: () -> Unit,
+) {
+    val accent = if (hasLoadError) MaterialTheme.colorScheme.error else Color(0xFFA8D5B3)
+    val highlighted = isConfigured || hasLoadError
+    val title = if (connectionName == null) localizeUiText(part.title) else
+        localizeUiText("%s (%s)").format(localizeUiText(part.title), localizeUiText(connectionName))
     Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        color = if (highlighted) accent.copy(alpha = .10f).compositeOver(MaterialTheme.colorScheme.surface)
+            else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, if (highlighted) accent.copy(alpha = .35f)
+            else MaterialTheme.colorScheme.outline.copy(alpha = if (expanded) .6f else .3f)),
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth().testTag("settings-part-${part.title}")
             .clickable(role = Role.Button, onClick = onToggle)
-            .semantics { stateDescription = localizeUiText(if (expanded) "Expanded" else "Collapsed") },
+            .semantics {
+                stateDescription = listOfNotNull(
+                    localizeUiText(if (expanded) "Expanded" else "Collapsed"),
+                    if (hasLoadError) localizeUiText("Could not load connections")
+                    else if (isConfigured) localizeUiText("Configured") else null,
+                ).joinToString(" · ")
+            },
     ) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(part.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                Text(part.description, style = MaterialTheme.typography.bodySmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (part == SettingsPart.SPEECH) RecommendationLabel()
+                    androidx.compose.material3.Text(title, fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                }
+                Text(if (hasLoadError) "Could not load connections" else part.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (hasLoadError) accent else MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (isConfigured && !hasLoadError) Box(Modifier.size(6.dp).background(accent, CircleShape))
             Text(if (expanded) "−" else "+", style = MaterialTheme.typography.titleMedium)
         }
     }

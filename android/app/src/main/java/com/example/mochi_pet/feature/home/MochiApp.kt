@@ -191,6 +191,7 @@ import com.example.mochi_pet.core.agentlink.AgentLinkAuthorizationResult
 import com.example.mochi_pet.core.agentlink.AgentLinkUiAction
 import com.example.mochi_pet.core.tools.ToolShareSelection
 import com.example.mochi_pet.core.voice.VoiceRuntime
+import com.example.mochi_pet.core.settings.connectionTitle
 import com.example.mochi_pet.core.voice.VoiceInputTrigger
 import com.example.mochi_pet.core.voice.VoiceRuntimeState
 import com.example.mochi_pet.core.wake.WakeCaptureStatus
@@ -5460,7 +5461,27 @@ internal fun ProviderSettingsSurface(
         ) {
             SettingsPart.entries.forEach { part ->
                 item(key = "part-${part.name}") {
-                    SettingsPartHeading(part, expandedPart == part) {
+                    val aiLoaded = !state.isLoading && !state.loadFailed
+                    val speechLoaded = !speechState.isLoading && !speechState.loadFailed
+                    SettingsPartHeading(
+                        part, expandedPart == part,
+                        connectionName = when (part) {
+                            SettingsPart.AI -> state.profiles.active?.preset?.title.takeIf { aiLoaded }
+                            SettingsPart.SPEECH -> speechState.summary.provider.connectionTitle.takeIf { speechLoaded }
+                            else -> null
+                        },
+                        isConfigured = when (part) {
+                            SettingsPart.AI -> aiLoaded && state.profiles.active?.settings?.isReady == true
+                            SettingsPart.SPEECH -> speechLoaded && speechState.summary.isReady &&
+                                speechState.summary.provider != SpeechProvider.SYSTEM
+                            else -> false
+                        },
+                        hasLoadError = when (part) {
+                            SettingsPart.AI -> state.loadFailed
+                            SettingsPart.SPEECH -> speechState.loadFailed
+                            else -> false
+                        },
+                    ) {
                         expandedPart = part.takeUnless { expandedPart == it }
                         if (expandedPart != null) settingsListState.requestScrollToItem(part.ordinal)
                     }

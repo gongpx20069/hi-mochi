@@ -2,17 +2,29 @@ package com.example.mochi_pet.feature.home
 
 import android.Manifest
 import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
@@ -28,6 +40,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import com.example.mochi_pet.core.settings.ProviderPreset
+import com.example.mochi_pet.core.model.MochiSurface
 import com.example.mochi_pet.core.agent.llm.ApiProtocol
 import com.example.mochi_pet.core.settings.ProviderProfileInput
 import com.example.mochi_pet.core.settings.ProviderProfileSummary
@@ -42,8 +55,11 @@ import com.example.mochi_pet.core.wake.WakeRuntimeState
 import com.example.mochi_pet.core.wake.WakeKeyword
 import com.example.mochi_pet.core.wake.WakeCaptureStatus
 import java.util.Locale
+import java.io.File
+import com.example.mochi_ui.MochiTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -326,7 +342,7 @@ class ProviderProfilesUiTest {
         render()
         compose.onNodeWithText("分享与导入").assertIsDisplayed()
         compose.onNodeWithTag("settings-parts").performScrollToNode(hasTestTag("settings-part-AI connections"))
-        compose.onNodeWithText("AI 连接").assertIsDisplayed()
+        compose.onNodeWithText("AI 连接（OpenAI）").assertIsDisplayed()
     }
 
     @Test
@@ -430,6 +446,73 @@ class ProviderProfilesUiTest {
         compose.onNodeWithText("Verify and start").assertIsNotEnabled()
     }
 
+    @Test
+    @Config(qualifiers = "w390dp-h844dp")
+    fun `onboarding keeps mascot proportions and primary action visible in the actual app shell`() {
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        val scale = mutableStateOf(1f)
+        compose.setContent {
+            MochiTheme {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale.value)) {
+                    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                        MochiTopBar(MochiSurface.Face, {}, {}, {})
+                        Box(Modifier.weight(1f)) {
+                            ProviderOnboarding(ProviderSettingsUiState(isLoading = false), {}, {})
+                        }
+                        NavigationBar(MochiSurface.Face, {}, {}, Modifier.testTag("onboarding-navigation"))
+                    }
+                }
+            }
+        }
+        val mascot = compose.onNodeWithTag("onboarding-character").getUnclippedBoundsInRoot()
+        assertEquals(280f / 240f, (mascot.right - mascot.left).value / (mascot.bottom - mascot.top).value, .01f)
+        val action = compose.onNodeWithTag("onboarding-modelscope").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val page = compose.onNodeWithTag("provider-onboarding").getUnclippedBoundsInRoot()
+        assertTrue(action.bottom <= page.bottom)
+        capture("provider-onboarding", "provider-onboarding-refined.png")
+        compose.runOnIdle { scale.value = 2f }
+        compose.onNodeWithTag("onboarding-modelscope").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(localizeUiText("Use another AI service")).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(localizeUiText("Import existing connections")).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun `collapsed headings show only the selected provider and never mark failed or incomplete settings ready`() {
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        val provider = mutableStateOf(ProviderSettingsUiState(summary = first.settings, isLoading = false,
+            profiles = ProviderProfilesSummary(listOf(first, second), first.id)))
+        val speech = mutableStateOf(SpeechSettingsUiState(isLoading = false))
+        render(provider = provider, speechUi = speech)
+        fun status(part: SettingsPart, value: String) {
+            compose.onNodeWithTag("settings-part-${part.title}")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, value))
+        }
+        compose.onNodeWithText("AI 连接（OpenAI）").assertIsDisplayed()
+        status(SettingsPart.AI, "已收起 · 已配置")
+        compose.onNodeWithText("语音与唤醒（Android 默认）").assertIsDisplayed()
+        compose.onNodeWithText("推荐").assertIsDisplayed()
+        status(SettingsPart.SPEECH, "已收起")
+        capture("settings-parts", "provider-settings-refined.png")
+        val cloud = SpeechProfileSummary("cloud", "Fixture", SpeechSettingsSummary(
+            provider = SpeechProvider.IFLYTEK, iFlytekAppId = "fixture",
+            hasIFlytekApiKey = true, hasIFlytekApiSecret = true))
+        speech.value = SpeechSettingsUiState(summary = cloud.settings, isLoading = false,
+            profiles = SpeechProfilesSummary(listOf(cloud), cloud.id))
+        compose.onNodeWithText("语音与唤醒（讯飞语音）").assertIsDisplayed()
+        status(SettingsPart.SPEECH, "已收起 · 已配置")
+        val incomplete = first.copy(settings = first.settings.copy(hasApiKey = false))
+        provider.value = provider.value.copy(summary = incomplete.settings,
+            profiles = ProviderProfilesSummary(listOf(incomplete, second), first.id))
+        status(SettingsPart.AI, "已收起")
+        provider.value = provider.value.copy(profiles = ProviderProfilesSummary(listOf(first, second), null))
+        compose.onNodeWithText("AI 连接（OpenAI）").assertDoesNotExist()
+        status(SettingsPart.AI, "已收起")
+        provider.value = provider.value.copy(loadFailed = true)
+        speech.value = speech.value.copy(loadFailed = true)
+        status(SettingsPart.AI, "已收起 · 连接配置读取失败")
+        status(SettingsPart.SPEECH, "已收起 · 连接配置读取失败")
+        compose.onNodeWithText("语音与唤醒（讯飞语音）").assertDoesNotExist()
+    }
+
     @Test fun `failed profile loading offers retry rather than a fresh registration`() {
         Locale.setDefault(Locale.ENGLISH)
         var action: ProviderProfileAction? = null
@@ -446,6 +529,16 @@ class ProviderProfilesUiTest {
         compose.onNodeWithTag("settings-part-$title").performClick()
     }
 
+    private fun capture(tag: String, name: String) {
+        val root = compose.onNodeWithTag(tag).fetchSemanticsNode().root as ViewRootForTest
+        val bitmap = Bitmap.createBitmap(root.view.width, root.view.height, Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { root.view.draw(android.graphics.Canvas(bitmap)) }
+        val file = File("build/reports/$name")
+        file.parentFile.mkdirs()
+        file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        bitmap.recycle()
+    }
+
     private fun render(
         fontScale: Float = 1f,
         share: (ProviderShareSelection) -> Unit = {},
@@ -453,9 +546,12 @@ class ProviderProfilesUiTest {
         wake: State<WakeRuntimeState> = mutableStateOf(WakeRuntimeState()),
         selectKeyword: (WakeKeyword?) -> Unit = {},
         focusJournal: Boolean = false,
+        provider: State<ProviderSettingsUiState> = mutableStateOf(ProviderSettingsUiState(
+            summary = first.settings, isLoading = false, profiles = ProviderProfilesSummary(listOf(first, second), first.id))),
+        speechUi: State<SpeechSettingsUiState>? = null,
     ) {
         compose.setContent {
-            MaterialTheme {
+            MochiTheme {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                     ProviderSettingsSurface(
                         focusJournalSettings = focusJournal,
@@ -464,9 +560,8 @@ class ProviderProfilesUiTest {
                                 com.example.mochi_pet.core.journal.JournalSettings(), false, null, onEnabled = {},
                             )
                         },
-                        state = ProviderSettingsUiState(summary = first.settings, isLoading = false,
-                            profiles = ProviderProfilesSummary(listOf(first, second), first.id)),
-                        speechState = SpeechSettingsUiState(summary = speechProfiles.active.settings,
+                        state = provider.value,
+                        speechState = speechUi?.value ?: SpeechSettingsUiState(summary = speechProfiles.active.settings,
                             profiles = speechProfiles, isLoading = false),
                         providerShareState = ProviderShareUiState(), toolsState = ToolsUiState(),
                         agentSettingsState = AgentSettingsUiState(), personaState = PersonaUiState(),

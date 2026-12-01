@@ -568,6 +568,12 @@ Companion/Chat interface. Loading shows progress, while storage failure offers
 Retry rather than treating unreadable accounts as a fresh installation.
 New users see ModelScope recommended, its credit/rate/model limits and required
 real-name-verified Alibaba Cloud binding, plus other-provider and import actions.
+The introduction uses a centered, width-bounded layout with the Mochi illustration
+at its original 280:240 aspect ratio, never stretched to fill the page width.
+A restrained outlined recommendation card separates provider identity, its small
+recommendation badge, quota disclosure and primary action. Alternate-provider and
+import actions remain secondary but visible; compact windows and large text scroll
+instead of squeezing illustrations or touch targets.
 Saved but unselected connections offer Use/Edit instead of requiring registration.
 Guided additions use **Verify and start**: one synthetic tool-call request,
 at most thirty seconds, with no conversation data or actual Tool execution.
@@ -581,6 +587,14 @@ section headings and descriptions. All start collapsed; only one group can be
 expanded at a time, and collapsed contents are not composed. Share/import
 precedes every other group. Direct destinations such as speech repair, AI repair,
 import and Daily journal expand and scroll to the relevant group.
+AI and speech headings include the currently selected provider, for example
+**AI connections (OpenAI)** and **Speech and wake (iFlytek Speech)**. Complete,
+selected AI/cloud-speech configurations use a muted green surface and status dot;
+this means configured, not network-verified. Saved but unselected or incomplete
+connections do not receive the ready color. Speech has a separate **Recommended**
+badge; the built-in Android default is named explicitly and retains a neutral
+surface. Loading does not advertise a selection, and storage failure shows an
+error rather than a successful/default connection.
 
 **Conversation/persona** includes a rounded **Daily journal / 每日小记** card.
 The switch defaults off; enabling first explains use of saved records, the

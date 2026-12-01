@@ -258,6 +258,7 @@ data class SpeechSettingsUiState(
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
     val feedback: String? = null,
+    val loadFailed: Boolean = false,
     val profiles: com.example.mochi_pet.core.settings.SpeechProfilesSummary =
         com.example.mochi_pet.core.settings.SpeechProfilesSummary(),
 )
@@ -2895,9 +2896,9 @@ class MochiHomeViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (_: IllegalStateException) {
-                mutableSpeechSettingsState.update { it.copy(isLoading = false, feedback = "Speech connections could not be loaded. Stored settings have not been replaced.") }
+                mutableSpeechSettingsState.update { it.copy(isLoading = false, loadFailed = true, feedback = "Speech connections could not be loaded. Stored settings have not been replaced.") }
             } catch (_: IOException) {
-                mutableSpeechSettingsState.update { it.copy(isLoading = false, feedback = "Speech connections could not be loaded. Stored settings have not been replaced.") }
+                mutableSpeechSettingsState.update { it.copy(isLoading = false, loadFailed = true, feedback = "Speech connections could not be loaded. Stored settings have not been replaced.") }
             }
         }
     }
