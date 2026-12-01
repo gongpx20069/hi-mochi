@@ -138,6 +138,7 @@ suspend fun MochiApplication.createAgentRunner(
     }
     return AgentOrchestrator(
         chatClient = chatClient,
+        contextManagement = contextManagement,
         toolRegistry = ToolRegistry(tools, ::availableAgentToolNames, englishToolSchemas::prepareSchema) { isAgentToolAvailable(it) },
         navigationPolicy = navigationPolicy,
         uiDirectiveSink = recordingSink,
@@ -242,6 +243,7 @@ private suspend fun MochiApplication.executeSubagent(
         }
         AgentOrchestrator(
             chatClient = chatClient,
+            contextManagement = contextManagement,
             toolRegistry = ToolRegistry(enabledTools, ::availableAgentToolNames, englishToolSchemas::prepareSchema) {
                 isAgentToolAvailable(it)
             },
@@ -283,6 +285,7 @@ private suspend fun MochiApplication.executeSubagent(
                 personaSections = listOf(type.instructions),
                 recalledMemories = emptyList(),
                 availableSkills = availableSkills,
+                contextSnapshot = parentRequest.contextSnapshot,
             ),
         ).reply
     } finally {
@@ -301,6 +304,7 @@ private fun buildSubagentPipelineDetail(
         AgentPipelineStage.SUBAGENT -> "delegating"
         AgentPipelineStage.TOOL -> detail ?: "using tools"
         AgentPipelineStage.SUMMARY -> "preparing findings"
+        AgentPipelineStage.COMPACTING -> "compacting task context"
     }
     return "${type.displayName} · $activity"
 }
@@ -330,6 +334,15 @@ internal fun AgentDiagnosticEvent.toLogMessage(): String = buildString {
     append(" actor=")
     append(actor)
     when (type) {
+        AgentDiagnosticEventType.CONTEXT_UPDATED -> contextMetrics?.let {
+            append(" estimated_input=").append(it.estimatedInput)
+            append(" actual_input=").append(it.actualInput)
+            append(" input_budget=").append(it.capacity)
+            append(" capacity_source=").append(it.capacitySource)
+            append(" metadata_state=").append(it.metadataState)
+            append(" uncertain=").append(it.uncertain)
+            append(" compactions=").append(it.compactions)
+        }
         AgentDiagnosticEventType.RUN_STARTED -> {
             append(" available_tools=")
             append(availableToolCount)

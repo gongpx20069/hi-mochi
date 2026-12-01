@@ -457,6 +457,13 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   Both may also use connected, enabled Termux Tools without additional
   confirmation; shell changes must remain within the delegated task.
 - Subagents receive no parent conversation history, memories, or persona.
+- Main, scheduled and child Agents automatically estimate request size and
+  summarize older same-task execution records when needed. Main preserves its
+  selected history and current request; children preserve the delegated input.
+  No manual token-limit setting is required. Unknown model capacity remains
+  explicit; failed compression must not replay completed actions. Child context
+  failures return bounded partial evidence rather than aborting the parent.
+  [Context management](architecture/AGENT_CONTEXT_MANAGEMENT.md) owns the policy.
 - When a foreground request explicitly asks to view, describe, or analyze a
   camera event and provider image input is enabled, the Main Agent may attach
   the one host-validated image to one serial Subagent delegation by setting

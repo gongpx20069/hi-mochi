@@ -62,6 +62,9 @@ or verification in earlier phases.
 - [x] Wire validated UI directives into the agent response loop.
 - [x] Multi-round Tool loop, cancellation, payload bounds, one bounded final
   JSON repair, and protocol tests.
+- [x] [Automatic Agent context management](architecture/AGENT_CONTEXT_MANAGEMENT.md):
+  capacity metadata, single-encoding estimation, usage calibration, trajectory
+  compaction and bounded inference-only overflow recovery.
 - [x] Keystore-backed provider settings and native settings UI.
 - [x] Connect text conversation UI to `AgentOrchestrator`.
 - [x] Persist conversation history locally and exclude the recent window from

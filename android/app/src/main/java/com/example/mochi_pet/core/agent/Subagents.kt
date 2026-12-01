@@ -304,6 +304,23 @@ class DelegateAgentTool(
                 ToolErrorCode.CONFLICT,
                 "${type.displayName} could not finish within its tool limit",
             )
+        } catch (error: com.example.mochi_pet.core.agent.context.AgentContextException) {
+            return ToolResultEnvelope(
+                status = "error",
+                code = ToolErrorCode.PROVIDER_ERROR.name,
+                message = "${type.displayName} could not finish because its context could not be reduced safely.",
+                data = buildJsonObject {
+                    put("reason", error.reason.name)
+                    put("partial", error.partial?.let {
+                        kotlinx.serialization.json.Json.encodeToJsonElement(
+                            com.example.mochi_pet.core.agent.context.TrajectorySummary.serializer(), it,
+                        )
+                    } ?: kotlinx.serialization.json.JsonNull)
+                },
+            )
+        } catch (_: com.example.mochi_pet.core.agent.llm.ProviderContextLimitException) {
+            return ToolResultEnvelope.error(ToolErrorCode.PROVIDER_ERROR,
+                "${type.displayName} could not fit the delegated input in the AI context.")
         }
         return ToolResultEnvelope.success(
             buildJsonObject {

@@ -21,6 +21,7 @@ internal object ResponsesAdapter {
         }
         return json.encodeToString(buildJsonObject {
             put("model", config.model.trim())
+            request.outputTokenLimit?.let { put("max_output_tokens", it) }
             put("store", false)
             put("include", buildJsonArray { add(JsonPrimitive("reasoning.encrypted_content")) })
             put("input", buildJsonArray {
@@ -95,7 +96,10 @@ internal object ResponsesAdapter {
 
     fun decode(json: Json, text: String): OpenAiChatResponse {
         val response = json.decodeFromString<ResponsesEnvelope>(text)
-        if (response.error != null) throw ProviderProtocolException("Provider returned a Responses error")
+        if (response.error != null) {
+            response.error.contextLimit()?.let { throw it }
+            throw ProviderProtocolException("Provider returned a Responses error")
+        }
         when (response.status) {
             "completed" -> Unit
             "incomplete" -> throw ProviderProtocolException("Provider Responses output is incomplete; check the model output limit")
@@ -140,7 +144,9 @@ internal object ResponsesAdapter {
         if (calls.map { it.id }.distinct().size != calls.size) invalid("duplicate tool call IDs")
         val content = texts.joinToString("\n").takeIf { it.isNotBlank() }
         if (content == null && calls.isEmpty()) invalid("empty output")
-        return OpenAiChatResponse(choices = listOf(OpenAiChoice(OpenAiChatMessage(
+        return OpenAiChatResponse(usage = response.usage?.let {
+            OpenAiUsage(it.inputTokens, it.outputTokens, it.inputDetails, it.outputDetails)
+        }, choices = listOf(OpenAiChoice(OpenAiChatMessage(
             role = "assistant",
             content = content,
             toolCalls = calls.takeIf { it.isNotEmpty() },
@@ -165,5 +171,14 @@ internal object ResponsesAdapter {
         val status: String,
         val output: JsonArray = JsonArray(emptyList()),
         val error: OpenAiError? = null,
+        val usage: ResponsesUsage? = null,
+    )
+
+    @Serializable
+    private data class ResponsesUsage(
+        @kotlinx.serialization.SerialName("input_tokens") val inputTokens: Long? = null,
+        @kotlinx.serialization.SerialName("output_tokens") val outputTokens: Long? = null,
+        @kotlinx.serialization.SerialName("input_tokens_details") val inputDetails: OpenAiUsageDetails? = null,
+        @kotlinx.serialization.SerialName("output_tokens_details") val outputDetails: OpenAiUsageDetails? = null,
     )
 }

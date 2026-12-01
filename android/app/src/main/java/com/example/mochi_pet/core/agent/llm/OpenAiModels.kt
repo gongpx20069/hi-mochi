@@ -41,6 +41,7 @@ class OpenAiProviderConfig(
     val maxResponseBytes: Long = 2L * 1024L * 1024L,
     val imageInputEnabled: Boolean = DEFAULT_MULTIMODAL_INPUT_ENABLED,
     val apiProtocol: ApiProtocol = ApiProtocol.CHAT_COMPLETIONS,
+    val contextIdentity: String? = null,
 ) {
     fun forForegroundRequest(): OpenAiProviderConfig =
         OpenAiProviderConfig(
@@ -53,6 +54,7 @@ class OpenAiProviderConfig(
             maxResponseBytes = maxResponseBytes,
             imageInputEnabled = imageInputEnabled,
             apiProtocol = apiProtocol,
+            contextIdentity = contextIdentity,
         )
 
     init {
@@ -197,12 +199,31 @@ data class OpenAiChatRequest(
     val model: String? = null,
     val messages: List<OpenAiChatMessage>,
     val tools: List<JsonObject> = emptyList(),
+    @kotlinx.serialization.Transient
+    val outputTokenLimit: Int? = null,
 )
 
 @Serializable
 data class OpenAiChatResponse(
     val choices: List<OpenAiChoice> = emptyList(),
     val error: OpenAiError? = null,
+    val usage: OpenAiUsage? = null,
+)
+
+@Serializable
+data class OpenAiUsage(
+    @SerialName("prompt_tokens") val inputTokens: Long? = null,
+    @SerialName("completion_tokens") val outputTokens: Long? = null,
+    @SerialName("prompt_tokens_details") val inputDetails: OpenAiUsageDetails? = null,
+    @SerialName("completion_tokens_details") val outputDetails: OpenAiUsageDetails? = null,
+) {
+    val validInput: Long? get() = inputTokens?.takeIf { it in 1..16_777_216 }
+}
+
+@Serializable
+data class OpenAiUsageDetails(
+    @SerialName("cached_tokens") val cachedTokens: Long? = null,
+    @SerialName("reasoning_tokens") val reasoningTokens: Long? = null,
 )
 
 @Serializable
@@ -216,6 +237,15 @@ data class OpenAiError(
     val type: String? = null,
     val code: String? = null,
 )
+
+internal fun OpenAiError.contextLimit(): ProviderContextLimitException? {
+    val context = Regex("maximum context length is ([\\d,]+) tokens", RegexOption.IGNORE_CASE)
+        .find(message.orEmpty())?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull()
+        ?.takeIf { it in 1..16_777_216 }
+    return if (code in setOf("context_length_exceeded", "context_window_exceeded") || context != null) {
+        ProviderContextLimitException(contextTokens = context)
+    } else null
+}
 
 interface OpenAiChatClient {
     suspend fun complete(
@@ -250,5 +280,10 @@ class ProviderNetworkException(
 
 class ProviderResponseTooLargeException(message: String) :
     OpenAiProviderException(message)
+
+class ProviderContextLimitException(
+    val contextTokens: Long? = null,
+    val inputTokens: Long? = null,
+) : OpenAiProviderException("Provider rejected the input context length")
 
 const val DEFAULT_AZURE_API_VERSION = "2024-10-21"

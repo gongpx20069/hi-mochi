@@ -89,9 +89,22 @@ private val Application.speechDataStore by preferencesDataStore(
     name = "speech_settings",
 )
 
+private val Application.contextDataStore by preferencesDataStore(name = "agent_context")
+
 class MochiApplication : Application() {
     private val applicationScope =
         CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val contextManagement by lazy {
+        com.example.mochi_pet.core.agent.context.ContextManagement(
+            com.example.mochi_pet.core.settings.ContextKnowledgeRepository(
+                contextDataStore,
+                bundledCatalog = { assets.open("model-context-catalog.json").bufferedReader().use { it.readText() } },
+                scope = applicationScope,
+                report = { android.util.Log.w("MochiAgent", it) },
+            ),
+        )
+    }
 
     override fun onCreate() {
         super.onCreate()

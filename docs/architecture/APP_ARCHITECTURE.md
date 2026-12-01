@@ -39,6 +39,8 @@ run in local JVM tests.
 | --- | --- |
 | `VoiceSessionController` | interaction ID, cancellation, voice phases |
 | `AgentOrchestrator` | prompt/model/tool loop, round limits and run-local Tool disclosure |
+| `ContextSession` / `AgentRunContext` | Fixed-input boundary, run-local estimates/summary, atomic trajectory compaction and bounded overflow recovery |
+| `ContextKnowledgeRepository` | Bounded non-secret model metadata/calibration DataStore; cancellable optional refresh outside inference |
 | `SerialSubagentCoordinator` | one active child, per-run delegation count, cancellation propagation |
 | `PromptBuilder` | persona files, memory recall, skill catalog, time context |
 | `PersonaRepository` | app-private SOUL/USER/AGENTS files and atomic updates |

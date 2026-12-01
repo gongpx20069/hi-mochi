@@ -256,7 +256,7 @@ internal fun CompanionCharacter(stage: ChatPipelineStage, modifier: Modifier) {
             ChatPipelineStage.THINKING -> .85f
             ChatPipelineStage.SUBAGENT -> 1.05f
             ChatPipelineStage.TOOL -> .75f
-            ChatPipelineStage.SUMMARY -> .3f
+            ChatPipelineStage.SUMMARY, ChatPipelineStage.COMPACTING -> .3f
             ChatPipelineStage.SPEAKING -> .9f
             ChatPipelineStage.IDLE -> 1f
         },
@@ -387,7 +387,7 @@ internal fun CompanionCharacter(stage: ChatPipelineStage, modifier: Modifier) {
                                 drawOval(Color(0xFF7A5145), Offset(130f, 150f), Size(20f, 24f))
                                 drawOval(Color(0xFFE5A092), Offset(135f, 164f), Size(10f, 6f))
                             }
-                            ChatPipelineStage.SUMMARY, ChatPipelineStage.SUBAGENT -> {
+                            ChatPipelineStage.SUMMARY, ChatPipelineStage.SUBAGENT, ChatPipelineStage.COMPACTING -> {
                                 drawPath(grin, Color(0xFF7A5145))
                                 drawOval(Color(0xFFE5A092), Offset(132f, 168f), Size(16f, 8f))
                             }

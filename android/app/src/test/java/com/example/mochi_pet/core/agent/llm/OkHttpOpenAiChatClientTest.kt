@@ -25,6 +25,51 @@ import org.junit.Before
 import org.junit.Test
 
 class OkHttpOpenAiChatClientTest {
+    @Test fun `context rejection is distinct from quota generic errors and output errors`() = runBlocking {
+        for (status in listOf(400, 413, 422)) {
+            server.enqueue(MockResponse().setResponseCode(status).setBody(
+                """{"error":{"code":"context_length_exceeded","message":"maximum context length is 32,768 tokens"}}""",
+            ))
+            val error = assertThrows(ProviderContextLimitException::class.java) {
+                runBlocking { client.complete(config(server.url("/").toString()), request()) }
+            }
+            assertEquals(32768L, error.contextTokens)
+        }
+        for ((status, code) in listOf(429 to "context_length_exceeded", 400 to "rate_limit_exceeded", 400 to "invalid_max_tokens")) {
+            server.enqueue(MockResponse().setResponseCode(status).setBody("""{"error":{"code":"$code"}}"""))
+            assertThrows(ProviderHttpException::class.java) {
+                runBlocking { client.complete(config(server.url("/").toString()), request()) }
+            }
+        }
+    }
+
+    @Test fun `chat usage preserves cached subsets and sends supported output ceiling`() = runBlocking {
+        server.enqueue(MockResponse().setBody(
+            """{"choices":[{"message":{"role":"assistant","content":"ok"}}],"usage":{"prompt_tokens":3000,"completion_tokens":120,"prompt_tokens_details":{"cached_tokens":2000},"completion_tokens_details":{"reasoning_tokens":100}}}""",
+        ))
+        val response = client.complete(config(server.url("/").toString()), request().copy(outputTokenLimit = 2048))
+        assertEquals(3000L, response.usage?.validInput)
+        assertEquals(120L, response.usage?.outputTokens)
+        assertEquals(2000L, response.usage?.inputDetails?.cachedTokens)
+        assertEquals(100L, response.usage?.outputDetails?.reasoningTokens)
+        val sent = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals("2048", sent["max_tokens"]?.jsonPrimitive?.content)
+    }
+
+    @Test fun `responses maps usage and output ceiling without double counting cache or reasoning`() = runBlocking {
+        server.enqueue(MockResponse().setBody(
+            """{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ok"}]}],"usage":{"input_tokens":3000,"output_tokens":120,"input_tokens_details":{"cached_tokens":2000},"output_tokens_details":{"reasoning_tokens":100}}}""",
+        ))
+        val response = client.complete(config(server.url("/").toString(), apiProtocol = ApiProtocol.RESPONSES),
+            request().copy(outputTokenLimit = 2048))
+        assertEquals(3000L, response.usage?.validInput)
+        assertEquals(120L, response.usage?.outputTokens)
+        assertEquals(2000L, response.usage?.inputDetails?.cachedTokens)
+        assertEquals(100L, response.usage?.outputDetails?.reasoningTokens)
+        val sent = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals("2048", sent["max_output_tokens"]?.jsonPrimitive?.content)
+    }
+
     @Test fun `official presets generate exact chat completion URLs without network access`() = runBlocking {
         val expected = mapOf(
             ProviderPreset.OPENAI to "https://api.openai.com/v1/chat/completions",
@@ -344,12 +389,14 @@ class OkHttpOpenAiChatClientTest {
     private fun config(
         endpoint: String,
         maxResponseBytes: Long = 1024,
+        apiProtocol: ApiProtocol = ApiProtocol.CHAT_COMPLETIONS,
     ): OpenAiProviderConfig =
         OpenAiProviderConfig(
             endpoint = endpoint,
             apiKey = "secret",
             model = "test-model",
             maxResponseBytes = maxResponseBytes,
+            apiProtocol = apiProtocol,
         )
 
     private fun request(): OpenAiChatRequest =

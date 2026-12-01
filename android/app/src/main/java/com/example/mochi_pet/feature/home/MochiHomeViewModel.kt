@@ -232,6 +232,7 @@ enum class ChatPipelineStage {
     SUBAGENT,
     TOOL,
     SUMMARY,
+    COMPACTING,
     SPEAKING,
 }
 
@@ -3574,6 +3575,7 @@ private fun AgentPipelineStage.toUiStage(): ChatPipelineStage =
         AgentPipelineStage.SUBAGENT -> ChatPipelineStage.SUBAGENT
         AgentPipelineStage.TOOL -> ChatPipelineStage.TOOL
         AgentPipelineStage.SUMMARY -> ChatPipelineStage.SUMMARY
+        AgentPipelineStage.COMPACTING -> ChatPipelineStage.COMPACTING
     }
 
 private fun kotlinx.serialization.json.JsonObject.stringValue(

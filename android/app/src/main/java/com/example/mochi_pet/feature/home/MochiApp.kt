@@ -1414,6 +1414,7 @@ private fun PipelineTrack(
             ChatPipelineStage.SUBAGENT,
             ChatPipelineStage.TOOL,
             ChatPipelineStage.SUMMARY,
+            ChatPipelineStage.COMPACTING,
             ChatPipelineStage.SPEAKING,
         )
     }
@@ -1451,6 +1452,7 @@ internal fun ChatPipelineStage.displayText(): String =
         ChatPipelineStage.SUBAGENT -> "Delegating"
         ChatPipelineStage.TOOL -> "Working"
         ChatPipelineStage.SUMMARY -> "Composing"
+        ChatPipelineStage.COMPACTING -> "Organizing task context"
         ChatPipelineStage.SPEAKING -> "Speaking"
     }
 
@@ -1464,6 +1466,7 @@ private fun ChatPipelineStage.supportingText(): String =
             "Waiting for Mochi's specialist to finish."
         ChatPipelineStage.TOOL -> "Using Mochi's local tools."
         ChatPipelineStage.SUMMARY -> "Turning the result into a clear answer."
+        ChatPipelineStage.COMPACTING -> "Keeping key findings so this task can continue."
         ChatPipelineStage.SPEAKING -> "Reading the answer aloud."
     }
 
@@ -1478,6 +1481,7 @@ private fun ChatPipelineStage.accentColor(): Color =
         ChatPipelineStage.SUBAGENT -> Color(0xFF68C7FF)
         ChatPipelineStage.TOOL -> Color(0xFF8FAEFF)
         ChatPipelineStage.SUMMARY -> Color(0xFFFFA76C)
+        ChatPipelineStage.COMPACTING -> Color(0xFFB399FF)
         ChatPipelineStage.SPEAKING -> Color(0xFFFF8FB4)
         ChatPipelineStage.IDLE -> Color(0xFFFF8F70)
     }

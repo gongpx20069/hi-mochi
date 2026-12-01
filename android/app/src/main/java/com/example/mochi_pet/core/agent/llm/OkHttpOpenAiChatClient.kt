@@ -7,6 +7,9 @@ import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
@@ -32,16 +35,24 @@ class OkHttpOpenAiChatClient(
     ): OpenAiChatResponse {
         val body = if (config.apiProtocol == ApiProtocol.RESPONSES) {
             ResponsesAdapter.encode(json, config, request)
-        } else json.encodeToString(
-            OpenAiChatRequest.serializer(),
-            request.copy(
+        } else {
+            val payload = request.copy(
                 model = if (config.providerType == ProviderType.AZURE_OPENAI) {
                     null
                 } else {
                     config.model.trim()
                 },
-            ),
-        )
+            )
+            if (request.outputTokenLimit == null) {
+                json.encodeToString(OpenAiChatRequest.serializer(), payload)
+            } else {
+                val name = if (config.providerType != ProviderType.CUSTOM ||
+                    config.endpoint.toHttpUrlOrNull()?.host == "api.groq.com"
+                ) "max_completion_tokens" else "max_tokens"
+                JsonObject(json.encodeToJsonElement(OpenAiChatRequest.serializer(), payload).jsonObject +
+                    (name to JsonPrimitive(request.outputTokenLimit))).toString()
+            }
+        }
         val requestBuilder = Request.Builder()
             .url(if (config.apiProtocol == ApiProtocol.RESPONSES) responsesUrl(config) else chatCompletionsUrl(config))
             .header("Accept", "application/json")
@@ -73,6 +84,9 @@ class OkHttpOpenAiChatClient(
         }
         val responseText = response.text
         if (response.code !in 200..299) {
+            if (response.code == 400 || response.code == 413 || response.code == 422) {
+                contextLimitError(responseText)?.let { throw it }
+            }
             val message = providerErrorMessage(response.code, responseText, config.apiKey)
             val reason = if (
                 (response.code == 401 || response.code == 403) &&
@@ -97,6 +111,7 @@ class OkHttpOpenAiChatClient(
             )
         }
         if (parsed.error != null) {
+            parsed.error.contextLimit()?.let { throw it }
             throw ProviderProtocolException(
                 parsed.error.message ?: "Provider returned an error payload",
             )
@@ -200,6 +215,15 @@ class OkHttpOpenAiChatClient(
             ?.replace(apiKey, REDACTED_VALUE)
             ?.take(MAX_ERROR_MESSAGE_CHARS)
             ?: "Provider request failed with HTTP $statusCode"
+    }
+
+    private fun contextLimitError(text: String): ProviderContextLimitException? {
+        val error = try {
+            json.decodeFromString(OpenAiChatResponse.serializer(), text).error
+        } catch (_: SerializationException) {
+            null
+        } ?: return null
+        return error.contextLimit()
     }
 
     private class BufferedResponse(val code: Int, val text: String)

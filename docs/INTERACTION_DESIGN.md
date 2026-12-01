@@ -179,8 +179,11 @@ without requiring a third wake. Background/locked wake restrictions are unchange
 
 An app-wide compact pipeline card appears above the active surface, including
 Companion Face, during Listening, Skilling, Thinking, Delegating, Tool,
-Summarizing, and Speaking stages. It uses
-a breathing activity pulse, concise status copy, and a seven-segment progress
+Summarizing, Context Compaction, and Speaking stages. Context compaction says
+"Organizing task context"; children show the equivalent localized specialist
+detail. Stop retains the same cancellation behavior. There is no token-limit
+form or routine confirmation. It uses
+a breathing activity pulse, concise status copy, and a stage progress
 track so stage changes remain legible without relying on color alone.
 
 The Companion Face uses a quiet warm-dark canvas without an inset panel.

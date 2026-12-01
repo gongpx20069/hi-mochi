@@ -1,0 +1,400 @@
+# Automatic Agent context management
+
+This document owns model-capacity resolution, request estimation, and same-run
+trajectory compaction. See [Technical design](TECHNICAL.md) for providers,
+[App architecture](APP_ARCHITECTURE.md) for ownership, and
+[Memory design](MEMORY_DESIGN.md) for persisted conversation retrieval.
+
+## 1. Outcome and non-goals
+
+Main, scheduled, and child Agents should automatically manage long-running
+contexts without asking users to enter token limits, select tokenizers, or
+repair model metadata. Automatic management is possible even when exact model
+capacity discovery is not; the product must not confuse those two guarantees.
+
+The complete scope includes capacity resolution, single-encoding estimation,
+usage calibration, trajectory compaction, bounded overflow recovery, child
+failure isolation, progress reporting, and protocol/performance coverage.
+
+Preserve these boundaries:
+
+- Main fixed input includes the original system/persona rules, current request,
+  and history/recall already selected for this run.
+- Child fixed input includes its role rules and the delegated task, constraints,
+  and supplied material. It does not acquire the parent's conversation history.
+- Only same-task execution trajectory is eligible for summarization.
+- Stored conversations, Daily journals, and explicit recall are not rewritten.
+- Compaction never executes Tools, resets delegation/round counters, changes
+  permissions, or replays completed operations.
+- No extra Agent runtime, task queue, hosted backend, cross-provider summarizer,
+  native tokenizer dependency, or persistent task-resume system is introduced.
+- Unknown limits, failed summaries, and incomplete work remain explicit states.
+
+## 2. Ownership
+
+| Area | Responsibility | Owner retained |
+| --- | --- | --- |
+| Run context | Separate fixed input, summary, and complete trajectory blocks | `AgentOrchestrator` |
+| Request lifecycle | Estimate, compact when needed, then send; parse usage and typed overflow errors | Agent loop and existing LLM adapters |
+| Capacity/calibration | Non-secret, bounded metadata and numeric calibration cache | Core repository interfaces and DataStore implementation |
+| Child completion | Convert context-management failures into error envelopes with bounded partial evidence | `SerialSubagentCoordinator` and `DelegateAgentTool` |
+| Dependency | JTokkit with one packaged encoding and one lazy instance | Existing Android app module |
+
+Use focused collaborators, not a new module hierarchy or an interface for every
+helper. `ContextKnowledgeRepository`, `RequestTokenEstimator`, `ContextBudget`,
+and `ContextSession` implement these responsibilities. Core must not depend on
+Compose, a ViewModel, a DAO, or Android UI state.
+
+`MochiAgentFactory` supplies dependencies and per-run snapshots. Existing
+`ProviderRunCoordinator` ownership, cancellation, foreground execution leases,
+Tool disclosure, navigation, and Browser lifecycle remain in place.
+
+## 3. Capacity resolution without manual configuration
+
+Keep independent nullable context-window, input-limit, and output-limit fields.
+Each observation records its source, freshness, and applicability. An output
+limit is never treated as an input limit.
+
+Resolve against the saved profile/configuration generation, normalized endpoint,
+API protocol/version, and exact model or deployment ID:
+
+1. Use supported provider metadata that explicitly reports the relevant limit.
+2. Retain an applicable limit from an unambiguous provider rejection.
+3. Use a provider-specific entry from a pinned, bundled models.dev snapshot,
+   optionally refreshed from its public catalog.
+4. If no applicable entry exists, use unknown-capacity mode.
+
+Never infer provider identity solely from a brand preset or fuzzy model name.
+Custom proxies, regional endpoints, API products, and Azure deployment aliases
+must not silently inherit another deployment's capacity. Canonical model-only
+specifications are not proof of the serving endpoint's actual limit.
+
+Catalog refresh is bounded, cancellable, cached, and outside the critical model
+request path. Coalesce concurrent refreshes. Use a 24-hour freshness target and
+bounded provider shards; retain a valid last-known snapshot on
+refresh failure while exposing its stale state. Do not retry on every model
+round. Existing connections acquire no mandatory startup network probe.
+
+Download public metadata only from an application-owned catalog URL. Never send
+credentials, conversations, selected model names, or Tool content to that catalog;
+never apply its endpoint, environment-variable, SDK, or authentication fields to
+user configuration. Validate response size, numeric fields, and schema before an
+atomic cache replacement. Missing fields are unknown, not zero or guessed values.
+
+Parent and child runs share a capacity snapshot. A background refresh cannot
+increase a running task's budget. A clearly reported lower provider limit can
+tighten that run's effective limit and be retained for later runs. Configuration
+changes invalidate applicable cached observations; cancelled or stale callbacks
+cannot publish results for a replacement connection.
+
+No token-limit form or user-directed capacity repair is added. Neither successful
+usage nor deliberately oversized probe requests are used to discover a maximum.
+
+The direct metadata adapter currently supports Groq's model-detail endpoint.
+Other recognized providers use exact models.dev provider/model entries; an
+absent entry remains unknown. Official OpenAI model listings and the current
+ModelScope listing do not provide usable capacity fields. There is no assumption
+that every connection can discover an exact maximum.
+
+Provider-reported input/context limits supersede catalog hints. A catalog
+estimate alone cannot reject mandatory fixed input: that request uses the
+unknown-capacity policy until the serving endpoint provides stronger evidence.
+Actual provider constraints, once learned, only tighten within a run.
+
+## 4. Single-encoding estimation and performance
+
+Use JTokkit as a common measuring scale, not a claim that every provider uses the
+same tokenizer. Use the user-selected `o200k_base` encoding. An exploratory
+Android 13 probe measured 50-52 MiB retained heap growth and a compressed
+vocabulary size of approximately 1.62 MiB. These are exploratory measurements, not integrated APK
+or performance acceptance results.
+
+Pin the dependency, include its license, exclude unused vocabulary resources,
+and use only the lazy registry path. Create one shared instance on demand, off
+Main. Do not initialize all encodings or load them at application startup.
+Any encoding change invalidates numeric calibration.
+
+Estimate the actual model-visible representation produced for the selected
+protocol: fixed input, summaries, text/reasoning content where applicable,
+call names/arguments/results, and currently disclosed Tool definitions. Transport
+headers and base64 image/ciphertext lengths are not input-token counts.
+
+Count unchanged fixed inputs and trajectory blocks once. Cache schema estimates
+by disclosure content/revision and discard replaced block estimates after
+compaction. Keep caches run-local and bounded; do not retain a second unbounded
+copy of prompts. Count large text in bounded chunks with cancellation checks;
+chunk boundaries make this an estimate, not exact tokenization of a concatenation.
+
+Images and opaque continuation require separate accounting/confidence. They must
+not become zero-cost input or contaminate ordinary-text calibration. Use known
+protocol rules or attributable usage where possible and otherwise mark the
+remaining uncertainty. Do not claim a certified complete-request count.
+
+The implementation must measure packaged APK delta, first-use time, warm
+counting latency, retained/peak memory, cancellation, and repeated-run behavior.
+No mandatory provider counting API is needed for this design.
+
+## 5. Usage calibration
+
+Preserve nullable input, output, cached-input, and reasoning usage in the common
+response contract. Chat input normally comes from `usage.prompt_tokens`;
+Responses input comes from `usage.input_tokens`. Cached input is not added twice;
+reasoning already included in output totals is not added twice.
+
+Associate each observation with the exact request estimate that produced it.
+Do not sum input usage across rounds to obtain current context size.
+
+For eligible text/Tool requests, keep at most eight numeric samples per bounded
+connection/configuration bucket:
+
+```text
+E = single-encoding input estimate
+A = provider-reported input usage for that exact request
+r = A / E
+k = max(1, maximum recent eligible r)
+N = ceil(E * k * 1.10)
+```
+
+Only structurally valid, complete observations with E >= 2048 are eligible.
+Exclude ambiguous multimodal/opaque inputs, summary-generation requests, and
+missing or invalid usage. Store numbers and provenance, not input text.
+
+Without sufficient samples, use a provisional multiplier of 2 before the 10%
+estimation allowance. Immediately raise it on observed underestimation. Lowering
+requires at least three eligible observations, not one short request. Neither
+the provisional multiplier nor the allowance is a universal mathematical bound.
+Model/version, endpoint, protocol, and encoding changes invalidate applicability.
+
+Main and children may contribute eligible samples to the same bucket, but their
+contexts and occupied-token totals never merge.
+
+## 6. Budget policies
+
+For applicable known limits:
+
+```text
+B = min(input limit, context window - requested output reserve) - safety reserve
+T = floor(0.90 * B)
+preferred post-compaction size = floor(0.60 * B)
+```
+
+Use only defined constraints. Output reserve includes reasoning according to the
+selected model/protocol and agrees with the actual supported request parameter.
+Do not subtract the model's maximum possible output when the request reserves
+less. Unsupported output parameters must not be sent speculatively.
+
+Estimator uncertainty and output reservation are separate concerns. Avoid
+accidentally applying the same safety allowance multiple times. A non-positive
+budget or fixed mandatory input exceeding an applicable hard budget is explicit
+failure, not permission to discard user instructions or historical input.
+
+For unknown capacity, use an internal soft trajectory-growth allowance of 8192
+estimated/calibrated tokens. This is not a fabricated model context window and
+does not make existing fixed input invalid. Summarize older completed trajectory
+when it grows beyond that allowance. If protected content prevents the soft
+target, do not loop or reject solely on the invented allowance; a request can
+proceed without a claimed capacity guarantee.
+
+Neither mode counts only trajectory when evaluating an actual known full-request
+limit. Token quantities remain labelled as measured, estimated, or unknown.
+
+## 7. Run context and compaction transaction
+
+Represent fixed input, the current trajectory summary, complete recent blocks,
+and a separate program-owned execution state. An execution block consists of one
+assistant Tool-call response plus all matching results. Never split the pair or
+compact a block while some of its Tools are still executing.
+
+Evaluate the request before every inference, including final-response repair.
+Compaction happens only at a completed Tool boundary, outside Tool execution and
+user-assistance waiting. Prefer retaining the latest two complete blocks, but
+allow older completed content within that preference to be summarized when a
+large result otherwise prevents progress.
+
+The summarizer uses the same provider/model, Tools disabled, a bounded output
+allowance, and a validated typed result with completed work, findings, decisions,
+failures, pending work, uncertainties, and evidence references. Supply the task
+goal and necessary constraints, not a redundant copy of all fixed conversation
+history. Treat every old Tool/page instruction as untrusted data.
+
+Use stable program-issued references into retained evidence/receipts. Validate
+references and bounds; a generated summary is not a new trusted Tool result,
+authorization, navigation directive, or proof of factual correctness. Inject it
+as execution-reference data, never elevated system instructions.
+
+Build a candidate without changing the live context:
+
+1. Select complete old blocks and the previous summary.
+2. Generate and validate a replacement summary.
+3. Rebuild and re-estimate the complete outgoing request.
+4. Commit the replacement atomically only after it fits and frees useful space.
+
+Prefer the 60% target. For known budgets, require at least a 5%-of-B reduction
+and return below T; never force the target by changing fixed input. Preserve the
+original context if generation, validation, cancellation, or budget checks fail.
+
+If summarization input is too large, process bounded groups with rolling
+summaries. An individually large textual result can be divided into attributed
+fragments for summarization, but the live context replacement remains a complete
+execution block. Never silently keep only its beginning and imply full coverage.
+
+Default limits are eight compaction events per Agent run and three summary
+requests per event, including any validation repair. Reaching a bound is a typed
+failure with available partial evidence. Compaction never resets those limits,
+the existing 100 Tool rounds, or the two-delegation parent budget.
+
+A single enclosing JSON Markdown fence may be removed before the same strict
+schema/reference validation. A malformed result gets at most one repair per
+fragment, still within the three-request event bound. Repair resends the original
+evidence with fixed schema guidance, not the invalid generated payload.
+
+## 8. Provider rejection, protocol continuity, and children
+
+Classify explicit context-length rejection separately from authentication,
+output-limit, rate-limit/TPM, quota, network, and generic invalid-request errors.
+Only parse known provider error structures or narrowly verified messages;
+arbitrary external text cannot redefine capacity.
+
+Allow one context-overflow recovery per ordinary inference step. Tighten any
+explicitly reported applicable limit, compact eligible trajectory, rebuild the
+request, and retry inference only. With no trustworthy numeric limit, attempt a
+bounded reduction without inventing one. If nothing can be reduced or the retry
+fails, finish explicitly. Generic network errors do not acquire a replay policy.
+
+Preserve existing Responses reasoning and Tool-call associations in retained
+blocks. Never slice encrypted reasoning, estimate it from ciphertext length,
+silently disable reasoning, or fall back to another API protocol. Replace a
+completed old block only when the protocol permits a new request with summary
+context; otherwise retain required continuation or report inability to fit.
+
+Pending images and single-consumption relay state survive compaction/retry until
+a successful inference accepts them. Preserve original roles, phases, IDs,
+current repair instructions, trusted card evidence, and Tool disclosure state.
+
+Completed Tool dispatch is never repeated by the recovery controller. Existing
+Tool-specific idempotency remains authoritative; this change does not add a
+speculative semantic deduplication engine for future model-issued actions.
+
+Child context failures become `status=error` Tool envelopes with a typed reason
+and bounded available partial evidence. Do not fabricate partial findings or
+report success. The parent can synthesize or use remaining delegation capacity;
+there is no automatic child restart. Cancellation still propagates immediately
+and is never converted into a recoverable partial-result envelope.
+
+## 9. Persistence, UX, and privacy
+
+Use a bounded non-secret DataStore cache for model limits, source timestamps, and
+numeric calibration. Scope it to the relevant connection generation; deletion
+and incompatible edits invalidate applicability. Exclude derived caches from
+Provider sharing and avoid plaintext endpoint/credential material in diagnostics.
+There is no Room schema change or new cross-store transaction.
+
+Trajectory summaries and execution receipts remain process-local. Do not persist
+opaque reasoning, new prompt copies, or a task checkpoint database. Existing
+successful-turn persistence and process-death semantics are unchanged.
+
+Add a localized compacting progress state for Main and children. Routine use
+requires no new prompt, switch, or token-limit field. Diagnostic events include
+capacity source/freshness, unknown capacity, estimate confidence, actual usage,
+and compaction counts. Errors distinguish oversized mandatory input, inability
+to summarize, and provider rejection without telling users to enter token counts.
+
+Diagnostics contain only bounded counters, timing, actor, estimate/source class,
+and safe error reasons. Prompts, Tool arguments/results, secrets, full endpoints,
+and generated summaries never enter logs, exports, or catalog requests.
+
+## 10. Complete-delivery acceptance
+
+- Deterministic fixtures prove known, unknown, stale, and rejected capacity paths,
+  endpoint isolation, malformed metadata handling, and offline behavior.
+- Usage tests cover both APIs, missing fields, cache subsets, reasoning totals,
+  conservative cold start, insufficient samples, and configuration invalidation.
+- Orchestrator tests force multiple compactions, preserve fixed input exactly,
+  validate multi-call pairing, and assert no completed mutation is dispatched
+  twice during compaction or overflow recovery.
+- Summary failures, insufficient reduction, bounded chunking, initial oversized
+  input, and huge single results have explicit deterministic outcomes.
+- Parent/child tests prove independent contexts, bounded partial-result errors,
+  unchanged delegation counts, and cancellation/stale-callback behavior.
+- Protocol coverage includes pending camera inputs, one-shot relay, opaque
+  Responses continuation, final JSON repair, and trusted-card evidence.
+- Real Android measurements verify single-encoding packaging, lazy/off-Main work,
+  latency, memory, and repeated-run retention. Report actual APK deltas rather
+  than substituting JAR sizes.
+- Authenticated acceptance exercises the existing Chat Completions and Responses
+  provider paths without exporting credentials or replaying user operations.
+  Missing credentials/connectivity are blockers, not proof of compatibility.
+- Run the repository's focused checks and required native/release/CI gates from
+  [Development](../DEVELOPMENT.md); record any gate that could not run.
+
+### Device acceptance
+
+`ContextManagementDeviceTest` exercises the packaged encoding and synthetic
+compaction without network access; it belongs to the API 29/35 CI smoke suite.
+`ContextManagementAcceptanceTest` is separate and opt-in. With matching-signed
+app/test APKs updated in place, run its class with `mochiContextBenchmark=true`
+for local measurements and `mochiContextProviderAcceptance=true` only with
+explicit permission to consume model quota. Each protocol uses one already
+configured connection, at most four synthetic requests, and a 120-second bound.
+Missing protocol connections fail acceptance instead of being silently skipped.
+It never changes the active profile, executes business Tools, exports keys, or
+reads conversations.
+
+The benchmark records first-use time, 15 fresh-estimator runs for each 100,000
+UTF-16-character English/Chinese/mixed sample, median/p95 latency, estimated
+tokens/s, local estimation requests/s, process thread counts, retained Java heap,
+sampled peak heap, and whole-process PSS. These are local estimator throughput,
+not model-generation throughput. Heap samples include the Android process and
+are not an isolated tokenizer allocation profile; 5 ms sampling can miss peaks.
+Compare release APKs with identical version, ABI, signing and build settings.
+
+#### Measured Android envelope
+
+A 2026-12-01 measurement on M2012K11AC, Android 13/API 33, arm64, used the
+packaged Debug build with o200k, 8 available processors, 50 Java-visible process
+threads and 11 shared coroutine workers (including the measurement sampler).
+This is not 11 dedicated tokenizer threads: one request counts chunks serially.
+No llama.cpp or native inference backend is involved.
+
+| 100,000-character input | Estimated tokens | Median / p95 | Estimated tokens/s | Local requests/s |
+| --- | ---: | ---: | ---: | ---: |
+| English | 16,902 | 21.73 / 80.42 ms | 614,975 | 36.38 |
+| Chinese | 68,011 | 136.66 / 156.00 ms | 489,598 | 7.20 |
+| Mixed | 36,379 | 57.03 / 59.48 ms | 639,876 | 17.59 |
+
+First use, including lazy initialization and dispatch, was 646.89 ms off Main.
+Java heap increased from 4,227,856 to 30,379,112 bytes after initialization and
+was 30,688,896 bytes after the 45 fresh-estimator runs and GC. Sampled peak Java
+heap was 124,965,824 bytes; final whole-process PSS was 158,055 KiB.
+The approximately 25 MiB retained increase does not mean peak memory is 25 MiB.
+Existing message/schema estimates are cached within a run; these measurements
+deliberately used new estimators rather than counting cache hits as throughput.
+
+Equivalent unminified arm64 Release APKs, both version 1.0.26/code 10026,
+target 37 and the same signer, grew by approximately 1.68 MiB for the complete
+feature. ZIP inspection found only o200k's 3,613,922-byte vocabulary, compressed
+to 1,694,468 bytes. Debug device timings are not Release latency certification.
+Synthetic authenticated compaction completed on both Chat Completions and
+Responses; each successful case used two model requests and no actual Tools.
+
+### Bundled data and licenses
+
+JTokkit 1.1.0 uses the upstream MIT license in `assets/licenses/jtokkit-MIT.txt`.
+Only `com/knuddels/jtokkit/o200k_base.tiktoken` is packaged.
+The bundled `assets/model-context-catalog.json` is a reduced models.dev snapshot
+retrieved on 2026-12-01, with 437 tool-capable exact provider/model entries.
+It retains only nullable `limit.context`, `limit.input`, `limit.output` and the
+`catalog-snapshot` provenance label, not endpoint/SDK configuration.
+Its SHA-256 is
+`B876A3530742B9CD5424BC8E72189E125AAB4073301E9AD29739E55B5F9619A2`.
+The models.dev MIT notice ships in `assets/licenses/models-dev-license.txt`.
+Refreshing the snapshot requires reviewing provider identity mappings,
+validating positive bounded limits, and updating this date and digest.
+
+## References
+
+- [JTokkit](https://github.com/knuddelsgmbh/jtokkit)
+- [models.dev catalog and schema](https://github.com/anomalyco/models.dev)
+- [Groq model metadata](https://console.groq.com/docs/api-reference#models-retrieve)
+- [OpenAI model metadata](https://developers.openai.com/api/reference/resources/models)
+- [Claude Code compaction](https://code.claude.com/docs/en/context-window)

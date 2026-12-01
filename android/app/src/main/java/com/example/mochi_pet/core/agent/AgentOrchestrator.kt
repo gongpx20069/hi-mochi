@@ -1,6 +1,10 @@
 package com.example.mochi_pet.core.agent
 
 import com.example.mochi_pet.core.agent.tool.ToolErrorReason
+import com.example.mochi_pet.core.agent.context.AgentRunContext
+import com.example.mochi_pet.core.agent.context.ContextManagement
+import com.example.mochi_pet.core.agent.context.ContextMetrics
+import com.example.mochi_pet.core.agent.context.ContextSnapshot
 
 import com.example.mochi_pet.core.agent.llm.OpenAiChatClient
 import com.example.mochi_pet.core.agent.llm.OpenAiChatMessage
@@ -43,6 +47,7 @@ data class AgentRunRequest(
     val personaSections: List<String> = emptyList(),
     val recalledMemories: List<String> = emptyList(),
     val availableSkills: List<AgentSkillMetadata> = emptyList(),
+    val contextSnapshot: ContextSnapshot? = null,
 )
 
 data class AgentReply(
@@ -58,6 +63,7 @@ enum class AgentPipelineStage {
     SUBAGENT,
     TOOL,
     SUMMARY,
+    COMPACTING,
 }
 
 fun interface AgentPipelineObserver {
@@ -79,6 +85,7 @@ enum class AgentDiagnosticEventType {
     RUN_COMPLETED,
     RUN_CANCELLED,
     RUN_FAILED,
+    CONTEXT_UPDATED,
 }
 
 data class AgentDiagnosticEvent(
@@ -96,6 +103,7 @@ data class AgentDiagnosticEvent(
     val durationMs: Long = 0,
     val errorType: String? = null,
     val toolReason: ToolErrorReason? = null,
+    val contextMetrics: ContextMetrics? = null,
 )
 
 fun interface AgentDiagnosticLogger {
@@ -274,6 +282,7 @@ class AgentOrchestrator(
     private val runIdProvider: () -> String = { UUID.randomUUID().toString() },
     private val baseToolNames: Set<String> = ToolDisclosurePolicy.baseNames,
     private val skillProvider: suspend (String) -> com.example.mochi_pet.core.skills.MochiSkill? = { null },
+    private val contextManagement: ContextManagement? = null,
 ) : AgentRunner {
     init {
         require(maxToolRounds in 1..MAX_TOOL_ROUNDS) {
@@ -287,10 +296,13 @@ class AgentOrchestrator(
         require(query.length <= MAX_QUERY_CHARS) { "Agent query is too long" }
         validateHistory(request.history)
 
+        val preparedRequest = request.copy(
+            contextSnapshot = request.contextSnapshot ?: contextManagement?.snapshot(request.provider),
+        )
         val promptRequest = if (request.availableSkills.isEmpty()) {
-            request.copy(availableSkills = skillCatalogProvider())
+            preparedRequest.copy(availableSkills = skillCatalogProvider())
         } else {
-            request
+            preparedRequest
         }
         val activeToolRegistry =
             toolRegistryProvider?.invoke(promptRequest) ?: toolRegistry
@@ -315,14 +327,29 @@ class AgentOrchestrator(
 
         try {
             pipelineObserver.onStage(AgentPipelineStage.SKILLING, null)
-            val messages = mutableListOf(
+            val fixedMessages = mutableListOf(
                 OpenAiChatMessage(
                     role = "system",
                     content = promptBuilder.build(promptRequest),
                 ),
             )
-            messages += request.history
-            messages += OpenAiChatMessage(role = "user", content = query)
+            fixedMessages += request.history
+            fixedMessages += OpenAiChatMessage(role = "user", content = query)
+            val runContext = AgentRunContext(fixedMessages.toList())
+            val contextSession = promptRequest.contextSnapshot?.let { snapshot ->
+                contextManagement?.session(request.provider, snapshot, chatClient,
+                    compacting = { active ->
+                        pipelineObserver.onStage(
+                            if (active) AgentPipelineStage.COMPACTING else AgentPipelineStage.THINKING, null)
+                    },
+                    metrics = { metrics ->
+                        logDiagnostic(AgentDiagnosticEvent(
+                            AgentDiagnosticEventType.CONTEXT_UPDATED, runId, diagnosticActor,
+                            modelRound = modelRounds, toolRound = toolRounds, contextMetrics = metrics,
+                        ))
+                    },
+                )
+            }
 
             val cardEvidence = mutableListOf<CardToolEvidence>()
             var finalReplyRepairAttempted = false
@@ -348,23 +375,21 @@ class AgentOrchestrator(
                         toolRound = toolRounds,
                     ),
                 )
-                val outgoingMessages = pendingModelImageMessage?.let {
-                    messages + it
-                } ?: messages.toList()
-                pendingModelImageMessage = null
                 val relayImageAfterResponse = pendingRelayImage
-                pendingRelayImage = null
                 val visibleSchemas = if (finalReplyRepairAttempted) emptyList() else discovery.schemas()
                 visibleSchemas.forEach(com.example.mochi_pet.core.agent.tool.ToolSchemaLanguage::requireEnglish)
                 val suppliedNames = visibleSchemas.mapTo(mutableSetOf(), ToolDiscovery::schemaName)
-                val response = chatClient.complete(
+                val response = contextSession?.complete(runContext, visibleSchemas, pendingModelImageMessage)
+                    ?: chatClient.complete(
                     config = request.provider,
                     request = OpenAiChatRequest(
                         model = request.provider.model,
-                        messages = outgoingMessages,
+                        messages = runContext.messages(pendingModelImageMessage),
                         tools = visibleSchemas,
                     ),
                 )
+                pendingModelImageMessage = null
+                pendingRelayImage = null
                 relayImageAfterResponse?.let {
                     request.context.modelImageRelay.offer(it)
                 }
@@ -390,11 +415,11 @@ class AgentOrchestrator(
                             throw error
                         }
                         finalReplyRepairAttempted = true
-                        messages += assistantMessage.copy(role = "assistant")
-                        messages += OpenAiChatMessage(
+                        runContext.append(assistantMessage.copy(role = "assistant"))
+                        runContext.append(OpenAiChatMessage(
                             role = "user",
                             content = FINAL_REPLY_REPAIR_PROMPT,
-                        )
+                        ))
                         continue
                     }
                     logRunFinished(
@@ -416,7 +441,7 @@ class AgentOrchestrator(
                     throw AgentToolRoundLimitException(maxToolRounds)
                 }
                 toolRounds += 1
-                messages += assistantMessage.copy(role = "assistant")
+                runContext.append(assistantMessage.copy(role = "assistant"))
                 for (toolCall in requestedToolCalls) {
                     if (
                         toolCall.id.isBlank() ||
@@ -492,11 +517,11 @@ class AgentOrchestrator(
                             "Tool result exceeded the agent context limit",
                         )
                     }
-                    messages += OpenAiChatMessage(
+                    runContext.append(OpenAiChatMessage(
                         role = "tool",
                         toolCallId = toolCall.id,
                         content = encodedResult,
-                    )
+                    ))
                     if (
                         request.provider.imageInputEnabled &&
                         request.context.modelImageInputAllowed &&

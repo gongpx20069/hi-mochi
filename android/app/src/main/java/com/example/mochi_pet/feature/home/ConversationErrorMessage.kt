@@ -10,6 +10,13 @@ import java.io.InterruptedIOException
 
 internal fun conversationErrorMessage(error: Throwable): String =
     when (error) {
+        is com.example.mochi_pet.core.agent.context.AgentContextException -> when (error.reason) {
+            com.example.mochi_pet.core.agent.context.ContextFailure.FIXED_INPUT_TOO_LARGE ->
+                "The AI service cannot fit the information required for this task."
+            com.example.mochi_pet.core.agent.context.ContextFailure.COMPACTION_EXHAUSTED ->
+                "This task reached its context-management limit. Completed actions were not repeated."
+            else -> "Mochi could not safely reduce this task's context. Completed actions were not repeated."
+        }
         is ProviderNetworkException -> {
             if (error.cause is InterruptedIOException) {
                 "The AI service timed out. Check your network and provider status."

@@ -108,6 +108,13 @@ roles are instructed to use their isolated context and separate round budget
 for focused investigation. Delegation counts, HTTP deadlines and cancellation
 behavior are unchanged; a larger round budget does not authorize action replay.
 
+Main, scheduled and child runs use
+[automatic context management](AGENT_CONTEXT_MANAGEMENT.md): exact-connection
+capacity metadata, lazy single-encoding estimation, usage calibration and
+transactional trajectory compaction. Fixed instructions/history stay intact.
+Typed context failures in a child return an error with available partial evidence;
+they do not automatically restart the child or replay completed Tools.
+
 Main and child orchestrators emit structured `MochiAgent` Logcat diagnostics
 for run start, model rounds, Tool start/finish, completion, cancellation, and
 failure. Events include a run ID, actor (`main`, `researcher`, or `analyst`),
@@ -433,7 +440,9 @@ defaults to `CHAT_COMPLETIONS` when absent from profiles or imports.
 The new-connection editor recommends `RESPONSES` for OpenAI/Azure and Chat
 Completions for other presets. Switching protocol alone preserves the encrypted
 key and follows normal active-run cancellation; no model-name heuristics,
-automatic fallback, disabled reasoning, or application retries are used.
+automatic fallback or disabled reasoning is used. The only application-level
+inference recovery is the bounded, typed context-overflow path described in
+[context management](AGENT_CONTEXT_MANAGEMENT.md#8-provider-rejection-protocol-continuity-and-children).
 
 Responses uses the same resource/key and puts the deployment/model in the body.
 Azure uses `/openai/v1/responses` without a dated API-version query; other
@@ -461,7 +470,8 @@ account operation is performed.
 The client uses non-streaming requests and OkHttp's default transparent gzip
 negotiation/decompression. Its derived clients share the base connection pool.
 There is no custom response-compression switch, forced HTTP/1.1/IPv4 route,
-streaming fallback or application retry. These defaults do not guarantee that
+streaming fallback or generic application retry. Typed context overflow can
+retry inference once after safe compaction, never Tool execution. These defaults do not guarantee that
 a provider compresses a particular response.
 
 The opt-in, test-only transport diagnostic measures encoding before OkHttp's

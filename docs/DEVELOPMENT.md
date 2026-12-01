@@ -132,6 +132,17 @@ separate acceptance work. The workflow and its emulator setup are in
 
 For a narrow iteration, run the smallest affected Gradle test or compile task
 before returning to the full gates.
+Verify that new cases appear in the runner's JUnit XML reports: Kotlin local
+functions annotated `@Test` are not discovered as class-level tests.
+
+Automatic context regressions use `:app:testDebugUnitTest --tests
+"*ContextManagementTest" --tests "*ContextKnowledgeRepositoryTest" --tests
+"*OkHttpOpenAiChatClientTest" --tests "*ResponsesAdapterTest" --tests
+"*SubagentsTest"`. `ContextManagementDeviceTest` also runs in the isolated
+API 29/35 smoke suite. Packaged-tokenizer benchmarks and explicitly authorized
+synthetic Chat/Responses acceptance use the separate
+[`ContextManagementAcceptanceTest`](architecture/AGENT_CONTEXT_MANAGEMENT.md#device-acceptance),
+not the network-isolated CI suite.
 
 Provider onboarding and Settings regressions run with
 `:app:testDebugUnitTest --tests "*ProviderProfilesUiTest" --tests
