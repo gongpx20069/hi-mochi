@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -30,9 +31,13 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
@@ -469,11 +474,51 @@ class ProviderProfilesUiTest {
         val action = compose.onNodeWithTag("onboarding-modelscope").assertIsDisplayed().getUnclippedBoundsInRoot()
         val page = compose.onNodeWithTag("provider-onboarding").getUnclippedBoundsInRoot()
         assertTrue(action.bottom <= page.bottom)
+        val help = compose.onNodeWithTag("onboarding-help").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(help.left < mascot.left && help.top < mascot.top)
+        assertTrue((help.bottom - help.top).value >= 48f)
+        val introLayouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithTag("onboarding-intro")
+            .assertTextContains("聊聊天，查资料，办事情\n从你选择的AI服务开始")
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(introLayouts) }
+        assertEquals(2, introLayouts.single().lineCount)
         capture("provider-onboarding", "provider-onboarding-refined.png")
+        compose.onNodeWithTag("onboarding-help").performClick()
+        compose.onNodeWithText("你的个人 AI 助手").assertIsDisplayed()
+        capture("personal-agent-help", "provider-onboarding-help.png")
+        compose.onNodeWithText(localizeUiText("Got it")).assertIsDisplayed().performClick()
+        compose.onNodeWithTag("personal-agent-help").assertDoesNotExist()
         compose.runOnIdle { scale.value = 2f }
         compose.onNodeWithTag("onboarding-modelscope").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(localizeUiText("Use another AI service")).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(localizeUiText("Import existing connections")).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("密钥加密保存在本地").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun `onboarding help stays local and dismissible with saved connections and large text`() {
+        Locale.setDefault(Locale.ENGLISH)
+        val actions = mutableListOf<ProviderProfileAction>()
+        val settings = mutableListOf<SettingsPart>()
+        val restorer = StateRestorationTester(compose)
+        restorer.setContent {
+            MochiTheme {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                    ProviderOnboarding(ProviderSettingsUiState(isLoading = false,
+                        profiles = ProviderProfilesSummary(listOf(first), null)), actions::add, settings::add)
+                }
+            }
+        }
+        compose.onNodeWithTag("onboarding-help").performClick()
+        restorer.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("personal-agent-help").assertIsDisplayed()
+        compose.onNodeWithText("Connecting AI means choosing Mochi's model").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Got it").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("personal-agent-help").assertDoesNotExist()
+        compose.onNodeWithTag("onboarding-help").performClick()
+        compose.onNodeWithContentDescription("Close").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("personal-agent-help").assertDoesNotExist()
+        assertTrue(actions.all { it == ProviderProfileAction.CancelCheck })
+        assertTrue(settings.isEmpty())
     }
 
     @Test fun `collapsed headings show only the selected provider and never mark failed or incomplete settings ready`() {

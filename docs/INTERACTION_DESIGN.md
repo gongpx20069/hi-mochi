@@ -574,6 +574,18 @@ A restrained outlined recommendation card separates provider identity, its small
 recommendation badge, quota disclosure and primary action. Alternate-provider and
 import actions remain secondary but visible; compact windows and large text scroll
 instead of squeezing illustrations or touch targets.
+The upper-left onboarding help action combines an outlined question-mark icon
+with a small, muted `Personal Agent` label and a minimum 48dp touch target.
+It opens an on-demand translucent native dialog explaining model reasoning,
+Mochi's orchestration of enabled memory/Skills/Tools, a calendar example, and
+provider choice. It does not imply other AI products cannot use tools.
+The dialog scrolls at large text sizes, keeps its acknowledgement reachable,
+and closes through the close action, acknowledgement, system Back or outside tap.
+Opening help performs no provider checks, tool execution or settings changes.
+The introduction explicitly separates its two phrases with a line break:
+`聊聊天，查资料，办事情` / `从你选择的AI服务开始`.
+Below import, a small muted lock icon and `密钥加密保存在本地` describe local
+credential storage, not a promise that model requests stay offline.
 Saved but unselected connections offer Use/Edit instead of requiring registration.
 Guided additions use **Verify and start**: one synthetic tool-call request,
 at most thirty seconds, with no conversation data or actual Tool execution.

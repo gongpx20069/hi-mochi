@@ -120,6 +120,23 @@ class ProviderProfilesSmokeTest {
         }
     }
 
+    @Test fun onboardingHelpClosesWithSystemBackWithoutChangingConnections() {
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                MochiTheme {
+                    ProviderOnboarding(ProviderSettingsUiState(isLoading = false),
+                        { check(it == ProviderProfileAction.CancelCheck) { "Help must not change connections" } },
+                        { error("Help must not navigate to settings") })
+                }
+            }
+        }
+        compose.onNodeWithTag("onboarding-help").performClick()
+        compose.onNodeWithTag("personal-agent-help").assertIsDisplayed()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithTag("personal-agent-help").assertDoesNotExist()
+        compose.onNodeWithTag("onboarding-help").assertIsDisplayed()
+    }
+
     @Test fun holdGestureFinalizesAndCancelsWithoutRecordingOrSending() {
         val state = mutableStateOf(ConversationUiState(draft = "Existing draft", quickEntry = true))
         var started = 0

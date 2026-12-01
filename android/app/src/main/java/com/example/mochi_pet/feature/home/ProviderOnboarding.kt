@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
@@ -38,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -51,6 +55,7 @@ internal fun ProviderOnboarding(
 ) {
     var preset by rememberSaveable { mutableStateOf<ProviderPreset?>(null) }
     var chooseProvider by remember { mutableStateOf(false) }
+    var showHelp by rememberSaveable { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { onAction(ProviderProfileAction.CancelCheck) } }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("provider-onboarding"), contentAlignment = Alignment.TopCenter) {
         val compact = maxHeight < 600.dp
@@ -60,6 +65,20 @@ internal fun ProviderOnboarding(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+        if (!state.isLoading && !state.loadFailed) {
+            TextButton(
+                onClick = { showHelp = true },
+                modifier = Modifier.align(Alignment.Start).heightIn(min = 48.dp).testTag("onboarding-help")
+                    .semantics { contentDescription = localizeUiText("Learn about Personal Agent") },
+                contentPadding = PaddingValues(horizontal = 4.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ToolGlyphIcon(ToolGlyph.HELP, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Personal Agent", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         when {
             state.isLoading -> {
                 CircularProgressIndicator()
@@ -83,9 +102,9 @@ internal fun ProviderOnboarding(
                     Text("Connect an AI to Mochi", style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurface)
-                    Text("Chat, research, and get things done with the AI service you choose.",
+                    Text("Chat, research, and get things done.\nStart with the AI service you choose.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center)
+                        textAlign = TextAlign.Center, modifier = Modifier.testTag("onboarding-intro"))
                 }
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
@@ -129,11 +148,15 @@ internal fun ProviderOnboarding(
             }
         }
         TextButton(onClick = { onSettings(SettingsPart.SHARE) }) { Text("Import existing connections") }
-        Text("Your API key is encrypted on this device. Calendar, Skills and Tools remain available.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.testTag("onboarding-key-storage")) {
+            ToolGlyphIcon(ToolGlyph.LOCK, Modifier.size(14.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("API keys are encrypted on this device.", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         }
     }
+    if (showHelp) PersonalAgentHelpDialog { showHelp = false }
     if (chooseProvider) AlertDialog(
         onDismissRequest = { chooseProvider = false },
         title = { Text("Choose an AI service") },
@@ -144,6 +167,7 @@ internal fun ProviderOnboarding(
                         Text(option.title)
                     }
                 }
+
             }
         },
         confirmButton = { TextButton(onClick = { chooseProvider = false }) { Text("Cancel") } },
@@ -154,5 +178,65 @@ internal fun ProviderOnboarding(
             onDismiss = { onAction(ProviderProfileAction.CancelCheck); preset = null },
             onSave = { onAction(ProviderProfileAction.Connect(it)) },
         )
+    }
+}
+
+@Composable
+private fun PersonalAgentHelpDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("personal-agent-help"),
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .92f),
+        title = {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Personal Agent", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Your personal AI assistant", style = MaterialTheme.typography.titleLarge)
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)
+                    .semantics { contentDescription = localizeUiText("Close") }) {
+                    ToolGlyphIcon(ToolGlyph.CLOSE, Modifier.size(20.dp))
+                }
+            }
+        },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("More than answers: help with your tasks, using tools.",
+                    style = MaterialTheme.typography.bodySmall)
+                PersonalAgentHelpSection("LLM: understanding and reasoning",
+                    "Large language models such as GPT understand questions, reason and generate content. They provide a core capability of an Agent.")
+                PersonalAgentHelpSection("Mochi: bringing these capabilities together",
+                    "Mochi connects your chosen model, memory, Skills and Tools to help with tasks, within the capabilities and permissions you have enabled.")
+                Surface(
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = .06f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .15f)),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("For example", style = MaterialTheme.typography.labelSmall)
+                        Text("Add tomorrow's 3 pm meeting to my calendar.", style = MaterialTheme.typography.bodySmall)
+                        Text("The model understands the time and intent. Mochi calls the enabled calendar Tool and reports the result.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                PersonalAgentHelpSection("Connecting AI means choosing Mochi's model",
+                    "The model provides reasoning; Mochi coordinates tools and execution. You can change services instead of being tied to one provider.")
+                Text("Products such as Doubao and ChatGPT can also offer tools or Agent features. This is not a simple divide between chatting and taking action.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Got it") }
+        },
+    )
+}
+
+@Composable
+private fun PersonalAgentHelpSection(title: String, description: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
