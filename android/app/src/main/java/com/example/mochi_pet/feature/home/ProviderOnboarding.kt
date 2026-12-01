@@ -216,8 +216,8 @@ private fun PersonalAgentHelpDialog(onDismiss: () -> Unit) {
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("For example", style = MaterialTheme.typography.labelSmall)
-                        Text("Add tomorrow's 3 pm meeting to my calendar.", style = MaterialTheme.typography.bodySmall)
-                        Text("The model understands the time and intent. Mochi calls the enabled calendar Tool and reports the result.",
+                        Text("Look up weekend camping tips on Xiaohongshu and summarize some practical advice.", style = MaterialTheme.typography.bodySmall)
+                        Text("Mochi uses the enabled browser Tool to read accessible content, then the model summarizes it. If sign-in is needed, you will be asked to complete it.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

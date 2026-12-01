@@ -577,8 +577,10 @@ instead of squeezing illustrations or touch targets.
 The upper-left onboarding help action combines an outlined question-mark icon
 with a small, muted `Personal Agent` label and a minimum 48dp touch target.
 It opens an on-demand translucent native dialog explaining model reasoning,
-Mochi's orchestration of enabled memory/Skills/Tools, a calendar example, and
-provider choice. It does not imply other AI products cannot use tools.
+Mochi's orchestration of enabled memory/Skills/Tools, a Xiaohongshu camping-tips
+example, and provider choice. The example uses enabled browser tools to read
+accessible content and asks the user to sign in when needed; it does not promise
+access to every post. It does not imply other AI products cannot use tools.
 The dialog scrolls at large text sizes, keeps its acknowledgement reachable,
 and closes through the close action, acknowledgement, system Back or outside tap.
 Opening help performs no provider checks, tool execution or settings changes.
