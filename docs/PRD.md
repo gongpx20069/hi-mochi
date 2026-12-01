@@ -253,8 +253,11 @@ contract are defined in [Memory design](architecture/MEMORY_DESIGN.md#17-daily-j
   onboarding instead of Companion/Chat. Calendar, Skills, Tools and Settings
   remain accessible; local operations do not require AI. Loading and storage
   failure have separate states; failure never replaces saved settings.
-- Onboarding recommends ModelScope with its account-credit and availability
-  limits, while offering other providers and import. New guided connections
+- Onboarding recommends ModelScope for Chinese UI and Groq for non-Chinese UI,
+  following the resolved app content language (not region). Each recommendation
+  states its account, availability and quota limits, while offering other
+  providers and import. Language changes never switch saved or active accounts.
+  New guided connections
   must pass one bounded, synthetic tool-call check before saving and activating.
   Existing complete connections retain the normal interface without a startup
   network check. Saved but unselected connections can be explicitly selected.

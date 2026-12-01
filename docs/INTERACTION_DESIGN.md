@@ -566,8 +566,12 @@ selected AI connection, only Mochi shows a connection introduction. Calendar,
 Skills, Tools and Settings remain usable; connected users retain the existing
 Companion/Chat interface. Loading shows progress, while storage failure offers
 Retry rather than treating unreadable accounts as a fresh installation.
-New users see ModelScope recommended, its credit/rate/model limits and required
-real-name-verified Alibaba Cloud binding, plus other-provider and import actions.
+New users with Chinese UI see ModelScope recommended, its credit/rate/model
+limits and required real-name-verified Alibaba Cloud binding. Non-Chinese UI
+recommends Groq, with free-tier request/token limits and regional/account
+availability. The resolved app content language chooses the card identity,
+disclosure, primary action and matching guided editor; changing language never
+changes a saved or active provider. Both retain other-provider and import actions.
 The introduction uses a centered, width-bounded layout with the Mochi illustration
 at its original 280:240 aspect ratio, never stretched to fill the page width.
 A restrained outlined recommendation card separates provider identity, its small

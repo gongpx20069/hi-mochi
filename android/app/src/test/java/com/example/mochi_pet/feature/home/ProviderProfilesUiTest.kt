@@ -437,18 +437,60 @@ class ProviderProfilesUiTest {
         compose.onNodeWithText("Add AI connection").assertIsDisplayed()
     }
 
-    @Test fun `onboarding recommends ModelScope without hiding other providers or import`() {
+    @Test fun `English onboarding recommends Groq without hiding other providers or import`() {
         Locale.setDefault(Locale.ENGLISH)
         var target: SettingsPart? = null
         compose.setContent { MaterialTheme {
             ProviderOnboarding(ProviderSettingsUiState(isLoading = false), {}, { target = it })
         } }
+        compose.onNodeWithText("Connect Groq").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Connect ModelScope").assertDoesNotExist()
         compose.onNodeWithText("Import existing connections").performScrollTo().performClick()
         assertEquals(SettingsPart.SHARE, target)
         compose.onNodeWithText("Use another AI service").performScrollTo().performClick()
         compose.onNodeWithText("Azure OpenAI").performScrollTo().performClick()
         compose.onNodeWithText("Azure resource endpoint").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Verify and start").assertIsNotEnabled()
+    }
+
+    @Test fun `Simplified Chinese onboarding opens ModelScope setup`() {
+        assertRecommendedSetup(Locale.SIMPLIFIED_CHINESE, ProviderPreset.MODELSCOPE)
+    }
+
+    @Test fun `Traditional Chinese onboarding opens ModelScope setup`() {
+        assertRecommendedSetup(Locale.TRADITIONAL_CHINESE, ProviderPreset.MODELSCOPE)
+    }
+
+    @Test fun `English onboarding opens Groq setup`() {
+        assertRecommendedSetup(Locale.ENGLISH, ProviderPreset.GROQ)
+    }
+
+    @Test fun `other non-Chinese languages open Groq setup`() {
+        assertRecommendedSetup(Locale.JAPANESE, ProviderPreset.GROQ)
+    }
+
+    private fun assertRecommendedSetup(locale: Locale, expected: ProviderPreset) {
+        Locale.setDefault(locale)
+        val actions = mutableListOf<ProviderProfileAction>()
+        compose.setContent {
+            MochiTheme {
+                ProviderOnboarding(ProviderSettingsUiState(isLoading = false), actions::add, {})
+            }
+        }
+        val label = if (expected == ProviderPreset.MODELSCOPE) "Connect ModelScope" else "Connect Groq"
+        val other = if (expected == ProviderPreset.MODELSCOPE) "Connect Groq" else "Connect ModelScope"
+        compose.onNodeWithTag("onboarding-recommended-provider")
+            .performScrollTo().assertIsDisplayed().assertTextContains(localizeUiText(label))
+        compose.onNodeWithText(localizeUiText(other)).assertDoesNotExist()
+        compose.onNodeWithTag("onboarding-recommended-provider").performClick()
+        compose.onNodeWithText(localizeUiText("${expected.title} setup")).performScrollTo().assertIsDisplayed()
+        if (expected == ProviderPreset.MODELSCOPE) {
+            compose.onNodeWithText(localizeUiText("Advanced connection settings")).performScrollTo().performClick()
+        }
+        compose.onNodeWithText(localizeUiText("API endpoint")).performScrollTo().assertTextContains(expected.endpoint)
+        compose.onNodeWithText(localizeUiText("Verify and start")).assertIsNotEnabled()
+        compose.onNodeWithText(localizeUiText("Cancel")).performClick()
+        assertTrue(actions.all { it == ProviderProfileAction.CancelCheck })
     }
 
     @Test
@@ -471,7 +513,7 @@ class ProviderProfilesUiTest {
         }
         val mascot = compose.onNodeWithTag("onboarding-character").getUnclippedBoundsInRoot()
         assertEquals(280f / 240f, (mascot.right - mascot.left).value / (mascot.bottom - mascot.top).value, .01f)
-        val action = compose.onNodeWithTag("onboarding-modelscope").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val action = compose.onNodeWithTag("onboarding-recommended-provider").assertIsDisplayed().getUnclippedBoundsInRoot()
         val page = compose.onNodeWithTag("provider-onboarding").getUnclippedBoundsInRoot()
         assertTrue(action.bottom <= page.bottom)
         val help = compose.onNodeWithTag("onboarding-help").assertIsDisplayed().getUnclippedBoundsInRoot()
@@ -489,7 +531,7 @@ class ProviderProfilesUiTest {
         compose.onNodeWithText(localizeUiText("Got it")).assertIsDisplayed().performClick()
         compose.onNodeWithTag("personal-agent-help").assertDoesNotExist()
         compose.runOnIdle { scale.value = 2f }
-        compose.onNodeWithTag("onboarding-modelscope").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("onboarding-recommended-provider").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(localizeUiText("Use another AI service")).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(localizeUiText("Import existing connections")).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("密钥加密保存在本地").performScrollTo().assertIsDisplayed()
@@ -508,6 +550,7 @@ class ProviderProfilesUiTest {
                 }
             }
         }
+        compose.onNodeWithTag("onboarding-recommended-provider").assertDoesNotExist()
         compose.onNodeWithTag("onboarding-help").performClick()
         restorer.emulateSavedInstanceStateRestore()
         compose.onNodeWithTag("personal-agent-help").assertIsDisplayed()
@@ -564,7 +607,7 @@ class ProviderProfilesUiTest {
         compose.setContent { MaterialTheme {
             ProviderOnboarding(ProviderSettingsUiState(isLoading = false, loadFailed = true), { action = it }, {})
         } }
-        compose.onNodeWithTag("onboarding-modelscope").assertDoesNotExist()
+        compose.onNodeWithTag("onboarding-recommended-provider").assertDoesNotExist()
         compose.onNodeWithText("Retry").performClick()
         assertEquals(ProviderProfileAction.Reload, action)
     }

@@ -46,6 +46,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.mochi_pet.core.settings.ProviderPreset
+import com.example.mochi_pet.core.settings.AppLanguage
+import java.util.Locale
 
 @Composable
 internal fun ProviderOnboarding(
@@ -53,6 +55,11 @@ internal fun ProviderOnboarding(
     onAction: (ProviderProfileAction) -> Unit,
     onSettings: (SettingsPart) -> Unit,
 ) {
+    val recommended = if (AppLanguage.resolveContentLocale().language == Locale.CHINESE.language) {
+        ProviderPreset.MODELSCOPE
+    } else {
+        ProviderPreset.GROQ
+    }
     var preset by rememberSaveable { mutableStateOf<ProviderPreset?>(null) }
     var chooseProvider by remember { mutableStateOf(false) }
     var showHelp by rememberSaveable { mutableStateOf(false) }
@@ -120,13 +127,13 @@ internal fun ProviderOnboarding(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Surface(color = MaterialTheme.colorScheme.secondary.copy(alpha = .12f), shape = RoundedCornerShape(12.dp)) {
                                 Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                                    Text("M", style = MaterialTheme.typography.titleLarge,
+                                    Text(if (recommended == ProviderPreset.MODELSCOPE) "M" else "G", style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.secondary)
                                 }
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(ProviderPreset.MODELSCOPE.title, style = MaterialTheme.typography.titleSmall,
+                                    Text(recommended.title, style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                                     RecommendationLabel()
                                 }
@@ -134,11 +141,17 @@ internal fun ProviderOnboarding(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        Text("Free inference is subject to account credits, model availability and rate limits. A linked, real-name verified Alibaba Cloud account is required.",
+                        Text(if (recommended == ProviderPreset.MODELSCOPE) {
+                            "Free inference is subject to account credits, model availability and rate limits. A linked, real-name verified Alibaba Cloud account is required."
+                        } else {
+                            "Free-tier requests and tokens are limited. Availability depends on your region and account; check Groq Console for current limits."
+                        },
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Button(onClick = { preset = ProviderPreset.MODELSCOPE },
+                        Button(onClick = { preset = recommended },
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("onboarding-modelscope")) { Text("Connect ModelScope") }
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("onboarding-recommended-provider")) {
+                            Text(if (recommended == ProviderPreset.MODELSCOPE) "Connect ModelScope" else "Connect Groq")
+                        }
                     }
                 }
                 OutlinedButton(onClick = { chooseProvider = true }, shape = RoundedCornerShape(14.dp),

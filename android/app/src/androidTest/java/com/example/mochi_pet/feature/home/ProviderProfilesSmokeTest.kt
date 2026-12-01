@@ -20,6 +20,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -120,16 +122,36 @@ class ProviderProfilesSmokeTest {
         }
     }
 
-    @Test fun onboardingHelpClosesWithSystemBackWithoutChangingConnections() {
+    private fun useOnboardingLayout() {
         compose.runOnUiThread {
             compose.activity.setContent {
                 MochiTheme {
                     ProviderOnboarding(ProviderSettingsUiState(isLoading = false),
-                        { check(it == ProviderProfileAction.CancelCheck) { "Help must not change connections" } },
-                        { error("Help must not navigate to settings") })
+                        { check(it == ProviderProfileAction.CancelCheck) { "Preview must not change connections" } },
+                        { error("Preview must not navigate to settings") })
                 }
             }
         }
+    }
+
+    @Test fun onboardingRecommendationOpensLocalizedSetupWithoutSaving() {
+        useOnboardingLayout()
+        val chinese = java.util.Locale.getDefault().language == java.util.Locale.CHINESE.language
+        val expected = if (chinese) com.example.mochi_pet.core.settings.ProviderPreset.MODELSCOPE
+            else com.example.mochi_pet.core.settings.ProviderPreset.GROQ
+        compose.onNodeWithTag("onboarding-recommended-provider").performScrollTo().performClick()
+        compose.onNodeWithText(localizeUiText("${expected.title} setup")).performScrollTo().assertIsDisplayed()
+        if (chinese) {
+            compose.onNodeWithText(localizeUiText("Advanced connection settings")).performScrollTo().performClick()
+        }
+        compose.onNodeWithText(localizeUiText("API endpoint")).performScrollTo().assertTextContains(expected.endpoint)
+        compose.onNodeWithText(localizeUiText("Verify and start")).assertIsNotEnabled()
+        compose.onNodeWithText(localizeUiText("Cancel")).performClick()
+        compose.onNodeWithTag("onboarding-recommended-provider").assertIsDisplayed()
+    }
+
+    @Test fun onboardingHelpClosesWithSystemBackWithoutChangingConnections() {
+        useOnboardingLayout()
         compose.onNodeWithTag("onboarding-help").performClick()
         compose.onNodeWithTag("personal-agent-help").assertIsDisplayed()
         androidx.test.espresso.Espresso.pressBack()

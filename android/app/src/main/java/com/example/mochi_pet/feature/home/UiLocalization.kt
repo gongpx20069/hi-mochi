@@ -210,6 +210,8 @@ private val ZH_UI_TEXT = mapOf(
     "Products such as Doubao and ChatGPT can also offer tools or Agent features. This is not a simple divide between chatting and taking action." to "豆包、ChatGPT 等产品也有工具或 Agent 功能；这里不是简单区分「只能聊天」与「只能办事」。",
     "Free inference is subject to account credits, model availability and rate limits. A linked, real-name verified Alibaba Cloud account is required." to "免费推理体验受账号额度、模型可用性和限流约束；需要绑定已实名认证的阿里云账号。",
     "Connect ModelScope" to "连接魔搭",
+    "Connect Groq" to "连接 Groq",
+    "Free-tier requests and tokens are limited. Availability depends on your region and account; check Groq Console for current limits." to "免费层有请求数和 token 限额。服务可用性取决于地区与账号，当前限额请查看 Groq 控制台。",
     "Use another AI service" to "使用其他 AI 服务",
     "Import existing connections" to "导入已有配置",
     "API keys are encrypted on this device." to "密钥加密保存在本地",
