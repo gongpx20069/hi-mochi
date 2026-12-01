@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import com.example.mochi_pet.core.tools.ExtensionProviderSummary
 import com.example.mochi_ui.ExtensionCard
 import com.example.mochi_ui.ExtensionHeading
@@ -37,8 +38,10 @@ internal fun WebdavProviderCard(summary: ExtensionProviderSummary, disabled: Boo
         })) {
             CapabilitySwitch(summary.enabled, { onAction(WebdavUiAction.Enable(it)) }, enabled = summary.connected && !disabled)
         }
-        Text("Browse a scoped WebDAV folder. File content may go to your model Provider. Foreground conversations only.")
-        Text("Read-only by default. Writing, deletion and file transfer require separate Tool switches.")
+        Text("Browse a scoped WebDAV folder. File content may go to your model Provider. Foreground conversations only.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Read-only by default. Writing, deletion and file transfer require separate Tool switches.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         summary.detail?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         ToolConnectionRow(
             hasConnection = summary.trusted && (summary.connected || summary.status == "error" || summary.detail != null),
@@ -67,7 +70,7 @@ internal fun WebdavProviderCard(summary: ExtensionProviderSummary, disabled: Boo
             TextButton({ expanded = !expanded }) { Text(if (expanded) "Hide tools" else "Show tools") }
             if (expanded) summary.tools.forEach { tool ->
                 Row {
-                    Text(tool.name, Modifier.weight(1f))
+                    Text(tool.name, Modifier.weight(1f), fontFamily = FontFamily.Monospace)
                     CapabilitySwitch(tool.enabled, { onAction(WebdavUiAction.EnableTool(tool.name, it)) },
                         enabled = summary.enabled && !disabled)
                 }

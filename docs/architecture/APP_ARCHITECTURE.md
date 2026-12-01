@@ -159,6 +159,13 @@ Android `Context`, JSON maps, or navigation controllers through domain APIs.
   keys remain separately encrypted per profile using Android Keystore. The
   application-scoped provider-run coordinator gates foreground/scheduled Agent
   startup against active-configuration changes and cancellation, not UI state.
+  Mochi onboarding derives readiness from loaded, nonfailed active-profile
+  summaries; it has no separate persisted first-run flag or startup network
+  probe. The home ViewModel owns a cancellable guided connection check using
+  the typed LLM client and transient draft credentials: one synthetic tool call,
+  at most thirty seconds, no real Tool execution. It saves/activates only after
+  validation and rejects late cancelled results. Other navigation remains
+  independent; missing configuration blocks chat and voice/capture entry.
 - The speech DataStore owns `speech.profiles.v1`, a named per-account catalog and
   active ID, with a permanent Android system profile. Migration atomically retains
   active and inactive legacy cloud credentials/voices without decrypting their

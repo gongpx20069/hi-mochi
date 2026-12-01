@@ -73,6 +73,76 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MochiHomeViewModelTest {
+    @Test fun `guided connection saves and selects only after successful verification`() = kotlinx.coroutines.runBlocking {
+        val response = CompletableDeferred<Unit>()
+        var saved: com.example.mochi_pet.core.settings.ProviderProfileInput? = null
+        val repository = object : ProviderSettingsRepository by ProviderSettingsRepositoryFake() {
+            override suspend fun loadProfiles() = com.example.mochi_pet.core.settings.ProviderProfilesSummary()
+            override suspend fun saveProfile(input: com.example.mochi_pet.core.settings.ProviderProfileInput):
+                com.example.mochi_pet.core.settings.ProviderProfilesSummary {
+                saved = input
+                return ProviderSettingsRepositoryFake().loadProfiles()
+            }
+        }
+        val model = MochiHomeViewModel(plannerStore = PlannerStoreFake(), providerSettingsRepository = repository,
+            ioDispatcher = Dispatchers.Unconfined, providerConnectionCheck = { response.await() })
+        model.handleProviderProfileAction(ProviderProfileAction.Connect(com.example.mochi_pet.core.settings.ProviderProfileInput(
+            name = "Fixture", preset = com.example.mochi_pet.core.settings.ProviderPreset.CUSTOM,
+            settings = ProviderSettingsInput(endpoint = "https://example.test/v1", model = "fixture", apiKeyReplacement = "synthetic"),
+        )))
+        assertEquals(null, saved)
+        assertFalse(model.providerSettingsState.value.summary.isReady)
+        response.complete(Unit)
+        assertEquals(true, saved?.useAfterSave)
+        assertTrue(model.providerSettingsState.value.summary.isReady)
+        assertFalse(model.providerSettingsState.value.isSaving)
+    }
+
+    @Test fun `missing AI stays on Mochi and never starts voice or agent work while other pages remain reachable`() {
+        val repository = object : ProviderSettingsRepository by ProviderSettingsRepositoryFake() {
+            override suspend fun loadProfiles() = com.example.mochi_pet.core.settings.ProviderProfilesSummary()
+        }
+        val voice = VoiceRuntimeFake("Should not be transcribed")
+        val model = MochiHomeViewModel(plannerStore = PlannerStoreFake(), providerSettingsRepository = repository,
+            voiceRuntime = voice, ioDispatcher = Dispatchers.Unconfined,
+            agentRunnerBuilder = { _, _, _ -> error("Unconfigured input must not create an Agent") })
+        assertEquals(MochiSurface.Face, model.surface.value)
+        model.startVoiceInput()
+        model.sendConversation("Unconfigured request")
+        assertFalse(model.voiceState.value.isListening)
+        assertTrue(model.conversationState.value.messages.isEmpty())
+        for (destination in listOf(MochiNavigationIntent.ShowTools, MochiNavigationIntent.ShowSkills, MochiNavigationIntent.ShowToday)) {
+            model.navigate(destination)
+            assertFalse(model.surface.value == MochiSurface.Settings)
+        }
+    }
+
+    @Test fun `leaving setup cancels verification and late responses cannot save or activate a connection`() = kotlinx.coroutines.runBlocking {
+        val response = CompletableDeferred<Unit>()
+        var saves = 0
+        val repository = object : ProviderSettingsRepository by ProviderSettingsRepositoryFake() {
+            override suspend fun loadProfiles() = com.example.mochi_pet.core.settings.ProviderProfilesSummary()
+            override suspend fun saveProfile(input: com.example.mochi_pet.core.settings.ProviderProfileInput):
+                com.example.mochi_pet.core.settings.ProviderProfilesSummary {
+                saves++
+                return ProviderSettingsRepositoryFake().loadProfiles()
+            }
+        }
+        val model = MochiHomeViewModel(plannerStore = PlannerStoreFake(), providerSettingsRepository = repository,
+            ioDispatcher = Dispatchers.Unconfined,
+            providerConnectionCheck = { withContext(NonCancellable) { response.await() } })
+        model.handleProviderProfileAction(ProviderProfileAction.Connect(com.example.mochi_pet.core.settings.ProviderProfileInput(
+            name = "Fixture", preset = com.example.mochi_pet.core.settings.ProviderPreset.CUSTOM,
+            settings = ProviderSettingsInput(endpoint = "https://example.test/v1", model = "fixture", apiKeyReplacement = "synthetic"),
+        )))
+        assertTrue(model.providerSettingsState.value.isSaving)
+        model.navigate(MochiNavigationIntent.ShowTools)
+        response.complete(Unit)
+        assertEquals(0, saves)
+        assertFalse(model.providerSettingsState.value.isSaving)
+        assertEquals(MochiSurface.Tools, model.surface.value)
+    }
+
     @Test fun `cold startup restores the persisted mode without an Activity saved state`() = kotlinx.coroutines.runBlocking {
         val settings = com.example.mochi_pet.core.settings.DataStoreAgentSettingsRepository(
             com.example.mochi_pet.core.settings.SpeechPreferencesDataStore(),
@@ -542,7 +612,8 @@ class MochiHomeViewModelTest {
             "AI connections could not be loaded. Stored settings have not been replaced.",
             viewModel.providerSettingsState.value.feedback,
         )
-        assertEquals(MochiSurface.Settings, viewModel.surface.value)
+        assertTrue(viewModel.providerSettingsState.value.loadFailed)
+        assertEquals(MochiSurface.Face, viewModel.surface.value)
     }
 
     @Test

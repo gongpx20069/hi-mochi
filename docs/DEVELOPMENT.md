@@ -133,6 +133,16 @@ separate acceptance work. The workflow and its emulator setup are in
 For a narrow iteration, run the smallest affected Gradle test or compile task
 before returning to the full gates.
 
+Provider onboarding and Settings regressions run with
+`:app:testDebugUnitTest --tests "*ProviderProfilesUiTest" --tests
+"*ProviderConnectionCheckTest" --tests "*MochiHomeViewModelTest"`.
+They cover collapsed groups, explicit destinations, alternate providers,
+load failures, unavailable-AI guards and cancelled checks without persistence.
+Connected-layout instrumentation creates a synthetic loopback-only connection
+only when the catalog is empty, sends no AI requests and deletes only its own
+profile afterward. Existing complete accounts are reused unchanged; incomplete
+or unselected real accounts fail the fixture rather than being replaced.
+
 Conversation execution ownership and unified foreground-host regressions run with
 `:app:testDebugUnitTest --tests "*ExecutionSessionsTest" --tests
 "*MochiForegroundServiceTest" --tests "*AndroidWakeRuntimeTest" --tests

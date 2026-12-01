@@ -249,7 +249,16 @@ contract are defined in [Memory design](architecture/MEMORY_DESIGN.md#17-daily-j
 
 ### 3.5 Provider onboarding
 
-- A new installation without a configured provider opens Settings directly.
+- Without a complete selected AI connection, only the Mochi tab shows connection
+  onboarding instead of Companion/Chat. Calendar, Skills, Tools and Settings
+  remain accessible; local operations do not require AI. Loading and storage
+  failure have separate states; failure never replaces saved settings.
+- Onboarding recommends ModelScope with its account-credit and availability
+  limits, while offering other providers and import. New guided connections
+  must pass one bounded, synthetic tool-call check before saving and activating.
+  Existing complete connections retain the normal interface without a startup
+  network check. Saved but unselected connections can be explicitly selected.
+  Until ready, chat, voice input and Companion capture do not start.
 - Azure OpenAI is a first-class option with resource endpoint, deployment
   name and API key fields; dated API version applies to Chat Completions only.
 - Each AI connection independently selects Responses or Chat Completions under
@@ -273,6 +282,8 @@ contract are defined in [Memory design](architecture/MEMORY_DESIGN.md#17-daily-j
   never silently selects a replacement.
 - Legacy single-provider configuration and encrypted keys migrate in place.
 - Settings is always discoverable from the primary app shell.
+  Its five groups start collapsed; opening one closes the previous group.
+  Explicit Settings destinations expand their relevant group.
 - On Android 17 and newer, Settings offers an explicit local-network permission
   action for local AI/MCP servers. Public cloud connections do not require it;
   the grant remains device-local and is never requested automatically at startup.

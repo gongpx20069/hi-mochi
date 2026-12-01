@@ -242,7 +242,7 @@ internal fun FullscreenToggleButton(
 }
 
 @Composable
-private fun CompanionCharacter(stage: ChatPipelineStage, modifier: Modifier) {
+internal fun CompanionCharacter(stage: ChatPipelineStage, modifier: Modifier) {
     val transition = rememberInfiniteTransition(label = "companion-breath")
     val breath by transition.animateFloat(
         initialValue = .985f, targetValue = 1.018f,

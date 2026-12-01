@@ -14,6 +14,10 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.example.mochi_pet.core.tools.ExtensionProviderSummary
@@ -147,6 +151,26 @@ class ExtensionSetupUiTest {
         assertFalse(enabled)
         compose.onNodeWithText("Enable tools and Skill").performClick()
         assertEquals(true, enabled)
+    }
+
+    @Test
+    fun `WebDAV descriptions use the shared medium body typography`() {
+        lateinit var expected: TextStyle
+        compose.setContent {
+            MochiTheme {
+                expected = androidx.compose.material3.MaterialTheme.typography.bodyMedium
+                WebdavProviderCard(ExtensionProviderSummary(), false) {}
+            }
+        }
+        for (text in listOf(
+            "Browse a scoped WebDAV folder. File content may go to your model Provider. Foreground conversations only.",
+            "Read-only by default. Writing, deletion and file transfer require separate Tool switches.",
+        )) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(text).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertEquals(expected.fontSize, layouts.single().layoutInput.style.fontSize)
+            assertEquals(expected.lineHeight, layouts.single().layoutInput.style.lineHeight)
+        }
     }
 
     @Test

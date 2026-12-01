@@ -327,7 +327,10 @@ fun MochiApp(
         ScheduleResultsSheet(it, viewModel.plannerActions, viewModel::dismissPlannerResults)
     }
     val startVoice = { trigger: VoiceInputTrigger ->
-        if (
+        val provider = viewModel.providerSettingsState.value
+        if (provider.isLoading || provider.loadFailed || !provider.summary.isReady) {
+            viewModel.startVoiceInput()
+        } else if (
             ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.RECORD_AUDIO,
@@ -397,6 +400,8 @@ fun MochiApp(
                     else -> MochiNavigationIntent.ShowTools
                 })
                 when (target) {
+                    RepairTarget.MODEL -> viewModel.openSettingsPart(SettingsPart.AI)
+                    RepairTarget.SPEECH -> viewModel.openSettingsPart(SettingsPart.SPEECH)
                     RepairTarget.PERMISSIONS -> context.startActivity(Intent(
                         android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         "package:${context.packageName}".toUri(),
@@ -485,6 +490,9 @@ private fun MochiAppContent(
         viewModel.conversationState.collectAsStateWithLifecycle()
     val providerSettingsState by
         viewModel.providerSettingsState.collectAsStateWithLifecycle()
+    val requestedSettingsPart by viewModel.requestedSettingsPart.collectAsStateWithLifecycle()
+    val providerReady = !providerSettingsState.isLoading && !providerSettingsState.loadFailed &&
+        providerSettingsState.summary.isReady
     val speechSettingsState by
         viewModel.speechSettingsState.collectAsStateWithLifecycle()
     val speechVoiceState by viewModel.speechVoiceState.collectAsStateWithLifecycle()
@@ -511,7 +519,8 @@ private fun MochiAppContent(
     val assistanceRequest by viewModel.assistanceRequest.collectAsStateWithLifecycle()
     var showBrowserManager by rememberSaveable(surface) { mutableStateOf(false) }
     var addTodoRequest by remember { mutableStateOf<AddTodoRequest?>(null) }
-    val focusMode by viewModel.focusMode.collectAsStateWithLifecycle()
+    val requestedFocusMode by viewModel.focusMode.collectAsStateWithLifecycle()
+    val focusMode = requestedFocusMode && providerReady
     var focusStandby by rememberSaveable { mutableStateOf(false) }
     var standbyResetVersion by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
@@ -522,7 +531,7 @@ private fun MochiAppContent(
     var availableUpdate by remember { mutableStateOf<AppUpdate?>(null) }
     val homePresentation = surface.isHomePresentation()
     val taskCenterState by taskCenter.state.collectAsStateWithLifecycle()
-    val companionVisible = homePresentation && !taskCenterState.visible && assistanceRequest == null &&
+    val companionVisible = providerReady && homePresentation && !taskCenterState.visible && assistanceRequest == null &&
         !browserState.active && !showBrowserManager && availableUpdate == null &&
         providerShareState.pendingImportLink == null
     val quickEntryAllowed by rememberUpdatedState(
@@ -729,7 +738,7 @@ private fun MochiAppContent(
         }
     }
 
-    val companionFaceVisible = surface == MochiSurface.Face &&
+    val companionFaceVisible = providerReady && surface == MochiSurface.Face &&
         !(browserState.active && !browserState.manual && assistanceRequest?.browser != true)
     val renderSurface: @Composable (Modifier) -> Unit = { modifier ->
         val performCardAction:
@@ -801,6 +810,9 @@ private fun MochiAppContent(
             journalDay = { date, showControls -> com.example.mochi_pet.feature.journal.JournalDay(journal, date, showControls) },
             conversationState = conversationState,
             providerSettingsState = providerSettingsState,
+            requestedSettingsPart = requestedSettingsPart,
+            onSettingsPartFocused = viewModel::consumeSettingsPart,
+            onOpenSettingsPart = viewModel::openSettingsPart,
             speechSettingsState = speechSettingsState,
             speechVoiceState = speechVoiceState,
             providerShareState = providerShareState,
@@ -1002,7 +1014,7 @@ private fun MochiAppContent(
                         else viewModel.navigate(MochiNavigationIntent.ShowSettings)
                     },
                 )
-                if (homePresentation || surface == MochiSurface.Conversation) {
+                if (providerReady && (homePresentation || surface == MochiSurface.Conversation)) {
                     MochiModeSwitch(
                         companion = homePresentation,
                         onNavigate = viewModel::navigate,
@@ -1540,6 +1552,9 @@ private fun SurfaceContent(
     plannerState: PlannerSurfaceState,
     conversationState: ConversationUiState,
     providerSettingsState: ProviderSettingsUiState,
+    requestedSettingsPart: SettingsPart?,
+    onSettingsPartFocused: () -> Unit,
+    onOpenSettingsPart: (SettingsPart) -> Unit,
     speechSettingsState: SpeechSettingsUiState,
     speechVoiceState: SpeechVoiceUiState,
     providerShareState: ProviderShareUiState,
@@ -1634,7 +1649,11 @@ private fun SurfaceContent(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        when (surface) {
+        if ((surface.isHomePresentation() || surface == MochiSurface.Conversation) &&
+            (providerSettingsState.isLoading || providerSettingsState.loadFailed || !providerSettingsState.summary.isReady)
+        ) {
+            ProviderOnboarding(providerSettingsState, onProviderProfileAction, onOpenSettingsPart)
+        } else when (surface) {
             MochiSurface.Face,
             MochiSurface.DateTime,
             MochiSurface.Weather,
@@ -1664,7 +1683,7 @@ private fun SurfaceContent(
                 onFinishDictation = onFinishDictation,
                 onCancelDictation = onCancelDictation,
                 onOpenSpeechSettings = {
-                    onNavigate(MochiNavigationIntent.ShowSettings)
+                    onOpenSettingsPart(SettingsPart.SPEECH)
                 },
                 onCardAction = onCardAction,
                 onRemoteTask = { onAgentLinkAction(AgentLinkUiAction.OpenChat(it.link)) },
@@ -1673,6 +1692,8 @@ private fun SurfaceContent(
                 journalSettings = journalSettings,
                 focusJournalSettings = focusJournalSettings,
                 onJournalSettingsFocused = { focusJournalSettings = false },
+                requestedPart = requestedSettingsPart,
+                onPartFocused = onSettingsPartFocused,
                 state = providerSettingsState,
                 speechState = speechSettingsState,
                 speechVoiceState = speechVoiceState,
@@ -5122,13 +5143,17 @@ internal fun ProviderSettingsSurface(
     journalSettings: @Composable () -> Unit = {},
     focusJournalSettings: Boolean = false,
     onJournalSettingsFocused: () -> Unit = {},
+    requestedPart: SettingsPart? = null,
+    onPartFocused: () -> Unit = {},
 ) {
     val settingsListState = rememberLazyListState()
-    LaunchedEffect(focusJournalSettings) {
-        if (focusJournalSettings) {
-            // Share/import (2), AI (2), speech/wake (3), conversation heading (1).
-            settingsListState.scrollToItem(if (Build.VERSION.SDK_INT >= 37) 9 else 8)
-            onJournalSettingsFocused()
+    var expandedPart by rememberSaveable { mutableStateOf<SettingsPart?>(null) }
+    LaunchedEffect(focusJournalSettings, requestedPart) {
+        val target = if (focusJournalSettings) SettingsPart.CONVERSATION else requestedPart
+        if (target != null) {
+            expandedPart = target
+            settingsListState.requestScrollToItem(target.ordinal)
+            if (focusJournalSettings) onJournalSettingsFocused() else onPartFocused()
         }
     }
     var recentTurns by remember(agentSettingsState.settings) {
@@ -5218,9 +5243,6 @@ internal fun ProviderSettingsSurface(
             }
         }
         val providerShareSection: LazyListScope.() -> Unit = {
-            item {
-                SettingsPartHeading("Share and import", "Choose what to share, or add trusted connections.")
-            }
             item {
                 PlannerCard {
                     Text(
@@ -5563,21 +5585,24 @@ internal fun ProviderSettingsSurface(
             state = settingsListState,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            providerShareSection()
-            item { SettingsPartHeading("AI connections", "Save multiple providers and choose the connection Mochi uses.") }
-            item { ProviderConnectionsSection(state, onProviderAction) }
-            if (Build.VERSION.SDK_INT >= 37) {
-                item { LocalNetworkPermissionSettings() }
+            SettingsPart.entries.forEach { part ->
+                item(key = "part-${part.name}") {
+                    SettingsPartHeading(part, expandedPart == part) {
+                        expandedPart = part.takeUnless { expandedPart == it }
+                        if (expandedPart != null) settingsListState.requestScrollToItem(part.ordinal)
+                    }
+                }
+                if (expandedPart == part) when (part) {
+                    SettingsPart.SHARE -> providerShareSection()
+                    SettingsPart.AI -> {
+                        item { ProviderConnectionsSection(state, onProviderAction) }
+                        if (Build.VERSION.SDK_INT >= 37) item { LocalNetworkPermissionSettings() }
+                    }
+                    SettingsPart.SPEECH -> { speechSection(); wakeSection() }
+                    SettingsPart.CONVERSATION -> { conversationSection(); personaSection() }
+                    SettingsPart.DISPLAY -> { appLanguageSection(); focusStandbySection() }
+                }
             }
-            item { SettingsPartHeading("Speech and wake", "Configure recognition, reply voices, and hands-free wake.") }
-            speechSection()
-            wakeSection()
-            item { SettingsPartHeading("Conversation and persona", "Control conversation context and Mochi's personality.") }
-            conversationSection()
-            personaSection()
-            item { SettingsPartHeading("Display and language", "Choose the app language and fullscreen standby behavior.") }
-            appLanguageSection()
-            focusStandbySection()
         }
         (
             agentSettingsState.feedback

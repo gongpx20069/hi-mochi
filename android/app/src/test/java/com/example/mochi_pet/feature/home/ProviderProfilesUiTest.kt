@@ -313,6 +313,7 @@ class ProviderProfilesUiTest {
         Locale.setDefault(Locale.ENGLISH)
         var selection: ProviderShareSelection? = null
         render(share = { selection = it })
+        openPart("Share and import")
         compose.onNodeWithTag("settings-parts").performScrollToNode(hasText("Share Providers"))
         compose.onNodeWithText("Share Providers").performClick()
         compose.onNode(hasText("Second") and hasClickAction()).performScrollTo().performClick()
@@ -334,6 +335,7 @@ class ProviderProfilesUiTest {
         Locale.setDefault(Locale.ENGLISH)
         shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         render(fontScale = 1.5f)
+        openPart("AI connections")
         compose.onNodeWithTag("settings-parts").performScrollToNode(hasText("Allow local network access"))
         compose.onNodeWithText("Allow local network access").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Local network access is off. Allow it before connecting to a local server.")
@@ -347,6 +349,7 @@ class ProviderProfilesUiTest {
         Locale.setDefault(Locale.ENGLISH)
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         render()
+        openPart("AI connections")
         compose.onNodeWithTag("settings-parts").performScrollToNode(hasText("Local network access is allowed."))
         compose.onNodeWithText("Local network access is allowed.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Allow local network access").assertDoesNotExist()
@@ -362,6 +365,7 @@ class ProviderProfilesUiTest {
             SpeechProfileSummary("voice-two", "Voice Two", summary),
         ), "voice-one")
         render(speechProfiles = profiles, share = { selection = it })
+        openPart("Share and import")
         compose.onNodeWithTag("settings-parts").performScrollToNode(hasText("Share Providers"))
         compose.onNodeWithText("Share Providers").performClick()
         compose.onNode(hasText("Voice Two") and hasClickAction()).performScrollTo().performClick()
@@ -375,6 +379,7 @@ class ProviderProfilesUiTest {
         render(fontScale = 1.5f, wake = wake, selectKeyword = {
             wake.value = wake.value.copy(keyword = it ?: WakeKeyword.ENGLISH, keywordOverride = it)
         })
+        openPart("Speech and wake")
         compose.onNodeWithTag("settings-parts").performScrollToNode(hasText("Follow system"))
         compose.onNodeWithText("Follow system").performScrollTo().assertIsSelected()
         compose.onNodeWithTag("settings-parts").performScrollToNode(hasText("Chinese · 老莫老莫"))
@@ -395,6 +400,50 @@ class ProviderProfilesUiTest {
         render(focusJournal = true)
         compose.onNodeWithText("Daily journal").assertIsDisplayed()
         compose.onNodeWithText("Also manages Memory Recall for journals and saved conversations.").assertIsDisplayed()
+    }
+
+    @Test fun `settings groups start collapsed and opening a second group closes the first`() {
+        Locale.setDefault(Locale.ENGLISH)
+        render()
+        compose.onNodeWithText("Share Providers").assertDoesNotExist()
+        compose.onNodeWithText("Add AI connection").assertDoesNotExist()
+        openPart("Share and import")
+        compose.onNodeWithTag("settings-parts").performScrollToNode(hasText("Share Providers"))
+        compose.onNodeWithText("Share Providers").assertIsDisplayed()
+        openPart("AI connections")
+        compose.onNodeWithText("Share Providers").assertDoesNotExist()
+        compose.onNodeWithTag("settings-parts").performScrollToNode(hasText("Add AI connection"))
+        compose.onNodeWithText("Add AI connection").assertIsDisplayed()
+    }
+
+    @Test fun `onboarding recommends ModelScope without hiding other providers or import`() {
+        Locale.setDefault(Locale.ENGLISH)
+        var target: SettingsPart? = null
+        compose.setContent { MaterialTheme {
+            ProviderOnboarding(ProviderSettingsUiState(isLoading = false), {}, { target = it })
+        } }
+        compose.onNodeWithText("Import existing connections").performScrollTo().performClick()
+        assertEquals(SettingsPart.SHARE, target)
+        compose.onNodeWithText("Use another AI service").performScrollTo().performClick()
+        compose.onNodeWithText("Azure OpenAI").performScrollTo().performClick()
+        compose.onNodeWithText("Azure resource endpoint").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Verify and start").assertIsNotEnabled()
+    }
+
+    @Test fun `failed profile loading offers retry rather than a fresh registration`() {
+        Locale.setDefault(Locale.ENGLISH)
+        var action: ProviderProfileAction? = null
+        compose.setContent { MaterialTheme {
+            ProviderOnboarding(ProviderSettingsUiState(isLoading = false, loadFailed = true), { action = it }, {})
+        } }
+        compose.onNodeWithTag("onboarding-modelscope").assertDoesNotExist()
+        compose.onNodeWithText("Retry").performClick()
+        assertEquals(ProviderProfileAction.Reload, action)
+    }
+
+    private fun openPart(title: String) {
+        compose.onNodeWithTag("settings-parts").performScrollToNode(hasTestTag("settings-part-$title"))
+        compose.onNodeWithTag("settings-part-$title").performClick()
     }
 
     private fun render(

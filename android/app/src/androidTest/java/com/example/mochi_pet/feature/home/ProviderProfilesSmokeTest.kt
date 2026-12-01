@@ -51,6 +51,33 @@ import org.junit.runner.RunWith
 class ProviderProfilesSmokeTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private var originalOrientation: Int? = null
+    private var syntheticConnectionId: String? = null
+
+    private fun useConnectedLayout() {
+        val app = compose.activity.application as MochiApplication
+        val repository = app.providerSettingsRepository
+        runBlocking(Dispatchers.IO) {
+            val before = repository.loadProfiles()
+            if (before.active?.settings?.isReady != true) {
+                check(before.profiles.isEmpty()) { "Layout fixtures must not replace existing unselected connections" }
+                val saved = repository.saveProfile(com.example.mochi_pet.core.settings.ProviderProfileInput(
+                    name = "Synthetic layout fixture", preset = com.example.mochi_pet.core.settings.ProviderPreset.CUSTOM,
+                    settings = com.example.mochi_pet.core.settings.ProviderSettingsInput(
+                        endpoint = "http://127.0.0.1:9/v1", model = "layout-only", apiKeyReplacement = "synthetic-layout-key",
+                    ),
+                ))
+                syntheticConnectionId = checkNotNull(saved.activeId)
+            }
+        }
+        val model = compose.runOnUiThread {
+            androidx.lifecycle.ViewModelProvider(compose.activity)[MochiHomeViewModel::class.java].also {
+                it.handleProviderProfileAction(ProviderProfileAction.Reload)
+            }
+        }
+        compose.waitUntil(10_000) {
+            !model.providerSettingsState.value.isLoading && model.providerSettingsState.value.summary.isReady
+        }
+    }
 
     private fun usePortraitLayout() {
         compose.runOnUiThread {
@@ -82,6 +109,11 @@ class ProviderProfilesSmokeTest {
     }
 
     @After fun restoreTestWindowState() {
+        syntheticConnectionId?.let { id ->
+            runBlocking(Dispatchers.IO) {
+                (compose.activity.application as MochiApplication).providerSettingsRepository.deleteProfile(id)
+            }
+        }
         compose.runOnUiThread {
             compose.activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             originalOrientation?.let { compose.activity.requestedOrientation = it }
@@ -130,6 +162,7 @@ class ProviderProfilesSmokeTest {
     }
 
     @Test fun homeBrowserShortcutReturnsToBothModesWithoutChangingTheDraft() {
+        useConnectedLayout()
         compose.onNode(hasText("Mochi") and hasClickAction()).performClick()
         compose.onNode(hasText(localizeUiText("Chat")) and hasClickAction()).performClick()
         compose.onNodeWithTag("conversation-input").performTextInput("Browser shortcut draft")
@@ -150,6 +183,7 @@ class ProviderProfilesSmokeTest {
     }
 
     @Test fun compactComposerAndCapabilityPagesRemainReachableWithoutSending() {
+        useConnectedLayout()
         compose.runOnUiThread { compose.activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         val app = compose.activity.application as MochiApplication
         val before = runBlocking(Dispatchers.IO) { app.providerSettingsRepository.loadProfiles() }
@@ -230,6 +264,7 @@ class ProviderProfilesSmokeTest {
         compose.onNodeWithText(localizeUiText("AI connections")).assertIsDisplayed()
         compose.onNodeWithTag("settings-parts")
             .performScrollToNode(hasTestTag("settings-part-Speech and wake"))
+        compose.onNodeWithTag("settings-part-Speech and wake").performClick()
         val editSpeech = hasText(localizeUiText("Edit")) and
             hasAnyAncestor(hasTestTag("speech-profile-${speechBefore.activeId}"))
         compose.waitUntil(timeoutMillis = 10_000) {
@@ -277,6 +312,7 @@ class ProviderProfilesSmokeTest {
     }
 
     @Test fun externalReturnCentersIdleChatButPauseAndInternalNavigationDoNot() {
+        useConnectedLayout()
         usePortraitLayout()
         compose.runOnUiThread { compose.activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         if (compose.onAllNodesWithText(localizeUiText("Settings")).fetchSemanticsNodes().isNotEmpty()) {

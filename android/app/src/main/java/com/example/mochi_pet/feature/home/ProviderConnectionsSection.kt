@@ -3,6 +3,7 @@ package com.example.mochi_pet.feature.home
 import com.example.mochi_pet.core.agent.llm.ApiProtocol
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -33,6 +34,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
@@ -44,8 +48,19 @@ import com.example.mochi_pet.core.settings.ProviderSettingsSummary
 
 sealed interface ProviderProfileAction {
     class Save(val input: ProviderProfileInput) : ProviderProfileAction
+    class Connect(val input: ProviderProfileInput) : ProviderProfileAction
+    data object CancelCheck : ProviderProfileAction
+    data object Reload : ProviderProfileAction
     data class Activate(val id: String) : ProviderProfileAction
     data class Delete(val id: String) : ProviderProfileAction
+}
+
+internal enum class SettingsPart(val title: String, val description: String) {
+    SHARE("Share and import", "Choose what to share, or add trusted connections."),
+    AI("AI connections", "Save multiple providers and choose the connection Mochi uses."),
+    SPEECH("Speech and wake", "Configure recognition, reply voices, and hands-free wake."),
+    CONVERSATION("Conversation and persona", "Control conversation context and Mochi's personality."),
+    DISPLAY("Display and language", "Choose the app language and fullscreen standby behavior."),
 }
 
 private val modelScopeModels = mapOf(
@@ -55,15 +70,20 @@ private val modelScopeModels = mapOf(
 )
 
 @Composable
-internal fun SettingsPartHeading(title: String, description: String) {
+internal fun SettingsPartHeading(part: SettingsPart, expanded: Boolean, onToggle: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().testTag("settings-part-$title"),
+        modifier = Modifier.fillMaxWidth().testTag("settings-part-${part.title}")
+            .clickable(role = Role.Button, onClick = onToggle)
+            .semantics { stateDescription = localizeUiText(if (expanded) "Expanded" else "Collapsed") },
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-            Text(description, style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(part.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                Text(part.description, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(if (expanded) "−" else "+", style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -166,10 +186,12 @@ internal fun ProviderConnectionDialog(
     state: ProviderSettingsUiState,
     onDismiss: () -> Unit,
     onSave: (ProviderProfileInput) -> Unit,
+    initialPreset: ProviderPreset = ProviderPreset.OPENAI,
+    verifyBeforeSave: Boolean = false,
 ) {
     val original = profile?.settings ?: ProviderSettingsSummary()
-    var preset by remember(profile) { mutableStateOf(profile?.preset ?: ProviderPreset.OPENAI) }
-    var name by remember(profile) { mutableStateOf(profile?.name ?: ProviderPreset.OPENAI.title) }
+    var preset by remember(profile) { mutableStateOf(profile?.preset ?: initialPreset) }
+    var name by remember(profile) { mutableStateOf(profile?.name ?: initialPreset.title) }
     var endpoint by remember(profile) { mutableStateOf(profile?.settings?.endpoint ?: preset.endpoint) }
     var model by remember(profile) { mutableStateOf(original.model) }
     var version by remember(profile) { mutableStateOf(original.apiVersion) }
@@ -230,6 +252,14 @@ internal fun ProviderConnectionDialog(
                     Text("Official presets use provider APIs, not Coding Plans. Free quotas, billing, and regional availability depend on your account; endpoints remain editable.")
                 }
                 ProviderSetupGuide(preset, openGuide)
+                if (preset == ProviderPreset.MODELSCOPE) {
+                    Text("Free inference is subject to account credits, model availability and rate limits. A linked, real-name verified Alibaba Cloud account is required.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                if (verifyBeforeSave) {
+                    Text("Verification sends a fixed test with a simulated tool, uses a small amount of provider quota, and never reads your conversations or executes real Tools.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 linkError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (preset != ProviderPreset.MODELSCOPE) {
                     ProviderEndpointFields(preset, endpoint, apiProtocol, state.isSaving) { endpoint = it }
@@ -337,9 +367,11 @@ internal fun ProviderConnectionDialog(
                         ),
                     ))
                 },
-            ) { Text(if (state.isSaving) "Saving..." else "Save connection") }
+            ) { Text(if (verifyBeforeSave) {
+                if (state.isSaving) "Checking connection..." else "Verify and start"
+            } else if (state.isSaving) "Saving..." else "Save connection") }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !state.isSaving) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !state.isSaving || verifyBeforeSave) { Text("Cancel") } },
     )
 }
 

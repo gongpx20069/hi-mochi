@@ -548,11 +548,26 @@ dates or Details for historical projections. Details separates historical
 results from editing/running the current plan; deleted-plan results remain readable.
 Past-date journals lead the scrollable list, never a fake midnight task.
 
-Settings is always available from the top-right app action. If no provider is
-configured, first launch opens a guided connection screen before normal use.
+Settings is always available from the top-right app action. Without a complete
+selected AI connection, only Mochi shows a connection introduction. Calendar,
+Skills, Tools and Settings remain usable; connected users retain the existing
+Companion/Chat interface. Loading shows progress, while storage failure offers
+Retry rather than treating unreadable accounts as a fresh installation.
+New users see ModelScope recommended, its credit/rate/model limits and required
+real-name-verified Alibaba Cloud binding, plus other-provider and import actions.
+Saved but unselected connections offer Use/Edit instead of requiring registration.
+Guided additions use **Verify and start**: one synthetic tool-call request,
+at most thirty seconds, with no conversation data or actual Tool execution.
+Only success saves and activates the connection. Failure leaves an editable
+draft and safe error; Cancel or leaving Mochi cancels the pending check.
+Existing complete profiles require no startup network verification. Import opens
+Share/import; existing Settings editors retain their ordinary Save behavior.
 The Settings groups are ordered **Share/import**, **AI connections**,
 **Speech/wake**, **Conversation/persona**, **Display/language**, with visible
-section headings and descriptions. Share/import precedes every other group.
+section headings and descriptions. All start collapsed; only one group can be
+expanded at a time, and collapsed contents are not composed. Share/import
+precedes every other group. Direct destinations such as speech repair, AI repair,
+import and Daily journal expand and scroll to the relevant group.
 
 **Conversation/persona** includes a rounded **Daily journal / 每日小记** card.
 The switch defaults off; enabling first explains use of saved records, the
