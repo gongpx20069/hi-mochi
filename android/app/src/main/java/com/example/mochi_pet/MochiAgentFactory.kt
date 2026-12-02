@@ -346,6 +346,7 @@ internal fun AgentDiagnosticEvent.toLogMessage(): String = buildString {
             append(" metadata_state=").append(it.metadataState)
             append(" uncertain=").append(it.uncertain)
             append(" compactions=").append(it.compactions)
+            it.compactionReason?.let { reason -> append(" compaction_reason=").append(reason.name) }
         }
         AgentDiagnosticEventType.RUN_STARTED -> {
             append(" available_tools=")
@@ -398,6 +399,7 @@ internal fun AgentDiagnosticEvent.toLogMessage(): String = buildString {
         AgentDiagnosticEventType.RUN_CANCELLED,
         AgentDiagnosticEventType.RUN_FAILED,
         -> {
+            contextFailure?.let { append(" context_failure=").append(it.name) }
             append(" model_rounds=")
             append(modelRound)
             append(" tool_rounds=")

@@ -43,12 +43,10 @@ class OkHttpOpenAiChatClient(
                     config.model.trim()
                 },
             )
-            if (request.outputTokenLimit == null) {
+            val name = config.outputLimitField().wireName
+            if (request.outputTokenLimit == null || name == null) {
                 json.encodeToString(OpenAiChatRequest.serializer(), payload)
             } else {
-                val name = if (config.providerType != ProviderType.CUSTOM ||
-                    config.endpoint.toHttpUrlOrNull()?.host == "api.groq.com"
-                ) "max_completion_tokens" else "max_tokens"
                 JsonObject(json.encodeToJsonElement(OpenAiChatRequest.serializer(), payload).jsonObject +
                     (name to JsonPrimitive(request.outputTokenLimit))).toString()
             }

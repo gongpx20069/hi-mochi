@@ -679,8 +679,13 @@ credential is wrong. Repair opens the relevant provider settings or Android
 permissions. Raw response bodies, credentials and authorization headers are
 never retained.
 
-The **Usage and debugging** tab shows automatically detected capacity and its
-source separately from the usable input budget. Unknown limits stay unknown.
+The **Usage and debugging** tab shows automatically detected context/input
+capacity and its source, with the 90% proactive trigger and 30% post-compaction
+soft target. Unknown limits stay unknown and do not trigger proactive compaction.
+Proactive compression failure preserves the original context and does not
+terminate inference. Explicit context rejection permits one evidence-based
+inference-only recovery shared by the root task and its children. No automatic
+retry repeats completed Tools or presents successful usage as a model maximum.
 Local LLM telemetry covers up to 30 days, with earlier eviction at the record
 or storage budget. It provides reported input/output totals and per-request/
 per-ended-task averages and maxima, usage coverage and paginated request details.
@@ -692,6 +697,8 @@ tokens are subsets, never added again. No historical usage is reconstructed.
 Only numerical/technical metadata is retained locally, with no prompts, replies,
 Tool contents, audio, credentials, upload or backup. Clearing telemetry leaves
 conversations, provider settings and model capacity/calibration intact.
+Compaction results and safe failure categories are distinct from request transport
+success; invalid or ineffective summaries never appear as committed compaction.
 
 ### 3.13 Application updates
 

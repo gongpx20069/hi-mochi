@@ -1,6 +1,7 @@
 package com.example.mochi_pet.core.diagnostics
 
 import com.example.mochi_pet.core.agent.context.RequestTokenEstimator
+import com.example.mochi_pet.core.agent.context.CompactionReason
 import com.example.mochi_pet.core.agent.llm.*
 import java.security.MessageDigest
 import java.util.UUID
@@ -52,7 +53,7 @@ interface ModelTelemetrySink {
     val generation: Long
     fun request(generation: Long, record: ModelRequestRecord)
     fun task(generation: Long, record: ModelTaskRecord)
-    fun compaction(generation: Long, id: String, after: Long)
+    fun compaction(generation: Long, id: String, after: Long?, reason: CompactionReason? = null)
 }
 
 private class ModelRunScope(
@@ -88,8 +89,8 @@ suspend fun <T> ModelTelemetrySink.inRun(
     }
 }
 
-suspend fun ModelTelemetrySink.compactionCommitted(id: String, after: Long) {
-    compaction(currentCoroutineContext()[ModelRunScope]?.generation ?: generation, id, after)
+suspend fun ModelTelemetrySink.compactionFinished(id: String, generation: Long, after: Long? = null, reason: CompactionReason? = null) {
+    compaction(currentCoroutineContext()[ModelRunScope]?.generation ?: generation, id, after, reason)
 }
 
 class TelemetryChatClient(

@@ -1,6 +1,7 @@
 package com.example.mochi_pet.core.diagnostics
 
 import android.database.sqlite.SQLiteException
+import com.example.mochi_pet.core.agent.context.CompactionReason
 import androidx.room.withTransaction
 import com.example.mochi_pet.core.database.*
 import java.util.concurrent.atomic.AtomicLong
@@ -22,6 +23,7 @@ data class TelemetryRecord(
     val cached: Long?, val reasoning: Long?, val estimatedInput: Long?, val inputBudget: Long?,
     val capacitySource: String, val uncertain: Boolean, val attempt: Int,
     val before: Long?, val after: Long?, val status: String, val httpStatus: Int?, val errorCode: String?,
+    val compactionOutcome: String? = null, val compactionReason: String? = null,
 )
 
 data class TokenStatistics(
@@ -89,7 +91,13 @@ class ModelTelemetryRepository(
         dao.insert(TelemetryTaskEntity(record.id, record.identity, record.startedAt, record.endedAt, record.requests))
     }
 
-    override fun compaction(generation: Long, id: String, after: Long) = enqueue(generation) { dao.compacted(id, after) }
+    override fun compaction(generation: Long, id: String, after: Long?, reason: CompactionReason?) = enqueue(generation) {
+        dao.compacted(id, after, when (reason) {
+            null -> "committed"
+            CompactionReason.CANCELLED -> "cancelled"
+            else -> "failed"
+        }, reason?.name?.lowercase(java.util.Locale.ROOT))
+    }
 
     private fun enqueue(generation: Long, action: suspend () -> Unit) {
         synchronized(submission) {
@@ -139,7 +147,8 @@ class ModelTelemetryRepository(
                     usage.firstAt, storageBytes(), records.take(PAGE_SIZE).map {
                         TelemetryRecord(it.id, it.rootId, it.actor, it.purpose, it.startedAt, it.durationMillis,
                             it.input, it.output, it.cached, it.reasoning, it.estimatedInput, it.inputBudget,
-                            it.capacitySource, it.uncertain, it.attempt, it.before, it.after, it.status, it.httpStatus, it.errorCode)
+                            it.capacitySource, it.uncertain, it.attempt, it.before, it.after, it.status, it.httpStatus, it.errorCode,
+                            it.compactionOutcome, it.compactionReason)
                     }, records.size > PAGE_SIZE,
                 )
             }

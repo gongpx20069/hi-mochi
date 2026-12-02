@@ -112,6 +112,10 @@ Main, scheduled and child runs use
 [automatic context management](AGENT_CONTEXT_MANAGEMENT.md): exact-connection
 capacity metadata, lazy single-encoding estimation, usage calibration and
 transactional trajectory compaction. Fixed instructions/history stay intact.
+Known capacity uses a 90% proactive trigger and 30% soft target; unknown capacity
+does not trigger proactive compression. An invalid proactive summary preserves
+the original request instead of stopping inference. Root-owned context state,
+independent of telemetry, shares one rejection recovery with all child runs.
 Typed context failures in a child return an error with available partial evidence;
 they do not automatically restart the child or replay completed Tools.
 
@@ -479,7 +483,9 @@ The client uses non-streaming requests and OkHttp's default transparent gzip
 negotiation/decompression. Its derived clients share the base connection pool.
 There is no custom response-compression switch, forced HTTP/1.1/IPv4 route,
 streaming fallback or generic application retry. Typed context overflow can
-retry inference once after safe compaction, never Tool execution. These defaults do not guarantee that
+retry inference once per root task after validated compaction, never Tool execution.
+Output token fields come from the shared typed endpoint/protocol capability
+resolver, not independently from a connection's preset label. These defaults do not guarantee that
 a provider compresses a particular response.
 
 The opt-in, test-only transport diagnostic measures encoding before OkHttp's

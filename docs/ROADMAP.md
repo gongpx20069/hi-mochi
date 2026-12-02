@@ -95,7 +95,7 @@ or verification in earlier phases.
   chat/result links without automatic retries.
 - [x] Limit configuration checks to saved LLM/speech providers, with bounded
   requests, explicit partial speech verification, safe error details and repair advice.
-- [x] Add bounded local 30-day LLM telemetry, detected input budgets, independent
+- [x] Add bounded local 30-day LLM telemetry, detected input capacities, independent
   usage coverage, task/request aggregates, request filters and confirmed clearing.
 - [x] Distinguish tested, configured-only, disabled and failed checks, with
   direct repair paths and safe localized errors.

@@ -37,6 +37,7 @@ Preserve these boundaries:
 | Run context | Separate fixed input, summary, and complete trajectory blocks | `AgentOrchestrator` |
 | Request lifecycle | Estimate, compact when needed, then send; parse usage and typed overflow errors | Agent loop and existing LLM adapters |
 | Capacity/calibration | Non-secret, bounded metadata and numeric calibration cache | Core repository interfaces and DataStore implementation |
+| Root recovery | One atomic recovery claim and shared provider observations across Main and children | Orchestrator-owned `ContextRunScope`, independent of telemetry |
 | Child completion | Convert context-management failures into error envelopes with bounded partial evidence | `SerialSubagentCoordinator` and `DelegateAgentTool` |
 | Dependency | JTokkit with one packaged encoding and one lazy instance | Existing Android app module |
 
@@ -82,8 +83,8 @@ user configuration. Validate response size, numeric fields, and schema before an
 atomic cache replacement. Missing fields are unknown, not zero or guessed values.
 
 Parent and child runs share a capacity snapshot. A background refresh cannot
-increase a running task's budget. A clearly reported lower provider limit can
-tighten that run's effective limit and be retained for later runs. Configuration
+increase a running task's capacity. A clearly reported lower provider limit can
+tighten that root run's effective limit and be retained for later runs. Configuration
 changes invalidate applicable cached observations; cancelled or stale callbacks
 cannot publish results for a replacement connection.
 
@@ -97,9 +98,9 @@ ModelScope listing do not provide usable capacity fields. There is no assumption
 that every connection can discover an exact maximum.
 
 Provider-reported input/context limits supersede catalog hints. A catalog
-estimate alone cannot reject mandatory fixed input: that request uses the
-unknown-capacity policy until the serving endpoint provides stronger evidence.
-Actual provider constraints, once learned, only tighten within a run.
+estimate is not a local rejection gate. Mandatory input is never discarded or
+blocked solely by an estimate. Actual provider constraints, once learned, only
+tighten within a root run.
 
 ## 4. Single-encoding estimation and performance
 
@@ -168,35 +169,65 @@ Model/version, endpoint, protocol, and encoding changes invalidate applicability
 Main and children may contribute eligible samples to the same bucket, but their
 contexts and occupied-token totals never merge.
 
+Independently keep one largest comparable successful raw input estimate per
+connection identity (`maxSuccessRaw`), with its observation timestamp. This is
+not the calibration's eight-ratio buffer and not a model capacity. Only successful
+ordinary inference with non-opaque text/Tool estimates contributes; summary calls
+and uncertain multimodal requests do not. Usage can be missing: success establishes
+acceptance of that request, not its actual token count.
+
+The maximum updates immediately in root/repository memory. A larger value or an
+expired observation replaces it; smaller samples do not overwrite it. It expires
+after 30 days, and endpoint/model/protocol/credential configuration changes use
+different identities. The estimator version is part of the cache key contract.
+Convert the raw maximum with the current decision's calibration when selecting a
+recovery target. If that value is not smaller than the failed request, do not use
+it; one maximum cannot reconstruct the largest smaller historical sample.
+No telemetry query or successful-request history list is needed.
+
 ## 6. Budget policies
 
-For applicable known limits:
+Let `W` be the context window, `I` the independent input limit, `E` the complete
+calibrated request estimate, and `H` the eligible complete old trajectory.
+Unknown constraints are omitted:
 
 ```text
-B = min(input limit, context window - requested output reserve) - safety reserve
-T = floor(0.90 * B)
-preferred post-compaction size = floor(0.60 * B)
+K = {known W, known I}
+C = min(K) if K is nonempty; otherwise unknown
+A = ceil(0.90 * C)
+G = floor(0.30 * C)
+
+send directly if C is unknown, H is empty, E < A,
+                 or no new completed Tool results exist since the last attempt
+otherwise attempt proactive compaction once
 ```
 
-Use only defined constraints. Output reserve includes reasoning according to the
-selected model/protocol and agrees with the actual supported request parameter.
-Do not subtract the model's maximum possible output when the request reserves
-less. Unsupported output parameters must not be sent speculatively.
+For `C = 8192`, `A = 7373` and `G = 2457`. These apply to the complete request,
+not only its replaceable history. The 30% value is a soft target, not a required
+compression ratio or a model limit. No fixed output reserve or extra capacity
+margin is subtracted; ordinary inference does not acquire a speculative output
+ceiling. Unknown capacity never triggers a fabricated trajectory threshold.
 
-Estimator uncertainty and output reservation are separate concerns. Avoid
-accidentally applying the same safety allowance multiple times. A non-positive
-budget or fixed mandatory input exceeding an applicable hard budget is explicit
-failure, not permission to discard user instructions or historical input.
+Let `E'` be the rebuilt candidate estimate. Accept a proactive candidate only if
+schema/references validate, protected content is unchanged, and:
 
-For unknown capacity, use an internal soft trajectory-growth allowance of 8192
-estimated/calibrated tokens. This is not a fabricated model context window and
-does not make existing fixed input invalid. Summarize older completed trajectory
-when it grows beyond that allowance. If protected content prevents the soft
-target, do not loop or reject solely on the invented allowance; a request can
-proceed without a claimed capacity guarantee.
+```text
+E - E' >= max(1, ceil(0.05 * E))
+```
 
-Neither mode counts only trajectory when evaluating an actual known full-request
-limit. Token quantities remain labelled as measured, estimated, or unknown.
+Prefer `E' <= G`, but do not reject useful compression solely for missing 30%
+or remaining above 90%. Generation, validation, size or attempt-limit failures
+leave the original context intact and inference proceeds. Cancellation propagates
+immediately instead of sending a request. Calibration is stable during each
+original/candidate/retry decision; successful inference can update it afterward.
+
+Output fields are resolved by one shared set of endpoint/protocol capability rules:
+`NONE`, `MAX_TOKENS`, `MAX_COMPLETION_TOKENS`, or `MAX_OUTPUT_TOKENS`.
+The metadata resolver and transport consume the same typed result. Custom
+configuration of an official OpenAI Chat endpoint uses `max_completion_tokens`,
+not `max_tokens`; unrecognized endpoints omit unconfirmed output fields.
+Recognized Responses connections use `max_output_tokens`. Capability support
+does not imply that ordinary inference sets a limit.
 
 ## 7. Run context and compaction transaction
 
@@ -227,26 +258,37 @@ Build a candidate without changing the live context:
 1. Select complete old blocks and the previous summary.
 2. Generate and validate a replacement summary.
 3. Rebuild and re-estimate the complete outgoing request.
-4. Commit the replacement atomically only after it fits and frees useful space.
+4. Commit the replacement atomically only after it frees useful space and,
+   for rejection recovery, meets the explicit retry target.
 
-Prefer the 60% target. For known budgets, require at least a 5%-of-B reduction
-and return below T; never force the target by changing fixed input. Preserve the
-original context if generation, validation, cancellation, or budget checks fail.
+Before calling a summarizer, estimate immutable protected input plus mandatory
+retained blocks. If this lower bound exceeds a recovery target, skip the
+impossible attempt. Exceeding a proactive 30% target is not an error. A lower
+bound does not prove that a semantically sufficient summary will fit; the actual
+candidate must still be rebuilt and checked. Selection reserves an estimated
+1,000 tokens for the desired summary, not a guaranteed summary length.
 
 If summarization input is too large, process bounded groups with rolling
 summaries. An individually large textual result can be divided into attributed
 fragments for summarization, but the live context replacement remains a complete
 execution block. Never silently keep only its beginning and imply full coverage.
 
-Default limits are eight compaction events per Agent run and three summary
-requests per event, including any validation repair. Reaching a bound is a typed
-failure with available partial evidence. Compaction never resets those limits,
+Limits are eight compaction events per Agent run and three summary requests
+per event, including at most one validation repair for the entire event.
+Reaching a bound abandons proactive optimization; recovery returns a typed failure
+with partial evidence. Summary requests never recursively enter overflow recovery.
+Compaction never resets those limits,
 the existing 100 Tool rounds, or the two-delegation parent budget.
 
 A single enclosing JSON Markdown fence may be removed before the same strict
 schema/reference validation. A malformed result gets at most one repair per
-fragment, still within the three-request event bound. Repair resends the original
+event, still within the three-request bound. Repair resends the original
 evidence with fixed schema guidance, not the invalid generated payload.
+The summary transport uses a supported output ceiling of at most 2,048 tokens
+and any smaller reported output limit. Its input batching respects independent
+input capacity and the known window minus that explicitly requested ceiling.
+Unknown summary capacity uses a local 32,768-token batching bound, not a discovered
+model limit. Known batching is capped at 65,536 tokens.
 
 ## 8. Provider rejection, protocol continuity, and children
 
@@ -255,11 +297,28 @@ output-limit, rate-limit/TPM, quota, network, and generic invalid-request errors
 Only parse known provider error structures or narrowly verified messages;
 arbitrary external text cannot redefine capacity.
 
-Allow one context-overflow recovery per ordinary inference step. Tighten any
-explicitly reported applicable limit, compact eligible trajectory, rebuild the
-request, and retry inference only. With no trustworthy numeric limit, attempt a
-bounded reduction without inventing one. If nothing can be reduced or the retry
-fails, finish explicitly. Generic network errors do not acquire a replay policy.
+Allow one context-overflow recovery per root task, shared atomically by Main and
+all descendants, even when telemetry is absent. Tighten explicitly reported `W`
+and `I` separately; never parse used-token counts as declared limits.
+
+Let `F` be the failed request's calibrated local input estimate, `C_error` the
+smaller applicable limit explicitly declared in that error, and `P` the current
+calibrated successful maximum only when it is positive, comparable and below `F`:
+
+```text
+T0 = floor(min(0.90 * C_error, 0.80 * F))   if C_error exists
+   = floor(min(P, 0.80 * F))              otherwise if P exists
+   = floor(0.70 * F)                      otherwise
+T = min(T0, applicable smaller provider-reported W/I)
+```
+
+Catalog hints do not become trusted constraints through a generic rejection.
+The 80%/70% parameters are recovery heuristics, not discovered model capacity.
+Recovery does not impose the proactive 30% target. If eligible history exists,
+produce one bounded candidate, rebuild the full request, and resend inference
+only when `E' <= T`. A second rejection or impossible/invalid candidate finishes
+explicitly. Do not persist `F`, `P`, or `T` as model limits, probe deliberately,
+or replay Tools. Generic network errors do not acquire a retry policy.
 
 Preserve existing Responses reasoning and Tool-call associations in retained
 blocks. Never slice encrypted reasoning, estimate it from ciphertext length,
@@ -283,8 +342,13 @@ and is never converted into a recoverable partial-result envelope.
 
 ## 9. Persistence, UX, and privacy
 
-Use a bounded non-secret DataStore cache for model limits, source timestamps, and
-numeric calibration. Scope it to the relevant connection generation; deletion
+Use a bounded non-secret DataStore cache for model limits, source timestamps,
+numeric calibration and one successful raw maximum. Root snapshots read the
+in-memory cache after its initial load. Updates replace immutable memory state
+and signal one conflated writer on the existing application scope; inference
+does not await disk writes. A process death may lose the latest observation,
+not user data. Report storage failures safely without failing model responses.
+Scope it to the relevant connection generation; deletion
 and incompatible edits invalidate applicability. Exclude derived caches from
 Provider sharing and avoid plaintext endpoint/credential material in diagnostics.
 Capacity/calibration require no Room schema change or cross-store transaction.
@@ -301,6 +365,12 @@ requires no new prompt, switch, or token-limit field. Diagnostic events include
 capacity source/freshness, unknown capacity, estimate confidence, actual usage,
 and compaction counts. Errors distinguish oversized mandatory input, inability
 to summarize, and provider rejection without telling users to enter token counts.
+Safe compaction classifications distinguish invalid JSON, schema, references,
+insufficient reduction, unreachable targets, summary request failure, attempt
+limits and cancellation. Telemetry schema 2 persists outcome/reason separately
+from transport status; a successful model response is not proof of committed
+compaction. Preflight failures without model requests emit diagnostic events,
+not fictional request rows. Reasons contain no model-generated error text.
 
 Diagnostics contain only bounded counters, timing, actor, estimate/source class,
 and safe error reasons. Prompts, Tool arguments/results, secrets, full endpoints,

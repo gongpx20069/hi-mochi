@@ -9,6 +9,7 @@ import com.example.mochi_pet.core.database.TelemetryDatabase
 import com.example.mochi_pet.core.database.TelemetryRequestEntity
 import java.io.File
 import kotlinx.coroutines.*
+import kotlinx.serialization.json.*
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -163,6 +164,45 @@ class ModelTelemetryRepositoryTest {
         val empty = repository.snapshot(null, now)
         assertEquals(0L, empty.requests)
         assertTrue(empty.bytes < snapshot.bytes / 10)
+    }
+
+    @Test fun `schema one migrates in place and preserves usage while adding compaction outcomes`() = runBlocking {
+        job.cancelAndJoin()
+        database.close()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase(file.absolutePath)
+        val schema = checkNotNull(javaClass.classLoader!!.getResourceAsStream(
+            "com.example.mochi_pet.core.database.TelemetryDatabase/1.json")).use {
+            Json.parseToJsonElement(it.bufferedReader().readText()).jsonObject.getValue("database").jsonObject
+        }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            schema.getValue("entities").jsonArray.forEach { element ->
+                val entity = element.jsonObject
+                val table = entity.getValue("tableName").jsonPrimitive.content
+                old.execSQL(entity.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                entity["indices"]?.jsonArray?.forEach {
+                    old.execSQL(it.jsonObject.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                }
+            }
+            schema.getValue("setupQueries").jsonArray.forEach { old.execSQL(it.jsonPrimitive.content) }
+            old.execSQL("""INSERT INTO model_requests
+                (id, identity, actor, purpose, startedAt, durationMillis, input, output, capacitySource, uncertain, attempt, status, compactionId)
+                VALUES ('legacy', 'profile', 'main', 'COMPACTION', ${now - 10}, 20, 100, 10, 'unknown', 0, 0, 'success', 'compact')""")
+            old.version = 1
+        }
+        database = TelemetryDatabase.create(context)
+        job = SupervisorJob()
+        repository = ModelTelemetryRepository(database, CoroutineScope(job + Dispatchers.IO), { errors += it }, { now })
+        val migrated = repository.snapshot("profile", now)
+        assertEquals(100L, migrated.requestInput.total)
+        assertNull(migrated.records.single().compactionOutcome)
+        repository.compaction(repository.generation, "compact", null,
+            com.example.mochi_pet.core.agent.context.CompactionReason.INVALID_REFERENCE)
+        val failed = repository.snapshot("profile", now, failures = true).records.single()
+        assertEquals("success", failed.status)
+        assertEquals("failed", failed.compactionOutcome)
+        assertEquals("invalid_reference", failed.compactionReason)
+        assertTrue(errors.isEmpty())
     }
 
     private fun record(id: String, root: String?, input: Long?, output: Long?) = ModelRequestRecord(

@@ -215,7 +215,7 @@ class TaskCenterUiTest {
     @Test fun `telemetry prototype keeps budget details behind action and totals side by side`() {
         val state = TaskCenterUiState(diagnosticsPage = true, telemetry = DiagnosticsTelemetryState(
             context = ContextSnapshot(limits = ModelLimits(context = 128000, source = "catalog"),
-                outputParameterSupported = true),
+                outputLimitField = com.example.mochi_pet.core.agent.llm.OutputLimitField.MAX_COMPLETION_TOKENS),
             snapshot = TelemetrySnapshot(requests = 12, tasks = 2,
                 requestInput = TokenStatistics(11, 14460000, 6025.0, 94000),
                 requestOutput = TokenStatistics(10, 723000, 301.3, 8200),

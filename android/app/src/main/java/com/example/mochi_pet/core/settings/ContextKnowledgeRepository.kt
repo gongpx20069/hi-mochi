@@ -8,14 +8,15 @@ import com.example.mochi_pet.core.agent.context.ContextKnowledge
 import com.example.mochi_pet.core.agent.context.ContextSnapshot
 import com.example.mochi_pet.core.agent.context.ModelLimits
 import com.example.mochi_pet.core.agent.context.UsageCalibration
-import com.example.mochi_pet.core.agent.llm.ApiProtocol
+import com.example.mochi_pet.core.agent.llm.catalogProvider
+import com.example.mochi_pet.core.agent.llm.outputLimitField
 import com.example.mochi_pet.core.agent.llm.OpenAiProviderConfig
-import com.example.mochi_pet.core.agent.llm.ProviderType
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,10 +51,26 @@ class ContextKnowledgeRepository(
 ) : ContextKnowledge {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val gate = Mutex()
+    private val stateGate = Mutex()
+    private var cached: State? = null
+    private val dirty = Channel<Unit>(Channel.CONFLATED)
     private val refreshing = mutableSetOf<String>()
     private var bundled: Map<String, ModelLimits>? = null
     private val http = client.newBuilder().callTimeout(10, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).build()
+
+    init {
+        scope.launch(Dispatchers.IO) {
+            for (ignored in dirty) {
+                val state = stateGate.withLock { cached } ?: continue
+                try {
+                    store.edit { it[KEY] = json.encodeToString(State.serializer(), state) }
+                } catch (error: IOException) {
+                    report("Context metadata cache write failed: ${error.javaClass.simpleName}")
+                }
+            }
+        }
+    }
 
     override suspend fun snapshot(provider: OpenAiProviderConfig): ContextSnapshot = readSnapshot(provider, true)
     override suspend fun cachedSnapshot(provider: OpenAiProviderConfig): ContextSnapshot = readSnapshot(provider, false)
@@ -64,7 +81,7 @@ class ContextKnowledgeRepository(
             val identity = provider.contextIdentity
             val providerId = catalogProvider(provider)
             val catalogKey = providerId?.let { "$it/${provider.model.trim()}" }
-            val state = read()
+            val state = stateGate.withLock { cached ?: read().also { cached = it } }
             val entry = identity?.let { state.connections[it] }
             val local = gate.withLock {
                 bundled ?: json.decodeFromString<Map<String, ModelLimits>>(bundledCatalog())
@@ -77,13 +94,14 @@ class ContextKnowledgeRepository(
             } else catalogLimits.tighten(reported)
             val result = ContextSnapshot(
                 identity, limits, entry?.calibration ?: UsageCalibration(),
-                provider.apiProtocol == ApiProtocol.RESPONSES || providerId != null,
+                provider.outputLimitField(),
                 when {
                     entry?.refreshFailed == true -> "refresh-failed"
                     entry != null && entry.refreshedAt > 0 && clock() - entry.refreshedAt < DAY_MS -> "fresh"
                     limits.source != "unknown" -> "stale"
                     else -> "unknown"
                 },
+                entry?.takeIf { clock() - it.successAt in 0..MAX_SUCCESS_AGE }?.maxSuccessRaw ?: 0,
             )
             if (refreshAllowed && providerId != null && identity != null &&
                 clock() - (entry?.attemptedAt ?: 0) >= DAY_MS
@@ -98,6 +116,17 @@ class ContextKnowledgeRepository(
             val old = state.connections[identity] ?: Entry()
             state.copy(connections = state.connections + (identity to old.copy(
                 calibration = old.calibration.observe(raw, actual), touchedAt = clock(),
+            )))
+        }
+    }
+
+    override suspend fun successful(identity: String?, raw: Long) {
+        if (identity == null || raw !in 1..16_777_216) return
+        update { state ->
+            val old = state.connections[identity] ?: Entry()
+            val previous = old.takeIf { clock() - it.successAt in 0..MAX_SUCCESS_AGE }?.maxSuccessRaw ?: 0
+            if (raw <= previous) state else state.copy(connections = state.connections + (identity to old.copy(
+                maxSuccessRaw = raw, successAt = clock(), touchedAt = clock(),
             )))
         }
     }
@@ -225,6 +254,7 @@ class ContextKnowledgeRepository(
                 it.limits.validated()
                 require(it.calibration.ratios.size <= 8 &&
                     it.calibration.ratios.all { ratio -> ratio.isFinite() && ratio > 0 && ratio <= 8192 })
+                require(it.maxSuccessRaw in 0..16_777_216 && it.successAt >= 0)
             }
         }
     } catch (error: IllegalArgumentException) {
@@ -234,18 +264,23 @@ class ContextKnowledgeRepository(
 
     private suspend fun update(transform: (State) -> State) {
         currentCoroutineContext().ensureActive()
-        try {
-            store.edit { preferences ->
-                currentCoroutineContext().ensureActive()
-                val next = transform(decode(preferences[KEY]))
-                preferences[KEY] = json.encodeToString(State.serializer(), next.copy(
+        withContext(Dispatchers.IO) {
+            stateGate.withLock {
+                val previous = cached ?: read()
+                val next = transform(previous)
+                if (next == previous) {
+                    cached = previous
+                    return@withLock
+                }
+                cached = next.copy(
                     connections = next.connections.entries.sortedByDescending { it.value.touchedAt }
                         .take(64).associate { it.toPair() },
                     catalog = next.catalog.entries.toList().takeLast(256).associate { it.toPair() },
-                ))
+                )
+                if (dirty.trySend(Unit).isFailure) {
+                    report("Context metadata persistence is unavailable")
+                }
             }
-        } catch (error: IOException) {
-            report("Context metadata cache write failed: ${error.javaClass.simpleName}")
         }
     }
 
@@ -260,35 +295,17 @@ class ContextKnowledgeRepository(
         val touchedAt: Long = 0,
         val attemptedAt: Long = 0,
         val refreshFailed: Boolean = false,
+        val maxSuccessRaw: Long = 0,
+        val successAt: Long = 0,
     )
 
     companion object {
         private val KEY = stringPreferencesKey("context.o200k.v1")
         private const val DAY_MS = 86_400_000L
         private const val MAX_METADATA_BYTES = 2L * 1024 * 1024
+        private const val MAX_SUCCESS_AGE = 30L * DAY_MS
 
-        fun catalogProvider(provider: OpenAiProviderConfig): String? {
-            if (provider.providerType == ProviderType.AZURE_OPENAI) return null
-            val url = provider.endpoint.trimEnd('/').toHttpUrlOrNull() ?: return null
-            if (url.scheme != "https" || url.port != 443 || url.query != null ||
-                url.fragment != null || url.username.isNotEmpty() || url.password.isNotEmpty()
-            ) return null
-            val path = url.encodedPath.trimEnd('/').removeSuffix("/chat/completions").removeSuffix("/responses")
-            return when ("${url.host}$path") {
-                "api.openai.com/v1" -> "openai"
-                "api.groq.com/openai/v1" -> "groq"
-                "api-inference.modelscope.cn/v1" -> "modelscope"
-                "api.deepseek.com", "api.deepseek.com/v1" -> "deepseek"
-                "api.moonshot.cn/v1" -> "moonshotai-cn"
-                "api.moonshot.ai/v1" -> "moonshotai"
-                "open.bigmodel.cn/api/paas/v4" -> "zhipuai"
-                "api.z.ai/api/paas/v4" -> "zai"
-                "api.minimax.cn/v1" -> "minimax-cn"
-                "api.minimax.io/v1" -> "minimax"
-                "openrouter.ai/api/v1" -> "openrouter"
-                else -> null
-            }
-        }
+        fun catalogProvider(provider: OpenAiProviderConfig): String? = provider.catalogProvider()
 
         private fun JsonObject.number(name: String): Long? {
             val value = get(name) ?: return null

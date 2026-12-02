@@ -108,7 +108,7 @@ private fun TelemetryPanel(
         item {
             TelemetryCard(color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Estimated usable input budget", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                    Text("Estimated input capacity", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                     Text(capacitySource(context?.limits?.source), Modifier.weight(0.7f),
                         style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End,
                         color = MaterialTheme.colorScheme.secondary)
@@ -190,12 +190,12 @@ private fun TelemetryPanel(
     if (budgetDetails) DiagnosticDialog("How is the budget calculated?", { budgetDetails = false }) {
         DiagnosticLine("Context window", tokenNumber(context?.limits?.context))
         DiagnosticLine("Independent input limit", tokenNumber(context?.limits?.input))
-        DiagnosticLine("Reserved output", tokenNumber(budget?.output))
-        DiagnosticLine("Estimated usable input budget", tokenNumber(budget?.input))
+        DiagnosticLine("Estimated input capacity", tokenNumber(budget?.input))
         DiagnosticLine("Compaction trigger", tokenNumber(budget?.trigger))
+        DiagnosticLine("Post-compaction soft target", tokenNumber(budget?.target))
         DiagnosticLine("Capacity source", capacitySource(context?.limits?.source))
         DiagnosticLine("Metadata freshness", context?.metadataState ?: "unknown")
-        Text("The input budget subtracts reserved output and a safety margin from detected limits. Unknown capacity stays unknown; 8,192 trajectory tokens are not a model limit.",
+        Text("Input capacity is the smaller known context window or independent input limit. Compaction starts at 90%, with a 30% soft target. Unknown capacity does not trigger proactive compaction. These are estimates, not provider guarantees.",
             style = MaterialTheme.typography.bodySmall)
     }
     if (clear) AlertDialog(
@@ -210,12 +210,14 @@ private fun TelemetryPanel(
             DiagnosticLine("Root task", record.rootId ?: "—")
             DiagnosticLine("Purpose", requestLabel(record))
             DiagnosticLine("Request status", requestStatus(record))
+            record.compactionOutcome?.let { DiagnosticLine("Compaction outcome", it) }
+            record.compactionReason?.let { DiagnosticLine("Compaction reason", it) }
             DiagnosticLine("Duration", "${record.durationMillis} ms")
             TokenLine("Reported usage", record.input, record.output)
             DiagnosticLine("Cached input subset", tokenNumber(record.cached))
             DiagnosticLine("Reasoning output subset", tokenNumber(record.reasoning))
             DiagnosticLine("Estimated input", tokenNumber(record.estimatedInput))
-            DiagnosticLine("Input budget at request", tokenNumber(record.inputBudget))
+            DiagnosticLine("Input capacity at request", tokenNumber(record.inputBudget))
             DiagnosticLine("Capacity source", record.capacitySource)
             if (record.uncertain) Text("Image or opaque content makes this estimate uncertain.")
             DiagnosticLine("Retry attempt", record.attempt.toString())
@@ -304,7 +306,7 @@ private fun MetricRow(label: String, input: String, output: String, header: Bool
 @Composable
 private fun RequestRow(record: TelemetryRecord, onClick: () -> Unit) {
     val color = when {
-        record.status != "success" -> MaterialTheme.colorScheme.error
+        record.status != "success" || record.compactionOutcome == "failed" -> MaterialTheme.colorScheme.error
         record.purpose == "COMPACTION" && record.after == null -> MaterialTheme.colorScheme.onSurfaceVariant
         else -> Color(0xFF9BD8C6)
     }
@@ -394,7 +396,8 @@ private fun requestLabel(record: TelemetryRecord): String = when (record.purpose
 }
 
 private fun requestStatus(record: TelemetryRecord): String =
-    if (record.purpose == "COMPACTION" && record.status == "success" && record.after == null) {
+    if (record.compactionReason != null) record.compactionReason
+    else if (record.purpose == "COMPACTION" && record.status == "success" && record.after == null) {
         "Response received · summary not committed"
     } else record.errorCode ?: record.status
 

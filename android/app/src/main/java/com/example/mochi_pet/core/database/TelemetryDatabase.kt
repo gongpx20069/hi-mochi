@@ -2,6 +2,7 @@ package com.example.mochi_pet.core.database
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import java.io.File
 
@@ -29,6 +30,8 @@ data class TelemetryRequestEntity(
     val status: String,
     val httpStatus: Int?,
     val errorCode: String?,
+    val compactionOutcome: String? = null,
+    val compactionReason: String? = null,
 )
 
 @Entity(tableName = "model_tasks", indices = [Index("startedAt")])
@@ -66,8 +69,8 @@ interface TelemetryDao {
     suspend fun insert(request: TelemetryRequestEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(task: TelemetryTaskEntity)
-    @Query("UPDATE model_requests SET `after` = :after WHERE compactionId = :id")
-    suspend fun compacted(id: String, after: Long)
+    @Query("UPDATE model_requests SET `after` = :after, compactionOutcome = :outcome, compactionReason = :reason WHERE compactionId = :id")
+    suspend fun compacted(id: String, after: Long?, outcome: String, reason: String?)
     @Query("DELETE FROM model_requests WHERE startedAt < :cutoff")
     suspend fun expireRequests(cutoff: Long)
     @Query("DELETE FROM model_tasks WHERE startedAt < :cutoff")
@@ -116,21 +119,28 @@ interface TelemetryDao {
             OR (:source = 'main' AND actor = 'main' AND purpose != 'COMPACTION')
             OR (:source = 'subagent' AND actor = 'subagent' AND purpose != 'COMPACTION')
             OR (:source = 'diagnostic' AND purpose = 'DIAGNOSTIC'))
-        AND (:failures = 0 OR status != 'success')
+        AND (:failures = 0 OR status != 'success' OR compactionOutcome IN ('failed', 'cancelled'))
         ORDER BY startedAt DESC, id DESC LIMIT :limit OFFSET :offset
     """)
     suspend fun recent(identity: String?, cutoff: Long, asOf: Long, source: String, failures: Boolean, offset: Int, limit: Int): List<TelemetryRequestEntity>
 }
 
-@Database(entities = [TelemetryRequestEntity::class, TelemetryTaskEntity::class], version = 1, exportSchema = true)
+@Database(entities = [TelemetryRequestEntity::class, TelemetryTaskEntity::class], version = 2, exportSchema = true)
 abstract class TelemetryDatabase : RoomDatabase() {
     abstract fun telemetryDao(): TelemetryDao
 
     companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE model_requests ADD COLUMN compactionOutcome TEXT")
+                db.execSQL("ALTER TABLE model_requests ADD COLUMN compactionReason TEXT")
+            }
+        }
+
         fun create(context: Context): TelemetryDatabase = Room.databaseBuilder(
             context.applicationContext, TelemetryDatabase::class.java,
             File(context.noBackupFilesDir, "provider-telemetry.db").absolutePath,
-        ).setJournalMode(JournalMode.TRUNCATE).addCallback(object : Callback() {
+        ).addMigrations(MIGRATION_1_2).setJournalMode(JournalMode.TRUNCATE).addCallback(object : Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {
                 val mode = db.query("PRAGMA auto_vacuum").use { it.moveToFirst(); it.getInt(0) }
                 if (mode != 1) {

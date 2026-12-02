@@ -30,12 +30,13 @@ class ContextManagementTest {
         assertEquals(22_000L, UsageCalibration().predict(10_000))
     }
 
-    @Test fun `context and input limits remain distinct from output allowance`() {
+    @Test fun `capacity uses known input constraints with exact ninety thirty thresholds`() {
         val snapshot = ContextSnapshot(limits = ModelLimits(128_000, 100_000, 64_000),
-            outputParameterSupported = true)
+            outputLimitField = OutputLimitField.MAX_COMPLETION_TOKENS)
         val budget = ContextBudget.from(snapshot)
-        assertEquals(8192, budget.output)
-        assertEquals(97_000L, budget.input)
+        assertEquals(100_000L, budget.input)
+        assertEquals(7373L, ContextBudget(8192).trigger)
+        assertEquals(2457L, ContextBudget(8192).target)
         assertNull(ContextBudget.from(ContextSnapshot()).input)
     }
 
@@ -55,7 +56,7 @@ class ContextManagementTest {
         assertTrue(calls > initialCalls)
     }
 
-    @Test fun `unknown capacity compacts trajectory without rewriting fixed history`() = runBlocking {
+    @Test fun `known capacity compacts trajectory without rewriting fixed history`() = runBlocking {
         val context = context()
         val original = context.fixed
         val requests = mutableListOf<OpenAiChatRequest>()
@@ -72,14 +73,19 @@ class ContextManagementTest {
         assertTrue(requests.all { it.tools.isEmpty() })
     }
 
-    @Test fun `invalid summary leaves the original context intact`() = runBlocking {
+    @Test fun `invalid proactive summary leaves original context intact and inference proceeds`() = runBlocking {
         val context = context()
         val before = context.messages()
-        val failure = assertThrows(AgentContextException::class.java) {
-            runBlocking { session(client { response("""{"findings":["invented"],"references":["not-a-real-call"]}""") })
-                .complete(context, emptyList()) }
-        }
-        assertEquals(ContextFailure.COMPACTION_FAILED, failure.reason)
+        var inference = 0
+        val requests = mutableListOf<OpenAiChatRequest>()
+        val session = session(client {
+            requests += it
+            if (isSummary(it)) response("""{"findings":["invented"],"references":["not-a-real-call"]}""")
+            else { inference++; response("done") }
+        })
+        repeat(2) { session.complete(context, emptyList()) }
+        assertEquals(2, inference)
+        assertEquals(2, requests.count(::isSummary))
         assertEquals(before, context.messages())
         assertNull(context.summary)
     }
@@ -129,7 +135,7 @@ class ContextManagementTest {
                 if (normal == 1) throw ProviderContextLimitException()
                 response("""{"reply":"done"}""")
             }
-        }, softBudget = Long.MAX_VALUE)
+        }, snapshot = ContextSnapshot())
         session.complete(context, emptyList(), image)
         assertEquals(2, normal)
         assertEquals(1, summaries)
@@ -142,25 +148,20 @@ class ContextManagementTest {
                 session(client { request ->
                     if (isSummary(request)) response(summary)
                     else { normal++; throw ProviderContextLimitException() }
-                }, softBudget = Long.MAX_VALUE).complete(context(), emptyList())
+                }, snapshot = ContextSnapshot()).complete(context(), emptyList())
             }
         }
         assertEquals(ContextFailure.PROVIDER_REJECTED, failure.reason)
         assertEquals(2, normal)
     }
 
-    @Test fun `fixed input over known limit is not truncated or sent`() = runBlocking {
+    @Test fun `estimated fixed input over known limit is not a local rejection gate`() = runBlocking {
         var sent = false
         val context = AgentRunContext(listOf(OpenAiChatMessage("user", "x".repeat(5000))))
         val before = context.fixed
-        val failure = assertThrows(AgentContextException::class.java) {
-            runBlocking { session(client { sent = true; response("unused") },
-                snapshot = ContextSnapshot(limits = ModelLimits(input = 2000)))
-                .complete(context, emptyList()) }
-        }
-
-        assertEquals(ContextFailure.FIXED_INPUT_TOO_LARGE, failure.reason)
-        assertFalse(sent)
+        session(client { sent = true; response("done") },
+            snapshot = ContextSnapshot(limits = ModelLimits(input = 2000))).complete(context, emptyList())
+        assertTrue(sent)
         assertEquals(before, context.fixed)
     }
 
@@ -175,8 +176,11 @@ class ContextManagementTest {
 
     @Test fun `summary failure returns execution receipts without fabricating findings`() = runBlocking {
         val error = assertThrows(AgentContextException::class.java) {
-            runBlocking { session(client { response("invalid") }).complete(context(), emptyList()) }
+            runBlocking { session(client {
+                if (isSummary(it)) response("{") else throw ProviderContextLimitException()
+            }, snapshot = ContextSnapshot()).complete(context(), emptyList()) }
         }
+        assertEquals(CompactionReason.INVALID_JSON, error.compactionReason)
         val partial = checkNotNull(error.partial)
         assertEquals(listOf("call-1"), partial.references)
         assertTrue(partial.findings.isEmpty())
@@ -235,7 +239,7 @@ class ContextManagementTest {
                 } else response("""{"reply":"done","emotion":"neutral"}""")
             },
             ToolRegistry(listOf(tool)), NavigationPolicy(), {},
-            contextManagement = ContextManagement(Knowledge()),
+            contextManagement = ContextManagement(Knowledge(ContextSnapshot(limits = ModelLimits(context = 10_000)))),
         )
         val result = runner.run(AgentRunRequest(provider, "Find weather", "neutral",
             ToolExecutionContext(LocalDate.of(2026, 12, 1), MochiSurface.Face)))
@@ -261,7 +265,7 @@ class ContextManagementTest {
             listOf(assistant, OpenAiChatMessage("tool", "short result", toolCallId = id))
         }
         retained.forEach(context::append)
-        val session = ContextSession(provider, ContextSnapshot(), client { request ->
+        val session = ContextSession(provider, ContextSnapshot(limits = ModelLimits(context = 8192)), client { request ->
             if (isSummary(request)) response(summary) else {
                 assertEquals(retained, request.messages.takeLast(4))
                 assertSame(retained.first().responsesOutput, request.messages[request.messages.size - 4].responsesOutput)
@@ -270,6 +274,137 @@ class ContextManagementTest {
         }, Knowledge(), {}, estimator = estimator)
         session.complete(context, emptyList())
         assertEquals(retained, context.trajectory)
+    }
+
+    @Test fun `unknown capacity sends even large trajectories without summaries or output guesses`() = runBlocking {
+        val original = context()
+        val before = original.messages()
+        var calls = 0
+        session(client {
+            calls++
+            assertFalse(isSummary(it))
+            assertNull(it.outputTokenLimit)
+            response("done")
+        }, snapshot = ContextSnapshot()).complete(original, emptyList())
+        assertEquals(1, calls)
+        assertEquals(before, original.messages())
+    }
+
+    @Test fun `eight K trigger compares complete request at exact ceiling`() = runBlocking {
+        for ((estimate, expected) in listOf(7372L to 0, 7373L to 1)) {
+            var summaries = 0
+            val context = AgentRunContext(listOf(OpenAiChatMessage("user", "Goal")))
+            context.append(OpenAiChatMessage("assistant", toolCalls = listOf(
+                OpenAiToolCall("call-1", function = OpenAiFunctionCall("fixture", "{}")))))
+            context.append(OpenAiChatMessage("tool", "large evidence", toolCallId = "call-1"))
+            val rawInput = if (estimate == 7372L) 6701 else 6702
+            val counter = RequestTokenEstimator { if (it == "large evidence") rawInput - 43 else 0 }
+            val calibration = UsageCalibration(listOf(1.0, 1.0, 1.0))
+            assertEquals(estimate, calibration.predict(counter.estimate(OpenAiChatRequest(messages = context.messages())).tokens))
+            val session = ContextSession(provider, ContextSnapshot(limits = ModelLimits(input = 8192),
+                calibration = calibration), client {
+                if (isSummary(it)) { summaries++; response(summary) } else response("done")
+            }, Knowledge(), {}, estimator = counter)
+            session.complete(context, emptyList())
+            assertEquals(expected, summaries)
+        }
+    }
+
+    @Test fun `unreachable thirty percent still accepts useful reduction preserving fixed content`() = runBlocking {
+        val fixed = listOf(OpenAiChatMessage("user", "Goal ".repeat(600)))
+        val context = AgentRunContext(fixed)
+        context.append(OpenAiChatMessage("assistant", toolCalls = listOf(
+            OpenAiToolCall("call-1", function = OpenAiFunctionCall("fixture", "{}")))))
+        context.append(OpenAiChatMessage("tool", "x".repeat(5000), toolCallId = "call-1"))
+        var inference = 0
+        session(client {
+            if (isSummary(it)) response(summary) else { inference++; response("done") }
+        }).complete(context, emptyList())
+        assertEquals(fixed, context.fixed)
+        assertNotNull(context.summary)
+        assertEquals(1, inference)
+        val after = UsageCalibration().predict(RequestTokenEstimator { it.length }
+            .estimate(OpenAiChatRequest(messages = context.messages())).tokens)
+        assertTrue(after > 2457)
+    }
+
+    @Test fun `recovery targets use only comparable smaller maximum and trusted limits`() {
+        val unknown = ModelLimits()
+        assertEquals(7000L, ContextBudget.recovery(10_000, unknown, unknown, null))
+        assertEquals(7000L, ContextBudget.recovery(10_000, unknown, unknown, 12_000))
+        assertEquals(6000L, ContextBudget.recovery(10_000, unknown, unknown, 6000))
+        assertEquals(8000L, ContextBudget.recovery(10_000, unknown, unknown, 9000))
+        assertEquals(7372L, ContextBudget.recovery(10_000, ModelLimits(context = 8192), unknown, 6000))
+        assertEquals(4000L, ContextBudget.recovery(10_000, ModelLimits(context = 8192), ModelLimits(input = 4000), null))
+    }
+
+    @Test fun `one overflow recovery is shared by nested root scopes without telemetry`() = runBlocking {
+        var normal = 0
+        var summaries = 0
+        val client = client {
+            if (isSummary(it)) { summaries++; response(summary) } else {
+                normal++
+                if (normal == 1 || normal == 3) throw ProviderContextLimitException()
+                response("done")
+            }
+        }
+        inContextRun {
+            session(client, ContextSnapshot()).complete(context(), emptyList())
+            try {
+                inContextRun { session(client, ContextSnapshot()).complete(context(), emptyList()) }
+                fail("A child must not acquire another recovery")
+            } catch (error: AgentContextException) {
+                assertEquals(ContextFailure.PROVIDER_REJECTED, error.reason)
+            }
+        }
+        assertEquals(3, normal)
+        assertEquals(1, summaries)
+    }
+
+    @Test fun `unreachable recovery skips summary and does not invent model limits`() = runBlocking {
+        var calls = 0
+        val knowledge = object : ContextKnowledge {
+            override suspend fun snapshot(provider: OpenAiProviderConfig) = ContextSnapshot()
+            override suspend fun observe(identity: String?, raw: Long, actual: Long) = Unit
+            override suspend fun tighten(identity: String?, limits: ModelLimits) {
+                assertNull(limits.context); assertNull(limits.input)
+            }
+        }
+        val context = AgentRunContext(listOf(OpenAiChatMessage("user", "x".repeat(5000))))
+        context.append(OpenAiChatMessage("assistant", toolCalls = listOf(
+            OpenAiToolCall("call-1", function = OpenAiFunctionCall("fixture", "{}")))))
+        context.append(OpenAiChatMessage("tool", "small", toolCallId = "call-1"))
+        val error = assertThrows(AgentContextException::class.java) {
+            runBlocking { ContextSession(provider, ContextSnapshot(), client {
+                calls++; throw ProviderContextLimitException()
+            }, knowledge, {}, estimator = RequestTokenEstimator { it.length }).complete(context, emptyList()) }
+        }
+        assertEquals(1, calls)
+        assertEquals(CompactionReason.TARGET_UNREACHABLE, error.compactionReason)
+    }
+
+    @Test fun `learning an eight K window never blocks a subsequent short task`() = runBlocking {
+        var saved = ModelLimits()
+        val knowledge = object : ContextKnowledge {
+            override suspend fun snapshot(provider: OpenAiProviderConfig) = ContextSnapshot(limits = saved)
+            override suspend fun observe(identity: String?, raw: Long, actual: Long) = Unit
+            override suspend fun tighten(identity: String?, limits: ModelLimits) { saved = saved.tighten(limits) }
+        }
+        val fixed = AgentRunContext(listOf(OpenAiChatMessage("user", "A large mandatory request")))
+        assertThrows(AgentContextException::class.java) {
+            runBlocking {
+                ContextSession(provider, ContextSnapshot(), client { throw ProviderContextLimitException(contextTokens = 8192) },
+                    knowledge, {}).complete(fixed, emptyList())
+            }
+        }
+        assertEquals(8192L, saved.context)
+        var sent = 0
+        ContextSession(provider, knowledge.snapshot(provider), client {
+            sent++
+            assertNull(it.outputTokenLimit)
+            response("done")
+        }, knowledge, {}).complete(AgentRunContext(listOf(OpenAiChatMessage("user", "Short request"))), emptyList())
+        assertEquals(1, sent)
     }
 
     private fun context(): AgentRunContext {
@@ -288,13 +423,12 @@ class ContextManagementTest {
 
     private fun session(
         client: OpenAiChatClient,
-        softBudget: Long = 8192,
-        snapshot: ContextSnapshot = ContextSnapshot(),
+        snapshot: ContextSnapshot = ContextSnapshot(limits = ModelLimits(context = 8192)),
     ) = ContextSession(provider, snapshot, client, Knowledge(), {},
-        estimator = RequestTokenEstimator { it.length }, unknownTrajectoryBudget = softBudget)
+        estimator = RequestTokenEstimator { it.length })
 
-    private class Knowledge : ContextKnowledge {
-        override suspend fun snapshot(provider: OpenAiProviderConfig) = ContextSnapshot()
+    private class Knowledge(private val value: ContextSnapshot = ContextSnapshot()) : ContextKnowledge {
+        override suspend fun snapshot(provider: OpenAiProviderConfig) = value
         override suspend fun observe(identity: String?, raw: Long, actual: Long) = Unit
         override suspend fun tighten(identity: String?, limits: ModelLimits) = Unit
     }

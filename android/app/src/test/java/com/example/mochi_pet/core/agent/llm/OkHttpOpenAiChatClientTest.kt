@@ -43,7 +43,7 @@ class OkHttpOpenAiChatClientTest {
         }
     }
 
-    @Test fun `chat usage preserves cached subsets and sends supported output ceiling`() = runBlocking {
+    @Test fun `chat usage preserves subsets and unknown endpoint omits unconfirmed output ceiling`() = runBlocking {
         server.enqueue(MockResponse().setBody(
             """{"choices":[{"message":{"role":"assistant","content":"ok"}}],"usage":{"prompt_tokens":3000,"completion_tokens":120,"prompt_tokens_details":{"cached_tokens":2000},"completion_tokens_details":{"reasoning_tokens":100}}}""",
         ))
@@ -53,7 +53,7 @@ class OkHttpOpenAiChatClientTest {
         assertEquals(2000L, response.usage?.inputDetails?.cachedTokens)
         assertEquals(100L, response.usage?.outputDetails?.reasoningTokens)
         val sent = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
-        assertEquals("2048", sent["max_tokens"]?.jsonPrimitive?.content)
+        assertTrue("max_tokens" !in sent && "max_completion_tokens" !in sent)
     }
 
     @Test fun `responses maps usage and output ceiling without double counting cache or reasoning`() = runBlocking {
@@ -67,7 +67,27 @@ class OkHttpOpenAiChatClientTest {
         assertEquals(2000L, response.usage?.inputDetails?.cachedTokens)
         assertEquals(100L, response.usage?.outputDetails?.reasoningTokens)
         val sent = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
-        assertEquals("2048", sent["max_output_tokens"]?.jsonPrimitive?.content)
+        assertTrue("max_output_tokens" !in sent)
+    }
+
+    @Test fun `custom official endpoints serialize the resolved output field into actual HTTP bodies`() = runBlocking {
+        val loopback = OkHttpOpenAiChatClient(OkHttpClient.Builder().addInterceptor { chain ->
+            chain.proceed(chain.request().newBuilder().url(server.url("/fixture")).build())
+        }.build())
+        for ((endpoint, protocol, expected) in listOf(
+            Triple("https://api.openai.com/v1", ApiProtocol.CHAT_COMPLETIONS, "max_completion_tokens"),
+            Triple("https://api.openai.com/v1", ApiProtocol.RESPONSES, "max_output_tokens"),
+            Triple("https://api.deepseek.com/v1", ApiProtocol.CHAT_COMPLETIONS, "max_tokens"),
+        )) {
+            server.enqueue(MockResponse().setBody(if (protocol == ApiProtocol.RESPONSES)
+                """{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ok"}]}]}"""
+                else """{"choices":[{"message":{"role":"assistant","content":"ok"}}]}"""))
+            loopback.complete(OpenAiProviderConfig(endpoint = endpoint, apiKey = "fixture", model = "o3", apiProtocol = protocol),
+                request().copy(outputTokenLimit = 2048))
+            val sent = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+            assertEquals("2048", sent[expected]?.jsonPrimitive?.content)
+            assertEquals(listOf(expected), sent.keys.filter { it in setOf("max_tokens", "max_completion_tokens", "max_output_tokens") })
+        }
     }
 
     @Test fun `official presets generate exact chat completion URLs without network access`() = runBlocking {

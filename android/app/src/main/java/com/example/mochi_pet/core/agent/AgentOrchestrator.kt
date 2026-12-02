@@ -107,6 +107,7 @@ data class AgentDiagnosticEvent(
     val errorType: String? = null,
     val toolReason: ToolErrorReason? = null,
     val contextMetrics: ContextMetrics? = null,
+    val contextFailure: com.example.mochi_pet.core.agent.context.CompactionReason? = null,
 )
 
 fun interface AgentDiagnosticLogger {
@@ -294,9 +295,9 @@ class AgentOrchestrator(
         }
     }
 
-    override suspend fun run(request: AgentRunRequest): AgentReply {
+    override suspend fun run(request: AgentRunRequest): AgentReply = com.example.mochi_pet.core.agent.context.inContextRun {
         val runId = runIdProvider()
-        return if (telemetry == null) runInternal(request, runId)
+        if (telemetry == null) runInternal(request, runId)
             else telemetry.inRun(runId, diagnosticActor, request.provider) { runInternal(request, runId) }
     }
 
@@ -604,6 +605,7 @@ class AgentOrchestrator(
                 toolCall = toolCalls,
                 durationMs = elapsedSince(startedAt),
                 errorType = error?.javaClass?.simpleName,
+                contextFailure = (error as? com.example.mochi_pet.core.agent.context.AgentContextException)?.compactionReason,
             ),
         )
     }

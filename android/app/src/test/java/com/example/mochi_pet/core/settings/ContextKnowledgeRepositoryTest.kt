@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.example.mochi_pet.core.agent.llm.OpenAiProviderConfig
 import com.example.mochi_pet.core.agent.llm.ProviderType
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -103,6 +104,41 @@ class ContextKnowledgeRepositoryTest {
         assertEquals(2.0, repository.snapshot(provider(endpoint = proxy.endpoint, contextIdentity = "changed")).calibration.multiplier, 0.001)
     }
 
+    @Test fun `one successful maximum is immediate while persistence is blocked and survives reopen`() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        store.beforeWrite = { entered.complete(Unit); release.await() }
+        val repository = repository { error("Offline snapshot must not refresh") }
+        repository.cachedSnapshot(config)
+        repository.successful(config.contextIdentity, 5000)
+        entered.await()
+        withTimeout(1000) {
+            repository.successful(config.contextIdentity, 4000)
+            assertEquals(5000L, repository.cachedSnapshot(config).maxSuccessRaw)
+            repository.successful(config.contextIdentity, 6000)
+            assertEquals(6000L, repository.cachedSnapshot(config).maxSuccessRaw)
+            assertEquals(0L, repository.cachedSnapshot(provider(contextIdentity = "changed")).maxSuccessRaw)
+        }
+        release.complete(Unit)
+        awaitStored(""""maxSuccessRaw":6000""")
+        val reopened = repository { error("Offline snapshot must not refresh") }
+        assertEquals(6000L, reopened.cachedSnapshot(config).maxSuccessRaw)
+        assertEquals(8192L, reopened.cachedSnapshot(config).limits.context)
+    }
+
+    @Test fun `successful maximum expires and never becomes a capacity`() = runBlocking {
+        var now = 172_800_000L
+        val repository = ContextKnowledgeRepository(store, { "{}" }, scope, { reports += it }, { now })
+        val proxy = provider(endpoint = "https://proxy.invalid/v1")
+        repository.successful(proxy.contextIdentity, 5000)
+        assertNull(repository.cachedSnapshot(proxy).limits.context)
+        now += 31L * 24 * 60 * 60 * 1000
+        assertEquals(0L, repository.cachedSnapshot(proxy).maxSuccessRaw)
+        repository.successful(proxy.contextIdentity, 1000)
+        assertEquals(1000L, repository.cachedSnapshot(proxy).maxSuccessRaw)
+        assertNull(repository.cachedSnapshot(proxy).limits.input)
+    }
+
     private fun repository(reply: (okhttp3.Request) -> Pair<Int, String>) = ContextKnowledgeRepository(
         store, { bundle }, scope, { synchronized(reports) { reports += it } }, { 172_800_000L },
         OkHttpClient.Builder().addInterceptor { chain ->
@@ -125,8 +161,9 @@ class ContextKnowledgeRepositoryTest {
 
     private class MemoryStore : DataStore<Preferences> {
         override val data = MutableStateFlow(emptyPreferences())
+        var beforeWrite: suspend () -> Unit = {}
         private val gate = Mutex()
         override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
-            gate.withLock { transform(data.value).also { data.value = it } }
+            gate.withLock { beforeWrite(); transform(data.value).also { data.value = it } }
     }
 }

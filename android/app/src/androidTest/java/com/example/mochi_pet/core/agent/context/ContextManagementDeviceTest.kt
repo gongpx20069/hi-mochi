@@ -32,12 +32,32 @@ class ContextManagementDeviceTest {
             }
         }
         val provider = OpenAiProviderConfig(endpoint = "https://fixture.invalid/v1", apiKey = "fixture", model = "fixture")
-        ContextSession(provider, ContextSnapshot(), client, DeviceKnowledge, {})
-            .complete(context, emptyList())
+        val session = ContextSession(provider, ContextSnapshot(limits = ModelLimits(context = 8192)), client, DeviceKnowledge, {})
+        val coldStart = System.nanoTime()
+        session.complete(context, emptyList())
+        val coldMillis = (System.nanoTime() - coldStart) / 1e6
         assertEquals(fixed, context.fixed)
         assertNotNull(context.summary)
         assertTrue(summaries in 1..3)
         assertTrue(context.trajectory.isEmpty())
+        val initialSummaries = summaries
+        val runtime = Runtime.getRuntime()
+        val threads = Thread.getAllStackTraces().size
+        val heap = runtime.totalMemory() - runtime.freeMemory()
+        val timings = List(20) {
+            val start = System.nanoTime()
+            session.complete(context, emptyList())
+            (System.nanoTime() - start) / 1e6
+        }.sorted()
+        assertEquals(initialSummaries, summaries)
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+            putString("contextPolicyMeasurement",
+                "transport=synthetic-no-network capacity=8192 warmRequests=20 summaryCalls=$summaries " +
+                    "coldCompactionMs=$coldMillis warmMedianMs=${timings[10]} warmP95Ms=${timings[18]} " +
+                    "requestsPerSecond=${20_000.0 / timings.sum()} processThreadsBefore=$threads " +
+                    "processThreadsAfter=${Thread.getAllStackTraces().size} processHeapBefore=$heap " +
+                    "processHeapAfter=${runtime.totalMemory() - runtime.freeMemory()}")
+        })
     }
 }
 
@@ -151,7 +171,8 @@ class ContextManagementAcceptanceTest {
         val context = syntheticContext()
         val start = SystemClock.elapsedRealtime()
         withTimeout(120_000) {
-            val response = ContextSession(provider, ContextSnapshot(outputParameterSupported = true),
+            val response = ContextSession(provider, ContextSnapshot(limits = ModelLimits(context = 8192),
+                outputLimitField = provider.outputLimitField()),
                 client, DeviceKnowledge, {}).complete(context, emptyList())
             check(!response.choices.single().message.content.isNullOrBlank())
             check(response.choices.single().message.toolCalls.isNullOrEmpty())

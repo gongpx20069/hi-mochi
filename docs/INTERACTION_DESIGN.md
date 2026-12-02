@@ -398,9 +398,9 @@ and reject late callbacks from superseded checks.
 **Usage and debugging** is the second tab on the same page. Its connection
 selector includes all retained connections together, including historical records
 whose configuration was changed or removed. A saved connection selects its current
-configuration identity. Capacity shows context/input limits, output reserve,
-usable input budget, trigger, source and freshness; unknown values are never
-replaced with the trajectory soft allowance. Only opening this tab reads telemetry
+configuration identity. Capacity shows context/input limits, their known minimum,
+90% trigger, 30% soft target, source and freshness; unknown values remain unknown
+and do not trigger proactive compaction. Only opening this tab reads telemetry
 and cached capacity; entering Connection checks does not preload them or trigger
 a provider request. Show a compact capacity card with source, value and trigger;
 move the calculation and individual limits into **How is the budget calculated?**.
@@ -418,6 +418,8 @@ notes, storage card, then compact request rows with status, time, tokens and lat
 At large font sizes, stack metric labels/values rather than clipping the table.
 A successful summary response without a committed result is labelled as such,
 not presented as successful context compaction.
+Request details and failure filters include safe compaction outcome/reason
+separately from transport status, without retaining generated summaries.
 Storage shows actual local occupancy and a 20 MiB design budget, with earlier
 pruning and a 20,000-request retention cap. Confirm before clearing all connections'
 records. Loading, empty, unavailable and incomplete-collection states are distinct.

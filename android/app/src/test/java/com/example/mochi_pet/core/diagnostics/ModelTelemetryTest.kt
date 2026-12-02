@@ -24,7 +24,7 @@ class ModelTelemetryTest {
             sink.inRun("child", "researcher", config) {
                 client.complete(config, request.copy(measurement = request.measurement.copy(
                     purpose = RequestPurpose.COMPACTION, compactionId = "compact", before = 1000)))
-                sink.compactionCommitted("compact", 200)
+                sink.compactionFinished("compact", sink.generation, 200)
                 client.complete(config, request.copy(measurement = request.measurement.copy(attempt = 1)))
             }
         }
@@ -91,6 +91,8 @@ class ModelTelemetryTest {
         val compactions = mutableMapOf<String, Long>()
         override fun request(generation: Long, record: ModelRequestRecord) { records[record.id] = record }
         override fun task(generation: Long, record: ModelTaskRecord) { tasks[record.id] = record }
-        override fun compaction(generation: Long, id: String, after: Long) { compactions[id] = after }
+        override fun compaction(generation: Long, id: String, after: Long?, reason: com.example.mochi_pet.core.agent.context.CompactionReason?) {
+            if (after != null) compactions[id] = after
+        }
     }
 }

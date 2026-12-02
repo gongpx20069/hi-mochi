@@ -21,7 +21,9 @@ internal object ResponsesAdapter {
         }
         return json.encodeToString(buildJsonObject {
             put("model", config.model.trim())
-            request.outputTokenLimit?.let { put("max_output_tokens", it) }
+            if (config.outputLimitField() == OutputLimitField.MAX_OUTPUT_TOKENS) {
+                request.outputTokenLimit?.let { put("max_output_tokens", it) }
+            }
             put("store", false)
             put("include", buildJsonArray { add(JsonPrimitive("reasoning.encrypted_content")) })
             put("input", buildJsonArray {

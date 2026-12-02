@@ -143,6 +143,12 @@ API 29/35 smoke suite. Packaged-tokenizer benchmarks and explicitly authorized
 synthetic Chat/Responses acceptance use the separate
 [`ContextManagementAcceptanceTest`](architecture/AGENT_CONTEXT_MANAGEMENT.md#device-acceptance),
 not the network-isolated CI suite.
+Context regressions include the exact 8K trigger, unreachable 30% soft targets,
+unknown-capacity direct sends, root-shared recovery without telemetry, maximum
+success sample isolation/expiry, nonblocking cache persistence, and final HTTP
+output-field serialization. Device smoke also measures synthetic warm request
+median/p95 and verifies that unchanged compacted history causes no extra summaries;
+this is local overhead, not provider latency or model throughput.
 
 Provider onboarding and Settings regressions run with
 `:app:testDebugUnitTest --tests "*ProviderProfilesUiTest" --tests
@@ -153,6 +159,7 @@ Provider diagnostics regressions use `:app:testDebugUnitTest --tests
 "*ModelTelemetry*Test" --tests "*Configuration*Test" --tests "*TaskCenterUiTest"
 --tests "*OkHttpOpenAiChatClientTest"`. These cover root/child accounting, missing
 usage, diagnostic exclusion, retention, clear-generation isolation, schema reopen,
+schema-1-to-2 migration with preserved usage, compaction outcome classification,
 safe error advice and large-text UI. `TelemetryDeviceTest` is in the isolated
 API 29/35 suite: it uses a separate temporary database and synthetic transport,
 never a saved provider or user records. Its measurements isolate metadata capture

@@ -1,6 +1,7 @@
 package com.example.mochi_pet.core.agent.context
 
 import com.example.mochi_pet.core.agent.llm.OpenAiProviderConfig
+import com.example.mochi_pet.core.agent.llm.OutputLimitField
 import kotlinx.serialization.Serializable
 import kotlin.math.ceil
 import kotlin.math.max
@@ -45,40 +46,53 @@ data class ContextSnapshot(
     val identity: String? = null,
     val limits: ModelLimits = ModelLimits(),
     val calibration: UsageCalibration = UsageCalibration(),
-    val outputParameterSupported: Boolean = false,
+    val outputLimitField: OutputLimitField = OutputLimitField.NONE,
     val metadataState: String = "unknown",
+    val maxSuccessRaw: Long = 0,
 )
 
 interface ContextKnowledge {
     suspend fun snapshot(provider: OpenAiProviderConfig): ContextSnapshot
     suspend fun cachedSnapshot(provider: OpenAiProviderConfig): ContextSnapshot = snapshot(provider)
     suspend fun observe(identity: String?, raw: Long, actual: Long)
+    suspend fun successful(identity: String?, raw: Long) {}
     suspend fun tighten(identity: String?, limits: ModelLimits)
 }
 
 enum class ContextFailure {
-    FIXED_INPUT_TOO_LARGE, COMPACTION_FAILED, COMPACTION_EXHAUSTED, PROVIDER_REJECTED,
+    COMPACTION_FAILED, PROVIDER_REJECTED,
 }
 
 class AgentContextException(
     val reason: ContextFailure,
     val partial: TrajectorySummary? = null,
+    val compactionReason: CompactionReason? = null,
 ) : Exception("Agent context management failed: ${reason.name}")
 
-data class ContextBudget(val input: Long?, val output: Int?) {
-    val trigger: Long? get() = input?.let { it * 9 / 10 }
+enum class CompactionReason {
+    INVALID_JSON, INVALID_SCHEMA, INVALID_REFERENCE, INSUFFICIENT_REDUCTION,
+    TARGET_UNREACHABLE, SUMMARY_REQUEST_FAILED, ATTEMPT_LIMIT, CANCELLED,
+}
+
+internal class CompactionException(val reason: CompactionReason) : Exception(reason.name)
+
+data class ContextBudget(val input: Long?) {
+    val trigger: Long? get() = input?.let { (it * 9 + 9) / 10 }
+    val target: Long? get() = input?.let { it * 3 / 10 }
 
     companion object {
         fun from(snapshot: ContextSnapshot, limits: ModelLimits = snapshot.limits): ContextBudget {
-            val output = if (snapshot.outputParameterSupported) {
-                minOf(8192L, limits.output?.toLong() ?: 8192L, limits.context?.div(4) ?: 8192L)
-                    .coerceAtLeast(1).toInt()
-            } else null
-            val available = listOfNotNull(
-                limits.input,
-                limits.context?.let { it - (output ?: 8192) },
-            ).minOrNull()
-            return ContextBudget(available?.let { it - max(512, it * 3 / 100) }, output)
+            return ContextBudget(listOfNotNull(limits.input, limits.context).minOrNull())
+        }
+
+        fun recovery(failed: Long, reported: ModelLimits, trusted: ModelLimits, success: Long?): Long {
+            val limit = listOfNotNull(reported.context, reported.input).minOrNull()
+            val target = when {
+                limit != null -> min(limit * 9 / 10, failed * 8 / 10)
+                success != null && success < failed -> min(success, failed * 8 / 10)
+                else -> failed * 7 / 10
+            }
+            return minOf(target, trusted.context ?: Long.MAX_VALUE, trusted.input ?: Long.MAX_VALUE)
         }
     }
 }

@@ -1,7 +1,7 @@
 package com.example.mochi_pet.core.agent.context
 
 import com.example.mochi_pet.core.diagnostics.ModelTelemetrySink
-import com.example.mochi_pet.core.diagnostics.compactionCommitted
+import com.example.mochi_pet.core.diagnostics.compactionFinished
 
 import com.example.mochi_pet.core.agent.llm.OpenAiChatClient
 import com.example.mochi_pet.core.agent.llm.OpenAiChatMessage
@@ -10,6 +10,8 @@ import com.example.mochi_pet.core.agent.llm.OpenAiChatResponse
 import com.example.mochi_pet.core.agent.llm.OpenAiProviderConfig
 import com.example.mochi_pet.core.agent.llm.OpenAiProviderException
 import com.example.mochi_pet.core.agent.llm.ProviderContextLimitException
+import com.example.mochi_pet.core.agent.llm.OutputLimitField
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -32,9 +34,10 @@ data class TrajectorySummary(
 ) {
     fun validate(allowedReferences: Set<String>) {
         val groups = listOf(completed, findings, decisions, failures, pending, uncertainties)
-        require(groups.all { it.size <= 24 && it.all { text -> text.isNotBlank() && text.length <= 1600 } })
-        require(groups.any { it.isNotEmpty() })
-        require(references.size <= 100 && references.all { it in allowedReferences })
+        if (!groups.all { it.size <= 24 && it.all { text -> text.isNotBlank() && text.length <= 1600 } } ||
+            groups.none { it.isNotEmpty() } || references.size > 100
+        ) throw CompactionException(CompactionReason.INVALID_SCHEMA)
+        if (references.any { it !in allowedReferences }) throw CompactionException(CompactionReason.INVALID_REFERENCE)
     }
 }
 
@@ -43,9 +46,12 @@ class AgentRunContext(val fixed: List<OpenAiChatMessage>) {
     var summary: TrajectorySummary? = null
         private set
     private var summaryMessage: OpenAiChatMessage? = null
+    var completedTools: Long = 0
+        private set
 
     fun append(message: OpenAiChatMessage) {
         trajectory += message
+        if (message.role == "tool") completedTools++
     }
 
     fun messages(extra: OpenAiChatMessage? = null): List<OpenAiChatMessage> =
@@ -61,7 +67,7 @@ class AgentRunContext(val fixed: List<OpenAiChatMessage>) {
         trajectory.addAll(tail)
     }
 
-    fun failure(reason: ContextFailure): AgentContextException {
+    fun failure(reason: ContextFailure, compactionReason: CompactionReason? = null): AgentContextException {
         val receipts = trajectory.filter { it.role == "tool" }.takeLast(24)
         val partial = if (summary == null && receipts.isEmpty()) null else {
             val previous = summary ?: TrajectorySummary()
@@ -76,7 +82,7 @@ class AgentRunContext(val fixed: List<OpenAiChatMessage>) {
                     .filter { it.length <= 160 }).distinct().takeLast(100),
             )
         }
-        return AgentContextException(reason, partial)
+        return AgentContextException(reason, partial, compactionReason)
     }
 
     private fun summaryMessage(summary: TrajectorySummary) = OpenAiChatMessage(
@@ -95,6 +101,7 @@ data class ContextMetrics(
     val uncertain: Boolean,
     val compactions: Int,
     val metadataState: String = "unknown",
+    val compactionReason: CompactionReason? = null,
 )
 
 class ContextManagement(val knowledge: ContextKnowledge, private val telemetry: ModelTelemetrySink? = null) {
@@ -117,103 +124,112 @@ class ContextSession(
     private val compacting: (Boolean) -> Unit,
     private val metrics: (ContextMetrics) -> Unit = {},
     private val estimator: RequestTokenEstimator = RequestTokenEstimator(),
-    private val unknownTrajectoryBudget: Long = 8192,
     private val telemetry: ModelTelemetrySink? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = false }
     private var limits = snapshot.limits
     private var calibration = snapshot.calibration
     private var compactions = 0
+    private var lastAttemptedTools = -1L
+    private val standaloneScope = ContextRunScope()
 
     suspend fun complete(
         context: AgentRunContext,
         tools: List<JsonObject>,
         extra: OpenAiChatMessage? = null,
     ): OpenAiChatResponse {
+        val run = currentCoroutineContext()[ContextRunScope] ?: standaloneScope
+        val key = snapshot.identity ?: provider
+        var trusted = run.tighten(key, if (limits.source.startsWith("provider")) limits else ModelLimits())
+        if (trusted.context != null || trusted.input != null) limits = trusted.copy(output = limits.output)
+        val budget = ContextBudget.from(snapshot, limits)
+        var request = request(context.messages(extra), tools)
+        var estimate = estimator.estimate(request)
+        val predicted = calibration.predict(estimate.tokens)
+        if (budget.trigger?.let { predicted >= it } == true && context.completedTools > lastAttemptedTools) {
+            val failure = compact(context, tools, extra, predicted, budget.target!!, recovery = false)
+            if (failure != null) metrics(ContextMetrics(predicted, capacity = budget.input, capacitySource = limits.source,
+                uncertain = estimate.uncertain, compactions = compactions, metadataState = snapshot.metadataState,
+                compactionReason = failure))
+            request = request(context.messages(extra), tools)
+            estimate = estimator.estimate(request)
+        }
         var recovery = false
         while (true) {
             currentCoroutineContext().ensureActive()
-            var budget = ContextBudget.from(snapshot, limits)
-            val fixed = estimator.estimate(OpenAiChatRequest(messages = context.fixed + listOfNotNull(extra), tools = tools))
-            if (budget.input != null && calibration.predict(fixed.tokens) > budget.input) {
-                if (limits.source.startsWith("catalog")) {
-                    // A stale catalog is not proof that this endpoint will reject mandatory input.
-                    budget = budget.copy(input = null)
-                } else throw context.failure(ContextFailure.FIXED_INPUT_TOO_LARGE)
-            }
-            var request = request(context.messages(extra), tools, budget.output)
-            var estimate = estimator.estimate(request)
-            val predicted = calibration.predict(estimate.tokens)
-            val growth = calibration.predict((estimate.tokens - fixed.tokens).coerceAtLeast(0))
-            val shouldCompact = recovery || (budget.trigger?.let { predicted >= it } ?: (growth >= unknownTrajectoryBudget))
-            if (shouldCompact && context.trajectory.any { it.role == "tool" }) {
-                compact(context, tools, extra, budget, predicted, growth)
-                request = request(context.messages(extra), tools, budget.output)
-                estimate = estimator.estimate(request)
-            }
             val input = calibration.predict(estimate.tokens)
-            if (budget.input != null && input > budget.input) {
-                throw context.failure(ContextFailure.COMPACTION_FAILED)
-            }
-            metrics(ContextMetrics(input, capacity = budget.input, capacitySource = limits.source,
+            val capacity = ContextBudget.from(snapshot, limits).input
+            metrics(ContextMetrics(input, capacity = capacity, capacitySource = limits.source,
                 uncertain = estimate.uncertain, compactions = compactions, metadataState = snapshot.metadataState))
             try {
                 val response = client.complete(provider, request.copy(
                     measurement = com.example.mochi_pet.core.diagnostics.RequestMeasurement(
                         purpose = com.example.mochi_pet.core.diagnostics.RequestPurpose.INFERENCE,
-                        estimatedInput = input, inputBudget = budget.input, capacitySource = limits.source,
+                        estimatedInput = input, inputBudget = capacity, capacitySource = limits.source,
                         uncertain = estimate.uncertain, attempt = if (recovery) 1 else 0,
                     ),
                 ))
                 currentCoroutineContext().ensureActive()
                 response.choices.firstOrNull()?.message?.let { estimator.recordOutput(it, response.usage?.outputTokens) }
                 val actual = response.usage?.validInput
+                if (!estimate.uncertain) {
+                    run.maxSuccess(key, estimate.tokens)
+                    knowledge.successful(snapshot.identity, estimate.tokens)
+                }
                 if (!estimate.uncertain && actual != null && estimate.tokens >= 2048) {
                     calibration = calibration.observe(estimate.tokens, actual)
                     knowledge.observe(snapshot.identity, estimate.tokens, actual)
                 }
-                metrics(ContextMetrics(input, actual, budget.input, limits.source, estimate.uncertain,
+                metrics(ContextMetrics(input, actual, capacity, limits.source, estimate.uncertain,
                     compactions, snapshot.metadataState))
                 return response
             } catch (error: ProviderContextLimitException) {
-                if (recovery) throw context.failure(ContextFailure.PROVIDER_REJECTED)
+                if (recovery || !run.claimRecovery()) throw context.failure(ContextFailure.PROVIDER_REJECTED)
                 val observed = ModelLimits(error.contextTokens, error.inputTokens, source = "provider-rejection")
                     .validated()
-                limits = if (limits.source.startsWith("catalog") &&
-                    (observed.context != null || observed.input != null)
-                ) observed.copy(output = limits.output) else limits.tighten(observed)
+                trusted = run.tighten(key, observed)
+                if (trusted.context != null || trusted.input != null) limits = trusted.copy(output = limits.output)
                 knowledge.tighten(snapshot.identity, observed)
-                if (context.trajectory.none { it.role == "tool" }) {
-                    throw context.failure(ContextFailure.FIXED_INPUT_TOO_LARGE)
+                val maximum = run.maxSuccess(key, snapshot.maxSuccessRaw)
+                val success = maximum.takeIf { it > 0 && !estimate.uncertain }?.let(calibration::predict)
+                val target = ContextBudget.recovery(input, observed, trusted, success)
+                val failure = compact(context, tools, extra, input, target, recovery = true)
+                if (failure != null) {
+                    throw context.failure(ContextFailure.COMPACTION_FAILED, failure)
                 }
                 recovery = true
+                request = request(context.messages(extra), tools)
+                estimate = estimator.estimate(request)
             }
         }
     }
 
-    private fun request(messages: List<OpenAiChatMessage>, tools: List<JsonObject>, output: Int?) =
+    private fun request(messages: List<OpenAiChatMessage>, tools: List<JsonObject>, output: Int? = null) =
         OpenAiChatRequest(provider.model, messages, tools, output)
 
     private suspend fun compact(
         context: AgentRunContext,
         tools: List<JsonObject>,
         extra: OpenAiChatMessage?,
-        budget: ContextBudget,
         before: Long,
-        growth: Long,
-    ) = withContext(Dispatchers.Default) {
-        if (compactions >= 8) throw context.failure(ContextFailure.COMPACTION_EXHAUSTED)
+        target: Long,
+        recovery: Boolean,
+    ): CompactionReason? = withContext(Dispatchers.Default) {
+        lastAttemptedTools = context.completedTools
+        if (compactions >= 8) return@withContext CompactionReason.ATTEMPT_LIMIT
         val blocks = completeBlocks(context.trajectory)
         val protectedStart = blocks.indexOfFirst { block -> block.any { it.role == "user" } }
             .let { if (it < 0) blocks.size else max(0, it - 1) }
-        if (protectedStart == 0) return@withContext
+        if (protectedStart == 0) return@withContext CompactionReason.TARGET_UNREACHABLE
+        val protected = context.fixed + blocks.drop(protectedStart).flatten() + listOfNotNull(extra)
+        if (recovery && calibration.predict(estimator.estimate(request(protected, tools)).tokens) > target) {
+            return@withContext CompactionReason.TARGET_UNREACHABLE
+        }
         var selected = max(1, protectedStart - 2)
-        val target = budget.input?.let { it * 6 / 10 }
         while (selected < protectedStart) {
             val tail = blocks.drop(selected).flatten()
-            val kept = estimator.estimate(request(context.fixed + tail + listOfNotNull(extra), tools, budget.output))
-            val fits = if (target == null) calibration.predict(kept.tokens) < before - growth / 2
-                else calibration.predict(kept.tokens) < target - 2048
+            val kept = estimator.estimate(request(context.fixed + tail + listOfNotNull(extra), tools))
+            val fits = calibration.predict(kept.tokens) + 1000 <= target
             if (fits) break
             selected++
         }
@@ -222,18 +238,28 @@ class ContextSession(
         compactions++
         compacting(true)
         val compactionId = java.util.UUID.randomUUID().toString()
-        val summary = summarize(context, old, budget, compactionId, before)
-        val candidate = context.candidate(summary, tail, extra)
-        val after = calibration.predict(estimator.estimate(request(candidate, tools, budget.output)).tokens)
-        val minimumGain = max(1, (budget.input ?: growth) / 20)
-        if (before - after < minimumGain || (budget.trigger != null && after >= budget.trigger!!)) {
-            throw context.failure(ContextFailure.COMPACTION_FAILED)
+        val generation = telemetry?.generation
+        try {
+            val summary = summarize(context, old, compactionId, before)
+            val candidate = context.candidate(summary, tail, extra)
+            val after = calibration.predict(estimator.estimate(request(candidate, tools)).tokens)
+            val minimumGain = max(1, (before + 19) / 20)
+            if (before - after < minimumGain) throw CompactionException(CompactionReason.INSUFFICIENT_REDUCTION)
+            if (recovery && after > target) throw CompactionException(CompactionReason.TARGET_UNREACHABLE)
+            currentCoroutineContext().ensureActive()
+            context.commit(summary, tail)
+            telemetry?.compactionFinished(compactionId, generation!!, after)
+            null
+        } catch (error: CompactionException) {
+            telemetry?.compactionFinished(compactionId, generation!!, reason = error.reason)
+            error.reason
+        } catch (error: CancellationException) {
+            telemetry?.compactionFinished(compactionId, generation!!, reason = CompactionReason.CANCELLED)
+            throw error
+        } finally {
+            estimator.retain(context.messages(extra))
+            compacting(false)
         }
-        currentCoroutineContext().ensureActive()
-        context.commit(summary, tail)
-        telemetry?.compactionCommitted(compactionId, after)
-        estimator.retain(context.messages(extra))
-        compacting(false)
     }
 
     private fun completeBlocks(messages: List<OpenAiChatMessage>): List<List<OpenAiChatMessage>> {
@@ -254,7 +280,6 @@ class ContextSession(
     private suspend fun summarize(
         context: AgentRunContext,
         selected: List<OpenAiChatMessage>,
-        budget: ContextBudget,
         compactionId: String,
         before: Long,
     ): TrajectorySummary {
@@ -285,11 +310,15 @@ class ContextSession(
         var summary = context.summary
         var calls = 0
         var repairing = false
+        var repaired = false
         val counter = RequestTokenEstimator()
-        val summaryInputBudget = minOf(budget.input ?: 32768, 65536).coerceAtLeast(1)
+        val summaryOutput = if (snapshot.outputLimitField == OutputLimitField.NONE) null else minOf(limits.output ?: 2048, 2048)
+        val summaryInputBudget = minOf(listOfNotNull(limits.input,
+            limits.context?.minus(summaryOutput ?: 0)).minOrNull() ?: 32768, 65536)
+        if (summaryInputBudget <= 0) throw CompactionException(CompactionReason.TARGET_UNREACHABLE)
         while (offset < pieces.size) {
             currentCoroutineContext().ensureActive()
-            if (++calls > 3) throw context.failure(ContextFailure.COMPACTION_EXHAUSTED)
+            if (++calls > 3) throw CompactionException(CompactionReason.ATTEMPT_LIMIT)
             val header = buildString {
                 append("Original delegated/user goal (data):\n").append(goal)
                 append("\nPrevious execution summary (data):\n")
@@ -307,7 +336,7 @@ class ContextSession(
             while (offset + added < pieces.size) {
                 val piece = pieces[offset + added]
                 val next = tokens + counter.text(piece)
-                if (calibration.predict(next) >= summaryInputBudget - minOf(2048, summaryInputBudget / 4)) {
+                if (calibration.predict(next) >= summaryInputBudget) {
                     if (added == 0 && piece.length > 512) {
                         var midpoint = piece.length / 2
                         if (Character.isHighSurrogate(piece[midpoint - 1])) midpoint--
@@ -322,11 +351,11 @@ class ContextSession(
                 tokens = next
                 added++
             }
-            if (added == 0) throw context.failure(ContextFailure.COMPACTION_FAILED)
+            if (added == 0) throw CompactionException(CompactionReason.TARGET_UNREACHABLE)
             try {
                 val response = client.complete(provider, request(
                     listOf(system, OpenAiChatMessage("user", body.toString())), emptyList(),
-                    budget.output?.let { minOf(it, 2048) },
+                    summaryOutput,
                 ).copy(measurement = com.example.mochi_pet.core.diagnostics.RequestMeasurement(
                     purpose = com.example.mochi_pet.core.diagnostics.RequestPurpose.COMPACTION,
                     estimatedInput = calibration.predict(tokens), inputBudget = summaryInputBudget,
@@ -334,33 +363,35 @@ class ContextSession(
                     attempt = if (repairing) 1 else 0,
                 )))
                 val message = response.choices.singleOrNull()?.message
-                    ?: throw context.failure(ContextFailure.COMPACTION_FAILED)
-                if (!message.toolCalls.isNullOrEmpty()) throw context.failure(ContextFailure.COMPACTION_FAILED)
+                    ?: throw CompactionException(CompactionReason.INVALID_SCHEMA)
+                if (!message.toolCalls.isNullOrEmpty()) throw CompactionException(CompactionReason.INVALID_SCHEMA)
                 val content = message.content
-                    ?: throw context.failure(ContextFailure.COMPACTION_FAILED)
-                if (content.length > 16_000) throw context.failure(ContextFailure.COMPACTION_FAILED)
+                    ?: throw CompactionException(CompactionReason.INVALID_SCHEMA)
+                if (content.length > 16_000) throw CompactionException(CompactionReason.INVALID_SCHEMA)
                 val trimmed = content.trim()
                 val jsonText = if ((trimmed.startsWith("```json\n") || trimmed.startsWith("```\n")) &&
                     trimmed.endsWith("\n```")
                 ) trimmed.substringAfter('\n').dropLast(4) else trimmed
-                val candidate = json.decodeFromString<TrajectorySummary>(jsonText)
+                val element = try { json.parseToJsonElement(jsonText) } catch (_: SerializationException) {
+                    throw CompactionException(CompactionReason.INVALID_JSON)
+                }
+                val candidate = try { json.decodeFromJsonElement(TrajectorySummary.serializer(), element) }
+                    catch (_: SerializationException) { throw CompactionException(CompactionReason.INVALID_SCHEMA) }
                 candidate.validate(allowedReferences)
                 summary = candidate
                 repairing = false
             } catch (error: OpenAiProviderException) {
-                throw context.failure(ContextFailure.COMPACTION_FAILED)
-            } catch (error: SerializationException) {
-                if (repairing || calls >= 3) throw context.failure(ContextFailure.COMPACTION_FAILED)
-                repairing = true
-                continue
-            } catch (error: IllegalArgumentException) {
-                if (repairing || calls >= 3) throw context.failure(ContextFailure.COMPACTION_FAILED)
+                throw CompactionException(CompactionReason.SUMMARY_REQUEST_FAILED)
+            } catch (error: CompactionException) {
+                if (repaired || calls >= 3 || error.reason !in setOf(CompactionReason.INVALID_JSON,
+                        CompactionReason.INVALID_SCHEMA, CompactionReason.INVALID_REFERENCE)) throw error
+                repaired = true
                 repairing = true
                 continue
             }
             offset += added
         }
-        return summary ?: throw context.failure(ContextFailure.COMPACTION_FAILED)
+        return summary ?: throw CompactionException(CompactionReason.INVALID_SCHEMA)
     }
 
     private companion object {
