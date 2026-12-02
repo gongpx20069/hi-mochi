@@ -8,6 +8,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
@@ -20,7 +22,6 @@ import com.example.mochi_pet.core.diagnostics.RepairTarget
 import com.example.mochi_pet.core.extensions.TermuxTaskView
 import com.example.mochi_pet.core.tasks.AgentTaskView
 import com.example.mochi_pet.core.tasks.TaskStatus
-import com.example.mochi_pet.core.tools.ExtensionProviderSummary
 import java.time.Instant
 import java.io.File
 import java.util.Locale
@@ -65,24 +66,16 @@ class TaskCenterUiTest {
         var repaired: RepairTarget? = null
         var closed = false
         val state = TaskCenterUiState(diagnosticsPage = true, diagnosticsStandalone = true, checks = listOf(ConfigurationCheck(
-            "termux", "Termux", CheckStatus.ATTENTION,
-            "Open Configure Termux to check installation, Android command permission, external access and the Shell helper.",
-            RepairTarget.TERMUX,
+            "model", "LLM provider", CheckStatus.ATTENTION,
+            "Save the endpoint, model and API key in Settings.",
+            RepairTarget.MODEL,
         )))
         render(state, repair = { repaired = it }, close = { closed = true }, fontScale = 2f)
         compose.onNodeWithTag("configuration-check-list").performScrollToNode(hasText("Open related settings"))
         compose.onNodeWithText("Open related settings").performClick()
-        assertEquals(RepairTarget.TERMUX, repaired)
+        assertEquals(RepairTarget.MODEL, repaired)
         compose.onNodeWithText("Back").performClick()
         assertTrue(closed)
-    }
-
-    @Test fun `extension diagnosis distinguishes trust connection and disabled optional capability`() {
-        fun check(provider: ExtensionProviderSummary) = extensionCheck("termux", "Termux", provider, RepairTarget.TERMUX)
-        assertEquals(CheckStatus.DISABLED, check(ExtensionProviderSummary()).status)
-        assertEquals(CheckStatus.ATTENTION, check(ExtensionProviderSummary(installed = true)).status)
-        assertEquals(CheckStatus.ATTENTION, check(ExtensionProviderSummary(installed = true, trusted = true)).status)
-        assertEquals(CheckStatus.DISABLED, check(ExtensionProviderSummary(installed = true, trusted = true, connected = true)).status)
     }
 
     @Test fun `Termux states never assume an unknown task completed`() {
@@ -144,6 +137,38 @@ class TaskCenterUiTest {
         captureFixture("task-dashboard-zh-fixture.png")
     }
 
+    @Test fun `provider failure details remain explicit and safe at large text`() {
+        val failure = com.example.mochi_pet.core.diagnostics.providerFailure(
+            com.example.mochi_pet.core.agent.llm.ProviderHttpException(429, "", errorCode = "insufficient_quota"))
+        render(TaskCenterUiState(diagnosticsPage = true, checks = listOf(ConfigurationCheck(
+            "model", "Fixture provider", CheckStatus.ATTENTION, "LLM provider check failed.",
+            RepairTarget.MODEL, failure = failure, durationMillis = 200, stage = "Fixed-text model request",
+        ))), fontScale = 2f)
+        compose.onNodeWithTag("configuration-check-list").performScrollToNode(hasText("Error details"))
+        compose.onNodeWithText("Error details").performClick()
+        compose.onAllNodesWithText("insufficient_quota").onFirst().assertExists()
+        compose.onNodeWithText("Close").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Back").assertIsDisplayed()
+    }
+
+    @Test fun `telemetry unknown capacity empty state and confirmed clear do not imply historical usage`() {
+        var clears = 0
+        render(TaskCenterUiState(diagnosticsPage = true, telemetry = DiagnosticsTelemetryState(
+            snapshot = com.example.mochi_pet.core.diagnostics.TelemetrySnapshot(),
+        )), clearTelemetry = { clears++ }, fontScale = 2f)
+        compose.onNodeWithText("Usage and debugging").performClick()
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasText("Not confirmed"))
+        compose.onNodeWithText("Not confirmed").assertIsDisplayed()
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasText("Clear debugging data"))
+        compose.onNodeWithText("Clear debugging data").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(0, clears)
+        compose.onNodeWithText("Clear debugging data").performClick()
+        compose.onNodeWithText("Clear").performClick()
+        assertEquals(1, clears)
+        compose.onNodeWithText("Back").assertIsDisplayed()
+    }
+
     private fun captureFixture(name: String) {
         val root = compose.onNodeWithTag("task-dashboard").fetchSemanticsNode().root
         val view = requireNotNull(root as? ViewRootForTest).view.rootView
@@ -162,12 +187,14 @@ class TaskCenterUiTest {
         repair: (RepairTarget) -> Unit = {},
         close: () -> Unit = {},
         fontScale: Float = 1f,
+        clearTelemetry: () -> Unit = {},
     ) {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
                 MochiTheme {
                     TaskCenterDialog(
                         state, agents, termux, close, {}, {}, {}, {}, repair, stop, {}, { _, _ -> }, {}, {}, {}, {}, { _, _ -> },
+                        onClearTelemetry = clearTelemetry,
                     )
                 }
             }

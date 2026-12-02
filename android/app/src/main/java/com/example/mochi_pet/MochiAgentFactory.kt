@@ -1,5 +1,7 @@
 package com.example.mochi_pet
 
+import com.example.mochi_pet.core.diagnostics.inRun
+
 import android.util.Log
 import com.example.mochi_pet.core.agent.AgentDiagnosticEvent
 import com.example.mochi_pet.core.agent.AgentDiagnosticEventType
@@ -139,6 +141,7 @@ suspend fun MochiApplication.createAgentRunner(
     return AgentOrchestrator(
         chatClient = chatClient,
         contextManagement = contextManagement,
+        telemetry = modelTelemetry,
         toolRegistry = ToolRegistry(tools, ::availableAgentToolNames, englishToolSchemas::prepareSchema) { isAgentToolAvailable(it) },
         navigationPolicy = navigationPolicy,
         uiDirectiveSink = recordingSink,
@@ -194,7 +197,7 @@ private suspend fun MochiApplication.executeSubagent(
     taskScheduleId: String?,
     owner: Job,
     chatClient: OpenAiChatClient,
-): String {
+): String = modelTelemetry.inRun(java.util.UUID.randomUUID().toString(), type.id, parentRequest.provider) {
     withContext(Dispatchers.IO) { AgentResources.catalog.preloadToolDefinitions() }
     val tools = mutableListOf<AgentTool>()
     if (includeBrowser) {
@@ -228,7 +231,7 @@ private suspend fun MochiApplication.executeSubagent(
 
     parentObserver.onStage(AgentPipelineStage.SUBAGENT, type.displayName)
     agentBrowserRuntime.setActor(type.displayName)
-    return try {
+    try {
         val imageAnalysis = modelImage?.let { image ->
             parentObserver.onStage(
                 AgentPipelineStage.SUBAGENT,
@@ -244,6 +247,7 @@ private suspend fun MochiApplication.executeSubagent(
         AgentOrchestrator(
             chatClient = chatClient,
             contextManagement = contextManagement,
+            telemetry = modelTelemetry,
             toolRegistry = ToolRegistry(enabledTools, ::availableAgentToolNames, englishToolSchemas::prepareSchema) {
                 isAgentToolAvailable(it)
             },

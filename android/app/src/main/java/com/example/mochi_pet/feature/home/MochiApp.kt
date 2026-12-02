@@ -377,6 +377,8 @@ fun MochiApp(
             onClose = taskCenter::close, onPage = taskCenter::showDiagnostics,
             onRefresh = { taskCenter.refresh() }, onCheck = taskCenter::checkConfiguration,
             onCancelCheck = taskCenter::cancelChecks,
+            onTelemetryQuery = taskCenter::refreshTelemetry,
+            onClearTelemetry = taskCenter::clearTelemetry,
             onStopAgent = taskCenter::stopAgent, onStopSchedule = taskCenter::stopSchedule,
             onRunSchedule = taskCenter::runSchedule, onScheduleEnabled = taskCenter::setScheduleEnabled,
             onTermux = taskCenter::termuxAction,
@@ -394,12 +396,7 @@ fun MochiApp(
             },
             onRepair = { target ->
                 taskCenter.close()
-                viewModel.navigate(when (target) {
-                    RepairTarget.MODEL, RepairTarget.SPEECH, RepairTarget.PERMISSIONS ->
-                        MochiNavigationIntent.ShowSettings
-                    RepairTarget.SKILLS -> MochiNavigationIntent.ShowSkills
-                    else -> MochiNavigationIntent.ShowTools
-                })
+                viewModel.navigate(MochiNavigationIntent.ShowSettings)
                 when (target) {
                     RepairTarget.MODEL -> viewModel.openSettingsPart(SettingsPart.AI)
                     RepairTarget.SPEECH -> viewModel.openSettingsPart(SettingsPart.SPEECH)
@@ -407,17 +404,6 @@ fun MochiApp(
                         android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         "package:${context.packageName}".toUri(),
                     ))
-                    RepairTarget.TERMUX -> if (viewModel.toolsState.value.catalog.termux.trusted) {
-                        viewModel.onTermuxAction(TermuxUiAction.Configure)
-                    }
-                    RepairTarget.MIJIA -> if (viewModel.toolsState.value.catalog.mijia.trusted) {
-                        viewModel.configureMijiaExtension()
-                    }
-                    RepairTarget.WEBDAV -> if (viewModel.toolsState.value.catalog.webdav.trusted) {
-                        viewModel.onWebdavAction(WebdavUiAction.Configure)
-                    }
-                    RepairTarget.AGENTLINK -> Unit
-                    else -> Unit
                 }
             },
         )

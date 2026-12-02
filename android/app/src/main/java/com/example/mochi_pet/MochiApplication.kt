@@ -103,11 +103,22 @@ class MochiApplication : Application() {
                 scope = applicationScope,
                 report = { android.util.Log.w("MochiAgent", it) },
             ),
+            telemetry = modelTelemetry,
         )
     }
 
     override fun onCreate() {
         super.onCreate()
+        applicationScope.launch {
+            try {
+                com.example.mochi_pet.platform.diagnostics.scheduleTelemetryMaintenance(this@MochiApplication)
+                modelTelemetry.maintain()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                android.util.Log.w("MochiTelemetry", "Local telemetry maintenance could not complete")
+            }
+        }
         applicationScope.launch {
             try {
                 journalController.reconcile()
@@ -315,8 +326,15 @@ class MochiApplication : Application() {
         SkillsShClient()
     }
 
+    val modelTelemetry by lazy {
+        com.example.mochi_pet.core.diagnostics.ModelTelemetryRepository(
+            com.example.mochi_pet.core.database.TelemetryDatabase.create(this), applicationScope,
+            report = { android.util.Log.w("MochiTelemetry", it) },
+        )
+    }
+
     val openAiChatClient: OpenAiChatClient by lazy {
-        OkHttpOpenAiChatClient()
+        com.example.mochi_pet.core.diagnostics.TelemetryChatClient(OkHttpOpenAiChatClient(), modelTelemetry)
     }
 
     val englishToolSchemas by lazy {

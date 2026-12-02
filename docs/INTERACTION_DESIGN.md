@@ -380,15 +380,37 @@ must scroll without hiding Close/Back or repair actions; tap targets retain
 Material's minimum sizes.
 
 Configuration checks start only from **Run configuration check**, beneath a
-fixed-text request/quota disclosure. Progress, cancellation and last check time
-are visible. Attention-needed and not-yet-tested results appear first;
-passed/disabled checks are collapsed under Other checks. Each result explains
+fixed-text request/quota disclosure for each saved LLM connection and supported
+speech authentication endpoints. Progress, cancellation and last check time
+are visible. **Connection checks** groups only LLM and speech connections, with
+attention-needed entries first within each group. Each result explains
 what was actually checked and offers
 **Open related settings** when appropriate. Optional disabled integrations are
 not treated as required setup failures. Speech checks explicitly require a
 subsequent microphone test or voice preview to establish real operation.
+Errors have a visible first recommendation and an expandable detail dialog:
+check stage, elapsed time, HTTP status, safe provider code and redacted message.
+Do not label quota exhaustion as ordinary rate limiting, or imply that a signed
+speech handshake proves AppID, speech quality or service entitlement.
 Checks stop on Back/Close, retain explicitly incomplete results after cancellation,
 and reject late callbacks from superseded checks.
+
+**Usage and debugging** is the second tab on the same page. Its connection
+selector includes all retained connections together, including historical records
+whose configuration was changed or removed. A saved connection selects its current
+configuration identity. Capacity shows context/input limits, output reserve,
+usable input budget, trigger, source and freshness; unknown values are never
+replaced with the trajectory soft allowance. Opening this tab reads cached
+capacity without triggering a provider request.
+Usage shows reported totals, per-task/request means and maxima, and independent
+input/output coverage denominators. Display the earliest retained request rather
+than claiming that sparse or evicted data covers a complete month.
+Request details include purpose/actor, latency, estimated/actual tokens, budget,
+retry and committed compaction before/after counts. Filters include Main,
+Sub-agent, compaction, checks and failures; pages contain at most 50 records.
+Storage shows actual local occupancy and a 20 MiB design budget, with earlier
+pruning and a 20,000-request retention cap. Confirm before clearing all connections'
+records. Loading, empty, unavailable and incomplete-collection states are distinct.
 
 Page headings use compact title typography and secondary helper text rather
 than large banners. Skills keeps Installed/Explore as content-width tabs with

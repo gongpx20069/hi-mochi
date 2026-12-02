@@ -287,7 +287,10 @@ Use a bounded non-secret DataStore cache for model limits, source timestamps, an
 numeric calibration. Scope it to the relevant connection generation; deletion
 and incompatible edits invalidate applicability. Exclude derived caches from
 Provider sharing and avoid plaintext endpoint/credential material in diagnostics.
-There is no Room schema change or new cross-store transaction.
+Capacity/calibration require no Room schema change or cross-store transaction.
+Separate bounded request telemetry is owned by
+[App architecture](APP_ARCHITECTURE.md#5-persistence); it does not persist summaries
+or alter this cache's ownership.
 
 Trajectory summaries and execution receipts remain process-local. Do not persist
 opaque reasoning, new prompt copies, or a task checkpoint database. Existing

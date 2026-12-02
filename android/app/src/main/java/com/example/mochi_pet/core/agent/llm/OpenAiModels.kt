@@ -201,6 +201,9 @@ data class OpenAiChatRequest(
     val tools: List<JsonObject> = emptyList(),
     @kotlinx.serialization.Transient
     val outputTokenLimit: Int? = null,
+    @kotlinx.serialization.Transient
+    val measurement: com.example.mochi_pet.core.diagnostics.RequestMeasurement =
+        com.example.mochi_pet.core.diagnostics.RequestMeasurement(),
 )
 
 @Serializable
@@ -268,6 +271,7 @@ class ProviderHttpException(
     val statusCode: Int,
     message: String,
     val reason: ProviderHttpErrorReason? = null,
+    val errorCode: String? = null,
 ) : OpenAiProviderException(message)
 
 class ProviderProtocolException(message: String) :

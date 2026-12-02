@@ -51,6 +51,7 @@ data class ContextSnapshot(
 
 interface ContextKnowledge {
     suspend fun snapshot(provider: OpenAiProviderConfig): ContextSnapshot
+    suspend fun cachedSnapshot(provider: OpenAiProviderConfig): ContextSnapshot = snapshot(provider)
     suspend fun observe(identity: String?, raw: Long, actual: Long)
     suspend fun tighten(identity: String?, limits: ModelLimits)
 }

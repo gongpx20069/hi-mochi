@@ -55,7 +55,10 @@ class ContextKnowledgeRepository(
     private val http = client.newBuilder().callTimeout(10, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).build()
 
-    override suspend fun snapshot(provider: OpenAiProviderConfig): ContextSnapshot {
+    override suspend fun snapshot(provider: OpenAiProviderConfig): ContextSnapshot = readSnapshot(provider, true)
+    override suspend fun cachedSnapshot(provider: OpenAiProviderConfig): ContextSnapshot = readSnapshot(provider, false)
+
+    private suspend fun readSnapshot(provider: OpenAiProviderConfig, refreshAllowed: Boolean): ContextSnapshot {
         val owner = currentCoroutineContext().job
         return withContext(Dispatchers.IO) {
             val identity = provider.contextIdentity
@@ -82,7 +85,7 @@ class ContextKnowledgeRepository(
                     else -> "unknown"
                 },
             )
-            if (providerId != null && identity != null &&
+            if (refreshAllowed && providerId != null && identity != null &&
                 clock() - (entry?.attemptedAt ?: 0) >= DAY_MS
             ) refresh(provider, providerId, identity, owner)
             result

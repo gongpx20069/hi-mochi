@@ -149,6 +149,15 @@ Provider onboarding and Settings regressions run with
 "*ProviderConnectionCheckTest" --tests "*MochiHomeViewModelTest"`.
 They cover collapsed groups, explicit destinations, alternate providers,
 load failures, unavailable-AI guards and cancelled checks without persistence.
+Provider diagnostics regressions use `:app:testDebugUnitTest --tests
+"*ModelTelemetry*Test" --tests "*Configuration*Test" --tests "*TaskCenterUiTest"
+--tests "*OkHttpOpenAiChatClientTest"`. These cover root/child accounting, missing
+usage, diagnostic exclusion, retention, clear-generation isolation, schema reopen,
+safe error advice and large-text UI. `TelemetryDeviceTest` is in the isolated
+API 29/35 suite: it uses a separate temporary database and synthetic transport,
+never a saved provider or user records. Its measurements isolate metadata capture
+with reused estimates from actual network/tokenizer latency; record device/build
+configuration before interpreting those numbers.
 Connected-layout instrumentation creates a synthetic loopback-only connection
 only when the catalog is empty, sends no AI requests and deletes only its own
 profile afterward. Existing complete accounts are reused unchanged; incomplete

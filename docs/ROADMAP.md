@@ -93,8 +93,10 @@ or verification in earlier phases.
   and authorized AgentLink task snapshots, retaining execution ownership.
 - [x] Add precise Stop actions, terminal Termux output/Forget and native remote
   chat/result links without automatic retries.
-- [x] Add explicit bounded model/configuration checks, speech readiness,
-  extension setup diagnosis and grouped Skill prerequisites.
+- [x] Limit configuration checks to saved LLM/speech providers, with bounded
+  requests, explicit partial speech verification, safe error details and repair advice.
+- [x] Add bounded local 30-day LLM telemetry, detected input budgets, independent
+  usage coverage, task/request aggregates, request filters and confirmed clearing.
 - [x] Distinguish tested, configured-only, disabled and failed checks, with
   direct repair paths and safe localized errors.
 - [ ] Complete the multi-device and real companion-service acceptance matrix.

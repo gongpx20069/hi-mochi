@@ -660,20 +660,38 @@ available directly in its details.
 
 Configuration checks are explicit and cancellable. They use saved settings
 without modifying switches, credentials or permissions. The disclosure states
-that one fixed short request goes to the configured AI Provider and may consume
-quota; no conversation history, microphone audio or generated command is sent.
+that one fixed short request goes to each saved LLM connection and supported
+speech authentication endpoints are checked; requests may consume quota.
+No conversation history, microphone audio or generated command is sent.
 Each probe has a 15-second bound and failures do not hide independent results.
 
 Results distinguish Passed, Needs attention, Not tested and Not enabled.
 Model success proves only a basic text call, not Tool/image compatibility.
-Speech checks cover permission, configuration and system-service readiness,
-not actual recognition or cloud quotas; microphone testing and voice preview
-remain explicit actions. Extension checks distinguish installation, trust,
-connection and enablement; Termux repair opens its existing per-step setup.
-Skill checks list missing Tool groups and respect individual switches.
-Connection summaries are not proof of a successful device or Shell action.
-Remediation opens the relevant Settings, Tools, Skills or trusted setup flow.
-Raw Provider errors and secrets never enter the report, logs or exports.
+Only LLM and speech providers appear in this page; extensions, Skills and Tools
+are managed in their existing destinations. System speech checks permission and
+service readiness. Cloud checks distinguish an authenticated connection or voice
+catalog from actual recognition/synthesis, AppID validation and service quotas;
+microphone testing and voice preview remain explicit actions.
+Failures expose the check stage, duration, available HTTP status/provider code,
+a bounded redacted error excerpt and evidence-based advice. Quota exhaustion
+must not recommend repeated retries, and a 401 alone cannot identify which
+credential is wrong. Repair opens the relevant provider settings or Android
+permissions. Raw response bodies, credentials and authorization headers are
+never retained.
+
+The **Usage and debugging** tab shows automatically detected capacity and its
+source separately from the usable input budget. Unknown limits stay unknown.
+Local LLM telemetry covers up to 30 days, with earlier eviction at the record
+or storage budget. It provides reported input/output totals and per-request/
+per-ended-task averages and maxima, usage coverage and paginated request details.
+Main, child, compaction and retry requests are attributed without double counting;
+configuration checks are separately filterable and excluded from business totals.
+Missing usage is unknown, not zero. Incomplete or partially retained tasks are
+excluded from the corresponding task averages and maxima. Cached/reasoning
+tokens are subsets, never added again. No historical usage is reconstructed.
+Only numerical/technical metadata is retained locally, with no prompts, replies,
+Tool contents, audio, credentials, upload or backup. Clearing telemetry leaves
+conversations, provider settings and model capacity/calibration intact.
 
 ### 3.13 Application updates
 

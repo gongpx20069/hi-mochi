@@ -84,10 +84,15 @@ class OkHttpOpenAiChatClient(
         }
         val responseText = response.text
         if (response.code !in 200..299) {
+            val providerError = try {
+                json.decodeFromString(OpenAiChatResponse.serializer(), responseText).error
+            } catch (_: SerializationException) { null }
             if (response.code == 400 || response.code == 413 || response.code == 422) {
-                contextLimitError(responseText)?.let { throw it }
+                providerError?.contextLimit()?.let { throw it }
             }
-            val message = providerErrorMessage(response.code, responseText, config.apiKey)
+            val message = com.example.mochi_pet.core.diagnostics.safeProviderMessage(
+                providerError?.message, listOf(config.apiKey),
+            ) ?: "Provider request failed with HTTP ${response.code}"
             val reason = if (
                 (response.code == 401 || response.code == 403) &&
                 httpRequest.url.host == "api-inference.modelscope.cn" &&
@@ -97,6 +102,7 @@ class OkHttpOpenAiChatClient(
                 statusCode = response.code,
                 message = message,
                 reason = reason,
+                errorCode = com.example.mochi_pet.core.diagnostics.safeProviderCode(providerError?.code, listOf(config.apiKey)),
             )
         }
         val parsed = try {
@@ -113,7 +119,8 @@ class OkHttpOpenAiChatClient(
         if (parsed.error != null) {
             parsed.error.contextLimit()?.let { throw it }
             throw ProviderProtocolException(
-                parsed.error.message ?: "Provider returned an error payload",
+                com.example.mochi_pet.core.diagnostics.safeProviderMessage(parsed.error.message, listOf(config.apiKey))
+                    ?: "Provider returned an error payload",
             )
         }
         if (parsed.choices.isEmpty()) {
@@ -200,32 +207,6 @@ class OkHttpOpenAiChatClient(
         return source.readUtf8()
     }
 
-    private fun providerErrorMessage(
-        statusCode: Int,
-        responseText: String,
-        apiKey: String,
-    ): String {
-        val detail = runCatching {
-            json.decodeFromString(
-                OpenAiChatResponse.serializer(),
-                responseText,
-            ).error?.message
-        }.getOrNull()
-        return detail
-            ?.replace(apiKey, REDACTED_VALUE)
-            ?.take(MAX_ERROR_MESSAGE_CHARS)
-            ?: "Provider request failed with HTTP $statusCode"
-    }
-
-    private fun contextLimitError(text: String): ProviderContextLimitException? {
-        val error = try {
-            json.decodeFromString(OpenAiChatResponse.serializer(), text).error
-        } catch (_: SerializationException) {
-            null
-        } ?: return null
-        return error.contextLimit()
-    }
-
     private class BufferedResponse(val code: Int, val text: String)
 
     private suspend fun Call.await(maxBytes: Long): BufferedResponse =
@@ -262,7 +243,5 @@ class OkHttpOpenAiChatClient(
 
     private companion object {
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
-        const val MAX_ERROR_MESSAGE_CHARS = 500
-        const val REDACTED_VALUE = "[REDACTED]"
     }
 }

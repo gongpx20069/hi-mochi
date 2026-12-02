@@ -102,6 +102,8 @@ internal fun TaskCenterDialog(
     onRunSchedule: (String) -> Unit,
     onScheduleEnabled: (String, Boolean) -> Unit,
     onViewRemoteResult: (FollowedAgentLinkTask) -> Unit = {},
+    onTelemetryQuery: (String?, String, Boolean, Int) -> Unit = { _, _, _, _ -> },
+    onClearTelemetry: () -> Unit = {},
 ) {
     val tasks = remember(state, agents, termux) { taskDashboard(state, agents, termux) }
     var filter by rememberSaveable { mutableStateOf(TaskFilter.ALL) }
@@ -146,7 +148,8 @@ internal fun TaskCenterDialog(
                         TextButton(onClick = onBack) { Text(if (state.diagnosticsPage) "Back" else "Close") }
                     }
                     if (state.diagnosticsPage) {
-                        DiagnosticsPanel(state, onCheck, onCancelCheck, onRepair, Modifier.weight(1f))
+                        ProviderDiagnosticsPanel(state, onCheck, onCancelCheck, onRepair,
+                            onTelemetryQuery, onClearTelemetry, Modifier.weight(1f))
                     } else {
                         LazyColumn(
                             Modifier.weight(1f).testTag("task-center-list"),
@@ -600,16 +603,15 @@ private fun OutputBlock(label: String, value: String) {
 }
 
 @Composable
-private fun DiagnosticsPanel(
+internal fun DiagnosticsPanel(
     state: TaskCenterUiState, onCheck: () -> Unit, onCancel: () -> Unit,
     onRepair: (RepairTarget) -> Unit, modifier: Modifier,
 ) {
-    var showOtherChecks by rememberSaveable { mutableStateOf(false) }
     LazyColumn(modifier.testTag("configuration-check-list"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             DashboardPanel(accent = MaterialTheme.colorScheme.secondary) {
-                Text("A clearer path to ready", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Check sends one fixed short request to your saved AI Provider and may consume quota. No conversation, microphone audio or commands are sent. Settings are never changed.",
+                Text("Provider connections", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Check sends one fixed short request per saved LLM connection and checks supported speech authentication endpoints. Requests may consume quota. No conversation, microphone audio or commands are sent. Settings are never changed.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (state.checking) {
                     LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.secondary)
@@ -620,22 +622,20 @@ private fun DiagnosticsPanel(
                 state.checkedAt?.let { DetailLine("Last checked", taskTime(it)) }
             }
         }
-        val attention = state.checks.filter { it.status == CheckStatus.ATTENTION || it.status == CheckStatus.NOT_TESTED }
-        items(attention, key = { it.id }) { check -> ConfigurationCheckCard(check, onRepair) }
-        val others = state.checks.filter { it.status == CheckStatus.PASSED || it.status == CheckStatus.DISABLED }
-        if (others.isNotEmpty()) item {
-            TextButton({ showOtherChecks = !showOtherChecks }, Modifier.fillMaxWidth()) {
-                Text(localizeUiText(if (showOtherChecks) "Hide other checks" else "Other checks") + " (${others.size})")
+        for ((title, checks) in state.checks.groupBy {
+            if (it.repair == RepairTarget.MODEL) "LLM providers" else "Speech providers"
+        }) {
+            item(key = title) { Text(title, style = MaterialTheme.typography.titleSmall) }
+            items(checks.sortedBy { it.status != CheckStatus.ATTENTION }, key = { it.id }) { check ->
+                ConfigurationCheckCard(check, onRepair)
             }
-        }
-        if (showOtherChecks) items(others, key = { it.id }) { check ->
-            ConfigurationCheckCard(check, onRepair)
         }
     }
 }
 
 @Composable
 internal fun ConfigurationCheckCard(check: ConfigurationCheck, onRepair: (RepairTarget) -> Unit) {
+    var details by remember { mutableStateOf(false) }
     val accent = when (check.status) {
         CheckStatus.PASSED -> Color(0xFF9BD8C6)
         CheckStatus.ATTENTION -> MaterialTheme.colorScheme.error
@@ -644,6 +644,8 @@ internal fun ConfigurationCheckCard(check: ConfigurationCheck, onRepair: (Repair
     }
     DashboardPanel(accent) {
         Text(check.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        check.isActive?.let { Text(if (it) "Current connection" else "Alternate connection",
+            style = MaterialTheme.typography.labelSmall) }
         StatusPill(when (check.status) {
             CheckStatus.PASSED -> "Passed"
             CheckStatus.ATTENTION -> "Needs attention"
@@ -651,9 +653,14 @@ internal fun ConfigurationCheckCard(check: ConfigurationCheck, onRepair: (Repair
             CheckStatus.DISABLED -> "Not enabled"
         }, accent)
         Text(check.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        check.missingRequirements.forEach { Text(it, color = MaterialTheme.colorScheme.secondary) }
+        check.failure?.let {
+            it.httpStatus?.let { status -> Text("HTTP $status", style = MaterialTheme.typography.labelLarge) }
+            Text(it.advice, color = MaterialTheme.colorScheme.secondary)
+            TextButton({ details = true }) { Text("Error details") }
+        }
         check.repair?.let { target -> TextButton({ onRepair(target) }) { Text("Open related settings") } }
     }
+    if (details) ProviderErrorDialog(check, onDismiss = { details = false })
 }
 
 private fun taskTime(time: Instant, zone: ZoneId = ZoneId.systemDefault()): String =

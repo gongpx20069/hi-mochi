@@ -122,6 +122,14 @@ round and Tool counters, Tool name/status, duration, and exception type.
 Diagnostics never include prompts, delegated tasks, Tool arguments/results,
 provider responses, credentials, or endpoint URLs.
 
+The shared LLM client also captures bounded local request telemetry, including
+non-Agent callers. Orchestrator coroutine metadata supplies root task and actor;
+context management supplies existing estimates, budgets, retry and compaction
+measurements without repeating tokenization. Storage and aggregation are owned
+by [App architecture](APP_ARCHITECTURE.md#5-persistence), not the Agent scheduler
+or conversation memory. Provider self-checks are explicit, identify partial
+speech verification honestly, and expose only bounded redacted error details.
+
 Every interaction has an immutable session ID. Starting a new interaction
 cancels the old coroutine scope. Late STT, model, tool, and TTS callbacks must
 not update state when their session ID is stale.

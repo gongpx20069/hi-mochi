@@ -1,5 +1,8 @@
 package com.example.mochi_pet.core.agent
 
+import com.example.mochi_pet.core.diagnostics.ModelTelemetrySink
+import com.example.mochi_pet.core.diagnostics.inRun
+
 import com.example.mochi_pet.core.agent.tool.ToolErrorReason
 import com.example.mochi_pet.core.agent.context.AgentRunContext
 import com.example.mochi_pet.core.agent.context.ContextManagement
@@ -283,6 +286,7 @@ class AgentOrchestrator(
     private val baseToolNames: Set<String> = ToolDisclosurePolicy.baseNames,
     private val skillProvider: suspend (String) -> com.example.mochi_pet.core.skills.MochiSkill? = { null },
     private val contextManagement: ContextManagement? = null,
+    private val telemetry: ModelTelemetrySink? = null,
 ) : AgentRunner {
     init {
         require(maxToolRounds in 1..MAX_TOOL_ROUNDS) {
@@ -291,6 +295,12 @@ class AgentOrchestrator(
     }
 
     override suspend fun run(request: AgentRunRequest): AgentReply {
+        val runId = runIdProvider()
+        return if (telemetry == null) runInternal(request, runId)
+            else telemetry.inRun(runId, diagnosticActor, request.provider) { runInternal(request, runId) }
+    }
+
+    private suspend fun runInternal(request: AgentRunRequest, runId: String): AgentReply {
         val query = request.query.trim()
         require(query.isNotEmpty()) { "Agent query must not be empty" }
         require(query.length <= MAX_QUERY_CHARS) { "Agent query is too long" }
@@ -310,7 +320,6 @@ class AgentOrchestrator(
         val discovery = ToolDiscovery(activeToolRegistry, baseToolNames, skillProvider = { name ->
             if (name in skillNames) skillProvider(name) else null
         })
-        val runId = runIdProvider()
         val runStartedAt = elapsedRealtimeMillis()
         var modelRounds = 0
         var toolRounds = 0

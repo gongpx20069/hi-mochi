@@ -1,5 +1,8 @@
 package com.example.mochi_pet.core.agent.context
 
+import com.example.mochi_pet.core.diagnostics.ModelTelemetrySink
+import com.example.mochi_pet.core.diagnostics.compactionCommitted
+
 import com.example.mochi_pet.core.agent.llm.OpenAiChatClient
 import com.example.mochi_pet.core.agent.llm.OpenAiChatMessage
 import com.example.mochi_pet.core.agent.llm.OpenAiChatRequest
@@ -94,7 +97,7 @@ data class ContextMetrics(
     val metadataState: String = "unknown",
 )
 
-class ContextManagement(val knowledge: ContextKnowledge) {
+class ContextManagement(val knowledge: ContextKnowledge, private val telemetry: ModelTelemetrySink? = null) {
     suspend fun snapshot(provider: OpenAiProviderConfig) = knowledge.snapshot(provider)
 
     fun session(
@@ -103,7 +106,7 @@ class ContextManagement(val knowledge: ContextKnowledge) {
         client: OpenAiChatClient,
         compacting: (Boolean) -> Unit,
         metrics: (ContextMetrics) -> Unit = {},
-    ) = ContextSession(provider, snapshot, client, knowledge, compacting, metrics)
+    ) = ContextSession(provider, snapshot, client, knowledge, compacting, metrics, telemetry = telemetry)
 }
 
 class ContextSession(
@@ -115,6 +118,7 @@ class ContextSession(
     private val metrics: (ContextMetrics) -> Unit = {},
     private val estimator: RequestTokenEstimator = RequestTokenEstimator(),
     private val unknownTrajectoryBudget: Long = 8192,
+    private val telemetry: ModelTelemetrySink? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = false }
     private var limits = snapshot.limits
@@ -154,7 +158,13 @@ class ContextSession(
             metrics(ContextMetrics(input, capacity = budget.input, capacitySource = limits.source,
                 uncertain = estimate.uncertain, compactions = compactions, metadataState = snapshot.metadataState))
             try {
-                val response = client.complete(provider, request)
+                val response = client.complete(provider, request.copy(
+                    measurement = com.example.mochi_pet.core.diagnostics.RequestMeasurement(
+                        purpose = com.example.mochi_pet.core.diagnostics.RequestPurpose.INFERENCE,
+                        estimatedInput = input, inputBudget = budget.input, capacitySource = limits.source,
+                        uncertain = estimate.uncertain, attempt = if (recovery) 1 else 0,
+                    ),
+                ))
                 currentCoroutineContext().ensureActive()
                 response.choices.firstOrNull()?.message?.let { estimator.recordOutput(it, response.usage?.outputTokens) }
                 val actual = response.usage?.validInput
@@ -211,7 +221,8 @@ class ContextSession(
         val tail = blocks.drop(selected).flatten()
         compactions++
         compacting(true)
-        val summary = summarize(context, old, budget)
+        val compactionId = java.util.UUID.randomUUID().toString()
+        val summary = summarize(context, old, budget, compactionId, before)
         val candidate = context.candidate(summary, tail, extra)
         val after = calibration.predict(estimator.estimate(request(candidate, tools, budget.output)).tokens)
         val minimumGain = max(1, (budget.input ?: growth) / 20)
@@ -220,6 +231,7 @@ class ContextSession(
         }
         currentCoroutineContext().ensureActive()
         context.commit(summary, tail)
+        telemetry?.compactionCommitted(compactionId, after)
         estimator.retain(context.messages(extra))
         compacting(false)
     }
@@ -243,6 +255,8 @@ class ContextSession(
         context: AgentRunContext,
         selected: List<OpenAiChatMessage>,
         budget: ContextBudget,
+        compactionId: String,
+        before: Long,
     ): TrajectorySummary {
         val pieces = selected.flatMap { message ->
             val label = "${message.role} reference=${message.toolCallId ?: "assistant"} fragment:\n"
@@ -313,7 +327,12 @@ class ContextSession(
                 val response = client.complete(provider, request(
                     listOf(system, OpenAiChatMessage("user", body.toString())), emptyList(),
                     budget.output?.let { minOf(it, 2048) },
-                ))
+                ).copy(measurement = com.example.mochi_pet.core.diagnostics.RequestMeasurement(
+                    purpose = com.example.mochi_pet.core.diagnostics.RequestPurpose.COMPACTION,
+                    estimatedInput = calibration.predict(tokens), inputBudget = summaryInputBudget,
+                    capacitySource = limits.source, compactionId = compactionId, before = before,
+                    attempt = if (repairing) 1 else 0,
+                )))
                 val message = response.choices.singleOrNull()?.message
                     ?: throw context.failure(ContextFailure.COMPACTION_FAILED)
                 if (!message.toolCalls.isNullOrEmpty()) throw context.failure(ContextFailure.COMPACTION_FAILED)
