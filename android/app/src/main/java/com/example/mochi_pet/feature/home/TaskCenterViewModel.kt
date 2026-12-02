@@ -98,13 +98,13 @@ class TaskCenterViewModel(private val app: MochiApplication) : ViewModel() {
 
     fun open(diagnostics: Boolean = false) {
         mutableState.update { it.copy(visible = true, diagnosticsPage = diagnostics, diagnosticsStandalone = diagnostics) }
-        if (!diagnostics) refresh() else refreshTelemetry()
+        if (!diagnostics) refresh()
     }
 
     fun showDiagnostics(value: Boolean) {
         if (!value) cancelChecks()
         mutableState.update { it.copy(diagnosticsPage = value, diagnosticsStandalone = false) }
-        if (value) refreshTelemetry() else {
+        if (!value) {
             telemetryVersion++
             telemetryJob?.cancel()
         }

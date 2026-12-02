@@ -120,21 +120,26 @@ class ModelTelemetryRepositoryTest {
     }
 
     @Test fun `schema reopens data and pagination is bounded with stable ordering`() = runBlocking {
-        for (index in 0..55) {
+        for (index in 0..25) {
             repository.request(repository.generation, record("request-$index", null, 100, 1).copy(startedAt = now - index))
             if (index % 10 == 0) repository.snapshot(null, now)
         }
         val first = repository.snapshot(null, now)
-        assertEquals(50, first.records.size)
+        assertEquals((0..9).map { "request-$it" }, first.records.map { it.id })
         assertTrue(first.hasNext)
-        val second = repository.snapshot(null, now, offset = 50)
-        assertEquals(6, second.records.size)
-        assertFalse(second.hasNext)
-        assertTrue(first.records.none { a -> second.records.any { a.id == it.id } })
+        val second = repository.snapshot(null, now, offset = 10)
+        assertEquals((10..19).map { "request-$it" }, second.records.map { it.id })
+        assertTrue(second.hasNext)
+        val last = repository.snapshot(null, now, offset = 20)
+        assertEquals((20..25).map { "request-$it" }, last.records.map { it.id })
+        assertFalse(last.hasNext)
+        val fullLastPage = repository.snapshot(null, now - 6, offset = 10)
+        assertEquals((16..25).map { "request-$it" }, fullLastPage.records.map { it.id })
+        assertFalse(fullLastPage.hasNext)
         job.cancelAndJoin()
         database.close()
         database = TelemetryDatabase.create(ApplicationProvider.getApplicationContext())
-        assertEquals(56, database.telemetryDao().requestCount())
+        assertEquals(26, database.telemetryDao().requestCount())
         val schema = javaClass.classLoader!!.getResourceAsStream(
             "com.example.mochi_pet.core.database.TelemetryDatabase/1.json")
         assertNotNull(schema)

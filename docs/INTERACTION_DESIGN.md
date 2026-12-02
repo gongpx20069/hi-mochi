@@ -400,14 +400,24 @@ selector includes all retained connections together, including historical record
 whose configuration was changed or removed. A saved connection selects its current
 configuration identity. Capacity shows context/input limits, output reserve,
 usable input budget, trigger, source and freshness; unknown values are never
-replaced with the trajectory soft allowance. Opening this tab reads cached
-capacity without triggering a provider request.
+replaced with the trajectory soft allowance. Only opening this tab reads telemetry
+and cached capacity; entering Connection checks does not preload them or trigger
+a provider request. Show a compact capacity card with source, value and trigger;
+move the calculation and individual limits into **How is the budget calculated?**.
 Usage shows reported totals, per-task/request means and maxima, and independent
 input/output coverage denominators. Display the earliest retained request rather
 than claiming that sparse or evicted data covers a complete month.
 Request details include purpose/actor, latency, estimated/actual tokens, budget,
 retry and committed compaction before/after counts. Filters include Main,
-Sub-agent, compaction, checks and failures; pages contain at most 50 records.
+Sub-agent, compaction, checks and failures; pages contain at most 10 records.
+Fetch pages on demand with Previous/Next controls, never load the retained history
+into memory or prefetch subsequent pages. Compose only visible request rows.
+Match the approved prototype's hierarchy: paired input/output total cards, a
+compact input/output metric table, concise coverage and expandable calculation
+notes, storage card, then compact request rows with status, time, tokens and latency.
+At large font sizes, stack metric labels/values rather than clipping the table.
+A successful summary response without a committed result is labelled as such,
+not presented as successful context compaction.
 Storage shows actual local occupancy and a 20 MiB design budget, with earlier
 pruning and a 20,000-request retention cap. Confirm before clearing all connections'
 records. Loading, empty, unavailable and incomplete-collection states are distinct.

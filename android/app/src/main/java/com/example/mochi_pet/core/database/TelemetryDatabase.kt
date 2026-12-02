@@ -117,9 +117,9 @@ interface TelemetryDao {
             OR (:source = 'subagent' AND actor = 'subagent' AND purpose != 'COMPACTION')
             OR (:source = 'diagnostic' AND purpose = 'DIAGNOSTIC'))
         AND (:failures = 0 OR status != 'success')
-        ORDER BY startedAt DESC, id DESC LIMIT 51 OFFSET :offset
+        ORDER BY startedAt DESC, id DESC LIMIT :limit OFFSET :offset
     """)
-    suspend fun recent(identity: String?, cutoff: Long, asOf: Long, source: String, failures: Boolean, offset: Int): List<TelemetryRequestEntity>
+    suspend fun recent(identity: String?, cutoff: Long, asOf: Long, source: String, failures: Boolean, offset: Int, limit: Int): List<TelemetryRequestEntity>
 }
 
 @Database(entities = [TelemetryRequestEntity::class, TelemetryTaskEntity::class], version = 1, exportSchema = true)

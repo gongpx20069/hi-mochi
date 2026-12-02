@@ -129,18 +129,18 @@ class ModelTelemetryRepository(
             database.withTransaction {
                 val usage = dao.usage(identity, cutoff, asOf)
                 val tasks = dao.tasks(identity, cutoff, asOf)
-                val records = dao.recent(identity, cutoff, asOf, source, failures, offset)
+                val records = dao.recent(identity, cutoff, asOf, source, failures, offset, PAGE_SIZE + 1)
                 TelemetrySnapshot(
                     usage.count, tasks.count,
                     TokenStatistics(usage.inputCount, usage.inputTotal, usage.inputAverage, usage.inputMaximum),
                     TokenStatistics(usage.outputCount, usage.outputTotal, usage.outputAverage, usage.outputMaximum),
                     TokenStatistics(tasks.inputCount, average = tasks.inputAverage, maximum = tasks.inputMaximum),
                     TokenStatistics(tasks.outputCount, average = tasks.outputAverage, maximum = tasks.outputMaximum),
-                    usage.firstAt, storageBytes(), records.take(50).map {
+                    usage.firstAt, storageBytes(), records.take(PAGE_SIZE).map {
                         TelemetryRecord(it.id, it.rootId, it.actor, it.purpose, it.startedAt, it.durationMillis,
                             it.input, it.output, it.cached, it.reasoning, it.estimatedInput, it.inputBudget,
                             it.capacitySource, it.uncertain, it.attempt, it.before, it.after, it.status, it.httpStatus, it.errorCode)
-                    }, records.size > 50,
+                    }, records.size > PAGE_SIZE,
                 )
             }
         }
@@ -175,6 +175,7 @@ class ModelTelemetryRepository(
     }
 
     companion object {
+        const val PAGE_SIZE = 10
         const val RETENTION_MILLIS = 30L * 24 * 60 * 60 * 1000
         const val SPACE_BUDGET = 20L * 1024 * 1024
         const val MAX_RECORDS = 20_000
