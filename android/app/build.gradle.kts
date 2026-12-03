@@ -85,6 +85,11 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += listOf(
+                "com/knuddels/jtokkit/cl100k_base.tiktoken",
+                "com/knuddels/jtokkit/p50k_base.tiktoken",
+                "com/knuddels/jtokkit/r50k_base.tiktoken",
+            )
         }
     }
 
@@ -246,6 +251,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.commonmark:commonmark:0.33.0")
     implementation("org.commonmark:commonmark-ext-gfm-tables:0.33.0")
+    implementation("com.knuddels:jtokkit:1.1.0")
     implementation(files(sherpaOnnxAar))
 
     ksp("androidx.room:room-compiler:2.8.4")

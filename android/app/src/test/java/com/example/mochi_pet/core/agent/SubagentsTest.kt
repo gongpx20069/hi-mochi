@@ -28,6 +28,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SubagentsTest {
+    @Test fun `child context failure preserves partial evidence and delegation limit`() = runBlocking {
+        val partial = com.example.mochi_pet.core.agent.context.TrajectorySummary(
+            findings = listOf("Synthetic partial finding"), references = listOf("receipt-1"),
+        )
+        val tool = DelegateAgentTool(SerialSubagentCoordinator(SubagentExecutor { _, _, _, _ ->
+            throw com.example.mochi_pet.core.agent.context.AgentContextException(
+                com.example.mochi_pet.core.agent.context.ContextFailure.COMPACTION_FAILED, partial)
+        }))
+        val arguments = buildJsonObject { put("agent", "researcher"); put("task", "Synthetic task") }
+        repeat(2) {
+            val result = tool.execute(arguments, context)
+            assertEquals("error", result.status)
+            assertEquals(ToolErrorCode.PROVIDER_ERROR.name, result.code)
+            assertTrue(result.data.toString().contains("Synthetic partial finding"))
+        }
+        assertEquals(ToolErrorCode.CONFLICT.name, tool.execute(arguments, context).code)
+    }
+
     private val context = ToolExecutionContext(
         currentDate = LocalDate.of(2026, 7, 31),
         currentSurface = MochiSurface.Face,

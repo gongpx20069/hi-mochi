@@ -62,6 +62,9 @@ or verification in earlier phases.
 - [x] Wire validated UI directives into the agent response loop.
 - [x] Multi-round Tool loop, cancellation, payload bounds, one bounded final
   JSON repair, and protocol tests.
+- [x] [Automatic Agent context management](architecture/AGENT_CONTEXT_MANAGEMENT.md):
+  capacity metadata, single-encoding estimation, usage calibration, trajectory
+  compaction and bounded inference-only overflow recovery.
 - [x] Keystore-backed provider settings and native settings UI.
 - [x] Connect text conversation UI to `AgentOrchestrator`.
 - [x] Persist conversation history locally and exclude the recent window from
@@ -90,8 +93,10 @@ or verification in earlier phases.
   and authorized AgentLink task snapshots, retaining execution ownership.
 - [x] Add precise Stop actions, terminal Termux output/Forget and native remote
   chat/result links without automatic retries.
-- [x] Add explicit bounded model/configuration checks, speech readiness,
-  extension setup diagnosis and grouped Skill prerequisites.
+- [x] Limit configuration checks to saved LLM/speech providers, with bounded
+  requests, explicit partial speech verification, safe error details and repair advice.
+- [x] Add bounded local 30-day LLM telemetry, detected input capacities, independent
+  usage coverage, task/request aggregates, request filters and confirmed clearing.
 - [x] Distinguish tested, configured-only, disabled and failed checks, with
   direct repair paths and safe localized errors.
 - [ ] Complete the multi-device and real companion-service acceptance matrix.

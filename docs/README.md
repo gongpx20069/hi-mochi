@@ -17,6 +17,7 @@ contains the product and engineering source of truth.
 | Document | Purpose |
 | --- | --- |
 | [`architecture/TECHNICAL.md`](architecture/TECHNICAL.md) | Runtime, providers, Skills, and platform design |
+| [`architecture/AGENT_CONTEXT_MANAGEMENT.md`](architecture/AGENT_CONTEXT_MANAGEMENT.md) | Automatic capacity discovery, token estimation, trajectory compaction and bounded overflow recovery |
 | [`architecture/APP_ARCHITECTURE.md`](architecture/APP_ARCHITECTURE.md) | Modules, state ownership, persistence, and dependencies |
 | [`architecture/TOOL_DESIGN.md`](architecture/TOOL_DESIGN.md) | Base Tools, progressive disclosure, local tool search, and API workflow |
 | [`architecture/AGENT_TOOLS.md`](architecture/AGENT_TOOLS.md) | Individual Tool execution contracts, MCP allowlists, safety, and UI directives |

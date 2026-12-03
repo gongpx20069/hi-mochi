@@ -108,12 +108,31 @@ roles are instructed to use their isolated context and separate round budget
 for focused investigation. Delegation counts, HTTP deadlines and cancellation
 behavior are unchanged; a larger round budget does not authorize action replay.
 
+Main, scheduled and child runs use
+[automatic context management](AGENT_CONTEXT_MANAGEMENT.md): exact-connection
+capacity metadata, lazy single-encoding estimation, usage calibration and
+transactional trajectory compaction. Fixed instructions/history stay intact.
+Known capacity uses a 90% proactive trigger and 30% soft target; unknown capacity
+does not trigger proactive compression. An invalid proactive summary preserves
+the original request instead of stopping inference. Root-owned context state,
+independent of telemetry, shares one rejection recovery with all child runs.
+Typed context failures in a child return an error with available partial evidence;
+they do not automatically restart the child or replay completed Tools.
+
 Main and child orchestrators emit structured `MochiAgent` Logcat diagnostics
 for run start, model rounds, Tool start/finish, completion, cancellation, and
 failure. Events include a run ID, actor (`main`, `researcher`, or `analyst`),
 round and Tool counters, Tool name/status, duration, and exception type.
 Diagnostics never include prompts, delegated tasks, Tool arguments/results,
 provider responses, credentials, or endpoint URLs.
+
+The shared LLM client also captures bounded local request telemetry, including
+non-Agent callers. Orchestrator coroutine metadata supplies root task and actor;
+context management supplies existing estimates, budgets, retry and compaction
+measurements without repeating tokenization. Storage and aggregation are owned
+by [App architecture](APP_ARCHITECTURE.md#5-persistence), not the Agent scheduler
+or conversation memory. Provider self-checks are explicit, identify partial
+speech verification honestly, and expose only bounded redacted error details.
 
 Every interaction has an immutable session ID. Starting a new interaction
 cancels the old coroutine scope. Late STT, model, tool, and TTS callbacks must
@@ -433,7 +452,9 @@ defaults to `CHAT_COMPLETIONS` when absent from profiles or imports.
 The new-connection editor recommends `RESPONSES` for OpenAI/Azure and Chat
 Completions for other presets. Switching protocol alone preserves the encrypted
 key and follows normal active-run cancellation; no model-name heuristics,
-automatic fallback, disabled reasoning, or application retries are used.
+automatic fallback or disabled reasoning is used. The only application-level
+inference recovery is the bounded, typed context-overflow path described in
+[context management](AGENT_CONTEXT_MANAGEMENT.md#8-provider-rejection-protocol-continuity-and-children).
 
 Responses uses the same resource/key and puts the deployment/model in the body.
 Azure uses `/openai/v1/responses` without a dated API-version query; other
@@ -461,7 +482,10 @@ account operation is performed.
 The client uses non-streaming requests and OkHttp's default transparent gzip
 negotiation/decompression. Its derived clients share the base connection pool.
 There is no custom response-compression switch, forced HTTP/1.1/IPv4 route,
-streaming fallback or application retry. These defaults do not guarantee that
+streaming fallback or generic application retry. Typed context overflow can
+retry inference once per root task after validated compaction, never Tool execution.
+Output token fields come from the shared typed endpoint/protocol capability
+resolver, not independently from a connection's preset label. These defaults do not guarantee that
 a provider compresses a particular response.
 
 The opt-in, test-only transport diagnostic measures encoding before OkHttp's

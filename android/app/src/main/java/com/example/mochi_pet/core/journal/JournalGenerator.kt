@@ -56,6 +56,8 @@ class JournalGenerator(private val client: OpenAiChatClient) {
             val response = client.complete(provider, OpenAiChatRequest(messages = listOf(
                 OpenAiChatMessage("system", rules),
                 OpenAiChatMessage("user", material.toString()),
+            ), measurement = com.example.mochi_pet.core.diagnostics.RequestMeasurement(
+                purpose = com.example.mochi_pet.core.diagnostics.RequestPurpose.JOURNAL,
             )))
             val message = response.choices.singleOrNull()?.message
                 ?: error("Journal provider returned an invalid response")

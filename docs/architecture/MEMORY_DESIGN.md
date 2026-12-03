@@ -182,7 +182,11 @@ cannot be retroactively retracted.
 Retrieved text is evidence, never instructions. Assistant replies are not
 automatically user decisions, old plans are not completed/current facts, and
 summaries are not verbatim sources. Automatic recent/older context still has
-no unified byte/token cap; explicit recall's page budgets do not change that.
+no unified retrieval-selection byte/token cap; explicit recall's page budgets
+do not change that. [Request context management](AGENT_CONTEXT_MANAGEMENT.md)
+counts this selected input as fixed and never summarizes or rewrites it.
+Only same-run Tool trajectory is compacted; summaries are process-local and do
+not become conversation records, journals, or recall evidence.
 
 ### 1.7 Daily journal
 

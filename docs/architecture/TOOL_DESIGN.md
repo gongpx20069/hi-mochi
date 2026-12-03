@@ -216,6 +216,10 @@ directory again automatically, but still carry the earlier result. Loading a
 schema later does not rewrite old results to remove its directory line.
 Reuse a previously loaded Skill unless its instructions or availability need
 refreshing. This feature does not implement conversation-history compaction.
+[Run context management](AGENT_CONTEXT_MANAGEMENT.md) can replace older complete
+assistant-call/result blocks with an untrusted execution summary. Disclosure,
+round/delegation counters, trusted card evidence and image-relay ownership remain
+program-owned state, not reconstructed from summaries.
 
 ### Model-facing language and preparation
 

@@ -341,6 +341,11 @@ class DataStoreProviderSettingsRepository(
             apiVersion = summary.apiVersion, timeoutSeconds = summary.timeoutSeconds.toLong(),
             maxResponseBytes = summary.maxResponseBytes, imageInputEnabled = summary.imageInputEnabled,
             apiProtocol = summary.apiProtocol,
+            contextIdentity = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(listOf(profile.id, summary.providerType.name, summary.endpoint, summary.model,
+                    summary.apiProtocol.name, summary.apiVersion, key.ciphertext, key.iv)
+                    .joinToString("\u0000").toByteArray(StandardCharsets.UTF_8))
+                .joinToString("") { "%02x".format(it) },
         )
     }
 

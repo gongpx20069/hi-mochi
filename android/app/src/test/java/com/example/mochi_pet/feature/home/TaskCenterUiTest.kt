@@ -2,12 +2,19 @@ package com.example.mochi_pet.feature.home
 
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
@@ -17,10 +24,14 @@ import com.example.mochi_pet.core.agent.tool.ToolResultEnvelope
 import com.example.mochi_pet.core.diagnostics.CheckStatus
 import com.example.mochi_pet.core.diagnostics.ConfigurationCheck
 import com.example.mochi_pet.core.diagnostics.RepairTarget
+import com.example.mochi_pet.core.diagnostics.TelemetryRecord
+import com.example.mochi_pet.core.diagnostics.TelemetrySnapshot
+import com.example.mochi_pet.core.diagnostics.TokenStatistics
+import com.example.mochi_pet.core.agent.context.ContextSnapshot
+import com.example.mochi_pet.core.agent.context.ModelLimits
 import com.example.mochi_pet.core.extensions.TermuxTaskView
 import com.example.mochi_pet.core.tasks.AgentTaskView
 import com.example.mochi_pet.core.tasks.TaskStatus
-import com.example.mochi_pet.core.tools.ExtensionProviderSummary
 import java.time.Instant
 import java.io.File
 import java.util.Locale
@@ -65,24 +76,16 @@ class TaskCenterUiTest {
         var repaired: RepairTarget? = null
         var closed = false
         val state = TaskCenterUiState(diagnosticsPage = true, diagnosticsStandalone = true, checks = listOf(ConfigurationCheck(
-            "termux", "Termux", CheckStatus.ATTENTION,
-            "Open Configure Termux to check installation, Android command permission, external access and the Shell helper.",
-            RepairTarget.TERMUX,
+            "model", "LLM provider", CheckStatus.ATTENTION,
+            "Save the endpoint, model and API key in Settings.",
+            RepairTarget.MODEL,
         )))
         render(state, repair = { repaired = it }, close = { closed = true }, fontScale = 2f)
         compose.onNodeWithTag("configuration-check-list").performScrollToNode(hasText("Open related settings"))
         compose.onNodeWithText("Open related settings").performClick()
-        assertEquals(RepairTarget.TERMUX, repaired)
+        assertEquals(RepairTarget.MODEL, repaired)
         compose.onNodeWithText("Back").performClick()
         assertTrue(closed)
-    }
-
-    @Test fun `extension diagnosis distinguishes trust connection and disabled optional capability`() {
-        fun check(provider: ExtensionProviderSummary) = extensionCheck("termux", "Termux", provider, RepairTarget.TERMUX)
-        assertEquals(CheckStatus.DISABLED, check(ExtensionProviderSummary()).status)
-        assertEquals(CheckStatus.ATTENTION, check(ExtensionProviderSummary(installed = true)).status)
-        assertEquals(CheckStatus.ATTENTION, check(ExtensionProviderSummary(installed = true, trusted = true)).status)
-        assertEquals(CheckStatus.DISABLED, check(ExtensionProviderSummary(installed = true, trusted = true, connected = true)).status)
     }
 
     @Test fun `Termux states never assume an unknown task completed`() {
@@ -144,6 +147,133 @@ class TaskCenterUiTest {
         captureFixture("task-dashboard-zh-fixture.png")
     }
 
+    @Test fun `provider failure details remain explicit and safe at large text`() {
+        val failure = com.example.mochi_pet.core.diagnostics.providerFailure(
+            com.example.mochi_pet.core.agent.llm.ProviderHttpException(429, "", errorCode = "insufficient_quota"))
+        render(TaskCenterUiState(diagnosticsPage = true, checks = listOf(ConfigurationCheck(
+            "model", "Fixture provider", CheckStatus.ATTENTION, "LLM provider check failed.",
+            RepairTarget.MODEL, failure = failure, durationMillis = 200, stage = "Fixed-text model request",
+        ))), fontScale = 2f)
+        compose.onNodeWithTag("configuration-check-list").performScrollToNode(hasText("Error details"))
+        compose.onNodeWithText("Error details").performClick()
+        compose.onAllNodesWithText("insufficient_quota").onFirst().assertExists()
+        compose.onNodeWithText("Close").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Back").assertIsDisplayed()
+    }
+
+    @Test fun `telemetry unknown capacity empty state and confirmed clear do not imply historical usage`() {
+        var clears = 0
+        render(TaskCenterUiState(diagnosticsPage = true, telemetry = DiagnosticsTelemetryState(
+            snapshot = com.example.mochi_pet.core.diagnostics.TelemetrySnapshot(),
+        )), clearTelemetry = { clears++ }, fontScale = 2f)
+        compose.onNodeWithText("Usage and debugging").performClick()
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasText("Not confirmed"))
+        compose.onNodeWithText("Not confirmed").assertIsDisplayed()
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasText("Clear debugging data"))
+        compose.onNodeWithText("Clear debugging data").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(0, clears)
+        compose.onNodeWithText("Clear debugging data").performClick()
+        compose.onNodeWithText("Clear").performClick()
+        assertEquals(1, clears)
+        compose.onNodeWithText("Back").assertIsDisplayed()
+    }
+
+    @Test fun `telemetry loads on tab entry and explicit ten record page requests only`() {
+        val state = mutableStateOf(TaskCenterUiState(diagnosticsPage = true))
+        val offsets = mutableListOf<Int>()
+        val records = (0..25).map { telemetryRecord("request-$it") }
+        compose.setContent {
+            MochiTheme {
+                ProviderDiagnosticsPanel(state.value, {}, {}, {}, { _, _, _, offset ->
+                    offsets += offset
+                    state.value = state.value.copy(telemetry = DiagnosticsTelemetryState(offset = offset,
+                        snapshot = TelemetrySnapshot(requests = 26, records = records.drop(offset).take(10),
+                            hasNext = offset + 10 < records.size)))
+                }, {}, Modifier.fillMaxSize())
+            }
+        }
+        compose.waitForIdle()
+        assertTrue(offsets.isEmpty())
+        compose.onNodeWithText("Usage and debugging").performClick()
+        compose.onNodeWithText("Usage and debugging").performClick()
+        assertEquals(listOf(0), offsets)
+        compose.onNodeWithTag("telemetry-request-request-9").assertDoesNotExist()
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasTestTag("telemetry-request-request-9"))
+        compose.onNodeWithTag("telemetry-request-request-9").assertIsDisplayed()
+        assertEquals(listOf(0), offsets)
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasText("Next page"))
+        compose.onNodeWithText("Next page").performClick()
+        assertEquals(listOf(0, 10), offsets)
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasTestTag("telemetry-request-request-10"))
+        compose.onNodeWithTag("telemetry-request-request-10").assertIsDisplayed()
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasText("Previous page"))
+        compose.onNodeWithText("Previous page").performClick()
+        assertEquals(listOf(0, 10, 0), offsets)
+    }
+
+    @Test fun `telemetry prototype keeps budget details behind action and totals side by side`() {
+        val state = TaskCenterUiState(diagnosticsPage = true, telemetry = DiagnosticsTelemetryState(
+            context = ContextSnapshot(limits = ModelLimits(context = 128000, source = "catalog"),
+                outputLimitField = com.example.mochi_pet.core.agent.llm.OutputLimitField.MAX_COMPLETION_TOKENS),
+            snapshot = TelemetrySnapshot(requests = 12, tasks = 2,
+                requestInput = TokenStatistics(11, 14460000, 6025.0, 94000),
+                requestOutput = TokenStatistics(10, 723000, 301.3, 8200),
+                taskInput = TokenStatistics(1, average = 60000.0, maximum = 420000),
+                taskOutput = TokenStatistics(1, average = 3000.0, maximum = 24000),
+                records = listOf(telemetryRecord("summary").copy(purpose = "COMPACTION"))),
+        ))
+        render(state)
+        compose.onNodeWithText("Usage and debugging").performClick()
+        compose.onNodeWithText("Context window").assertDoesNotExist()
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasText("How is the budget calculated?"))
+        compose.onNodeWithText("How is the budget calculated?").performClick()
+        compose.onNodeWithText("Context window").assertIsDisplayed()
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasTestTag("telemetry-total-Reported input"))
+        val input = compose.onNodeWithTag("telemetry-total-Reported input").fetchSemanticsNode().boundsInRoot
+        val output = compose.onNodeWithTag("telemetry-total-Reported output").fetchSemanticsNode().boundsInRoot
+        assertEquals(input.top, output.top, 0.1f)
+        assertTrue(input.right <= output.left)
+        captureFixture("telemetry-prototype-totals.png")
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasTestTag("telemetry-request-summary"))
+        compose.onNodeWithText("Response received · summary not committed").assertIsDisplayed()
+        captureFixture("telemetry-prototype-requests.png")
+    }
+
+    @Test fun `Chinese telemetry totals and metric labels remain readable at double font size`() {
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        val state = TaskCenterUiState(diagnosticsPage = true, telemetry = DiagnosticsTelemetryState(
+            snapshot = TelemetrySnapshot(requests = 12, requestInput = TokenStatistics(11, 14460000),
+                requestOutput = TokenStatistics(10, 723000)),
+        ))
+        compose.setContent {
+            MochiTheme {
+                CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                    ProviderDiagnosticsPanel(state, {}, {}, {}, { _, _, _, _ -> }, {},
+                        Modifier.fillMaxSize().testTag("task-dashboard"))
+                }
+            }
+        }
+        compose.onNodeWithText(localizeUiText("Usage and debugging")).performClick()
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasTestTag("telemetry-total-Reported input"))
+        compose.onNodeWithText("14.5M").assertIsDisplayed()
+        val input = compose.onNodeWithTag("telemetry-total-Reported input").fetchSemanticsNode().boundsInRoot
+        assertTrue(input.width > 250f)
+        captureFixture("telemetry-prototype-zh-large.png")
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasText(localizeUiText("Per-request maximum")))
+        compose.onNodeWithText(localizeUiText("Per-request maximum")).assertIsDisplayed()
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasText(localizeUiText("How are these numbers calculated?")))
+        compose.onNodeWithText(localizeUiText("How are these numbers calculated?")).performClick()
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasText(localizeUiText("Clear debugging data")))
+        compose.onNodeWithText(localizeUiText("Clear debugging data")).assertIsDisplayed()
+    }
+
+    private fun telemetryRecord(id: String) = TelemetryRecord(
+        id, "fixture-task", "main", "INFERENCE", 0, 1240, 8420, 624, null, null, 9180, null,
+        "unknown", false, 0, null, null, "success", null, null,
+    )
+
     private fun captureFixture(name: String) {
         val root = compose.onNodeWithTag("task-dashboard").fetchSemanticsNode().root
         val view = requireNotNull(root as? ViewRootForTest).view.rootView
@@ -162,12 +292,14 @@ class TaskCenterUiTest {
         repair: (RepairTarget) -> Unit = {},
         close: () -> Unit = {},
         fontScale: Float = 1f,
+        clearTelemetry: () -> Unit = {},
     ) {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
                 MochiTheme {
                     TaskCenterDialog(
                         state, agents, termux, close, {}, {}, {}, {}, repair, stop, {}, { _, _ -> }, {}, {}, {}, {}, { _, _ -> },
+                        onClearTelemetry = clearTelemetry,
                     )
                 }
             }

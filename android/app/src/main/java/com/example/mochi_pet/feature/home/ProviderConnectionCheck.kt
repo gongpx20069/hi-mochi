@@ -36,6 +36,8 @@ internal suspend fun checkProviderConnection(input: ProviderSettingsInput, clien
     }
     val response = withTimeout(30_000) {
         client.complete(config, OpenAiChatRequest(model = config.model, tools = listOf(tool),
+            measurement = com.example.mochi_pet.core.diagnostics.RequestMeasurement(
+                purpose = com.example.mochi_pet.core.diagnostics.RequestPurpose.DIAGNOSTIC),
             messages = listOf(OpenAiChatMessage("user", "Call mochi_connection_check with {} once. Do not answer with text."))))
     }
     val message = response.choices.singleOrNull()?.message

@@ -377,6 +377,8 @@ fun MochiApp(
             onClose = taskCenter::close, onPage = taskCenter::showDiagnostics,
             onRefresh = { taskCenter.refresh() }, onCheck = taskCenter::checkConfiguration,
             onCancelCheck = taskCenter::cancelChecks,
+            onTelemetryQuery = taskCenter::refreshTelemetry,
+            onClearTelemetry = taskCenter::clearTelemetry,
             onStopAgent = taskCenter::stopAgent, onStopSchedule = taskCenter::stopSchedule,
             onRunSchedule = taskCenter::runSchedule, onScheduleEnabled = taskCenter::setScheduleEnabled,
             onTermux = taskCenter::termuxAction,
@@ -394,12 +396,7 @@ fun MochiApp(
             },
             onRepair = { target ->
                 taskCenter.close()
-                viewModel.navigate(when (target) {
-                    RepairTarget.MODEL, RepairTarget.SPEECH, RepairTarget.PERMISSIONS ->
-                        MochiNavigationIntent.ShowSettings
-                    RepairTarget.SKILLS -> MochiNavigationIntent.ShowSkills
-                    else -> MochiNavigationIntent.ShowTools
-                })
+                viewModel.navigate(MochiNavigationIntent.ShowSettings)
                 when (target) {
                     RepairTarget.MODEL -> viewModel.openSettingsPart(SettingsPart.AI)
                     RepairTarget.SPEECH -> viewModel.openSettingsPart(SettingsPart.SPEECH)
@@ -407,17 +404,6 @@ fun MochiApp(
                         android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         "package:${context.packageName}".toUri(),
                     ))
-                    RepairTarget.TERMUX -> if (viewModel.toolsState.value.catalog.termux.trusted) {
-                        viewModel.onTermuxAction(TermuxUiAction.Configure)
-                    }
-                    RepairTarget.MIJIA -> if (viewModel.toolsState.value.catalog.mijia.trusted) {
-                        viewModel.configureMijiaExtension()
-                    }
-                    RepairTarget.WEBDAV -> if (viewModel.toolsState.value.catalog.webdav.trusted) {
-                        viewModel.onWebdavAction(WebdavUiAction.Configure)
-                    }
-                    RepairTarget.AGENTLINK -> Unit
-                    else -> Unit
                 }
             },
         )
@@ -1414,6 +1400,7 @@ private fun PipelineTrack(
             ChatPipelineStage.SUBAGENT,
             ChatPipelineStage.TOOL,
             ChatPipelineStage.SUMMARY,
+            ChatPipelineStage.COMPACTING,
             ChatPipelineStage.SPEAKING,
         )
     }
@@ -1451,6 +1438,7 @@ internal fun ChatPipelineStage.displayText(): String =
         ChatPipelineStage.SUBAGENT -> "Delegating"
         ChatPipelineStage.TOOL -> "Working"
         ChatPipelineStage.SUMMARY -> "Composing"
+        ChatPipelineStage.COMPACTING -> "Organizing task context"
         ChatPipelineStage.SPEAKING -> "Speaking"
     }
 
@@ -1464,6 +1452,7 @@ private fun ChatPipelineStage.supportingText(): String =
             "Waiting for Mochi's specialist to finish."
         ChatPipelineStage.TOOL -> "Using Mochi's local tools."
         ChatPipelineStage.SUMMARY -> "Turning the result into a clear answer."
+        ChatPipelineStage.COMPACTING -> "Keeping key findings so this task can continue."
         ChatPipelineStage.SPEAKING -> "Reading the answer aloud."
     }
 
@@ -1478,6 +1467,7 @@ private fun ChatPipelineStage.accentColor(): Color =
         ChatPipelineStage.SUBAGENT -> Color(0xFF68C7FF)
         ChatPipelineStage.TOOL -> Color(0xFF8FAEFF)
         ChatPipelineStage.SUMMARY -> Color(0xFFFFA76C)
+        ChatPipelineStage.COMPACTING -> Color(0xFFB399FF)
         ChatPipelineStage.SPEAKING -> Color(0xFFFF8FB4)
         ChatPipelineStage.IDLE -> Color(0xFFFF8F70)
     }

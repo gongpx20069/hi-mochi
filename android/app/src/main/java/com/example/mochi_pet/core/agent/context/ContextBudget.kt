@@ -1,0 +1,98 @@
+package com.example.mochi_pet.core.agent.context
+
+import com.example.mochi_pet.core.agent.llm.OpenAiProviderConfig
+import com.example.mochi_pet.core.agent.llm.OutputLimitField
+import kotlinx.serialization.Serializable
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+
+@Serializable
+data class ModelLimits(
+    val context: Long? = null,
+    val input: Long? = null,
+    val output: Int? = null,
+    val source: String = "unknown",
+) {
+    fun validated(): ModelLimits {
+        require(context == null || context in 1..16_777_216)
+        require(input == null || input in 1..16_777_216)
+        require(output == null || output in 1..16_777_216)
+        return this
+    }
+
+    fun tighten(other: ModelLimits) = copy(
+        context = smaller(context, other.context),
+        input = smaller(input, other.input),
+        output = smaller(output?.toLong(), other.output?.toLong())?.toInt(),
+        source = if (other.context != null || other.input != null) other.source else source,
+    )
+
+    private fun smaller(a: Long?, b: Long?) = if (a == null) b else if (b == null) a else min(a, b)
+}
+
+@Serializable
+data class UsageCalibration(val ratios: List<Double> = emptyList()) {
+    val multiplier: Double get() = max(if (ratios.size < 3) 2.0 else 1.0, ratios.maxOrNull() ?: 1.0)
+    fun predict(raw: Long): Long = ceil(raw * multiplier * 1.10).toLong()
+    fun observe(raw: Long, actual: Long): UsageCalibration {
+        if (raw < 2048 || actual !in 1..16_777_216) return this
+        val ratio = actual.toDouble() / raw
+        return copy(ratios = (ratios + ratio).takeLast(8))
+    }
+}
+
+data class ContextSnapshot(
+    val identity: String? = null,
+    val limits: ModelLimits = ModelLimits(),
+    val calibration: UsageCalibration = UsageCalibration(),
+    val outputLimitField: OutputLimitField = OutputLimitField.NONE,
+    val metadataState: String = "unknown",
+    val maxSuccessRaw: Long = 0,
+)
+
+interface ContextKnowledge {
+    suspend fun snapshot(provider: OpenAiProviderConfig): ContextSnapshot
+    suspend fun cachedSnapshot(provider: OpenAiProviderConfig): ContextSnapshot = snapshot(provider)
+    suspend fun observe(identity: String?, raw: Long, actual: Long)
+    suspend fun successful(identity: String?, raw: Long) {}
+    suspend fun tighten(identity: String?, limits: ModelLimits)
+}
+
+enum class ContextFailure {
+    COMPACTION_FAILED, PROVIDER_REJECTED,
+}
+
+class AgentContextException(
+    val reason: ContextFailure,
+    val partial: TrajectorySummary? = null,
+    val compactionReason: CompactionReason? = null,
+) : Exception("Agent context management failed: ${reason.name}")
+
+enum class CompactionReason {
+    INVALID_JSON, INVALID_SCHEMA, INVALID_REFERENCE, INSUFFICIENT_REDUCTION,
+    TARGET_UNREACHABLE, SUMMARY_REQUEST_FAILED, ATTEMPT_LIMIT, CANCELLED,
+}
+
+internal class CompactionException(val reason: CompactionReason) : Exception(reason.name)
+
+data class ContextBudget(val input: Long?) {
+    val trigger: Long? get() = input?.let { (it * 9 + 9) / 10 }
+    val target: Long? get() = input?.let { it * 3 / 10 }
+
+    companion object {
+        fun from(snapshot: ContextSnapshot, limits: ModelLimits = snapshot.limits): ContextBudget {
+            return ContextBudget(listOfNotNull(limits.input, limits.context).minOrNull())
+        }
+
+        fun recovery(failed: Long, reported: ModelLimits, trusted: ModelLimits, success: Long?): Long {
+            val limit = listOfNotNull(reported.context, reported.input).minOrNull()
+            val target = when {
+                limit != null -> min(limit * 9 / 10, failed * 8 / 10)
+                success != null && success < failed -> min(success, failed * 8 / 10)
+                else -> failed * 7 / 10
+            }
+            return minOf(target, trusted.context ?: Long.MAX_VALUE, trusted.input ?: Long.MAX_VALUE)
+        }
+    }
+}

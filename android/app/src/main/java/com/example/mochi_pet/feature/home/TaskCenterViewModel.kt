@@ -9,6 +9,7 @@ import com.example.mochi_pet.core.agentlink.FollowedAgentLinkTask
 import com.example.mochi_pet.core.agentlink.AgentLinkResultVersion
 import com.example.mochi_pet.core.diagnostics.ConfigurationCheck
 import com.example.mochi_pet.core.diagnostics.runConfigurationChecks
+import com.example.mochi_pet.core.diagnostics.telemetryIdentity
 import com.example.mochi_pet.core.model.MochiSurface
 import com.example.mochi_pet.core.schedule.AgentSchedule
 import com.example.mochi_pet.core.schedule.AgentScheduleType
@@ -57,6 +58,7 @@ data class TaskCenterUiState(
     val checkCancelled: Boolean = false,
     val remoteResults: List<FollowedAgentLinkTask> = emptyList(),
     val remoteFollowUpError: String? = null,
+    val telemetry: DiagnosticsTelemetryState = DiagnosticsTelemetryState(),
 )
 
 class TaskCenterViewModel(private val app: MochiApplication) : ViewModel() {
@@ -66,11 +68,18 @@ class TaskCenterViewModel(private val app: MochiApplication) : ViewModel() {
     val termuxTasks = app.termuxRuntime.tasks
     private var refreshJob: Job? = null
     private var checkJob: Job? = null
+    private var telemetryJob: Job? = null
+    @Volatile private var telemetryVersion = 0L
     @Volatile private var checkVersion = 0L
     @Volatile private var refreshVersion = 0L
     private val termuxMutex = Mutex()
 
     init {
+        viewModelScope.launch {
+            app.modelTelemetry.error.collect { error ->
+                mutableState.update { it.copy(telemetry = it.telemetry.copy(collectionError = error)) }
+            }
+        }
         viewModelScope.launch {
             app.agentLinkResults.state.collect { results ->
                 mutableState.update { it.copy(remoteResults = results.tasks, remoteFollowUpError = results.error) }
@@ -95,12 +104,18 @@ class TaskCenterViewModel(private val app: MochiApplication) : ViewModel() {
     fun showDiagnostics(value: Boolean) {
         if (!value) cancelChecks()
         mutableState.update { it.copy(diagnosticsPage = value, diagnosticsStandalone = false) }
+        if (!value) {
+            telemetryVersion++
+            telemetryJob?.cancel()
+        }
     }
 
     fun close() {
         refreshVersion += 1
         refreshJob?.cancel()
         cancelChecks()
+        telemetryVersion++
+        telemetryJob?.cancel()
         mutableState.update { it.copy(visible = false, refreshing = false) }
     }
 
@@ -117,6 +132,7 @@ class TaskCenterViewModel(private val app: MochiApplication) : ViewModel() {
                     val statuses = app.agentScheduleController.taskStatuses(schedules.map { it.id })
                     updateRefresh(version) { it.copy(schedules = schedules, scheduleStatuses = statuses) }
                 }
+
                 if (includeRemote) checkSource("Could not refresh AgentLink. Open Tools to check its connection.", version) {
                     app.agentLinkResultMonitor.refresh()
                     val link = app.agentLinkClient.refresh()
@@ -173,6 +189,62 @@ class TaskCenterViewModel(private val app: MochiApplication) : ViewModel() {
                 updateRefresh(version) { it.copy(refreshing = false) }
             }
         }
+    }
+
+    fun refreshTelemetry(
+        profileId: String? = mutableState.value.telemetry.profileId,
+        source: String = mutableState.value.telemetry.source,
+        failures: Boolean = mutableState.value.telemetry.failures,
+        offset: Int = 0,
+    ) {
+        val old = mutableState.value.telemetry
+        val asOf = if (offset > 0) old.asOf else System.currentTimeMillis()
+        val version = ++telemetryVersion
+        telemetryJob?.cancel()
+        updateTelemetry(version) { it.copy(loading = true, profileId = profileId, source = source,
+            failures = failures, offset = offset, asOf = asOf, error = null, snapshot = null, context = null) }
+        telemetryJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val profiles = app.providerSettingsRepository.loadProfiles()
+                val selected = if (profileId == "active") profiles.activeId
+                    else profileId?.takeIf { id -> profiles.profiles.any { it.id == id } }
+                updateTelemetry(version) { it.copy(profileId = selected,
+                    connections = profiles.profiles.map { profile -> DiagnosticsConnection(profile.id, profile.name) }) }
+                val config = selected?.let { app.providerSettingsRepository.loadProfileRuntimeConfig(it) }
+                val context = config?.let { app.contextManagement.knowledge.cachedSnapshot(it) }
+                val snapshot = app.modelTelemetry.snapshot(config?.telemetryIdentity(), asOf, source, failures, offset)
+                updateTelemetry(version) { it.copy(loading = false, context = context, snapshot = snapshot) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                updateTelemetry(version) { it.copy(loading = false,
+                    error = "Could not load local telemetry or provider metadata. Check saved settings and retry.") }
+            }
+        }
+    }
+
+    fun clearTelemetry() {
+        val version = ++telemetryVersion
+        telemetryJob?.cancel()
+        updateTelemetry(version) { it.copy(loading = true, error = null) }
+        telemetryJob = viewModelScope.launch {
+            try {
+                app.modelTelemetry.clear()
+                if (version == telemetryVersion) {
+                    telemetryJob = null
+                    refreshTelemetry()
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                updateTelemetry(version) { it.copy(loading = false,
+                    error = "Could not clear local telemetry. Your conversations and settings were not changed.") }
+            }
+        }
+    }
+
+    private fun updateTelemetry(version: Long, transform: (DiagnosticsTelemetryState) -> DiagnosticsTelemetryState) {
+        mutableState.update { if (version == telemetryVersion) it.copy(telemetry = transform(it.telemetry)) else it }
     }
 
     fun termuxAction(id: String, action: String) {

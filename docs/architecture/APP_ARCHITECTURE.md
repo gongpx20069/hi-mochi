@@ -39,6 +39,10 @@ run in local JVM tests.
 | --- | --- |
 | `VoiceSessionController` | interaction ID, cancellation, voice phases |
 | `AgentOrchestrator` | prompt/model/tool loop, round limits and run-local Tool disclosure |
+| `ContextSession` / `AgentRunContext` | Fixed-input boundary, run-local estimates/summary, atomic trajectory compaction and bounded overflow recovery |
+| `ContextRunScope` | Orchestrator-owned coroutine scope sharing one recovery claim and connection-scoped observations across the root and children; no telemetry dependency |
+| `ContextKnowledgeRepository` | Bounded non-secret model metadata/calibration DataStore; cancellable optional refresh outside inference |
+| `TelemetryChatClient` / `ModelTelemetryRepository` | Shared LLM request metadata capture, bounded local diagnostic retention and SQL aggregates; no execution ownership |
 | `SerialSubagentCoordinator` | one active child, per-run delegation count, cancellation propagation |
 | `PromptBuilder` | persona files, memory recall, skill catalog, time context |
 | `PersonaRepository` | app-private SOUL/USER/AGENTS files and atomic updates |
@@ -140,6 +144,38 @@ Android `Context`, JSON maps, or navigation controllers through domain APIs.
 ## 5. Persistence
 
 - Room transactions own planner consistency.
+- A separate schema-2 `TelemetryDatabase` under `noBackupFilesDir` owns
+  `model_requests` and `model_tasks`. It never migrates or clears `mochi.db`.
+  Migration 1-to-2 adds nullable compaction outcome/reason fields without rewriting
+  usage or transport status. Exported schemas, migration/reopen/isolation coverage,
+  and explicit migrations are required.
+  Orchestrator-scoped coroutine metadata associates child calls with one root
+  task. The shared LLM decorator records request start and completion with the
+  same opaque ID; request measurements are transient and never serialized to
+  providers. Existing context estimates are reused rather than retokenized.
+  A bounded 128-entry metadata-only queue writes off the request path; dropped
+  records or storage failures are reported without failing successful inference.
+  Ended tasks carry their expected request count. A task contributes to each
+  token average/maximum only when all expected rows and that usage field survive.
+  Interrupted or incomplete tasks cannot masquerade as complete measurements.
+  Request averages include only provider-reported values; missing values stay null.
+  Compaction/retries are ordinary separately counted requests, not additional
+  task totals. Self-check/onboarding calls are separately identified and excluded
+  from business aggregates. Cached/reasoning counts are validated subsets.
+  Queries cover a rolling 30 days. Cleanup runs on startup, writes, reads and a
+  best-effort daily WorkManager task; Android may delay background physical
+  deletion, but expired rows are never included in queries. Retention trims to
+  20,000 requests/tasks and prunes earlier near the 20 MiB budget, leaving room
+  for SQLite overhead. TRUNCATE journaling and FULL auto-vacuum reclaim pages
+  rather than merely deleting rows; occupancy includes journal sidecars.
+  Serialized clearing advances a capture generation so in-flight old requests
+  cannot recreate deleted records. No prompt, response, Tool arguments/results,
+  audio, credential, endpoint or raw provider error is stored. Error persistence
+  uses application-owned categories/status only. No backup/export/share includes
+  this database; capacity/calibration remain in their separate store.
+  Context metadata keeps one comparable successful raw maximum per configuration,
+  never a telemetry scan. Immutable memory updates signal a conflated DataStore
+  writer on the application scope; request processing does not await persistence.
 - Schema 8 owns `daily_journals` and singleton `journal_settings`, including
   nullable native source counts and generation time for legacy compatibility.
   Opt-in and claim invalidation share a transaction; date uniqueness and

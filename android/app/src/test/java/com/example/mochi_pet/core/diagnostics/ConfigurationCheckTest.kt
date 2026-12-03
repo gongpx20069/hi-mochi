@@ -14,8 +14,8 @@ class ConfigurationCheckTest {
         runConfigurationChecks(
             listOf(
                 ConfigurationProbe("bad", "Provider", RepairTarget.MODEL) { error("untrusted provider response") },
-                ConfigurationProbe("timeout", "Extension", RepairTarget.TOOLS) { awaitCancellation() },
-                ConfigurationProbe("ok", "Skill", RepairTarget.SKILLS) {
+                ConfigurationProbe("timeout", "LLM provider", RepairTarget.MODEL) { awaitCancellation() },
+                ConfigurationProbe("ok", "Speech provider", RepairTarget.SPEECH) {
                     listOf(ConfigurationCheck("ok", "Skill", CheckStatus.PASSED, "Ready"))
                 },
             ),

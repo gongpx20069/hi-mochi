@@ -19,6 +19,7 @@ data class AgentTaskView(
     val updatedAt: Instant,
     val tool: String? = null,
     val errorType: String? = null,
+    val contextMetrics: com.example.mochi_pet.core.agent.context.ContextMetrics? = null,
 ) {
     val active: Boolean get() = status == TaskStatus.RUNNING
 }
@@ -49,6 +50,7 @@ class AgentTaskRuntime(private val clock: Clock = Clock.systemUTC()) {
             updatedAt = clock.instant(),
             tool = if (event.type == AgentDiagnosticEventType.TOOL_STARTED) event.toolName else null,
             errorType = event.errorType,
+            contextMetrics = event.contextMetrics ?: previous?.contextMetrics,
         )
         if (task.active) owners[event.runId] = owner else owners.remove(event.runId)
         val all = listOf(task) + mutableTasks.value.filterNot { it.id == task.id }

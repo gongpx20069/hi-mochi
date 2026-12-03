@@ -179,8 +179,11 @@ without requiring a third wake. Background/locked wake restrictions are unchange
 
 An app-wide compact pipeline card appears above the active surface, including
 Companion Face, during Listening, Skilling, Thinking, Delegating, Tool,
-Summarizing, and Speaking stages. It uses
-a breathing activity pulse, concise status copy, and a seven-segment progress
+Summarizing, Context Compaction, and Speaking stages. Context compaction says
+"Organizing task context"; children show the equivalent localized specialist
+detail. Stop retains the same cancellation behavior. There is no token-limit
+form or routine confirmation. It uses
+a breathing activity pulse, concise status copy, and a stage progress
 track so stage changes remain legible without relying on color alone.
 
 The Companion Face uses a quiet warm-dark canvas without an inset panel.
@@ -377,15 +380,49 @@ must scroll without hiding Close/Back or repair actions; tap targets retain
 Material's minimum sizes.
 
 Configuration checks start only from **Run configuration check**, beneath a
-fixed-text request/quota disclosure. Progress, cancellation and last check time
-are visible. Attention-needed and not-yet-tested results appear first;
-passed/disabled checks are collapsed under Other checks. Each result explains
+fixed-text request/quota disclosure for each saved LLM connection and supported
+speech authentication endpoints. Progress, cancellation and last check time
+are visible. **Connection checks** groups only LLM and speech connections, with
+attention-needed entries first within each group. Each result explains
 what was actually checked and offers
 **Open related settings** when appropriate. Optional disabled integrations are
 not treated as required setup failures. Speech checks explicitly require a
 subsequent microphone test or voice preview to establish real operation.
+Errors have a visible first recommendation and an expandable detail dialog:
+check stage, elapsed time, HTTP status, safe provider code and redacted message.
+Do not label quota exhaustion as ordinary rate limiting, or imply that a signed
+speech handshake proves AppID, speech quality or service entitlement.
 Checks stop on Back/Close, retain explicitly incomplete results after cancellation,
 and reject late callbacks from superseded checks.
+
+**Usage and debugging** is the second tab on the same page. Its connection
+selector includes all retained connections together, including historical records
+whose configuration was changed or removed. A saved connection selects its current
+configuration identity. Capacity shows context/input limits, their known minimum,
+90% trigger, 30% soft target, source and freshness; unknown values remain unknown
+and do not trigger proactive compaction. Only opening this tab reads telemetry
+and cached capacity; entering Connection checks does not preload them or trigger
+a provider request. Show a compact capacity card with source, value and trigger;
+move the calculation and individual limits into **How is the budget calculated?**.
+Usage shows reported totals, per-task/request means and maxima, and independent
+input/output coverage denominators. Display the earliest retained request rather
+than claiming that sparse or evicted data covers a complete month.
+Request details include purpose/actor, latency, estimated/actual tokens, budget,
+retry and committed compaction before/after counts. Filters include Main,
+Sub-agent, compaction, checks and failures; pages contain at most 10 records.
+Fetch pages on demand with Previous/Next controls, never load the retained history
+into memory or prefetch subsequent pages. Compose only visible request rows.
+Match the approved prototype's hierarchy: paired input/output total cards, a
+compact input/output metric table, concise coverage and expandable calculation
+notes, storage card, then compact request rows with status, time, tokens and latency.
+At large font sizes, stack metric labels/values rather than clipping the table.
+A successful summary response without a committed result is labelled as such,
+not presented as successful context compaction.
+Request details and failure filters include safe compaction outcome/reason
+separately from transport status, without retaining generated summaries.
+Storage shows actual local occupancy and a 20 MiB design budget, with earlier
+pruning and a 20,000-request retention cap. Confirm before clearing all connections'
+records. Loading, empty, unavailable and incomplete-collection states are distinct.
 
 Page headings use compact title typography and secondary helper text rather
 than large banners. Skills keeps Installed/Explore as content-width tabs with

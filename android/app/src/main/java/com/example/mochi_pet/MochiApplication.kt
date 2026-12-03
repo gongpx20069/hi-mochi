@@ -89,12 +89,36 @@ private val Application.speechDataStore by preferencesDataStore(
     name = "speech_settings",
 )
 
+private val Application.contextDataStore by preferencesDataStore(name = "agent_context")
+
 class MochiApplication : Application() {
     private val applicationScope =
         CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    val contextManagement by lazy {
+        com.example.mochi_pet.core.agent.context.ContextManagement(
+            com.example.mochi_pet.core.settings.ContextKnowledgeRepository(
+                contextDataStore,
+                bundledCatalog = { assets.open("model-context-catalog.json").bufferedReader().use { it.readText() } },
+                scope = applicationScope,
+                report = { android.util.Log.w("MochiAgent", it) },
+            ),
+            telemetry = modelTelemetry,
+        )
+    }
+
     override fun onCreate() {
         super.onCreate()
+        applicationScope.launch {
+            try {
+                com.example.mochi_pet.platform.diagnostics.scheduleTelemetryMaintenance(this@MochiApplication)
+                modelTelemetry.maintain()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                android.util.Log.w("MochiTelemetry", "Local telemetry maintenance could not complete")
+            }
+        }
         applicationScope.launch {
             try {
                 journalController.reconcile()
@@ -302,8 +326,15 @@ class MochiApplication : Application() {
         SkillsShClient()
     }
 
+    val modelTelemetry by lazy {
+        com.example.mochi_pet.core.diagnostics.ModelTelemetryRepository(
+            com.example.mochi_pet.core.database.TelemetryDatabase.create(this), applicationScope,
+            report = { android.util.Log.w("MochiTelemetry", it) },
+        )
+    }
+
     val openAiChatClient: OpenAiChatClient by lazy {
-        OkHttpOpenAiChatClient()
+        com.example.mochi_pet.core.diagnostics.TelemetryChatClient(OkHttpOpenAiChatClient(), modelTelemetry)
     }
 
     val englishToolSchemas by lazy {
