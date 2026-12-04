@@ -3492,6 +3492,7 @@ internal fun ToolsSurface(
                 McpServerCard(
                     server = server,
                     disabled = state.isLoading,
+                    connectionError = state.dingTalkConnectionError.takeIf { server.id == DINGTALK_SERVER_ID },
                     onConnect = {
                         when {
                             server.id == DINGTALK_SERVER_ID -> dingTalkSetup = true
@@ -3596,6 +3597,18 @@ internal fun ToolsSurface(
     }
     if (dingTalkSetup) {
         DingTalkSetupDialog(onDingTalkAction, onDismiss = { dingTalkSetup = false })
+    }
+    if (state.showDingTalkConnectionError) {
+        state.dingTalkConnectionError?.let { message ->
+            AlertDialog(
+                onDismissRequest = { onDingTalkAction(DingTalkUiAction.DismissConnectionError) },
+                title = { Text("DingTalk connection failed") },
+                text = { Text(message, modifier = Modifier.verticalScroll(rememberScrollState())) },
+                confirmButton = {
+                    TextButton(onClick = { onDingTalkAction(DingTalkUiAction.DismissConnectionError) }) { Text("Close") }
+                },
+            )
+        }
     }
     if (showTencentDocsToken) {
         TencentDocsTokenDialog(
@@ -3747,6 +3760,7 @@ private fun McpServerCard(
     onRemove: () -> Unit,
     onSetEnabled: (Boolean) -> Unit,
     onSetToolEnabled: (String, Boolean) -> Unit,
+    connectionError: String? = null,
 ) {
     val dingTalk = server.id == DINGTALK_SERVER_ID
     var toolsExpanded by rememberSaveable(server.id) {
@@ -3763,6 +3777,7 @@ private fun McpServerCard(
                 CapabilitySummary(
                     text = when {
                         server.connected -> "Connected"
+                        connectionError != null -> "Connection failed"
                         server.authMode == McpAuthMode.OAUTH ->
                             "Authorization required"
                         server.authMode == McpAuthMode.TOKEN ->
@@ -3785,6 +3800,14 @@ private fun McpServerCard(
                 )
             }
         }
+        connectionError?.let {
+            Text(
+                text = it,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("mcp-error-${server.id}"),
+            )
+        }
         val manual = server.authMode in setOf(McpAuthMode.NONE, McpAuthMode.BEARER)
         ToolConnectionRow(
             hasConnection = server.connected || manual,
@@ -3795,6 +3818,7 @@ private fun McpServerCard(
             },
             detail = when {
                 server.connected -> "Connected"
+                connectionError != null -> "Connection failed"
                 manual -> "Ready"
                 server.authMode == McpAuthMode.OAUTH -> "Authorization required"
                 else -> "Personal token required"

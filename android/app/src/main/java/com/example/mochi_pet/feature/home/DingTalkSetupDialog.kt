@@ -15,6 +15,7 @@ sealed interface DingTalkUiAction {
     data object Disconnect : DingTalkUiAction
     data object OpenGuide : DingTalkUiAction
     data object Cancel : DingTalkUiAction
+    data object DismissConnectionError : DingTalkUiAction
 }
 
 @Composable

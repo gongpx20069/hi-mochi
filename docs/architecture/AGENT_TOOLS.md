@@ -865,6 +865,10 @@ malformed responses and authorization errors do not retain raw bodies/causes.
 Connection and registry revisions reject late discovery and captured Tools
 after switches, reconnect or disconnect. A late refresh cannot restore a
 disconnected account; refreshing never replays a business operation.
+Access checks map official organization/account/channel/security denial fields
+to safe actionable messages. Missing or unsuccessful verification responses
+are reported as unverifiable, not incorrectly labeled as disabled organization
+access. Provider error bodies never reach the failure dialog or card.
 
 The document candidate set follows the public
 [DingTalk document integration reference](https://github.com/aliramw/dingtalk-docs):

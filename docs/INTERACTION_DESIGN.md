@@ -872,6 +872,15 @@ encrypted messages or background subscriptions. Tokens are encrypted and never
 shared. Old marketplace credentials are retained but inactive until successful
 new sign-in or explicit disconnect; the dialog explains replacement.
 Disconnect removes local credentials, not DingTalk-side consent.
+Connection failure opens a dismissible dialog with the localized reason and
+next step; when authorization occurs in an external browser, it remains pending
+until the user returns to Tools. The same reason stays on the DingTalk card in
+error styling for the current app session, even after dismissing the dialog or
+leaving Tools. Retry/disconnect clears it; cancellation is not a failure.
+An unconnected card with a failure says Connection failed, not merely
+Authorization required. Organization, account-scope, channel and enterprise
+denials are distinguished from expired authorization and unverifiable responses.
+Only safe local error messages are exposed, never raw authorization responses.
 
 The Feishu MCP card opens a scrollable English/Chinese setup dialog rather
 than a token-paste shortcut. It explains enterprise app creation, required

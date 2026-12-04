@@ -73,6 +73,61 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MochiHomeViewModelTest {
+    @Test fun `DingTalk failure opens a dismissible alert and retry clears the card error`() = kotlinx.coroutines.runBlocking {
+        var connect: suspend () -> com.example.mochi_pet.core.tools.ToolCatalogSummary = {
+            throw com.example.mochi_pet.core.mcp.McpAuthenticationException(com.example.mochi_pet.core.tools.DINGTALK_ORG_ACCESS)
+        }
+        val model = MochiHomeViewModel(plannerStore = PlannerStoreFake(), ioDispatcher = Dispatchers.Unconfined,
+            toolCatalogRepository = dingTalkRepository { connect() })
+        model.handleDingTalkAction(DingTalkUiAction.Connect)
+        assertTrue(model.toolsState.value.showDingTalkConnectionError)
+        assertEquals(com.example.mochi_pet.core.tools.DINGTALK_ORG_ACCESS, model.toolsState.value.dingTalkConnectionError)
+        assertFalse(model.toolsState.value.connectingDingTalk)
+        model.handleDingTalkAction(DingTalkUiAction.DismissConnectionError)
+        assertFalse(model.toolsState.value.showDingTalkConnectionError)
+        assertEquals(com.example.mochi_pet.core.tools.DINGTALK_ORG_ACCESS, model.toolsState.value.dingTalkConnectionError)
+        val pending = CompletableDeferred<com.example.mochi_pet.core.tools.ToolCatalogSummary>()
+        connect = { pending.await() }
+        model.handleDingTalkAction(DingTalkUiAction.Connect)
+        assertEquals(null, model.toolsState.value.dingTalkConnectionError)
+        assertTrue(model.toolsState.value.connectingDingTalk)
+        pending.complete(com.example.mochi_pet.core.tools.ToolCatalogSummary())
+        assertFalse(model.toolsState.value.showDingTalkConnectionError)
+        assertFalse(model.toolsState.value.connectingDingTalk)
+        assertEquals(null, model.toolsState.value.dingTalkConnectionError)
+    }
+
+    @Test fun `cancelled DingTalk authorization cannot reopen an error alert from a late failure`() = kotlinx.coroutines.runBlocking {
+        val pending = CompletableDeferred<Unit>()
+        val model = MochiHomeViewModel(plannerStore = PlannerStoreFake(), ioDispatcher = Dispatchers.Unconfined,
+            toolCatalogRepository = dingTalkRepository {
+                withContext(NonCancellable) { pending.await() }
+                throw IllegalStateException("Late fixture error")
+            })
+        model.handleDingTalkAction(DingTalkUiAction.Connect)
+        model.handleDingTalkAction(DingTalkUiAction.Cancel)
+        pending.complete(Unit)
+        assertFalse(model.toolsState.value.showDingTalkConnectionError)
+        assertEquals(null, model.toolsState.value.dingTalkConnectionError)
+        assertEquals("DingTalk connection cancelled.", model.toolsState.value.feedback)
+    }
+
+    private fun dingTalkRepository(connect: suspend () -> com.example.mochi_pet.core.tools.ToolCatalogSummary):
+        com.example.mochi_pet.core.tools.ToolCatalogRepository {
+        val base = com.example.mochi_pet.core.tools.DataStoreToolCatalogRepository(
+            com.example.mochi_pet.core.settings.SpeechPreferencesDataStore(),
+            object : com.example.mochi_pet.core.settings.ApiKeyCipher {
+                override fun encrypt(plaintext: String): com.example.mochi_pet.core.settings.EncryptedSecret = error("Not used")
+                override fun decrypt(secret: com.example.mochi_pet.core.settings.EncryptedSecret): String = error("Not used")
+            },
+            com.example.mochi_pet.core.mcp.McpStreamableHttpClient(),
+        )
+        return object : com.example.mochi_pet.core.tools.ToolCatalogRepository by base {
+            override suspend fun loadSummary() = com.example.mochi_pet.core.tools.ToolCatalogSummary()
+            override suspend fun connectDingTalk(openAuthorization: suspend (String) -> Unit) = connect()
+        }
+    }
+
     @Test fun `guided connection saves and selects only after successful verification`() = kotlinx.coroutines.runBlocking {
         val response = CompletableDeferred<Unit>()
         var saved: com.example.mochi_pet.core.settings.ProviderProfileInput? = null

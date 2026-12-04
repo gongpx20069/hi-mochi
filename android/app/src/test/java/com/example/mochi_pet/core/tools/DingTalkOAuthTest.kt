@@ -96,6 +96,29 @@ class DingTalkOAuthTest {
         }
     }
 
+    @Test fun `access failures explain the actual gate without exposing provider messages`() = runBlocking {
+        val cases = mapOf(
+            """{"success":true,"result":{"cliAuthEnabled":false,"userScope":"specified"}}""" to DINGTALK_USER_ACCESS,
+            """{"success":true,"result":{"cliAuthEnabled":false,"userScope":"forbidden","channelScope":"specified"}}""" to DINGTALK_USER_ACCESS,
+            """{"success":true,"result":{"cliAuthEnabled":false,"channelScope":"specified"}}""" to DINGTALK_CHANNEL_ACCESS,
+            """{"success":false,"errorCode":"CHANNEL_REQUIRED"}""" to DINGTALK_CHANNEL_ACCESS,
+            """{"success":false,"errorCode":"ENTERPRISE_NOT_AUTHORIZED","errorMsg":"synthetic-access"}""" to DINGTALK_ENTERPRISE_ACCESS,
+            """{"success":false,"errorCode":"NO_AUTH"}""" to DINGTALK_RECONNECT,
+            """{"success":false,"errorMsg":"synthetic-access"}""" to DINGTALK_ACCESS_CHECK_FAILED,
+            """{"success":true,"result":{}}""" to DINGTALK_ACCESS_CHECK_FAILED,
+        )
+        for ((response, expected) in cases) {
+            val client = fixture(mutableListOf()) {
+                if (it.url.encodedPath == "/oauth2/refreshToken") tokens else response
+            }
+            val error = assertThrows(McpAuthenticationException::class.java) {
+                runBlocking { client.refresh("fixture-client", "synthetic-refresh", null) }
+            }
+            assertEquals(expected, error.message)
+            assertFalse(error.toString().contains("synthetic-access"))
+        }
+    }
+
     @Test fun `untrusted browser destination is rejected before opening or polling`() = runBlocking {
         val requests = mutableListOf<Request>()
         val client = fixture(requests) {

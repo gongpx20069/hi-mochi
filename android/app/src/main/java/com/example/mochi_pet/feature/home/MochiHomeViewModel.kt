@@ -304,6 +304,8 @@ data class ToolsUiState(
     val authorizationUrl: String? = null,
     val awaitingFeishuAuthorization: Boolean = false,
     val connectingDingTalk: Boolean = false,
+    val dingTalkConnectionError: String? = null,
+    val showDingTalkConnectionError: Boolean = false,
     val extensionActivityTarget: ExtensionActivityTarget? = null,
     val agentLinkActivityRequest: AgentLinkActivityRequest? = null,
 )
@@ -2451,6 +2453,9 @@ class MochiHomeViewModel(
 
     fun handleDingTalkAction(action: DingTalkUiAction) {
         when (action) {
+            DingTalkUiAction.DismissConnectionError -> mutableToolsState.update {
+                it.copy(showDingTalkConnectionError = false)
+            }
             DingTalkUiAction.OpenGuide -> mutableToolsState.update {
                 it.copy(authorizationUrl = com.example.mochi_pet.core.mcp.DINGTALK_SETUP_URL)
             }
@@ -2462,13 +2467,17 @@ class MochiHomeViewModel(
             }
             DingTalkUiAction.Disconnect -> {
                 dingTalkConnectionJob?.cancel()
-                mutableToolsState.update { it.copy(connectingDingTalk = false, authorizationUrl = null) }
+                mutableToolsState.update {
+                    it.copy(connectingDingTalk = false, authorizationUrl = null,
+                        dingTalkConnectionError = null, showDingTalkConnectionError = false)
+                }
                 updateTools("DingTalk disconnected") { requireRepository().disconnectDingTalk() }
             }
             DingTalkUiAction.Connect -> {
                 dingTalkConnectionJob?.cancel()
                 mutableToolsState.update {
-                    it.copy(isLoading = true, connectingDingTalk = true, feedback = null)
+                    it.copy(isLoading = true, connectingDingTalk = true, feedback = null,
+                        dingTalkConnectionError = null, showDingTalkConnectionError = false)
                 }
                 dingTalkConnectionJob = viewModelScope.launch(ioDispatcher) {
                     try {
@@ -2482,13 +2491,13 @@ class MochiHomeViewModel(
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: com.example.mochi_pet.core.mcp.McpException) {
-                        showToolError(error)
+                        showDingTalkConnectionError(error)
                     } catch (error: IllegalArgumentException) {
-                        showToolError(error)
+                        showDingTalkConnectionError(error)
                     } catch (error: IllegalStateException) {
-                        showToolError(error)
+                        showDingTalkConnectionError(error)
                     } catch (_: java.io.IOException) {
-                        showToolError(IllegalStateException("DingTalk configuration could not be saved."))
+                        showDingTalkConnectionError(IllegalStateException("DingTalk configuration could not be saved."))
                     } finally {
                         if (currentCoroutineContext().isActive) {
                             mutableToolsState.update { it.copy(isLoading = false, connectingDingTalk = false, authorizationUrl = null) }
@@ -2496,6 +2505,15 @@ class MochiHomeViewModel(
                     }
                 }
             }
+        }
+    }
+
+    private suspend fun showDingTalkConnectionError(error: Throwable) {
+        currentCoroutineContext().ensureActive()
+        val message = error.message ?: "Tool configuration failed"
+        mutableToolsState.update {
+            it.copy(isLoading = false, feedback = null,
+                dingTalkConnectionError = message, showDingTalkConnectionError = true)
         }
     }
 

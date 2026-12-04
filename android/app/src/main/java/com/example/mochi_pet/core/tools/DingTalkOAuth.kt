@@ -22,6 +22,10 @@ private const val DWS_AUTH_ORIGIN = "https://mcp.dingtalk.com"
 private const val DWS_LOGIN_ORIGIN = "https://login.dingtalk.com"
 const val DINGTALK_RECONNECT = "DingTalk authorization is unavailable or expired. Sign in again in Tools."
 const val DINGTALK_ORG_ACCESS = "Your organization has not authorized this DingTalk Workspace access. Ask its administrator to enable CLI access."
+const val DINGTALK_USER_ACCESS = "Your organization has not enabled CLI data access for this account. Ask its administrator to check the allowed users."
+const val DINGTALK_CHANNEL_ACCESS = "Your organization restricts CLI access channels. This connection has not been approved; contact its administrator."
+const val DINGTALK_ENTERPRISE_ACCESS = "DingTalk enterprise security verification failed. Contact your organization administrator."
+const val DINGTALK_ACCESS_CHECK_FAILED = "DingTalk access permissions could not be verified. Try again later; repeated sign-in may not resolve this."
 
 class DingTalkTokens(
     val clientId: String,
@@ -126,9 +130,20 @@ open class DingTalkOAuthClient(client: OkHttpClient = OkHttpClient()) {
 
     private suspend fun checkAccess(token: String) {
         val response = request("$DWS_AUTH_ORIGIN/cli/cliAuthEnabled", token = token)
-        if (response["success"] != JsonPrimitive(true) ||
-            (response["result"] as? JsonObject)?.get("cliAuthEnabled") != JsonPrimitive(true)
-        ) throw McpAuthenticationException(DINGTALK_ORG_ACCESS)
+        val result = response["result"] as? JsonObject
+        val error = when {
+            response.text("errorCode") == "CHANNEL_REQUIRED" -> DINGTALK_CHANNEL_ACCESS
+            response.text("errorCode") == "ENTERPRISE_NOT_AUTHORIZED" -> DINGTALK_ENTERPRISE_ACCESS
+            response.text("errorCode") == "NO_AUTH" -> DINGTALK_RECONNECT
+            response["success"] != JsonPrimitive(true) || result == null -> DINGTALK_ACCESS_CHECK_FAILED
+            result["cliAuthEnabled"] == JsonPrimitive(true) -> return
+            result["cliAuthEnabled"] != JsonPrimitive(false) -> DINGTALK_ACCESS_CHECK_FAILED
+            result.text("userScope") == "forbidden" -> DINGTALK_USER_ACCESS
+            result.text("channelScope") == "specified" -> DINGTALK_CHANNEL_ACCESS
+            result.text("userScope") == "specified" -> DINGTALK_USER_ACCESS
+            else -> DINGTALK_ORG_ACCESS
+        }
+        throw McpAuthenticationException(error)
     }
 
     private suspend fun request(url: String, body: RequestBody? = null, token: String? = null): JsonObject {
