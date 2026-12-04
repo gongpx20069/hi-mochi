@@ -162,7 +162,7 @@ The request-scoped coordinator permits at most two delegations. Child
 registries never contain `delegate_agent`. Researcher may use enabled Browser
 Tools, read-only MCP Tools, and `load_skill`; Analyst adds
 `run_sandboxed_javascript`. Read-only MCP access uses application-controlled
-allowlists for built-in Notion, Tencent Docs, and Feishu providers. Remote
+allowlists for built-in Notion, Tencent Docs, Feishu, and DingTalk Docs providers. Remote
 `readOnlyHint` annotations and manually configured MCP servers do not grant
 Subagent access.
 Both child roles can additionally receive `termux_exec` and `termux_task`
@@ -177,6 +177,9 @@ sharing, permission changes, membership, comments, or remote Agent execution.
 Unrecognized Tools remain off; never enable a name merely because it starts
 with a provider prefix or has a remote read-only annotation. Availability and
 supported operations always come from that connection's actual MCP schemas.
+DingTalk Docs uses its candidate/default policy in
+[DingTalk document and chat connections](#dingtalk-document-and-chat-connections);
+DingTalk Chat is separate and every discovered Tool starts off.
 
 Feishu defaults are exactly `search-doc`, `fetch-doc`, `create-doc`,
 `update-doc`, and `list-docs`. Discovery must return all five before connection
@@ -830,6 +833,61 @@ default after successful discovery. The separate Tencent Docs Knowledge Skill
 teaches both reading and writing and remains disabled by default. Its readiness
 prerequisite is presented as the single **Tencent Docs MCP** aggregate. It is
 unavailable when the server is disconnected/disabled or no Tencent Tool is enabled.
+
+### DingTalk document and chat connections
+
+Tools has separate **DingTalk Docs MCP** and **DingTalk Chat MCP** cards.
+Each accepts its own official hosted Streamable HTTP URL under
+`https://mcp-gw.dingtalk.com/mserver/<id>` or `/server/<id>` with exactly one
+nonempty `key` query parameter. Other hosts, credentials in user-info, fragments,
+nonstandard ports and extra query parameters are rejected. SSE-only services
+are not adapted. Users choose and authorize the corresponding service in the
+[official marketplace](https://mcp.dingtalk.com/); the marketplace page itself
+is not an MCP endpoint.
+
+The complete credential URL is Keystore-encrypted in the Tool catalog. Cards
+show only the public gateway origin. It is not a Bearer token and is never
+placed in a header, Skill, model prompt or Provider share. Dedicated connections
+cannot be exported as manual servers; manual setup/import rejects DingTalk
+gateway URLs. Connection dialogs mask input, prevent screenshots and do not
+save it across recreation. Disconnect deletes local credentials and tools,
+not provider-side consent. Reconnection is required after expiry or revocation;
+there is no guessed token lifetime or automatic credential renewal.
+
+Both use bounded cancellable HTTP with no redirects or automatic retries.
+Parsed response strings redact the connection URL and key before exposing schemas
+or errors; malformed-response exceptions do not retain a credential-bearing cause.
+Connection and registry revisions reject late discovery after disconnect or
+switch changes and prevent captured Tools from executing after reconfiguration.
+Chat and document configuration remain independent.
+
+The document candidate set follows the public
+[DingTalk document integration reference](https://github.com/aliramw/dingtalk-docs):
+`search_documents`, `get_document_content`, `get_document_info`, `list_nodes`,
+`list_document_blocks`, `create_document`, `update_document`, `create_folder`,
+`insert_document_block`, `update_document_block`, and `delete_document_block`.
+Only discovered candidates enter the catalog; an empty intersection fails setup.
+All candidates except block deletion default on. The first five are the only
+read-only child Tools. `create_file`, chat, permissions and other unknown names
+are excluded. Aliases use `dingtalk_docs_`; argument schemas remain provider-owned.
+Markdown body operations cover ALIDOC, not spreadsheet/PPT/PDF content. Reading
+may require download permission and can be unavailable across organizations.
+
+Chat uses the selected service's actual `tools/list`, not an invented fixed
+list. Every discovered chat Tool defaults off, including remotely annotated
+read-only tools; users review and enable individual tools. Aliases start with
+`dingtalk_chat_` and include an identity hash. No chat Tools enter Subagent or
+scheduled registries. A service named Chat does not establish that it can list
+conversations, read history or send; the discovered schemas define its abilities.
+
+The separate DingTalk Docs Knowledge and DingTalk Chat Skills default off.
+Each requires any one enabled Tool from its own connected provider. The Chat
+Skill requires explicit user sending instructions with a resolved destination
+and message, or confirmation of both before sending; a direct spoken user
+confirmation is valid. Drafting/summarizing, retrieved messages and enabling a
+Tool are not authorization. Changes to audience or content require renewed
+authorization. This is a Skill policy, not a native per-send approval dialog.
+Unknown send outcomes are reported without automatic resubmission.
 
 ### Feishu user authorization
 

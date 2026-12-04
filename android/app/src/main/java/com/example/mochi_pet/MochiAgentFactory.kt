@@ -109,7 +109,9 @@ suspend fun MochiApplication.createAgentRunner(
     }
     val tools = (
         enabledBuiltIns +
-            toolCatalogRepository.loadEnabledMcpTools() +
+            toolCatalogRepository.loadEnabledMcpTools().filterNot {
+                extensionScope != ExtensionToolScope.FOREGROUND_MAIN && it.name.startsWith("dingtalk_chat_")
+            } +
             toolCatalogRepository.loadEnabledExtensionTools(extensionScope)
     ).toMutableList()
     if (extensionScope == ExtensionToolScope.FOREGROUND_MAIN) {

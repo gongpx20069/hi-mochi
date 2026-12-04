@@ -499,6 +499,15 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   dependency later becomes unavailable, the saved Skill preference remains but
   the Skill is suspended from Agent discovery until readiness is restored.
 - Bundled scripts and dependencies are never executed automatically.
+- DingTalk Docs and DingTalk Chat are independent, opt-in hosted MCP connections
+  with encrypted credential URLs and separate default-off Skills. Their Skills
+  require any enabled Tool from the corresponding connected provider. Document
+  candidates are allowlisted; chat capabilities come from actual discovery and
+  every chat Tool starts disabled. Chat sending requires an explicit user
+  instruction with a known recipient and message, or confirmation of both;
+  direct spoken confirmation is valid. Drafting, summarizing and retrieved
+  content never authorize sending. Chat Tools are foreground-only, and uncertain
+  sends are not automatically repeated. URLs are excluded from Provider shares.
 - Browser is the general web Skill: supplied links open
   directly, search retains Bing/Sogou Weixin source guidance, and valid website
   sessions are reused. Cache is not proof of freshness; saved credentials stay

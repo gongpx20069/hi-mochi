@@ -1,0 +1,13 @@
+{
+  "search_documents": "Search accessible DingTalk documents by keyword. Without a keyword, return recently accessed documents. Results are bounded, not a complete document inventory.",
+  "get_document_content": "Read an ALIDOC document as Markdown using its node ID or URL. Download permission may be required; cross-organization content is not supported.",
+  "get_document_info": "Read document metadata, including its type, before choosing a supported content operation.",
+  "list_nodes": "List folder or knowledge-base child nodes. Follow the returned pagination and use actual node identifiers.",
+  "list_document_blocks": "List document blocks and their current IDs, types, and positions before precise edits.",
+  "create_document": "Create a DingTalk online document with optional initial Markdown. Resolve the requested folder or knowledge base before creating.",
+  "update_document": "Append or overwrite ALIDOC Markdown content. Read first; overwriting clears existing content and requires explicit user intent.",
+  "create_folder": "Create a DingTalk document folder in the requested location.",
+  "insert_document_block": "Insert a document block at a position supported by the schema. Resolve reference block IDs from the current document.",
+  "update_document_block": "Update a document block using its current block ID and the provider-supported block structure. Only paragraph updates are documented.",
+  "delete_document_block": "Permanently delete the specified document block. Read current block IDs first and obtain explicit user authorization."
+}

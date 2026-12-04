@@ -1,0 +1,7 @@
+{
+  "search-doc": "Search accessible Feishu doc/docx documents by keyword and supported filters. This does not search every file type.",
+  "fetch-doc": "Read an authorized Feishu cloud document. Respect pagination and report unsupported embedded content.",
+  "list-docs": "Browse documents under the specified Feishu wiki space or node using returned identifiers and pagination.",
+  "create-doc": "Create a Feishu cloud document in the requested supported location. Confirm ambiguous destinations before writing.",
+  "update-doc": "Update a Feishu cloud document using the operations in its schema. Read current content first and preserve unrelated content."
+}

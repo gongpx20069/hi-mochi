@@ -24,6 +24,64 @@ import kotlinx.coroutines.TimeoutCancellationException
 import org.junit.Test
 
 class McpClientTest {
+    @Test fun `DingTalk credentials stay in URL with bounded cancellable no redirect requests`() = runBlocking {
+        MockWebServer().use { http ->
+            val client = McpStreamableHttpClient(OkHttpClient.Builder().addInterceptor { chain ->
+                assertEquals("synthetic-key", chain.request().url.queryParameter("key"))
+                assertNull(chain.request().header("Authorization"))
+                chain.proceed(chain.request().newBuilder().url(http.url("/mcp")).build())
+            }.build())
+            val server = McpServerRuntime(DingTalkService.DOCUMENTS.id, "DingTalk Docs",
+                "$DINGTALK_MCP_ORIGIN/mserver/fixture?key=synthetic-key", null)
+            http.enqueue(MockResponse().setBody("""{"jsonrpc":"2.0","id":1,"result":{}}""").setBodyDelay(3, TimeUnit.SECONDS))
+            assertThrows(TimeoutCancellationException::class.java) {
+                runBlocking { withTimeout(500) { client.listTools(server) } }
+            }
+            http.enqueue(MockResponse().setResponseCode(307).setHeader("Location", http.url("/leak")))
+            assertThrows(McpException::class.java) { runBlocking { client.listTools(server) } }
+            assertEquals(2, http.requestCount)
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking { client.callTool(server, "send_message", buildJsonObject {}) }
+            }
+            assertEquals(2, http.requestCount)
+        }
+    }
+
+    @Test fun `DingTalk discovery preserves schema but redacts reflected credentials and remote errors`() = runBlocking {
+        var error = false
+        var malformed = false
+        val client = McpStreamableHttpClient(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val payload = Json.parseToJsonElement(Buffer().also { request.body!!.writeTo(it) }.readUtf8()).jsonObject
+            val method = payload["method"]!!.jsonPrimitive.content
+            val value = when (method) {
+                "tools/list" -> """"result":{"tools":[{"name":"search_documents","description":"synthetic\u002dkey","inputSchema":{"type":"object","properties":{"keyword":{"type":"string"}}}}]}"""
+                "tools/call" -> if (error) """"error":{"message":"Failed with synthetic-key"}"""
+                    else """"result":{"isError":true,"content":[{"type":"text","text":"Failed with synthetic-key"}]}"""
+                else -> """"result":{}"""
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("fixture")
+                .body((if (malformed) """{"secret":"synthetic-key"""" else """{"jsonrpc":"2.0","id":${payload["id"] ?: "null"},$value}""")
+                    .toResponseBody("application/json".toMediaType())).build()
+        }.build())
+        val server = McpServerRuntime(DingTalkService.DOCUMENTS.id, "DingTalk Docs",
+            "$DINGTALK_MCP_ORIGIN/server/fixture?key=synthetic-key", null)
+        val tool = client.listTools(server).single()
+        assertEquals("[redacted]", tool.description)
+        assertTrue(tool.inputSchema["properties"]!!.jsonObject.containsKey("keyword"))
+        for (rpcError in listOf(false, true)) {
+            error = rpcError
+            val failed = assertThrows(McpException::class.java) {
+                runBlocking { client.callTool(server, "search_documents", buildJsonObject {}) }
+            }
+            assertEquals("Failed with [redacted]", failed.message)
+        }
+        malformed = true
+        val failed = assertThrows(McpException::class.java) { runBlocking { client.listTools(server) } }
+        assertNull(failed.cause)
+        assertEquals("MCP response was not a valid JSON object", failed.message)
+    }
+
     @Test fun `Feishu discovery cancels stalled body and rejects redirects without replay`() = runBlocking {
         MockWebServer().use { http ->
             val client = McpStreamableHttpClient(OkHttpClient.Builder().addInterceptor { chain ->

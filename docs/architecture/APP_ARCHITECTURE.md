@@ -89,6 +89,14 @@ run in local JVM tests.
 No Composable may call the LLM, database DAO, SpeechRecognizer, TextToSpeech,
 or Android content provider directly.
 
+DingTalk Docs/Chat use the existing Tool catalog and MCP transport, not another
+runtime or backend. Each has an optional Keystore-encrypted credential URL plus
+independent connection/registry revisions in the existing DataStore record.
+Missing fields retain disconnected defaults; no Room schema changes are involved.
+Only the gateway origin reaches summary/UI state. Discovery is cancellable and
+revision-checked, with exact document candidates and explicit per-tool opt-in
+for chat. Provider sharing excludes both credential URLs.
+
 `core/text` owns the shared CommonMark parser with GFM tables and deterministic
 speech/notification plaintext conversion. It has no Android or Compose dependency.
 `ui/text/MarkdownContent` renders that syntax tree as selectable native Compose

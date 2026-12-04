@@ -89,6 +89,11 @@ or verification in earlier phases.
 
 ## P2 - Task visibility and configuration checks
 
+- [x] Add separate DingTalk Docs/Chat MCP connections with encrypted credential
+  URLs, scoped default-off Skills and individually opt-in chat Tools.
+- [ ] Complete authenticated DingTalk discovery, document read/write and
+  explicitly authorized chat-send acceptance on actual service accounts.
+
 - [x] Add one task center for Agent/Subagent runs, all schedules, Termux tasks
   and authorized AgentLink task snapshots, retaining execution ownership.
 - [x] Add precise Stop actions, terminal Termux output/Forget and native remote

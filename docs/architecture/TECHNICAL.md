@@ -563,8 +563,8 @@ absent from discovery and cannot be activated. A Skill never enables a Tool:
 provider and individual Tool switches still determine ToolRegistry membership,
 and activation reports missing required Tools. The UI also derives a readiness
 set from actual ToolRegistry prerequisites and groups them by their owning
-provider or Tool group. Notion Knowledge, Tencent Docs Knowledge and Feishu
-Knowledge require **any one** enabled Tool from their connected, enabled
+provider or Tool group. Notion Knowledge, Tencent Docs Knowledge, Feishu
+Knowledge, DingTalk Docs Knowledge and DingTalk Chat require **any one** enabled Tool from their connected, enabled
 provider. All other Skills require every declared mandatory Tool; explicitly
 optional capabilities do not block enablement. Provider-backed groups require
 the provider to be installed when applicable, connected, and enabled.

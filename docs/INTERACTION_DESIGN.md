@@ -816,7 +816,7 @@ Every installed Skill, including app-managed built-ins, can be enabled or
 disabled. A Skill cannot be enabled until all of its required aggregate Tool
 groups are ready; its card names missing provider/group labels such as
 **Tencent Docs MCP**, never a list of raw Tool IDs, and keeps the switch off.
-A document-provider group (Tencent Docs, Notion or Feishu) is ready when its
+A provider-backed knowledge/chat group (Tencent Docs, Notion, Feishu or either DingTalk connection) is ready when its
 provider is connected and enabled and **at least one** of its Tools is enabled.
 Other Skills require every mandatory Tool; optional Tools are not prerequisites.
 A previously enabled Skill whose dependencies become unavailable remains
@@ -826,7 +826,8 @@ Unknown readiness blocks enablement. Invalid imported Tool declarations show
 an explicit repair error instead of bypassing dependencies. Built-in content is
 labeled app-managed, not "read only", which could be mistaken for Tool behavior.
 Existing built-ins default to enabled; the
-Notion Knowledge, Tencent Docs Knowledge, Feishu Knowledge, Mi Home Smart Home,
+Notion Knowledge, Tencent Docs Knowledge, Feishu Knowledge, DingTalk Docs Knowledge,
+DingTalk Chat, Mi Home Smart Home,
 Termux, AgentLink, and WebDAV Files built-ins
 default to disabled.
 **App Assistant** (**应用助手**) defaults to enabled and has no mandatory
@@ -856,6 +857,19 @@ individual switches must be on for model use. Failures keep the editor open.
 Secure editors never save Token text across recreation; closing cancels local
 waiting but cannot undo an already submitted request. Deletion removes local
 configuration only, and cards disclose foreground-only, non-shared access.
+
+The separate DingTalk Docs MCP and DingTalk Chat MCP cards open masked,
+screenshot-protected, scrollable setup dialogs. Open the official marketplace,
+authorize the matching service, and paste its Streamable HTTP URL. The URL is a
+credential: no saved editor state, plain-text card value, or Provider sharing.
+Cards display only the gateway origin. Connection discovery is cancellable;
+errors are explicit and a received response alone is not successful setup.
+Documents enable supported candidates except block deletion; chat Tools all
+start disabled and require individual review. Both Skills are enabled separately.
+Chat setup explains that send requires explicit user instructions or confirmation
+of the recipient and content, including spoken confirmation. History and listing
+are promised only when the connected service actually exposes those operations.
+Disconnect removes local credentials, not DingTalk-side consent.
 
 The Feishu MCP card opens a scrollable English/Chinese setup dialog rather
 than a token-paste shortcut. It explains enterprise app creation, required
