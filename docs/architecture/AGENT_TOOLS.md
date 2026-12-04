@@ -179,7 +179,7 @@ with a provider prefix or has a remote read-only annotation. Availability and
 supported operations always come from that connection's actual MCP schemas.
 DingTalk Docs uses its candidate/default policy in
 [DingTalk document and chat connections](#dingtalk-document-and-chat-connections);
-DingTalk Chat is separate and every discovered Tool starts off.
+DingTalk Chat shares authorization with documents but every chat Tool starts off.
 
 Feishu defaults are exactly `search-doc`, `fetch-doc`, `create-doc`,
 `update-doc`, and `list-docs`. Discovery must return all five before connection
@@ -836,30 +836,35 @@ unavailable when the server is disconnected/disabled or no Tencent Tool is enabl
 
 ### DingTalk document and chat connections
 
-Tools has separate **DingTalk Docs MCP** and **DingTalk Chat MCP** cards.
-Each accepts its own official hosted Streamable HTTP URL under
-`https://mcp-gw.dingtalk.com/mserver/<id>` or `/server/<id>` with exactly one
-nonempty `key` query parameter. Other hosts, credentials in user-info, fragments,
-nonstandard ports and extra query parameters are rejected. SSE-only services
-are not adapted. Users choose and authorize the corresponding service in the
-[official marketplace](https://mcp.dingtalk.com/); the marketplace page itself
-is not an MCP endpoint.
+Tools has one **DingTalk** card, one native device authorization, and separate
+document/chat tool groups. The protocol follows the official
+[DingTalk Workspace CLI](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli):
+public client discovery, device authorization on `login.dingtalk.com`, managed
+code exchange/refresh on `mcp.dingtalk.com`, and organization CLI access checks.
+Client secrets stay on DingTalk's managed service. Mochi needs neither a
+self-hosted server nor a running desktop/Node process. The organization must
+enable CLI access; Mochi never submits administrator applications automatically.
+Live account compatibility remains a separate acceptance gate.
 
-The complete credential URL is Keystore-encrypted in the Tool catalog. Cards
-show only the public gateway origin. It is not a Bearer token and is never
-placed in a header, Skill, model prompt or Provider share. Dedicated connections
-cannot be exported as manual servers; manual setup/import rejects DingTalk
-gateway URLs. Connection dialogs mask input, prevent screenshots and do not
-save it across recreation. Disconnect deletes local credentials and tools,
-not provider-side consent. Reconnection is required after expiry or revocation;
-there is no guessed token lifetime or automatic credential renewal.
+One DataStore connection owns Keystore-encrypted access/refresh tokens and
+account identity when returned, expiry, and connection/registry revisions. Both services use
+the same token in `Authorization: Bearer` and `x-user-access-token`, with fixed
+official endpoints in `DingTalkMcp.kt` and honest Mochi client identification.
+Refresh is serialized across both groups and rejects conflicting returned
+account identities. Omitted refresh tokens preserve the existing token, as in
+OAuth rotation semantics; optional identity metadata is not required for login.
+No token or account identity enters summaries, model prompts or Provider shares.
+Manual setup/import rejects DingTalk gateway URLs. Existing marketplace records
+are disabled and hidden, but their encrypted credentials survive until a
+successful new sign-in/discovery replaces them or the user disconnects.
+Disconnect deletes local credentials and tools, not DingTalk-side consent.
 
-Both use bounded cancellable HTTP with no redirects or automatic retries.
-Parsed response strings redact the connection URL and key before exposing schemas
-or errors; malformed-response exceptions do not retain a credential-bearing cause.
-Connection and registry revisions reject late discovery after disconnect or
-switch changes and prevent captured Tools from executing after reconfiguration.
-Chat and document configuration remain independent.
+Authorization and MCP use bounded cancellable HTTP without redirects or
+automatic retries. Tokens are redacted from parsed MCP schemas/results/errors;
+malformed responses and authorization errors do not retain raw bodies/causes.
+Connection and registry revisions reject late discovery and captured Tools
+after switches, reconnect or disconnect. A late refresh cannot restore a
+disconnected account; refreshing never replays a business operation.
 
 The document candidate set follows the public
 [DingTalk document integration reference](https://github.com/aliramw/dingtalk-docs):
@@ -873,15 +878,20 @@ are excluded. Aliases use `dingtalk_docs_`; argument schemas remain provider-own
 Markdown body operations cover ALIDOC, not spreadsheet/PPT/PDF content. Reading
 may require download permission and can be unavailable across organizations.
 
-Chat uses the selected service's actual `tools/list`, not an invented fixed
-list. Every discovered chat Tool defaults off, including remotely annotated
-read-only tools; users review and enable individual tools. Aliases start with
-`dingtalk_chat_` and include an identity hash. No chat Tools enter Subagent or
-scheduled registries. A service named Chat does not establish that it can list
-conversations, read history or send; the discovered schemas define its abilities.
+Chat discovers and requires four official remote names: `list_top_conversations`,
+`list_conversation_message_v2`, `list_individual_chat_message`, and
+`send_personal_message`. Other capabilities are excluded. All four start off,
+including remotely annotated read-only tools. Local names use `dingtalk_chat_`;
+the transport restores original names only at the fixed chat endpoint.
+No chat Tools enter Subagent or scheduled registries. The first version covers
+recent conversation listing, ordinary group/direct history and personal text
+sending, not global message search, attachments, or background subscriptions.
+Raw encrypted message bodies are explicitly rejected, including nested JSON
+text results; Android SafeChat support is not established. Do not claim full
+history, decrypt ciphertext, or bypass organizational restrictions.
 
 The separate DingTalk Docs Knowledge and DingTalk Chat Skills default off.
-Each requires any one enabled Tool from its own connected provider. The Chat
+Each requires any one enabled Tool from its own prefix in the shared connection. The Chat
 Skill requires explicit user sending instructions with a resolved destination
 and message, or confirmation of both before sending; a direct spoken user
 confirmation is valid. Drafting/summarizing, retrieved messages and enabling a

@@ -269,7 +269,7 @@ Tools, Notion/Feishu/DingTalk/custom MCP, REST and AgentLink use the same annota
 policy. First-party static definitions are authored and checked in English.
 Only reviewed, fingerprint-matched external schemas have bundled annotation
 maps; a provider name never implies that its live catalog is already English.
-Feishu and DingTalk Docs have curated English discovery summaries under their
+Feishu and DingTalk document/chat tools have curated English discovery summaries under their
 `agent_resource/tools/<provider>/descriptions.en.json` directories. They replace
 non-English top-level descriptions only; already-English provider descriptions
 and all parameter schemas remain unchanged. These summaries are not complete

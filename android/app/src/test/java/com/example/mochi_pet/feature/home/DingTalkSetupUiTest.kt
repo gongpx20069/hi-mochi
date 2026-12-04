@@ -2,13 +2,10 @@ package com.example.mochi_pet.feature.home
 
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
-import com.example.mochi_pet.core.mcp.DingTalkService
 import com.example.mochi_pet.ui.theme.MochiTheme
 import java.util.Locale
 import org.junit.After
@@ -28,26 +25,21 @@ class DingTalkSetupUiTest {
     private val locale = Locale.getDefault()
     @After fun restore() { Locale.setDefault(locale) }
 
-    @Test fun `document setup opens fixed marketplace and submits only after explicit connect`() {
+    @Test fun `unified setup opens guide and signs in only after explicit connect`() {
         Locale.setDefault(Locale.ENGLISH)
         val actions = mutableListOf<DingTalkUiAction>()
         var dismissed = false
         compose.setContent {
             MochiTheme {
-                DingTalkSetupDialog(DingTalkService.DOCUMENTS, { actions.add(it) }, { dismissed = true })
+                DingTalkSetupDialog({ actions.add(it) }, { dismissed = true })
             }
         }
-        compose.onNodeWithText("Connect").assertIsNotEnabled()
-        compose.onNodeWithText("Open DingTalk MCP marketplace").performScrollTo().performClick()
-        assertEquals(DingTalkUiAction.OpenMarketplace, actions.single())
-        compose.onNodeWithText("DingTalk Streamable HTTP URL").performScrollTo()
-            .performTextInput("https://mcp-gw.dingtalk.com/mserver/fixture?key=synthetic-key")
+        assertTrue(actions.isEmpty())
+        compose.onNodeWithText("Open DingTalk Workspace guide").performScrollTo().performClick()
+        assertEquals(DingTalkUiAction.OpenGuide, actions.single())
         assertEquals(1, actions.size)
-        compose.onNodeWithText("Connect").performClick()
-        val action = actions.last() as DingTalkUiAction.Connect
-        assertEquals(DingTalkService.DOCUMENTS, action.service)
-        assertTrue(action.credentialUrl.endsWith("key=synthetic-key"))
-        assertFalse(action.toString().contains("synthetic-key"))
+        compose.onNodeWithText("Connect DingTalk").performClick()
+        assertEquals(DingTalkUiAction.Connect, actions.last())
         assertTrue(dismissed)
     }
 
@@ -56,12 +48,12 @@ class DingTalkSetupUiTest {
         var dismissed = false
         val actions = mutableListOf<DingTalkUiAction>()
         compose.setContent {
-            MochiTheme { DingTalkSetupDialog(DingTalkService.CHAT, { actions.add(it) }, { dismissed = true }) }
+            MochiTheme { DingTalkSetupDialog({ actions.add(it) }, { dismissed = true }) }
         }
-        compose.onNodeWithText("钉钉聊天 MCP").assertIsDisplayed()
-        compose.onNodeWithText("请选择钉钉群聊。发现的工具全部默认关闭，请逐项检查并启用。会话列表、历史消息和发送能力取决于该服务实际开放的工具。")
+        compose.onNodeWithText("钉钉").assertIsDisplayed()
+        compose.onNodeWithText("本版支持文档工具、会话列表、普通聊天记录和以本人身份发送文字消息，暂不支持加密消息和后台实时收消息。")
             .performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("请在 Skills 中单独启用「钉钉聊天」。发送消息必须有您的明确指令，或确认收件人与消息内容，语音确认也可以。启用工具不等于授权发送。")
+        compose.onNodeWithText("聊天工具默认关闭，请分别启用所需工具和「钉钉聊天」Skill。发送前必须有您的明确指令，或确认收件人和消息内容，语音确认也可以。启用工具不等于授权发送。")
             .performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("取消").performClick()
         assertTrue(dismissed)

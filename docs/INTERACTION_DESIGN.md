@@ -816,7 +816,7 @@ Every installed Skill, including app-managed built-ins, can be enabled or
 disabled. A Skill cannot be enabled until all of its required aggregate Tool
 groups are ready; its card names missing provider/group labels such as
 **Tencent Docs MCP**, never a list of raw Tool IDs, and keeps the switch off.
-A provider-backed knowledge/chat group (Tencent Docs, Notion, Feishu or either DingTalk connection) is ready when its
+A provider-backed knowledge/chat group (Tencent Docs, Notion, Feishu or either DingTalk tool group) is ready when its
 provider is connected and enabled and **at least one** of its Tools is enabled.
 Other Skills require every mandatory Tool; optional Tools are not prerequisites.
 A previously enabled Skill whose dependencies become unavailable remains
@@ -858,17 +858,19 @@ Secure editors never save Token text across recreation; closing cancels local
 waiting but cannot undo an already submitted request. Deletion removes local
 configuration only, and cards disclose foreground-only, non-shared access.
 
-The separate DingTalk Docs MCP and DingTalk Chat MCP cards open masked,
-screenshot-protected, scrollable setup dialogs. Open the official marketplace,
-authorize the matching service, and paste its Streamable HTTP URL. The URL is a
-credential: no saved editor state, plain-text card value, or Provider sharing.
-Cards display only the gateway origin. Connection discovery is cancellable;
-errors are explicit and a received response alone is not successful setup.
-Documents enable supported candidates except block deletion; chat Tools all
-start disabled and require individual review. Both Skills are enabled separately.
-Chat setup explains that send requires explicit user instructions or confirmation
-of the recipient and content, including spoken confirmation. History and listing
-are promised only when the connected service actually exposes those operations.
+One DingTalk card opens a scrollable bilingual setup dialog. Explicit Connect
+opens official Workspace device authorization in the browser; it does not ask
+users to paste marketplace keys. Documents and chat share one login but have
+separate tool groups. Organization CLI access is required; Mochi never applies
+to administrators automatically. No personal server or online computer is needed.
+Waiting/discovery can be cancelled, and setup succeeds only after access and
+required capabilities are checked. Document candidates except block deletion
+default on; chat Tools and both Skills are separately opt-in. Sending requires
+explicit user instructions or confirmation of destination/content, including
+spoken confirmation. Setup discloses ordinary-history/text-only scope and no
+encrypted messages or background subscriptions. Tokens are encrypted and never
+shared. Old marketplace credentials are retained but inactive until successful
+new sign-in or explicit disconnect; the dialog explains replacement.
 Disconnect removes local credentials, not DingTalk-side consent.
 
 The Feishu MCP card opens a scrollable English/Chinese setup dialog rather

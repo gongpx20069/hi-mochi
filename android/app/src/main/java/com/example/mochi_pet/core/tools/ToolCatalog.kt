@@ -27,7 +27,7 @@ import com.example.mochi_pet.core.mcp.DINGTALK_MCP_ORIGIN
 import com.example.mochi_pet.core.mcp.DINGTALK_READ_ONLY_TOOLS
 import com.example.mochi_pet.core.mcp.DINGTALK_DOCUMENTS_UNAVAILABLE
 import com.example.mochi_pet.core.mcp.DINGTALK_ACCESS_CHANGED
-import com.example.mochi_pet.core.mcp.dingTalkCredentialUrl
+import com.example.mochi_pet.core.mcp.DINGTALK_SERVER_ID
 import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.core.mcp.McpStreamableHttpClient
 import com.example.mochi_pet.core.mcp.NOTION_MCP_ENDPOINT
@@ -441,10 +441,10 @@ interface ToolCatalogRepository {
 
     suspend fun addManualServer(input: ManualMcpServerInput): ToolCatalogSummary
 
-    suspend fun configureDingTalk(service: DingTalkService, credentialUrl: String): ToolCatalogSummary =
+    suspend fun connectDingTalk(openAuthorization: suspend (String) -> Unit): ToolCatalogSummary =
         throw UnsupportedOperationException("DingTalk MCP is unavailable")
 
-    suspend fun disconnectDingTalk(service: DingTalkService): ToolCatalogSummary =
+    suspend fun disconnectDingTalk(): ToolCatalogSummary =
         throw UnsupportedOperationException("DingTalk MCP is unavailable")
 
     suspend fun removeManualServer(id: String): ToolCatalogSummary
@@ -493,10 +493,12 @@ class DataStoreToolCatalogRepository(
     private val webdavClient: MochiExtensionClient = UnavailableExtensionClient,
     private val journalEnabled: suspend () -> Boolean = { false },
     private val prepareModelSchemas: suspend (List<JsonObject>) -> Unit = {},
+    private val dingTalkOAuthClient: DingTalkOAuthClient = DingTalkOAuthClient(),
 ) : ToolCatalogRepository {
     private val tencentCatalogMutex = Mutex()
     private val feishuAuthorizationMutex = Mutex()
     private val feishuRefreshMutex = Mutex()
+    private val dingTalkRefreshMutex = Mutex()
     private val json = Json {
         encodeDefaults = true
         ignoreUnknownKeys = true
@@ -1062,37 +1064,45 @@ class DataStoreToolCatalogRepository(
         return loadSummary()
     }
 
-    override suspend fun configureDingTalk(service: DingTalkService, credentialUrl: String): ToolCatalogSummary {
-        val endpoint = dingTalkCredentialUrl(credentialUrl).toString()
+    override suspend fun connectDingTalk(openAuthorization: suspend (String) -> Unit): ToolCatalogSummary {
         val revision = UUID.randomUUID().toString()
         updateCatalog { existing ->
             val catalog = existing.withBuiltInServers()
             catalog.copy(servers = catalog.servers.map {
-                if (it.id == service.id) it.copy(connectionRevision = revision, registryRevision = revision) else it
+                if (it.id == DINGTALK_SERVER_ID) it.copy(connectionRevision = revision, registryRevision = revision) else it
             })
         }
-        val tools = mcpClient.listTools(McpServerRuntime(service.id, service.label, endpoint, null))
-            .filter { service.accepts(it.name) }
-            .map {
-                if (service == DingTalkService.DOCUMENTS) {
-                    it.withBundledEnglishDescription(AgentResources.catalog.dingTalkDocumentDescriptions)
-                } else it
-            }
-        require(tools.isNotEmpty()) {
-            if (service == DingTalkService.DOCUMENTS) DINGTALK_DOCUMENTS_UNAVAILABLE
-            else "No DingTalk chat tools were found. Check the service and authorization."
+        val tokens = dingTalkOAuthClient.authorize(openAuthorization)
+        val expiresAt = nowMillis() + tokens.expiresIn * 1000
+        val tools = mcpClient.listTools(McpServerRuntime(
+            DINGTALK_SERVER_ID, "DingTalk", DINGTALK_MCP_ORIGIN, tokens.accessToken, "Bearer ${tokens.accessToken}",
+        )).filter { tool ->
+            DingTalkService.forTool(tool.name)?.let { it.accepts(tool.name.removePrefix(it.toolPrefix)) } == true
+        }.map { tool ->
+            val service = requireNotNull(DingTalkService.forTool(tool.name))
+            val remoteName = tool.name.removePrefix(service.toolPrefix)
+            val descriptions = if (service == DingTalkService.DOCUMENTS) AgentResources.catalog.dingTalkDocumentDescriptions
+                else AgentResources.catalog.dingTalkChatDescriptions
+            tool.copy(name = remoteName).withBundledEnglishDescription(descriptions).copy(name = tool.name)
+        }
+        require(DingTalkService.entries.all { service -> tools.any { it.name.startsWith(service.toolPrefix) } }) {
+            DINGTALK_DOCUMENTS_UNAVAILABLE
         }
         currentCoroutineContext().ensureActive()
-        val encrypted = encrypt(endpoint)
+        val access = encrypt(tokens.accessToken)
+        val refresh = encrypt(tokens.refreshToken)
+        val identity = tokens.identity?.let(::encrypt)
         updateCatalog { existing ->
-            val current = existing.servers.single { it.id == service.id }
+            val current = existing.servers.single { it.id == DINGTALK_SERVER_ID }
             check(current.connectionRevision == revision && current.registryRevision == revision) { DINGTALK_ACCESS_CHANGED }
-            existing.copy(servers = existing.servers.map {
-                if (it.id != service.id) it else it.copy(
-                    enabled = true, credentialUrl = encrypted,
+            existing.copy(servers = existing.servers.filter { DingTalkService.forId(it.id) == null }.map {
+                if (it.id != DINGTALK_SERVER_ID) it else it.copy(
+                    enabled = true, accessToken = access, refreshToken = refresh,
+                    oauthClientId = tokens.clientId, oauthIdentity = identity, tokenExpiresAtEpochMillis = expiresAt,
                     tools = tools.map { tool -> PersistedMcpTool(
                         definition = tool,
-                        enabled = service == DingTalkService.DOCUMENTS && tool.name != "delete_document_block",
+                        enabled = tool.name.startsWith(DingTalkService.DOCUMENTS.toolPrefix) &&
+                            tool.name != "dingtalk_docs_delete_document_block",
                     ) },
                 )
             })
@@ -1100,12 +1110,13 @@ class DataStoreToolCatalogRepository(
         return loadSummary()
     }
 
-    override suspend fun disconnectDingTalk(service: DingTalkService): ToolCatalogSummary {
+    override suspend fun disconnectDingTalk(): ToolCatalogSummary {
         updateCatalog { existing ->
             val catalog = existing.withBuiltInServers()
-            catalog.copy(servers = catalog.servers.map {
-                if (it.id != service.id) it else it.copy(
-                    enabled = false, credentialUrl = null, tools = emptyList(),
+            catalog.copy(servers = catalog.servers.filter { DingTalkService.forId(it.id) == null }.map {
+                if (it.id != DINGTALK_SERVER_ID) it else it.copy(
+                    enabled = false, accessToken = null, refreshToken = null, oauthIdentity = null,
+                    oauthClientId = null, tokenExpiresAtEpochMillis = null, tools = emptyList(),
                     connectionRevision = UUID.randomUUID().toString(),
                     registryRevision = UUID.randomUUID().toString(),
                 )
@@ -1545,7 +1556,7 @@ class DataStoreToolCatalogRepository(
         require(
             id != NOTION_SERVER_ID &&
                 id != TENCENT_DOCS_SERVER_ID &&
-                id != FEISHU_SERVER_ID && DingTalkService.forId(id) == null,
+                id != FEISHU_SERVER_ID && id != DINGTALK_SERVER_ID && DingTalkService.forId(id) == null,
         ) {
             "Built-in MCP servers cannot be removed"
         }
@@ -1571,7 +1582,7 @@ class DataStoreToolCatalogRepository(
                         }
                         server.copy(
                             enabled = enabled,
-                            registryRevision = if (id == FEISHU_SERVER_ID || DingTalkService.forId(id) != null) {
+                            registryRevision = if (id == FEISHU_SERVER_ID || id == DINGTALK_SERVER_ID) {
                                 UUID.randomUUID().toString()
                             } else server.registryRevision,
                         )
@@ -1595,7 +1606,7 @@ class DataStoreToolCatalogRepository(
                 servers = catalog.servers.map { server ->
                     if (server.id == serverId) {
                         server.copy(
-                            registryRevision = if (serverId == FEISHU_SERVER_ID || DingTalkService.forId(serverId) != null) {
+                            registryRevision = if (serverId == FEISHU_SERVER_ID || serverId == DINGTALK_SERVER_ID) {
                                 UUID.randomUUID().toString()
                             } else server.registryRevision,
                             tools = server.tools.map { tool ->
@@ -1712,7 +1723,7 @@ class DataStoreToolCatalogRepository(
                 NOTION_SERVER_ID -> READ_ONLY_NOTION_TOOLS
                 TENCENT_DOCS_SERVER_ID -> READ_ONLY_TENCENT_DOCS_TOOLS
                 FEISHU_SERVER_ID -> FEISHU_READ_ONLY_TOOLS
-                DingTalkService.DOCUMENTS.id -> DINGTALK_READ_ONLY_TOOLS
+                DINGTALK_SERVER_ID -> DINGTALK_READ_ONLY_TOOLS.map { DingTalkService.DOCUMENTS.toolPrefix + it }.toSet()
                 else -> emptySet()
             }
         }
@@ -1860,8 +1871,8 @@ class DataStoreToolCatalogRepository(
                         server = {
                             if (server.id == FEISHU_SERVER_ID) {
                                 runtimeFeishu(server.connectionRevision, server.registryRevision, tool.definition.name)
-                            } else if (DingTalkService.forId(server.id) != null) {
-                                runtimeDingTalk(server.id, server.connectionRevision, server.registryRevision, tool.definition.name)
+                            } else if (server.id == DINGTALK_SERVER_ID) {
+                                runtimeDingTalk(server.connectionRevision, server.registryRevision, tool.definition.name)
                             } else runtimeServer(server.id)
                         },
                         client = mcpClient,
@@ -1925,14 +1936,36 @@ class DataStoreToolCatalogRepository(
         false
     }
 
-    private suspend fun runtimeDingTalk(id: String, connection: String, registry: String, tool: String): McpServerRuntime? {
-        val server = loadCatalog().servers.firstOrNull { it.id == id } ?: return null
-        if (!server.enabled || server.connectionRevision != connection || server.registryRevision != registry ||
-            server.tools.none { it.enabled && it.definition.name == tool }
-        ) return null
-        val endpoint = server.credentialUrl?.let(::decrypt) ?: return null
-        return McpServerRuntime(id, server.name, dingTalkCredentialUrl(endpoint).toString(), null)
-    }
+    private suspend fun runtimeDingTalk(connection: String, registry: String, tool: String): McpServerRuntime? =
+        dingTalkRefreshMutex.withLock {
+            fun PersistedMcpServer.available() = enabled && connectionRevision == connection &&
+                registryRevision == registry && tools.any { it.enabled && it.definition.name == tool }
+            var server = loadCatalog().servers.firstOrNull { it.id == DINGTALK_SERVER_ID }
+                ?: return@withLock null
+            if (!server.available()) return@withLock null
+            if ((server.tokenExpiresAtEpochMillis ?: 0) <= nowMillis() + TOKEN_REFRESH_WINDOW_MS) {
+                val tokens = dingTalkOAuthClient.refresh(
+                    server.oauthClientId ?: throw McpAuthenticationException(DINGTALK_RECONNECT),
+                    server.refreshToken?.let(::decrypt) ?: throw McpAuthenticationException(DINGTALK_RECONNECT),
+                    server.oauthIdentity?.let(::decrypt),
+                )
+                currentCoroutineContext().ensureActive()
+                val access = encrypt(tokens.accessToken)
+                val refresh = encrypt(tokens.refreshToken)
+                val identity = tokens.identity?.let(::encrypt)
+                updateCatalog { catalog ->
+                    catalog.copy(servers = catalog.servers.map {
+                        if (it.id != DINGTALK_SERVER_ID || it.connectionRevision != connection) it
+                        else it.copy(accessToken = access, refreshToken = refresh, oauthIdentity = identity ?: it.oauthIdentity,
+                            tokenExpiresAtEpochMillis = nowMillis() + tokens.expiresIn * 1000)
+                    })
+                }
+                server = loadCatalog().servers.first { it.id == DINGTALK_SERVER_ID }
+                if (!server.available()) return@withLock null
+            }
+            val token = server.accessToken?.let(::decrypt) ?: throw McpAuthenticationException(DINGTALK_RECONNECT)
+            McpServerRuntime(DINGTALK_SERVER_ID, server.name, DINGTALK_MCP_ORIGIN, token, "Bearer $token")
+        }
 
     private suspend fun runtimeServer(id: String): McpServerRuntime? {
         var catalog = loadCatalog().withBuiltInServers()
@@ -2138,7 +2171,7 @@ class DataStoreToolCatalogRepository(
                     )
                 },
             ),
-            servers = withBuiltInServers().servers.map { server ->
+            servers = withBuiltInServers().servers.filter { DingTalkService.forId(it.id) == null }.map { server ->
                 McpServerSummary(
                     id = server.id,
                     name = server.name,
@@ -2211,14 +2244,15 @@ class DataStoreToolCatalogRepository(
                 enabled = false,
                 authMode = McpAuthMode.TOKEN,
             ),
-        ).plus(DingTalkService.entries.map {
+        ).plus(
             PersistedMcpServer(
-                id = it.id, name = it.label, endpoint = DINGTALK_MCP_ORIGIN,
-                builtIn = true, enabled = false, authMode = McpAuthMode.TOKEN,
+                id = DINGTALK_SERVER_ID, name = "DingTalk", endpoint = DINGTALK_MCP_ORIGIN,
+                builtIn = true, enabled = false, authMode = McpAuthMode.OAUTH,
             )
-        }).filterNot { it.id in existingIds }
+        ).filterNot { it.id in existingIds }
         val normalizedServers = retainedServers.map { server ->
-            server.withBuiltInToolDefaults()
+            if (DingTalkService.forId(server.id) != null) server.copy(enabled = false)
+            else server.withBuiltInToolDefaults()
         }
         if (
             missing.isEmpty() &&
@@ -2270,7 +2304,7 @@ class DataStoreToolCatalogRepository(
     }
 
     private fun PersistedMcpServer.isConnected(): Boolean =
-        if (DingTalkService.forId(id) != null) credentialUrl != null else when (authMode) {
+        when (authMode) {
             McpAuthMode.NONE -> true
             McpAuthMode.BEARER,
             McpAuthMode.TOKEN,
@@ -2571,10 +2605,11 @@ private data class PersistedMcpServer(
     val enabled: Boolean,
     val authMode: McpAuthMode,
     val accessToken: StoredSecret? = null,
-    val credentialUrl: StoredSecret? = null,
+    val credentialUrl: StoredSecret? = null, // Retained only until legacy DingTalk credentials are explicitly replaced or disconnected.
     val refreshToken: StoredSecret? = null,
     val tokenExpiresAtEpochMillis: Long? = null,
     val oauthClientId: String? = null,
+    val oauthIdentity: StoredSecret? = null,
     val oauthClientSecret: StoredSecret? = null,
     val oauthTokenEndpoint: String? = null,
     val refreshExpiresAtEpochMillis: Long? = null,
@@ -2985,7 +3020,7 @@ private fun McpRemoteTool.withBundledEnglishDescription(descriptions: Map<String
 
 private fun manualMcpEndpoint(value: String): String {
     require(value.toHttpUrlOrNull()?.host != "mcp-gw.dingtalk.com") {
-        "Use the dedicated DingTalk Docs or Chat card for credential URLs."
+        "Use the DingTalk card to authorize Workspace access. Marketplace credential URLs are no longer supported."
     }
     return PublicWebUrlPolicy.validate(value).toString()
 }

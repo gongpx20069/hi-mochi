@@ -303,7 +303,7 @@ data class ToolsUiState(
     val feedback: String? = null,
     val authorizationUrl: String? = null,
     val awaitingFeishuAuthorization: Boolean = false,
-    val connectingDingTalk: com.example.mochi_pet.core.mcp.DingTalkService? = null,
+    val connectingDingTalk: Boolean = false,
     val extensionActivityTarget: ExtensionActivityTarget? = null,
     val agentLinkActivityRequest: AgentLinkActivityRequest? = null,
 )
@@ -2451,28 +2451,30 @@ class MochiHomeViewModel(
 
     fun handleDingTalkAction(action: DingTalkUiAction) {
         when (action) {
-            DingTalkUiAction.OpenMarketplace -> mutableToolsState.update {
-                it.copy(authorizationUrl = com.example.mochi_pet.core.mcp.DINGTALK_MARKET_URL)
+            DingTalkUiAction.OpenGuide -> mutableToolsState.update {
+                it.copy(authorizationUrl = com.example.mochi_pet.core.mcp.DINGTALK_SETUP_URL)
             }
             DingTalkUiAction.Cancel -> {
                 dingTalkConnectionJob?.cancel()
                 mutableToolsState.update {
-                    it.copy(isLoading = false, connectingDingTalk = null, feedback = "DingTalk connection cancelled.")
+                    it.copy(isLoading = false, connectingDingTalk = false, authorizationUrl = null, feedback = "DingTalk connection cancelled.")
                 }
             }
-            is DingTalkUiAction.Disconnect -> {
+            DingTalkUiAction.Disconnect -> {
                 dingTalkConnectionJob?.cancel()
-                mutableToolsState.update { it.copy(connectingDingTalk = null) }
-                updateTools("DingTalk disconnected") { requireRepository().disconnectDingTalk(action.service) }
+                mutableToolsState.update { it.copy(connectingDingTalk = false, authorizationUrl = null) }
+                updateTools("DingTalk disconnected") { requireRepository().disconnectDingTalk() }
             }
-            is DingTalkUiAction.Connect -> {
+            DingTalkUiAction.Connect -> {
                 dingTalkConnectionJob?.cancel()
                 mutableToolsState.update {
-                    it.copy(isLoading = true, connectingDingTalk = action.service, feedback = null)
+                    it.copy(isLoading = true, connectingDingTalk = true, feedback = null)
                 }
                 dingTalkConnectionJob = viewModelScope.launch(ioDispatcher) {
                     try {
-                        val catalog = requireRepository().configureDingTalk(action.service, action.credentialUrl)
+                        val catalog = requireRepository().connectDingTalk { url ->
+                            mutableToolsState.update { it.copy(authorizationUrl = url) }
+                        }
                         mutableToolsState.update {
                             it.copy(catalog = catalog, feedback = "DingTalk connected. Review Tools and enable its Skill separately.")
                         }
@@ -2489,7 +2491,7 @@ class MochiHomeViewModel(
                         showToolError(IllegalStateException("DingTalk configuration could not be saved."))
                     } finally {
                         if (currentCoroutineContext().isActive) {
-                            mutableToolsState.update { it.copy(isLoading = false, connectingDingTalk = null) }
+                            mutableToolsState.update { it.copy(isLoading = false, connectingDingTalk = false, authorizationUrl = null) }
                         }
                     }
                 }

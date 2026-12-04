@@ -226,14 +226,18 @@ DingTalk connection and credential handling regressions run with
 --tests "*ToolCatalogTest" --tests "*MediaToolsUiTest" --tests "*SkillResourcesTest"`.
 They use synthetic catalogs and loopback HTTP, not saved credentials, real
 documents or sent messages. Live acceptance requires separately authorized
-Docs/Chat URLs entered in the native setup dialogs. Confirm actual discovered
+Workspace login in the unified native dialog and organization CLI access.
+Fixtures cover managed device exchange, atomic poll envelopes, organization
+denial, safe errors, cancellation, routing, shared refresh and stale connections.
+Confirm actual discovered
 Tools, permissions, a requested document operation and a specifically authorized
 message; mock success does not establish those provider capabilities.
 
 Existing Tencent full-schema translations remain in its per-tool directories.
-Feishu and DingTalk Docs English discovery summaries use the
+Feishu and DingTalk document/chat English discovery summaries use the
 [Feishu hosted contract](https://open.feishu.cn/document/mcp_open_tools/developers-call-remote-mcp-server)
-and [DingTalk document reference](https://github.com/aliramw/dingtalk-docs/blob/main/references/api-reference.md).
+and [DingTalk document reference](https://github.com/aliramw/dingtalk-docs/blob/main/references/api-reference.md),
+plus the official [Workspace source](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli).
 These are not captured full parameter schemas. Official Notion documentation
 is available in English; all actual schemas still pass the common language gate.
 No documented language-selection header is assumed for Tencent, Feishu or

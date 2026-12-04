@@ -24,15 +24,65 @@ import kotlinx.coroutines.TimeoutCancellationException
 import org.junit.Test
 
 class McpClientTest {
-    @Test fun `DingTalk credentials stay in URL with bounded cancellable no redirect requests`() = runBlocking {
+    @Test fun `unified DingTalk catalog routes original names and excludes unrelated capabilities`() = runBlocking {
+        val calls = mutableListOf<Pair<String, String>>()
+        val client = McpStreamableHttpClient(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val payload = Json.parseToJsonElement(Buffer().also { request.body!!.writeTo(it) }.readUtf8()).jsonObject
+            val method = payload["method"]!!.jsonPrimitive.content
+            val service = DingTalkService.entries.single { it.endpoint == request.url.toString() }
+            val result = when (method) {
+                "tools/list" -> {
+                    val names = if (service == DingTalkService.DOCUMENTS) setOf("search_documents", "create_file")
+                        else DINGTALK_CHAT_TOOLS + "change_group_owner"
+                    """{"tools":[${names.joinToString { """{"name":"$it","inputSchema":{"type":"object"}}""" }}]}"""
+                }
+                "tools/call" -> {
+                    calls.add(service.id to payload["params"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+                    """{"content":[{"type":"text","text":"ok"}]}"""
+                }
+                else -> "{}"
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("fixture")
+                .body("""{"jsonrpc":"2.0","id":${payload["id"] ?: "null"},"result":$result}"""
+                    .toResponseBody("application/json".toMediaType())).build()
+        }.build())
+        val server = McpServerRuntime(DINGTALK_SERVER_ID, "DingTalk", DINGTALK_MCP_ORIGIN, "fixture", "Bearer fixture")
+        assertEquals(setOf("dingtalk_docs_search_documents") + DINGTALK_CHAT_TOOLS.map { "dingtalk_chat_$it" },
+            client.listTools(server).map { it.name }.toSet())
+        client.callTool(server, "dingtalk_chat_send_personal_message", buildJsonObject {})
+        assertEquals(listOf(DingTalkService.CHAT.id to "send_personal_message"), calls)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { client.callTool(server, "dingtalk_chat_change_group_owner", buildJsonObject {}) }
+        }
+        assertEquals(1, calls.size)
+        Unit
+    }
+
+    @Test fun `encrypted message bodies including JSON text never masquerade as readable history`() {
+        val encrypted = "A".repeat(48) + "||2||1||196"
+        for (body in listOf(
+            """{"structuredContent":{"messages":[{"content":"$encrypted"}]}}""",
+            """{"content":[{"type":"text","text":"{\"messages\":[{\"content\":\"$encrypted\"}]}"}]}""",
+        )) {
+            val error = assertThrows(McpException::class.java) {
+                rejectEncryptedDingTalkContent(Json.parseToJsonElement(body))
+            }
+            assertEquals(DINGTALK_ENCRYPTED_UNSUPPORTED, error.message)
+        }
+        rejectEncryptedDingTalkContent(Json.parseToJsonElement("""{"content":"Ordinary text ||2||1||196"}"""))
+    }
+
+    @Test fun `DingTalk tokens use both official headers with bounded cancellable no redirect requests`() = runBlocking {
         MockWebServer().use { http ->
             val client = McpStreamableHttpClient(OkHttpClient.Builder().addInterceptor { chain ->
-                assertEquals("synthetic-key", chain.request().url.queryParameter("key"))
-                assertNull(chain.request().header("Authorization"))
+                assertNull(chain.request().url.query)
+                assertEquals("Bearer synthetic-key", chain.request().header("Authorization"))
+                assertEquals("synthetic-key", chain.request().header("x-user-access-token"))
                 chain.proceed(chain.request().newBuilder().url(http.url("/mcp")).build())
             }.build())
             val server = McpServerRuntime(DingTalkService.DOCUMENTS.id, "DingTalk Docs",
-                "$DINGTALK_MCP_ORIGIN/mserver/fixture?key=synthetic-key", null)
+                DingTalkService.DOCUMENTS.endpoint, "synthetic-key", "Bearer synthetic-key")
             http.enqueue(MockResponse().setBody("""{"jsonrpc":"2.0","id":1,"result":{}}""").setBodyDelay(3, TimeUnit.SECONDS))
             assertThrows(TimeoutCancellationException::class.java) {
                 runBlocking { withTimeout(500) { client.listTools(server) } }
@@ -65,7 +115,7 @@ class McpClientTest {
                     .toResponseBody("application/json".toMediaType())).build()
         }.build())
         val server = McpServerRuntime(DingTalkService.DOCUMENTS.id, "DingTalk Docs",
-            "$DINGTALK_MCP_ORIGIN/server/fixture?key=synthetic-key", null)
+            DingTalkService.DOCUMENTS.endpoint, "synthetic-key", "Bearer synthetic-key")
         val tool = client.listTools(server).single()
         assertEquals("[redacted]", tool.description)
         assertTrue(tool.inputSchema["properties"]!!.jsonObject.containsKey("keyword"))

@@ -1,0 +1,6 @@
+{
+  "list_top_conversations": "List accessible recent DingTalk conversations. Resolve the destination before reading or sending; follow the returned cursor for more results.",
+  "list_conversation_message_v2": "Read a bounded page of DingTalk group conversation messages. Report incomplete history and unsupported encrypted content.",
+  "list_individual_chat_message": "Read a bounded page of DingTalk direct messages for a resolved user. Report incomplete history and unsupported encrypted content.",
+  "send_personal_message": "Send a personal DingTalk message as the signed-in user. Requires an explicit user instruction or confirmation of destination and final content, including spoken confirmation. Never automatically retry an ambiguous send."
+}

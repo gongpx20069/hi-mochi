@@ -10,7 +10,7 @@ metadata:
   mochi-legacy-ids: ""
   mochi-required-tools: ""
   mochi-optional-tools: ""
-  mochi-provider-label: "DingTalk Docs MCP"
+  mochi-provider-label: "DingTalk"
   mochi-provider-prefix: "dingtalk_docs_"
 ---
 
@@ -44,5 +44,6 @@ permissions, or spreadsheet editing.
   Do not share documents, alter permissions, or send content to another
   provider without the user's explicit request.
 - Missing Tools are unavailable, not an invitation to bypass them. Direct
-  setup to Tools > DingTalk Docs MCP and separate Skill enablement. Never
-  request or reveal the credential URL in conversation.
+  setup to Tools > DingTalk and separate Skill enablement. Document and chat
+  tools share one Workspace sign-in but have independent tool switches.
+  Never request or reveal authorization tokens in conversation.

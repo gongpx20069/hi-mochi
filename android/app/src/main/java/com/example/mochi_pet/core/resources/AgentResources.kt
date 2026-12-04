@@ -124,6 +124,9 @@ class AgentResourceCatalog(private val open: (String) -> InputStream) {
     val dingTalkDocumentDescriptions: Map<String, String> by lazy {
         Json.decodeFromString<Map<String, String>>(readText("tools/dingtalk-docs/descriptions.en.json"))
     }
+    val dingTalkChatDescriptions: Map<String, String> by lazy {
+        Json.decodeFromString<Map<String, String>>(readText("tools/dingtalk-chat/descriptions.en.json"))
+    }
 
     fun englishAnnotations(schema: JsonObject): Map<String, String>? {
         val name = schema["function"]?.jsonObject?.get("name")?.jsonPrimitive?.content ?: return null
