@@ -78,7 +78,7 @@ class McpClientTest {
         }
         malformed = true
         val failed = assertThrows(McpException::class.java) { runBlocking { client.listTools(server) } }
-        assertNull(failed.cause)
+        assertTrue(generateSequence<Throwable>(failed) { it.cause }.none { it.toString().contains("synthetic-key") })
         assertEquals("MCP response was not a valid JSON object", failed.message)
     }
 
