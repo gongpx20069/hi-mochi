@@ -12,6 +12,11 @@ contains the product and engineering source of truth.
 | [`INTERACTION_DESIGN.md`](INTERACTION_DESIGN.md) | Screens, gestures, voice navigation, and accessibility |
 | [`BRAINSTORM.md`](BRAINSTORM.md) | Deferred product ideas; not shipped behavior or delivery commitments |
 
+The [message channels proposal](BRAINSTORM.md#message-channels-proposal) covers
+user-named multi-connection Feishu/DingTalk/WeChat channels, shared Main Agent
+history, source-tagged Chat, a Channels destination and local-first safe
+pause/resume. It is design-only, not an implemented capability.
+
 ## Architecture
 
 | Document | Purpose |
