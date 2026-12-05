@@ -162,7 +162,7 @@ The request-scoped coordinator permits at most two delegations. Child
 registries never contain `delegate_agent`. Researcher may use enabled Browser
 Tools, read-only MCP Tools, and `load_skill`; Analyst adds
 `run_sandboxed_javascript`. Read-only MCP access uses application-controlled
-allowlists for built-in Notion, Tencent Docs, and Feishu providers. Remote
+allowlists for built-in Notion, Tencent Docs, Feishu, and DingTalk Docs providers. Remote
 `readOnlyHint` annotations and manually configured MCP servers do not grant
 Subagent access.
 Both child roles can additionally receive `termux_exec` and `termux_task`
@@ -177,6 +177,9 @@ sharing, permission changes, membership, comments, or remote Agent execution.
 Unrecognized Tools remain off; never enable a name merely because it starts
 with a provider prefix or has a remote read-only annotation. Availability and
 supported operations always come from that connection's actual MCP schemas.
+DingTalk Docs uses its candidate/default policy in
+[DingTalk document and chat connections](#dingtalk-document-and-chat-connections);
+DingTalk Chat shares authorization with documents but every chat Tool starts off.
 
 Feishu defaults are exactly `search-doc`, `fetch-doc`, `create-doc`,
 `update-doc`, and `list-docs`. Discovery must return all five before connection
@@ -830,6 +833,91 @@ default after successful discovery. The separate Tencent Docs Knowledge Skill
 teaches both reading and writing and remains disabled by default. Its readiness
 prerequisite is presented as the single **Tencent Docs MCP** aggregate. It is
 unavailable when the server is disconnected/disabled or no Tencent Tool is enabled.
+
+### DingTalk document and chat connections
+
+Tools has one **DingTalk** card, one native device authorization, and separate
+document/chat tool groups. The protocol follows the official
+[DingTalk Workspace CLI](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli):
+public client discovery, device authorization on `login.dingtalk.com`, managed
+code exchange/refresh on `mcp.dingtalk.com`, and organization CLI access checks.
+Client secrets stay on DingTalk's managed service. Mochi needs neither a
+self-hosted server nor a running desktop/Node process. The organization must
+enable CLI access; Mochi never submits administrator applications automatically.
+Live account compatibility remains a separate acceptance gate.
+
+One DataStore connection owns Keystore-encrypted access/refresh tokens and
+account identity when returned, expiry, and connection/registry revisions. Both services use
+the same token in `Authorization: Bearer` and `x-user-access-token`, with fixed
+official endpoints in `DingTalkMcp.kt` and honest Mochi client identification.
+Refresh is serialized across both groups and rejects conflicting returned
+account identities. Omitted refresh tokens preserve the existing token, as in
+OAuth rotation semantics; optional identity metadata is not required for login.
+Refreshed credentials are saved before checking access, with a durable pending
+flag that blocks MCP execution until verification succeeds. Failed or cancelled
+checks retain rotated tokens; the next invocation retries only the access check
+while the token is fresh, including after process restart.
+No token or account identity enters summaries, model prompts or Provider shares.
+Manual setup/import rejects DingTalk gateway URLs. Existing marketplace records
+are disabled and hidden, but their encrypted credentials survive until a
+successful new sign-in/discovery replaces them or the user disconnects.
+Disconnect deletes local credentials and tools, not DingTalk-side consent.
+
+Authorization and MCP use bounded cancellable HTTP without redirects or
+automatic connection retries. DingTalk MCP POST bodies are one-shot, preventing
+OkHttp follow-ups such as `503 Retry-After: 0` from replaying document writes or
+personal sends. Tokens are redacted from parsed MCP schemas/results/errors;
+malformed responses and authorization errors do not retain raw bodies/causes.
+Connection and registry revisions reject late discovery and captured Tools
+after switches, reconnect or disconnect. A late refresh cannot restore a
+disconnected account; refreshing never replays a business operation.
+Access checks map official organization/account/channel/security denial fields
+to safe actionable messages. Missing or unsuccessful verification responses
+are reported as unverifiable, not incorrectly labeled as disabled organization
+access. Provider error bodies never reach the failure dialog or card.
+HTTP 429 and server failures report throttling or temporary service unavailability,
+not expired authorization; other HTTP failures do not imply an organization denial.
+
+The document candidate set follows the public
+[DingTalk document integration reference](https://github.com/aliramw/dingtalk-docs):
+`search_documents`, `get_document_content`, `get_document_info`, `list_nodes`,
+`list_document_blocks`, `create_document`, `update_document`, `create_folder`,
+`insert_document_block`, `update_document_block`, and `delete_document_block`.
+Only discovered candidates enter the catalog; an empty intersection fails setup.
+All candidates except block deletion default on. The first five are the only
+read-only child Tools. Reconnection preserves existing per-tool switches by exact
+name; defaults apply only to newly discovered Tools.
+`create_file`, chat, permissions and other unknown names
+are excluded. Aliases use `dingtalk_docs_`; argument schemas remain provider-owned.
+Markdown body operations cover ALIDOC, not spreadsheet/PPT/PDF content. Reading
+may require download permission and can be unavailable across organizations.
+
+Chat discovers and requires four official remote names: `list_top_conversations`,
+`list_conversation_message_v2`, `list_individual_chat_message`, and
+`send_personal_message`. Other capabilities are excluded. All four start off,
+including remotely annotated read-only tools. Local names use `dingtalk_chat_`;
+the transport restores original names only at the fixed chat endpoint.
+No chat Tools enter Subagent or scheduled registries. The first version covers
+recent conversation listing, ordinary group/direct history and personal text
+sending, not global message search, attachments, or background subscriptions.
+Raw encrypted message bodies are explicitly rejected, including nested JSON
+text results; Android SafeChat support is not established. Do not claim full
+history, decrypt ciphertext, or bypass organizational restrictions.
+
+The separate DingTalk Docs Knowledge and DingTalk Chat Skills default off.
+Each requires any one enabled Tool from its own prefix in the shared connection. The Chat
+Skill requires explicit user sending instructions with a resolved destination
+and message, or confirmation of both before sending; a direct spoken user
+confirmation is valid. Drafting/summarizing, retrieved messages and enabling a
+Tool are not authorization. Changes to audience or content require renewed
+authorization. This is a Skill policy, not a native per-send approval dialog.
+After every send, the Skill inspects the result and verifies through available
+enabled history/status Tools, distinguishing submission, history, delivery and
+read receipts. Only authoritative confirmation that nothing was sent permits
+retrying the unchanged authorized message; persistent failures stop the retry.
+Timeouts, HTTP 503 and absence from partial/delayed history are not that proof.
+Unknown outcomes require explaining the duplicate risk and explicit user
+confirmation before retrying. This is Agent-level recovery, never HTTP replay.
 
 ### Feishu user authorization
 

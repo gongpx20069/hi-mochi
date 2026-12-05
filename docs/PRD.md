@@ -499,6 +499,18 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   dependency later becomes unavailable, the saved Skill preference remains but
   the Skill is suspended from Agent discovery until readiness is restored.
 - Bundled scripts and dependencies are never executed automatically.
+- DingTalk documents and chat share one native Workspace authorization and
+  one card, with encrypted tokens and separate default-off Skills. Each Skill
+  requires any enabled Tool from its own group. No personal backend or desktop
+  runtime is needed; organization CLI access must be enabled. Document and chat
+  candidates are allowlisted and verified by discovery, and
+  every chat Tool starts disabled. Chat sending requires an explicit user
+  instruction with a known recipient and message, or confirmation of both;
+  direct spoken confirmation is valid. Drafting, summarizing and retrieved
+  content never authorize sending. Chat Tools are foreground-only, and uncertain
+  sends are not automatically repeated. Tokens are excluded from Provider shares.
+  The first version supports recent conversations, ordinary group/direct history
+  and personal text messages, not encrypted content or background subscriptions.
 - Browser is the general web Skill: supplied links open
   directly, search retains Bing/Sogou Weixin source guidance, and valid website
   sessions are reused. Cache is not proof of freshness; saved credentials stay

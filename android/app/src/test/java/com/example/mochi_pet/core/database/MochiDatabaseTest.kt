@@ -160,7 +160,8 @@ class MochiDatabaseTest {
         val builtIns = repository.listSkills().filter { it.origin == SkillOrigin.BUILT_IN }
         builtIns.filter { it.id != "builtin:memory-recall" }.forEach { repository.setEnabled(it.id, true) }
         val available = builtIns.flatMap { it.requiredToolNames }.toSet() +
-            setOf("notion_search", "tencent_docs_get_content", "feishu_search_doc")
+            setOf("notion_search", "tencent_docs_get_content", "feishu_search_doc",
+                "dingtalk_docs_search_documents", "dingtalk_chat_fixture_12345678")
         repository.listEnabledMetadata().forEach {
             assertTrue(it.name, ToolSchemaLanguage.isEnglishText(it.description))
         }
@@ -386,6 +387,7 @@ class MochiDatabaseTest {
     @Test
     fun `market skill can be installed and locally edited`() = runBlocking {
         val repository = RoomSkillRepository(database.skillDao())
+        val initialCount = repository.listSkills().size
         repository.install(
             DownloadedSkill(
                 marketId = "owner/repo/example",
@@ -410,7 +412,7 @@ class MochiDatabaseTest {
         assertEquals(false, installed.enabled)
         assertEquals(true, edited.modified)
         val skills = repository.listSkills()
-        assertEquals(19, skills.size)
+        assertEquals(initialCount + 1, skills.size)
         assertEquals(
             listOf("Browser"),
             skills.filter { it.id == "builtin:browser" }.map { it.name },
@@ -517,6 +519,8 @@ class MochiDatabaseTest {
             "notion-knowledge" to "notion_update_page",
             "tencent-docs-knowledge" to "tencent_docs_smartcanvas_edit",
             "feishu-knowledge" to "feishu_fetch_doc",
+            "dingtalk-docs-knowledge" to "dingtalk_docs_search_documents",
+            "dingtalk-chat" to "dingtalk_chat_fixture_12345678",
         )) {
             val skill = repository.setEnabled("builtin:$id", true)
             val server = McpServerSummary(
@@ -707,6 +711,7 @@ class MochiDatabaseTest {
                         it.name != "AgentLink" &&
                         it.name != "Termux" &&
                         it.name != "Memory Recall" &&
+                        it.name != "DingTalk Chat" &&
                         it.name != "WebDAV Files"
                 }.all { it.enabled },
             )

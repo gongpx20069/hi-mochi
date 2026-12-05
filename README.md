@@ -46,7 +46,8 @@ Wake listening requires Companion to be visible with the screen unlocked.
 | Organize your day | Calendar events, dated todos, reminders, recurring AI tasks and voice navigation between screens |
 | Recall earlier conversations | Optional Daily journal and Memory Recall with links to original messages |
 | Research and browse | Read links, browse manually, compare products, check Douban ratings and research the Magnificent Seven |
-| Work with documents | Find, draft and update authorized [Notion](https://www.notion.com/help/notion-mcp), [Tencent Docs](https://docs.qq.com/open/auth/mcp.html) and [Feishu](https://open.feishu.cn/app) documents |
+| Work with documents | Find, draft and update authorized [Notion](https://www.notion.com/help/notion-mcp), [Tencent Docs](https://docs.qq.com/open/auth/mcp.html), [Feishu](https://open.feishu.cn/app) and [DingTalk](https://mcp.dingtalk.com/) documents |
+| DingTalk chat | One [Workspace](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli) login for documents and ordinary chat history/personal text messages; organization CLI access required, no personal server needed. Sending requires your instruction or confirmation, including voice. Encrypted messages and background subscriptions are not supported |
 | Plan a trip | Research routes, weather, trains, flights and nearby businesses with [Amap](https://console.amap.com/) and the browser |
 | Use phone apps | Operate allowed apps, request music, control playback and adjust media volume |
 

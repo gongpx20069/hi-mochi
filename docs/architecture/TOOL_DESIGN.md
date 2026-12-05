@@ -265,10 +265,19 @@ misses the bundled map and uses the existing source-keyed cache/translation
 path. Bundled resources are not app-cache entries and survive cache clearing.
 
 English preparation is source-independent: native Tools, first-party extension
-Tools, Notion/Feishu/custom MCP, REST and AgentLink use the same annotation
+Tools, Notion/Feishu/DingTalk/custom MCP, REST and AgentLink use the same annotation
 policy. First-party static definitions are authored and checked in English.
 Only reviewed, fingerprint-matched external schemas have bundled annotation
 maps; a provider name never implies that its live catalog is already English.
+Feishu and DingTalk document/chat tools have curated English discovery summaries under their
+`agent_resource/tools/<provider>/descriptions.en.json` directories. They replace
+non-English top-level descriptions only; already-English provider descriptions
+and all parameter schemas remain unchanged. These summaries are not complete
+schema translations. Tencent's existing fingerprint-bound annotation maps are
+retained; authenticated current Feishu/DingTalk Chat catalogs and unseen
+parameter annotations require actual source capture before new maps can be
+reviewed and bundled. Public English documentation is not proof of English
+`tools/list` responses, and no undocumented language parameter is sent.
 Unseen or changed remote schemas retain the shared cache/translation path.
 Non-English enum, const, default and example literals are preserved rather
 than translated as instructions.

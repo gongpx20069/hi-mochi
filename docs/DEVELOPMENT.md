@@ -221,6 +221,30 @@ executor or grant permission. Static source files use UTF-8/LF without trailing
 whitespace. Resource loading is covered by `SkillResourcesTest`; native Tool
 schemas, persisted Skill settings and discovery retain their existing suites.
 
+DingTalk connection and credential handling regressions run with
+`:app:testDebugUnitTest --tests "*DingTalk*Test" --tests "*McpClientTest"
+--tests "*ToolCatalogTest" --tests "*MediaToolsUiTest" --tests "*SkillResourcesTest"`.
+They use synthetic catalogs and loopback HTTP, not saved credentials, real
+documents or sent messages. Live acceptance requires separately authorized
+Workspace login in the unified native dialog and organization CLI access.
+Fixtures cover managed device exchange, atomic poll envelopes, organization
+denial, safe errors, cancellation, routing, shared refresh and stale connections.
+Confirm actual discovered
+Tools, permissions, a requested document operation and a specifically authorized
+message; mock success does not establish those provider capabilities.
+
+Existing Tencent full-schema translations remain in its per-tool directories.
+Feishu and DingTalk document/chat English discovery summaries use the
+[Feishu hosted contract](https://open.feishu.cn/document/mcp_open_tools/developers-call-remote-mcp-server)
+and [DingTalk document reference](https://github.com/aliramw/dingtalk-docs/blob/main/references/api-reference.md),
+plus the official [Workspace source](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli).
+These are not captured full parameter schemas. Official Notion documentation
+is available in English; all actual schemas still pass the common language gate.
+No documented language-selection header is assumed for Tencent, Feishu or
+DingTalk. Do not mark an authenticated catalog as current without fetching it
+with authorization. Bundle full translations only with the exact source schema
+and fingerprint; never replace parameter names, enums or validation from prose.
+
 First-party extension definitions share
 `agent_resource/tools/extensions/<id>/definitions.json`. The shared API's
 `generateExtensionToolAssets` task and variant-specific counterparts package

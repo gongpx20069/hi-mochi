@@ -10,6 +10,9 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.Serializable
@@ -33,6 +36,7 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Response
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 
 @Serializable
@@ -73,7 +77,7 @@ open class McpStreamableHttpClient(
         ignoreUnknownKeys = true
         explicitNulls = false
     }
-    private val feishuClient = this.client.newBuilder()
+    private val scopedClient = this.client.newBuilder()
         .callTimeout(DEFAULT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .followRedirects(false)
         .followSslRedirects(false)
@@ -82,6 +86,19 @@ open class McpStreamableHttpClient(
 
     open suspend fun listTools(server: McpServerRuntime): List<McpRemoteTool> =
         withContext(Dispatchers.IO) {
+            if (server.id == DINGTALK_SERVER_ID) {
+                return@withContext coroutineScope {
+                    DingTalkService.entries.map { service ->
+                        async {
+                            val tools = listTools(server.copy(id = service.id, endpoint = service.endpoint))
+                                .filter { service.accepts(it.name) }
+                            require(tools.isNotEmpty() && (service != DingTalkService.CHAT ||
+                                tools.map { it.name }.containsAll(DINGTALK_CHAT_TOOLS))) { DINGTALK_DOCUMENTS_UNAVAILABLE }
+                            tools.map { it.copy(name = service.toolPrefix + it.name) }
+                        }
+                    }.awaitAll().flatten()
+                }
+            }
             val session = initialize(server)
             buildList {
                 var cursor: String? = null
@@ -149,10 +166,19 @@ open class McpStreamableHttpClient(
         arguments: JsonObject,
     ): JsonObject = withContext(Dispatchers.IO) {
         requireSafeToolName(toolName)
+        if (server.id == DINGTALK_SERVER_ID) {
+            val service = DingTalkService.forTool(toolName)
+                ?: throw McpException("Unsupported DingTalk tool")
+            return@withContext callTool(server.copy(id = service.id, endpoint = service.endpoint),
+                toolName.removePrefix(service.toolPrefix), arguments)
+        }
         if (server.id == FEISHU_SERVER_ID) {
             require(server.feishuAllowedTools?.contains(toolName) == true) {
                 "Feishu tool is not enabled"
             }
+        }
+        DingTalkService.forId(server.id)?.let {
+            require(it.accepts(toolName)) { "Unsupported DingTalk tool" }
         }
         val response = initialize(server).request(
             method = "tools/call",
@@ -162,6 +188,7 @@ open class McpStreamableHttpClient(
             },
         )
         val result = response.result()
+        if (server.id == DingTalkService.CHAT.id) rejectEncryptedDingTalkContent(result)
         if (
             result["isError"]?.jsonPrimitive?.contentOrNull
                 ?.toBooleanStrictOrNull() == true
@@ -184,6 +211,12 @@ open class McpStreamableHttpClient(
     }
 
     private suspend fun initialize(server: McpServerRuntime): Session {
+        val dingTalk = DingTalkService.forId(server.id)?.let {
+            require(server.endpoint == it.endpoint && !server.accessToken.isNullOrBlank() &&
+                server.authorizationHeader == "Bearer ${server.accessToken}" &&
+                server.feishuAllowedTools == null) { "Invalid DingTalk Workspace configuration" }
+            true
+        } ?: false
         if (server.feishuAllowedTools != null || server.id == FEISHU_SERVER_ID) {
             require(server.id == FEISHU_SERVER_ID && server.endpoint == FEISHU_MCP_ENDPOINT &&
                 !server.accessToken.isNullOrBlank() &&
@@ -202,6 +235,7 @@ open class McpStreamableHttpClient(
             accessToken = server.accessToken,
             authorizationHeader = server.authorizationHeader,
             feishuAllowedTools = server.feishuAllowedTools,
+            dingTalk = dingTalk,
         )
         val response = session.requestResponse(
             method = "initialize",
@@ -234,6 +268,7 @@ open class McpStreamableHttpClient(
         private val accessToken: String?,
         private val authorizationHeader: String?,
         private val feishuAllowedTools: Set<String>?,
+        private val dingTalk: Boolean,
     ) {
         var sessionId: String? = null
         private var nextId = 1L
@@ -279,10 +314,17 @@ open class McpStreamableHttpClient(
             payload: JsonObject,
             notification: Boolean,
         ): McpHttpResponse {
+            val body = payload.toString().toRequestBody(JSON_MEDIA_TYPE)
             val request = Request.Builder()
                 .url(endpoint)
                 .post(
-                    payload.toString().toRequestBody(JSON_MEDIA_TYPE),
+                    // Disabling connection retries alone does not block HTTP 503 follow-ups.
+                    if (dingTalk) object : RequestBody() {
+                        override fun contentType() = body.contentType()
+                        override fun contentLength() = body.contentLength()
+                        override fun writeTo(sink: okio.BufferedSink) = body.writeTo(sink)
+                        override fun isOneShot() = true
+                    } else body,
                 )
                 .header(
                     "Accept",
@@ -309,6 +351,10 @@ open class McpStreamableHttpClient(
                         }
                 }
                 .apply {
+                    if (dingTalk) {
+                        header("x-user-access-token", requireNotNull(accessToken))
+                        header("X-Cli-Source", "mochi-android")
+                    }
                     if (feishuAllowedTools != null) {
                         removeHeader("Authorization")
                         header("X-Lark-MCP-UAT", requireNotNull(accessToken))
@@ -316,13 +362,13 @@ open class McpStreamableHttpClient(
                     }
                 }
                 .build()
-            if (feishuAllowedTools != null) {
+            if (feishuAllowedTools != null || dingTalk) {
                 return suspendCancellableCoroutine { continuation ->
-                    val call = feishuClient.newCall(request)
+                    val call = scopedClient.newCall(request)
                     continuation.invokeOnCancellation { call.cancel() }
                     call.enqueue(object : Callback {
                         override fun onFailure(call: Call, e: IOException) {
-                            continuation.resumeWithException(McpException("MCP network request failed", e))
+                            continuation.resumeWithException(McpException("MCP network request failed", e.takeUnless { dingTalk }))
                         }
 
                         override fun onResponse(call: Call, response: Response) {
@@ -331,7 +377,7 @@ open class McpStreamableHttpClient(
                             } catch (error: McpException) {
                                 continuation.resumeWithException(error)
                             } catch (error: IOException) {
-                                continuation.resumeWithException(McpException("MCP network request failed", error))
+                                continuation.resumeWithException(McpException("MCP network request failed", error.takeUnless { dingTalk }))
                             }
                         }
                     })
@@ -374,10 +420,10 @@ open class McpStreamableHttpClient(
                         .filter { it.startsWith("data:") }
                         .map { it.removePrefix("data:").trim() }
                         .filter(String::isNotEmpty)
-                        .map(::parseObject)
+                        .map(::parseMessage)
                         .toList()
                 } else {
-                    listOf(parseObject(raw))
+                    listOf(parseMessage(raw))
                 }
                 McpHttpResponse(
                     payload = messages.lastOrNull() ?: throw McpException("MCP response contained no messages"),
@@ -385,6 +431,22 @@ open class McpStreamableHttpClient(
                     sessionId = returnedSession,
                 )
             }
+
+        private fun parseMessage(raw: String): JsonObject {
+            if (!dingTalk) return parseObject(raw)
+            val parsed = try {
+                parseObject(raw)
+            } catch (_: McpException) {
+                throw McpException("MCP response was not a valid JSON object")
+            }
+            fun redact(text: String): String = text.replace(requireNotNull(accessToken), "[redacted]")
+            fun sanitize(value: JsonElement): JsonElement = when (value) {
+                is JsonObject -> JsonObject(value.entries.associate { redact(it.key) to sanitize(it.value) })
+                is JsonArray -> JsonArray(value.map(::sanitize))
+                is JsonPrimitive -> if (value.isString) JsonPrimitive(redact(value.content)) else value
+            }
+            return sanitize(parsed).jsonObject
+        }
     }
 
     private fun parseObject(raw: String): JsonObject =
@@ -487,6 +549,7 @@ fun mcpToolAlias(
     serverId: String,
     remoteName: String,
 ): String {
+    if (serverId == DINGTALK_SERVER_ID && DingTalkService.forTool(remoteName) != null) return remoteName
     val server = serverId.lowercase()
         .replace(Regex("[^a-z0-9_-]"), "_")
         .trim('_')
@@ -509,6 +572,10 @@ fun mcpToolAlias(
         .toUInt()
         .toString(16)
         .padStart(8, '0')
+    DingTalkService.forId(serverId)?.let {
+        return if (it == DingTalkService.DOCUMENTS) "${it.toolPrefix}$tool"
+        else "${it.toolPrefix}${tool.take(MAX_ALIAS_CHARS - it.toolPrefix.length - 9)}_$suffix"
+    }
     return "mcp_${server}_${tool.take(30)}_$suffix".take(MAX_ALIAS_CHARS)
 }
 

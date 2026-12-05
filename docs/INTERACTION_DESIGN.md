@@ -816,7 +816,7 @@ Every installed Skill, including app-managed built-ins, can be enabled or
 disabled. A Skill cannot be enabled until all of its required aggregate Tool
 groups are ready; its card names missing provider/group labels such as
 **Tencent Docs MCP**, never a list of raw Tool IDs, and keeps the switch off.
-A document-provider group (Tencent Docs, Notion or Feishu) is ready when its
+A provider-backed knowledge/chat group (Tencent Docs, Notion, Feishu or either DingTalk tool group) is ready when its
 provider is connected and enabled and **at least one** of its Tools is enabled.
 Other Skills require every mandatory Tool; optional Tools are not prerequisites.
 A previously enabled Skill whose dependencies become unavailable remains
@@ -826,7 +826,8 @@ Unknown readiness blocks enablement. Invalid imported Tool declarations show
 an explicit repair error instead of bypassing dependencies. Built-in content is
 labeled app-managed, not "read only", which could be mistaken for Tool behavior.
 Existing built-ins default to enabled; the
-Notion Knowledge, Tencent Docs Knowledge, Feishu Knowledge, Mi Home Smart Home,
+Notion Knowledge, Tencent Docs Knowledge, Feishu Knowledge, DingTalk Docs Knowledge,
+DingTalk Chat, Mi Home Smart Home,
 Termux, AgentLink, and WebDAV Files built-ins
 default to disabled.
 **App Assistant** (**应用助手**) defaults to enabled and has no mandatory
@@ -856,6 +857,37 @@ individual switches must be on for model use. Failures keep the editor open.
 Secure editors never save Token text across recreation; closing cancels local
 waiting but cannot undo an already submitted request. Deletion removes local
 configuration only, and cards disclose foreground-only, non-shared access.
+
+One DingTalk card opens a scrollable bilingual setup dialog. Explicit Connect
+opens official Workspace device authorization in the browser; it does not ask
+users to paste marketplace keys. Documents and chat share one login but have
+separate tool groups. Organization CLI access is required; Mochi never applies
+to administrators automatically. No personal server or online computer is needed.
+Waiting/discovery can be cancelled, and setup succeeds only after access and
+required capabilities are checked. Document candidates except block deletion
+default on; chat Tools and both Skills are separately opt-in. Sending requires
+explicit user instructions or confirmation of destination/content, including
+spoken confirmation. Setup discloses ordinary-history/text-only scope and no
+encrypted messages or background subscriptions. After sending, the Chat Skill
+verifies the result using available enabled Tools and reports only supported
+status. It may retry unchanged content only when non-send is confirmed; unknown
+outcomes require explaining duplicate risk and asking the user before retrying.
+Tokens are encrypted and never
+shared. Old marketplace credentials are retained but inactive until successful
+new sign-in or explicit disconnect; the dialog explains replacement.
+Disconnect removes local credentials, not DingTalk-side consent.
+Connection failure opens a dismissible dialog with the localized reason and
+next step; when authorization occurs in an external browser, it remains pending
+until the user returns to Tools. The same reason stays on the DingTalk card in
+error styling for the current app session, even after dismissing the dialog or
+leaving Tools. Retry/disconnect clears it; cancellation is not a failure.
+An unconnected card with a failure says Connection failed, not merely
+Authorization required. Organization, account-scope, channel and enterprise
+denials are distinguished from expired authorization and unverifiable responses.
+Rate limits and temporary server failures advise waiting rather than signing in
+again. Reconnection retains existing tool switches; only newly discovered tools
+receive their initial defaults.
+Only safe local error messages are exposed, never raw authorization responses.
 
 The Feishu MCP card opens a scrollable English/Chinese setup dialog rather
 than a token-paste shortcut. It explains enterprise app creation, required

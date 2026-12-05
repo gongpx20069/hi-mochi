@@ -88,7 +88,7 @@ class MediaToolsUiTest {
                 ToolsSurface(
                     state = ToolsUiState(catalog = catalog, isLoading = false),
                     onSetBuiltInEnabled = { _, _ -> }, onConnectNotion = {}, onDisconnectNotion = {},
-                    onFeishuAction = {}, onOpenTencentDocsTokenPage = {}, onConfigureTencentDocs = {},
+                    onFeishuAction = {}, onDingTalkAction = {}, onOpenTencentDocsTokenPage = {}, onConfigureTencentDocs = {},
                     onDisconnectTencentDocs = {}, onOpenAmapConsole = {}, onConfigureAmap = { _, _ -> },
                     onDisconnectAmap = {}, onSetAmapEnabled = {}, onSetAgentBrowserEnabled = {},
                     onSetMediaEnabled = {}, onManageBrowser = {}, onAgentLinkAction = {},
@@ -156,7 +156,7 @@ class MediaToolsUiTest {
                 ToolsSurface(
                     state = ToolsUiState(catalog = ToolCatalogSummary(media = summary, appControl = appSummary), isLoading = false),
                     onSetBuiltInEnabled = { _, _ -> }, onConnectNotion = {}, onDisconnectNotion = {},
-                    onFeishuAction = {}, onOpenTencentDocsTokenPage = {}, onConfigureTencentDocs = {},
+                    onFeishuAction = {}, onDingTalkAction = {}, onOpenTencentDocsTokenPage = {}, onConfigureTencentDocs = {},
                     onDisconnectTencentDocs = {}, onOpenAmapConsole = {}, onConfigureAmap = { _, _ -> },
                     onDisconnectAmap = {}, onSetAmapEnabled = {}, onSetAgentBrowserEnabled = {},
                     onSetMediaEnabled = {}, onManageBrowser = { managedBrowser = true }, onAgentLinkAction = {},

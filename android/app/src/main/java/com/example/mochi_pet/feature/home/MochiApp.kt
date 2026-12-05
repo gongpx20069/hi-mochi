@@ -164,6 +164,8 @@ import com.example.mochi_pet.core.model.MochiTodo
 import com.example.mochi_pet.core.model.TodoStatus
 import com.example.mochi_pet.core.mcp.NOTION_SERVER_ID
 import com.example.mochi_pet.core.mcp.TENCENT_DOCS_SERVER_ID
+import com.example.mochi_pet.core.mcp.DingTalkService
+import com.example.mochi_pet.core.mcp.DINGTALK_SERVER_ID
 import com.example.mochi_pet.core.navigation.MochiNavigationIntent
 import com.example.mochi_pet.core.presentation.CardAction
 import com.example.mochi_pet.core.presentation.CardActionType
@@ -856,6 +858,7 @@ private fun MochiAppContent(
             onConnectNotion = viewModel::beginNotionAuthorization,
             onDisconnectNotion = viewModel::disconnectNotion,
             onFeishuAction = viewModel::handleFeishuAction,
+            onDingTalkAction = viewModel::handleDingTalkAction,
             onOpenTencentDocsTokenPage =
                 viewModel::openTencentDocsTokenPage,
             onConfigureTencentDocs = viewModel::configureTencentDocs,
@@ -1594,6 +1597,7 @@ private fun SurfaceContent(
     onConnectNotion: () -> Unit,
     onDisconnectNotion: () -> Unit,
     onFeishuAction: (FeishuUiAction) -> Unit,
+    onDingTalkAction: (DingTalkUiAction) -> Unit,
     onOpenTencentDocsTokenPage: () -> Unit,
     onConfigureTencentDocs: (String) -> Unit,
     onDisconnectTencentDocs: () -> Unit,
@@ -1733,6 +1737,7 @@ private fun SurfaceContent(
                 onConnectNotion = onConnectNotion,
                 onDisconnectNotion = onDisconnectNotion,
                 onFeishuAction = onFeishuAction,
+                onDingTalkAction = onDingTalkAction,
                 onOpenTencentDocsTokenPage =
                     onOpenTencentDocsTokenPage,
                 onConfigureTencentDocs = onConfigureTencentDocs,
@@ -3140,6 +3145,7 @@ internal fun ToolsSurface(
     onConnectNotion: () -> Unit,
     onDisconnectNotion: () -> Unit,
     onFeishuAction: (FeishuUiAction) -> Unit,
+    onDingTalkAction: (DingTalkUiAction) -> Unit,
     onOpenTencentDocsTokenPage: () -> Unit,
     onConfigureTencentDocs: (String) -> Unit,
     onDisconnectTencentDocs: () -> Unit,
@@ -3171,6 +3177,7 @@ internal fun ToolsSurface(
     var showAddTool by remember { mutableStateOf(false) }
     var showRestConnection by remember { mutableStateOf(false) }
     var showFeishuSetup by remember { mutableStateOf(false) }
+    var dingTalkSetup by remember { mutableStateOf(false) }
     var showTencentDocsToken by remember { mutableStateOf(false) }
     var showAmapCredentials by remember { mutableStateOf(false) }
     var amapToolsExpanded by rememberSaveable {
@@ -3485,16 +3492,23 @@ internal fun ToolsSurface(
                 McpServerCard(
                     server = server,
                     disabled = state.isLoading,
-                    onConnectNotion = if (server.id == com.example.mochi_pet.core.mcp.FEISHU_SERVER_ID) {
-                        { showFeishuSetup = true }
-                    } else onConnectNotion,
-                    onDisconnectNotion = if (server.id == com.example.mochi_pet.core.mcp.FEISHU_SERVER_ID) {
-                        { onFeishuAction(FeishuUiAction.Disconnect) }
-                    } else onDisconnectNotion,
-                    onConfigureTencentDocs = {
-                        showTencentDocsToken = true
+                    connectionError = state.dingTalkConnectionError.takeIf { server.id == DINGTALK_SERVER_ID },
+                    onConnect = {
+                        when {
+                            server.id == DINGTALK_SERVER_ID -> dingTalkSetup = true
+                            server.id == com.example.mochi_pet.core.mcp.FEISHU_SERVER_ID -> showFeishuSetup = true
+                            server.id == TENCENT_DOCS_SERVER_ID -> showTencentDocsToken = true
+                            else -> onConnectNotion()
+                        }
                     },
-                    onDisconnectTencentDocs = onDisconnectTencentDocs,
+                    onDisconnect = {
+                        when {
+                            server.id == DINGTALK_SERVER_ID -> onDingTalkAction(DingTalkUiAction.Disconnect)
+                            server.id == com.example.mochi_pet.core.mcp.FEISHU_SERVER_ID -> onFeishuAction(FeishuUiAction.Disconnect)
+                            server.id == TENCENT_DOCS_SERVER_ID -> onDisconnectTencentDocs()
+                            else -> onDisconnectNotion()
+                        }
+                    },
                     onRemove = { onRemoveServer(server.id) },
                     onSetEnabled = {
                         onSetServerEnabled(server.id, it)
@@ -3509,6 +3523,9 @@ internal fun ToolsSurface(
                     TextButton(onClick = { onFeishuAction(FeishuUiAction.Cancel) }) {
                         Text("Cancel Feishu authorization")
                     }
+                }
+                if (state.connectingDingTalk && server.id == DINGTALK_SERVER_ID) {
+                    TextButton(onClick = { onDingTalkAction(DingTalkUiAction.Cancel) }) { Text("Cancel connection") }
                 }
             }
             items(state.catalog.restConnections, key = { "rest-${it.connection.id}" }) { connection ->
@@ -3577,6 +3594,21 @@ internal fun ToolsSurface(
     }
     if (showFeishuSetup) {
         FeishuSetupDialog(onAction = onFeishuAction, onDismiss = { showFeishuSetup = false })
+    }
+    if (dingTalkSetup) {
+        DingTalkSetupDialog(onDingTalkAction, onDismiss = { dingTalkSetup = false })
+    }
+    if (state.showDingTalkConnectionError) {
+        state.dingTalkConnectionError?.let { message ->
+            AlertDialog(
+                onDismissRequest = { onDingTalkAction(DingTalkUiAction.DismissConnectionError) },
+                title = { Text("DingTalk connection failed") },
+                text = { Text(message, modifier = Modifier.verticalScroll(rememberScrollState())) },
+                confirmButton = {
+                    TextButton(onClick = { onDingTalkAction(DingTalkUiAction.DismissConnectionError) }) { Text("Close") }
+                },
+            )
+        }
     }
     if (showTencentDocsToken) {
         TencentDocsTokenDialog(
@@ -3723,14 +3755,14 @@ internal fun MijiaExtensionCard(
 private fun McpServerCard(
     server: McpServerSummary,
     disabled: Boolean,
-    onConnectNotion: () -> Unit,
-    onDisconnectNotion: () -> Unit,
-    onConfigureTencentDocs: () -> Unit,
-    onDisconnectTencentDocs: () -> Unit,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
     onRemove: () -> Unit,
     onSetEnabled: (Boolean) -> Unit,
     onSetToolEnabled: (String, Boolean) -> Unit,
+    connectionError: String? = null,
 ) {
+    val dingTalk = server.id == DINGTALK_SERVER_ID
     var toolsExpanded by rememberSaveable(server.id) {
         mutableStateOf(false)
     }
@@ -3741,10 +3773,11 @@ private fun McpServerCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                CapabilityTitle(server.name, localize = false)
+                CapabilityTitle(server.name, localize = dingTalk)
                 CapabilitySummary(
                     text = when {
                         server.connected -> "Connected"
+                        connectionError != null -> "Connection failed"
                         server.authMode == McpAuthMode.OAUTH ->
                             "Authorization required"
                         server.authMode == McpAuthMode.TOKEN ->
@@ -3767,30 +3800,39 @@ private fun McpServerCard(
                 )
             }
         }
+        connectionError?.let {
+            Text(
+                text = it,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("mcp-error-${server.id}"),
+            )
+        }
         val manual = server.authMode in setOf(McpAuthMode.NONE, McpAuthMode.BEARER)
         ToolConnectionRow(
             hasConnection = server.connected || manual,
-            connectLabel = when (server.authMode) {
+            connectLabel = if (dingTalk) "Connect DingTalk" else when (server.authMode) {
                 McpAuthMode.OAUTH -> if (server.id == com.example.mochi_pet.core.mcp.FEISHU_SERVER_ID) "Connect Feishu" else "Connect Notion"
                 McpAuthMode.TOKEN -> "Configure token"
                 else -> "Connection settings"
             },
             detail = when {
                 server.connected -> "Connected"
+                connectionError != null -> "Connection failed"
                 manual -> "Ready"
                 server.authMode == McpAuthMode.OAUTH -> "Authorization required"
                 else -> "Personal token required"
             },
-            enabled = !disabled && (server.connected || server.authMode != McpAuthMode.TOKEN || server.id == TENCENT_DOCS_SERVER_ID),
+            enabled = !disabled && (server.connected || server.authMode != McpAuthMode.TOKEN ||
+                server.id == TENCENT_DOCS_SERVER_ID || dingTalk),
             tag = "mcp-connection-${server.id}",
-            onConnect = if (server.authMode == McpAuthMode.OAUTH) onConnectNotion else onConfigureTencentDocs,
+            onConnect = onConnect,
         ) { close ->
             TextButton(
                 onClick = {
                     close()
                     when (server.authMode) {
-                        McpAuthMode.OAUTH -> onDisconnectNotion()
-                        McpAuthMode.TOKEN -> onDisconnectTencentDocs()
+                        McpAuthMode.OAUTH, McpAuthMode.TOKEN -> onDisconnect()
                         else -> onRemove()
                     }
                 },
@@ -3812,7 +3854,13 @@ private fun McpServerCard(
             }
             AnimatedVisibility(visible = toolsExpanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    server.tools.forEach { tool ->
+                    server.tools.forEachIndexed { index, tool ->
+                        if (dingTalk) {
+                            val service = DingTalkService.forTool(tool.remoteName)
+                            if (index == 0 || service != DingTalkService.forTool(server.tools[index - 1].remoteName)) {
+                                service?.let { CapabilityTitle(it.label) }
+                            }
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement =
@@ -5122,7 +5170,7 @@ internal fun ProviderSettingsSurface(
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        text = "Feishu/Notion OAuth, Mi Home sessions, Android " +
+                        text = "Feishu/Notion/DingTalk OAuth, Mi Home sessions, Android " +
                             "permissions, persona, memories, and planner data " +
                             "are never included.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

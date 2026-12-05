@@ -154,6 +154,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -301,6 +303,9 @@ data class ToolsUiState(
     val feedback: String? = null,
     val authorizationUrl: String? = null,
     val awaitingFeishuAuthorization: Boolean = false,
+    val connectingDingTalk: Boolean = false,
+    val dingTalkConnectionError: String? = null,
+    val showDingTalkConnectionError: Boolean = false,
     val extensionActivityTarget: ExtensionActivityTarget? = null,
     val agentLinkActivityRequest: AgentLinkActivityRequest? = null,
 )
@@ -412,6 +417,7 @@ class MochiHomeViewModel(
     private var navigationVersion = 0L
     private val companionModeChanges = kotlinx.coroutines.channels.Channel<Boolean>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private var dictationVersion = 0L
+    private var dingTalkConnectionJob: Job? = null
     private var dictationStarted = false
     private var pendingDictation: String? = null
     private var agentJob: Job? = null
@@ -2442,6 +2448,72 @@ class MochiHomeViewModel(
     fun disconnectNotion() {
         updateTools("Notion disconnected") {
             requireRepository().disconnectNotion()
+        }
+    }
+
+    fun handleDingTalkAction(action: DingTalkUiAction) {
+        when (action) {
+            DingTalkUiAction.DismissConnectionError -> mutableToolsState.update {
+                it.copy(showDingTalkConnectionError = false)
+            }
+            DingTalkUiAction.OpenGuide -> mutableToolsState.update {
+                it.copy(authorizationUrl = com.example.mochi_pet.core.mcp.DINGTALK_SETUP_URL)
+            }
+            DingTalkUiAction.Cancel -> {
+                dingTalkConnectionJob?.cancel()
+                mutableToolsState.update {
+                    it.copy(isLoading = false, connectingDingTalk = false, authorizationUrl = null, feedback = "DingTalk connection cancelled.")
+                }
+            }
+            DingTalkUiAction.Disconnect -> {
+                dingTalkConnectionJob?.cancel()
+                mutableToolsState.update {
+                    it.copy(connectingDingTalk = false, authorizationUrl = null,
+                        dingTalkConnectionError = null, showDingTalkConnectionError = false)
+                }
+                updateTools("DingTalk disconnected") { requireRepository().disconnectDingTalk() }
+            }
+            DingTalkUiAction.Connect -> {
+                dingTalkConnectionJob?.cancel()
+                mutableToolsState.update {
+                    it.copy(isLoading = true, connectingDingTalk = true, feedback = null,
+                        dingTalkConnectionError = null, showDingTalkConnectionError = false)
+                }
+                dingTalkConnectionJob = viewModelScope.launch(ioDispatcher) {
+                    try {
+                        val catalog = requireRepository().connectDingTalk { url ->
+                            mutableToolsState.update { it.copy(authorizationUrl = url) }
+                        }
+                        mutableToolsState.update {
+                            it.copy(catalog = catalog, feedback = "DingTalk connected. Review Tools and enable its Skill separately.")
+                        }
+                        refreshSkillReadiness(catalog)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: com.example.mochi_pet.core.mcp.McpException) {
+                        showDingTalkConnectionError(error)
+                    } catch (error: IllegalArgumentException) {
+                        showDingTalkConnectionError(error)
+                    } catch (error: IllegalStateException) {
+                        showDingTalkConnectionError(error)
+                    } catch (_: java.io.IOException) {
+                        showDingTalkConnectionError(IllegalStateException("DingTalk configuration could not be saved."))
+                    } finally {
+                        if (currentCoroutineContext().isActive) {
+                            mutableToolsState.update { it.copy(isLoading = false, connectingDingTalk = false, authorizationUrl = null) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun showDingTalkConnectionError(error: Throwable) {
+        currentCoroutineContext().ensureActive()
+        val message = error.message ?: "Tool configuration failed"
+        mutableToolsState.update {
+            it.copy(isLoading = false, feedback = null,
+                dingTalkConnectionError = message, showDingTalkConnectionError = true)
         }
     }
 

@@ -46,7 +46,8 @@
 | 安排日常 | 管理日程、带日期的待办和提醒，定时执行 AI 任务，语音切换页面 |
 | 回忆过去 | 按需开启每日小记与回忆检索，找到之前聊过的事及原始消息 |
 | 浏览与研究 | 阅读链接、手动浏览网页、比较商品、查豆瓣评分、研究美股七姐妹 |
-| 处理文档 | 查找、起草和更新已授权的 [Notion](https://www.notion.com/help/notion-mcp)、[腾讯文档](https://docs.qq.com/open/auth/mcp.html)、[飞书云文档](https://open.feishu.cn/app) |
+| 处理文档 | 查找、起草和更新已授权的 [Notion](https://www.notion.com/help/notion-mcp)、[腾讯文档](https://docs.qq.com/open/auth/mcp.html)、[飞书云文档](https://open.feishu.cn/app)、[钉钉文档](https://mcp.dingtalk.com/) |
+| 钉钉聊天 | 一次 [Workspace](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli) 登录连接文档、普通聊天记录与本人文字消息；需组织开启 CLI 权限，无需自建服务器。发送需您的指令或确认，语音确认也可以；暂不支持加密消息和后台实时收消息 |
 | 出行与找店 | 结合[高德](https://console.amap.com/)和浏览器查询路线、天气、火车与航班信息、附近商家 |
 | 操作手机 | 操作允许的应用，点歌、控制播放、调节媒体音量 |
 
