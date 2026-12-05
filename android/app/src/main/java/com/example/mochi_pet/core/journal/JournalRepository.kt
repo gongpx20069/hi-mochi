@@ -78,10 +78,14 @@ class JournalRepository(
         do {
             val page = dao.conversations(start.toEpochMilli(), end.toEpochMilli(), offset)
             for (row in page) {
-                chars += row.content.length
+                chars += row.content.length.toLong() + row.taskId.orEmpty().length +
+                    row.sourceConnectionId.orEmpty().length + row.sourceName.orEmpty().length +
+                    row.sourcePlatform.orEmpty().length + row.sourceProvenance.orEmpty().length
                 require(chars <= 512_000) { "Too much material for automatic journal generation" }
                 conversations += JournalRecord(Instant.ofEpochMilli(row.createdAtEpochMillis).toString(),
-                    row.content, speaker = row.role)
+                    row.content, speaker = row.role, taskId = row.taskId,
+                    sourceConnectionId = row.sourceConnectionId, sourceName = row.sourceName,
+                    sourcePlatform = row.sourcePlatform, sourceProvenance = row.sourceProvenance)
             }
             offset += page.size
         } while (page.size == 100)

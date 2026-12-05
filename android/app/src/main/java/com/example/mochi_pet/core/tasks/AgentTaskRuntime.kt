@@ -8,7 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-enum class TaskStatus { QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED, STOPPING, UNKNOWN }
+enum class TaskStatus { QUEUED, RUNNING, PAUSED, SUCCEEDED, FAILED, CANCELLED, STOPPING, UNKNOWN }
 
 data class AgentTaskView(
     val id: String,
@@ -21,7 +21,7 @@ data class AgentTaskView(
     val errorType: String? = null,
     val contextMetrics: com.example.mochi_pet.core.agent.context.ContextMetrics? = null,
 ) {
-    val active: Boolean get() = status == TaskStatus.RUNNING
+    val active: Boolean get() = status == TaskStatus.RUNNING || status == TaskStatus.PAUSED
 }
 
 /** A bounded process-local view of runtime events, never a second execution queue. */
@@ -55,6 +55,15 @@ class AgentTaskRuntime(private val clock: Clock = Clock.systemUTC()) {
         if (task.active) owners[event.runId] = owner else owners.remove(event.runId)
         val all = listOf(task) + mutableTasks.value.filterNot { it.id == task.id }
         mutableTasks.value = all.filter { it.active } + all.filterNot { it.active }.take(100)
+    }
+
+    @Synchronized
+    fun setPaused(owner: Job, paused: Boolean) {
+        mutableTasks.value = mutableTasks.value.map { task ->
+            if (task.active && owners[task.id] === owner) {
+                task.copy(status = if (paused) TaskStatus.PAUSED else TaskStatus.RUNNING, updatedAt = clock.instant())
+            } else task
+        }
     }
 
     @Synchronized

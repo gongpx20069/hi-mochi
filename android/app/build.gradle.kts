@@ -253,6 +253,7 @@ dependencies {
     implementation("org.commonmark:commonmark-ext-gfm-tables:0.33.0")
     implementation("com.knuddels:jtokkit:1.1.0")
     implementation(files(sherpaOnnxAar))
+    implementation("com.google.zxing:core:3.5.4")
 
     ksp("androidx.room:room-compiler:2.8.4")
 

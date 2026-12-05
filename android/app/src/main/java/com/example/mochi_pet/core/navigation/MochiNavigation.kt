@@ -27,6 +27,8 @@ sealed interface MochiNavigationIntent {
 
     data object ShowTools : MochiNavigationIntent
 
+    data object ShowChannels : MochiNavigationIntent
+
     data object ShowToday : MochiNavigationIntent
 
     data class ShowCalendarMonth(
@@ -57,6 +59,7 @@ object MochiNavigationReducer {
             MochiNavigationIntent.ShowSettings -> MochiSurface.Settings
             MochiNavigationIntent.ShowSkills -> MochiSurface.Skills
             MochiNavigationIntent.ShowTools -> MochiSurface.Tools
+            MochiNavigationIntent.ShowChannels -> MochiSurface.Channels
             MochiNavigationIntent.ShowToday -> MochiSurface.Today
             is MochiNavigationIntent.ShowCalendarMonth ->
                 MochiSurface.CalendarMonth(intent.month)

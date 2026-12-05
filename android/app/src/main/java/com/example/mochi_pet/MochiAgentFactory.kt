@@ -60,9 +60,10 @@ suspend fun MochiApplication.createAgentRunner(
     taskScheduleId: String? = null,
     taskTitle: String = "Conversation",
     chatClient: OpenAiChatClient = openAiChatClient,
+    taskOwner: Job? = null,
 ): AgentRunner {
     withContext(Dispatchers.IO) { AgentResources.catalog.preloadToolDefinitions() }
-    val owner = currentCoroutineContext().job
+    val owner = taskOwner ?: currentCoroutineContext().job
     val diagnosticLogger = taskDiagnosticLogger(taskScheduleId, taskTitle, owner)
     val navigationPolicy = NavigationPolicy()
     var appliedNavigation: NavigationDecision? = null

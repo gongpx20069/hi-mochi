@@ -211,6 +211,19 @@ data class ConversationMessage(
     val text: String,
     val sentAt: Instant,
     val card: CardPresentation? = null,
+    val sourceName: String? = null,
+    val sourcePlatform: String? = null,
+    val sourceConnectionId: String? = null,
+    val taskId: String? = null,
+)
+
+data class ConversationTaskChip(
+    val id: String,
+    val source: String,
+    val status: String,
+    val delivery: String,
+    val step: String,
+    val sourceLocal: Boolean = false,
 )
 
 data class ConversationUiState(
@@ -222,6 +235,8 @@ data class ConversationUiState(
     val draft: String = "",
     val dictation: DictationPhase = DictationPhase.IDLE,
     val quickEntry: Boolean = false,
+    val queueEnabled: Boolean = false,
+    val tasks: List<ConversationTaskChip> = emptyList(),
 )
 
 enum class DictationPhase { IDLE, RECORDING, TRANSCRIBING }
@@ -357,6 +372,7 @@ class MochiHomeViewModel(
     private val voiceRuntime: VoiceRuntime? = null,
     private val wakeRuntime: WakeRuntime? = null,
     private val executionHost: com.example.mochi_pet.core.tasks.ExecutionLeaseHost? = null,
+    private val conversationRuntime: com.example.mochi_pet.platform.channels.ConversationRuntime? = null,
     private val providerConnectionCheck: (suspend (ProviderSettingsInput) -> Unit)? = null,
     private val skillRepository: SkillRepository? = null,
     private val skillMarketClient: SkillMarketClient? = null,
@@ -511,7 +527,10 @@ class MochiHomeViewModel(
         locationPermissionGate?.request
             ?: unavailableLocationPermissionRequest.asStateFlow()
 
+    private val sharedCards = java.util.concurrent.ConcurrentHashMap<String, CardPresentation>()
+
     init {
+        observeSharedConversation()
         agentSettingsRepository?.let { repository ->
             viewModelScope.launch(ioDispatcher) {
                 for (companion in companionModeChanges) {
@@ -522,6 +541,7 @@ class MochiHomeViewModel(
                         mutableAgentSettingsState.update { it.copy(feedback = message) }
                         mutableConversationState.update { it.copy(errorMessage = message) }
                     }
+
                 }
             }
         }
@@ -552,6 +572,135 @@ class MochiHomeViewModel(
                         voiceRuntime?.stopSpeaking()
                     }
                 }
+            }
+        }
+    }
+
+    private suspend fun applyAgentNavigation(decision: NavigationDecision, current: () -> Boolean = { true }) {
+        val selection = withContext(ioDispatcher) {
+            decision.directive.scheduleId?.let { scheduleId ->
+                val store = requireNotNull(agentScheduleStore) { "Scheduled tasks unavailable" }
+                val run = decision.directive.runId?.let { requireNotNull(store.run(it)) { "Execution not found" } }
+                require(run == null || run.scheduleId == scheduleId) { "Execution does not belong to this task" }
+                val name = store.get(scheduleId)?.name ?: run?.name
+                    ?: store.runs(scheduleId, 1).firstOrNull()?.name
+                    ?: throw IllegalArgumentException("Scheduled task not found")
+                PlannerResultSelection(scheduleId, name, run?.id)
+            }
+        }
+        withContext(mainDispatcher) {
+            if (current()) {
+                plannerHighlights = decision.directive.highlightIds
+                navigate(decision.intent)
+                if (selection != null) mutablePlannerResults.value = selection
+            }
+        }
+    }
+
+    private fun observeSharedConversation() {
+        val runtime = conversationRuntime ?: return
+        mutableConversationState.update { it.copy(queueEnabled = true) }
+        val memory = agentMemoryRepository ?: return
+        viewModelScope.launch(ioDispatcher) {
+            kotlinx.coroutines.flow.combine(memory.observeHistory(), runtime.connections.connections) { messages, connections ->
+                messages.map { message ->
+                    ConversationMessage(
+                        id = message.id,
+                        role = if (message.role == "assistant") ConversationRole.ASSISTANT else ConversationRole.USER,
+                        text = message.content, sentAt = message.createdAt,
+                        card = if (message.role == "assistant") message.taskId?.let { sharedCards[it] } else null,
+                        sourceName = connections.firstOrNull { it.id == message.sourceConnectionId }?.name ?: message.sourceName,
+                        sourcePlatform = message.sourcePlatform, sourceConnectionId = message.sourceConnectionId,
+                        taskId = message.taskId,
+                    )
+                }
+            }.catch { error ->
+                if (error is CancellationException) throw error
+                mutableConversationState.update { it.copy(errorMessage = "Could not load persisted conversation history") }
+            }.collect { messages ->
+                mutableConversationState.update { state ->
+                    val existing = state.messages.associateBy { it.id }
+                    state.copy(messages = messages.map { message ->
+                        existing[message.id]?.let { message.copy(card = it.card) } ?: message
+                    })
+                }
+            }
+        }
+        viewModelScope.launch(ioDispatcher) {
+            kotlinx.coroutines.flow.combine(runtime.tasks, runtime.active, runtime.progress) { tasks, active, progress ->
+                Triple(tasks, active, progress)
+            }.collect { (tasks, active, progress) ->
+                val unfinished = com.example.mochi_pet.platform.channels.ConversationRuntime.unfinished
+                val visible = tasks.filter { it.status in unfinished ||
+                    it.status in setOf(com.example.mochi_pet.core.channels.ConversationTaskStatus.FAILED,
+                        com.example.mochi_pet.core.channels.ConversationTaskStatus.INTERRUPTED,
+                        com.example.mochi_pet.core.channels.ConversationTaskStatus.EXPIRED) ||
+                    it.delivery in setOf(com.example.mochi_pet.core.channels.ConversationDeliveryStatus.UNKNOWN,
+                        com.example.mochi_pet.core.channels.ConversationDeliveryStatus.FAILED) }
+                mutableConversationState.update { state ->
+                    val shown = visible.filter { it.status in unfinished } +
+                        visible.filterNot { it.status in unfinished }.takeLast(12)
+                    state.copy(isSending = tasks.any { it.status in unfinished }, tasks = shown.map {
+                        ConversationTaskChip(it.id, if (it.source.local) "Local" else it.source.connectionName,
+                            it.status.name, it.delivery.name,
+                            if (progress?.first == it.id) progress.second else it.error ?: it.step,
+                            sourceLocal = it.source.local)
+                    })
+                }
+                if (active != null && !voiceState.value.isListening &&
+                    mutableConversationState.value.dictation == DictationPhase.IDLE &&
+                    mutablePipelineState.value.stage != ChatPipelineStage.SPEAKING) {
+                    mutablePipelineState.value = ChatPipelineUiState(ChatPipelineStage.THINKING, progress?.second)
+                } else if (active == null &&
+                    mutablePipelineState.value.stage !in setOf(ChatPipelineStage.SPEAKING, ChatPipelineStage.LISTENING)) {
+                    mutablePipelineState.value = ChatPipelineUiState()
+                }
+            }
+        }
+        viewModelScope.launch(mainDispatcher) {
+            runtime.events.collect { event ->
+                when (event) {
+                    is com.example.mochi_pet.platform.channels.ConversationRuntimeEvent.Navigation -> {
+                        try { applyAgentNavigation(event.decision) } catch (failure: Exception) {
+                            if (failure is CancellationException) throw failure
+                            showError(failure)
+                        }
+                    }
+                    is com.example.mochi_pet.platform.channels.ConversationRuntimeEvent.Weather -> showWeather(event.weather)
+                    is com.example.mochi_pet.platform.channels.ConversationRuntimeEvent.Completed -> {
+                        event.reply.card?.let { card ->
+                            sharedCards[event.taskId] = card
+                            if (sharedCards.size > 64) sharedCards.keys.firstOrNull { it != event.taskId }?.let(sharedCards::remove)
+                            mutableConversationState.update { state ->
+                                state.copy(messages = state.messages.map { message ->
+                                    if (message.taskId == event.taskId && message.role == ConversationRole.ASSISTANT)
+                                        message.copy(card = card) else message
+                                })
+                            }
+                        }
+                        if (voiceState.value.isListening || mutableConversationState.value.dictation != DictationPhase.IDLE) {
+                            mutableConversationState.update { it.copy(emotion = event.reply.emotion) }
+                        } else {
+                            deliverAssistantReply(interactionVersion, mutableSurface.value == MochiSurface.Conversation,
+                                event.reply.reply, event.reply.emotion, event.reply.card, event.followUp, persisted = true)
+                        }
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            runtime.error.collect { message ->
+                if (message != null) mutableConversationState.update { it.copy(errorMessage = message) }
+            }
+        }
+    }
+
+    fun cancelQueuedTask(id: String) {
+        val runtime = conversationRuntime ?: return
+        viewModelScope.launch(ioDispatcher) {
+            try { runtime.cancel(id) } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                mutableConversationState.update { it.copy(errorMessage = "Could not cancel this task. Check its status.") }
             }
         }
     }
@@ -836,7 +985,7 @@ class MochiHomeViewModel(
 
     fun startDictation() {
         if (mutableSurface.value != MochiSurface.Conversation ||
-            mutableConversationState.value.isSending ||
+            (mutableConversationState.value.isSending && !mutableConversationState.value.queueEnabled) ||
             mutableConversationState.value.dictation != DictationPhase.IDLE
         ) return
         val runtime = voiceRuntime ?: run {
@@ -1139,6 +1288,20 @@ class MochiHomeViewModel(
             return
         }
         showConversationHistory()
+        conversationRuntime?.let { runtime ->
+            voiceRuntime?.stopSpeaking()
+            mutableConversationState.update { it.copy(errorMessage = null) }
+            viewModelScope.launch(ioDispatcher) {
+                try {
+                    runtime.submitLocal(trimmed, mutableSurface.value, mutableConversationState.value.emotion,
+                        continueListeningAfterReply)
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    mutableConversationState.update { it.copy(errorMessage = "Message could not be queued. Check storage and queue capacity.") }
+                }
+            }
+            return
+        }
         val settingsRepository = providerSettingsRepository
         val runnerBuilder = agentRunnerBuilder
         if (settingsRepository == null || runnerBuilder == null) {
@@ -1185,22 +1348,7 @@ class MochiHomeViewModel(
                     recentTurns = agentSettings.recentConversationTurns,
                 )
                 val sink = UiDirectiveSink { decision ->
-                    val selection = decision.directive.scheduleId?.let { scheduleId ->
-                        val store = requireNotNull(agentScheduleStore) { "Scheduled tasks unavailable" }
-                        val run = decision.directive.runId?.let { requireNotNull(store.run(it)) { "Execution not found" } }
-                        require(run == null || run.scheduleId == scheduleId) { "Execution does not belong to this task" }
-                        val name = store.get(scheduleId)?.name ?: run?.name
-                            ?: store.runs(scheduleId, 1).firstOrNull()?.name
-                            ?: throw IllegalArgumentException("Scheduled task not found")
-                        PlannerResultSelection(scheduleId, name, run?.id)
-                    }
-                    withContext(mainDispatcher) {
-                        if (version == interactionVersion) {
-                            plannerHighlights = decision.directive.highlightIds
-                            navigate(decision.intent)
-                            if (selection != null) mutablePlannerResults.value = selection
-                        }
-                    }
+                    applyAgentNavigation(decision) { version == interactionVersion }
                 }
                 val observer = AgentPipelineObserver { stage, detail ->
                     executionLease?.progress(localizeUiText(
@@ -1350,6 +1498,7 @@ class MochiHomeViewModel(
         emotion: String,
         card: CardPresentation?,
         continueListeningAfterReply: Boolean,
+        persisted: Boolean = false,
     ) {
         when (card?.placement) {
             CardPlacement.HOME -> {
@@ -1364,14 +1513,14 @@ class MochiHomeViewModel(
         }
         mutableConversationState.update {
             it.copy(
-                messages = it.messages + ConversationMessage(
+                messages = if (persisted) it.messages else it.messages + ConversationMessage(
                     id = UUID.randomUUID().toString(),
                     role = ConversationRole.ASSISTANT,
                     text = text,
                     sentAt = clock.instant(),
                     card = card,
                 ),
-                isSending = false,
+                isSending = if (persisted) it.isSending else false,
                 errorMessage = null,
                 emotion = emotion,
             )
@@ -1410,6 +1559,7 @@ class MochiHomeViewModel(
         cancelDictation()
         stopVoicePreview()
         cancelAgentInteraction()
+        conversationRuntime?.active?.value?.let(::cancelQueuedTask)
         voiceRuntime?.stopListening()
         voiceRuntime?.stopSpeaking()
         wakeRuntime?.resume()
@@ -3026,6 +3176,7 @@ class MochiHomeViewModel(
     }
 
     private suspend fun loadPersistedConversation(turns: Int) {
+        if (conversationRuntime != null) return
         val memoryRepository = agentMemoryRepository ?: return
         val context = try {
             memoryRepository.loadContext(
@@ -3276,6 +3427,7 @@ class MochiHomeViewModel(
             MochiSurface.Settings,
             MochiSurface.Skills,
             MochiSurface.Tools,
+            MochiSurface.Channels,
             -> {
                 mutablePlannerState.value = PlannerSurfaceState()
                 return
@@ -3617,6 +3769,7 @@ class MochiHomeViewModel(
                         voiceRuntime = voiceRuntime,
                         wakeRuntime = wakeRuntime,
                         executionHost = application.executionHost,
+                        conversationRuntime = application.conversationRuntime,
                         providerConnectionCheck = { checkProviderConnection(it, connectionCheckClient) },
                         skillRepository = application.skillRepository,
                         skillMarketClient = application.skillMarketClient,

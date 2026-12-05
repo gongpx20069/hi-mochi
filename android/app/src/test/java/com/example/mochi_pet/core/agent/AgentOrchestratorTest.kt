@@ -44,6 +44,51 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentOrchestratorTest {
+    @Test fun `revoking a task between calls blocks the remaining tool batch`() {
+        var executions = 0
+        val tool = object : AgentTool {
+            override val name = "echo"
+            override val schema = functionToolSchema(name, "Echo", buildJsonObject {}, emptyList())
+            override suspend fun execute(arguments: JsonObject, context: ToolExecutionContext): ToolResultEnvelope {
+                executions++
+                return ToolResultEnvelope.success()
+            }
+        }
+        val calls = listOf("one", "two").map { OpenAiToolCall(it, function = OpenAiFunctionCall("echo", "{}")) }
+        val client = QueueChatClient(OpenAiChatResponse(listOf(
+            OpenAiChoice(OpenAiChatMessage("assistant", toolCalls = calls)),
+        )))
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking(AgentExecutionCheckpoint(authorize = { check(executions == 0) { "Revoked" } }) {}) {
+                orchestrator(client, ToolRegistry(listOf(tool))).run(request())
+            }
+        }
+        assertEquals(1, executions)
+        assertEquals(1, client.requests.size)
+    }
+
+    @Test fun `resume checkpoint preserves completed tools and adds history only between rounds`() = runBlocking {
+        val client = QueueChatClient(
+            toolResponse("call", "echo", """{"value":"written"}"""),
+            finalResponse("""{"reply":"Done","emotion":"neutral"}"""),
+        )
+        var boundaries = 0
+        var historyAdded = false
+        kotlinx.coroutines.withContext(AgentExecutionCheckpoint { boundaries++ }) {
+            orchestrator(client, ToolRegistry(listOf(EchoTool()))).run(request().copy(
+                resumedHistory = {
+                    if (boundaries == 2 && !historyAdded) {
+                        historyAdded = true
+                        listOf(OpenAiChatMessage("user", "Local request already completed; do not repeat it."))
+                    } else emptyList()
+                },
+            ))
+        }
+        assertEquals(2, boundaries)
+        assertEquals(1, client.requests[1].messages.count { it.toolCallId == "call" })
+        assertEquals("Local request already completed; do not repeat it.", client.requests[1].messages.last().content)
+    }
+
     @Test fun `search cannot resolve a Skill absent from this actors visible metadata`() = runBlocking {
         val client = QueueChatClient(
             toolResponse("search", "tool_search", """{"query":"document","skill_name":"other-actor"}"""),

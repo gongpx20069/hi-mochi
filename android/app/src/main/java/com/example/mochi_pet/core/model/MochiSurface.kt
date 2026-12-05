@@ -20,6 +20,8 @@ sealed interface MochiSurface {
 
     data object Tools : MochiSurface
 
+    data object Channels : MochiSurface
+
     data object Today : MochiSurface
 
     data class CalendarMonth(

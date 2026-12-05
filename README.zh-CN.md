@@ -85,6 +85,13 @@
 | Azure Speech | [创建资源](https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices) · [快速开始](https://learn.microsoft.com/azure/ai-services/speech-service/get-started-speech-to-text) |
 | Android 系统语音 | 内置，无需额外 API 密钥 |
 
+### 消息渠道（预览）
+
+**渠道**独立于技能和工具：可添加多个自行命名的飞书、钉钉或微信连接，
+共用主 Agent 和带来源标签的对话历史。仅接收已绑定本人的私聊，本机请求优先，
+结果回复到原会话。配置及平台前提见[渠道指南](docs/architecture/CHANNELS.md)。
+真实账号与设备验收仍待完成；Android 后台接收不保证持续在线。
+
 ## 可选扩展
 
 主应用已包含聊天、语音、日程和浏览器，只有需要额外能力时才安装扩展。

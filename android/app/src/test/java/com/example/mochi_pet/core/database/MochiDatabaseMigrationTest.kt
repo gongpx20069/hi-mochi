@@ -68,7 +68,7 @@ class MochiDatabaseMigrationTest {
             MochiDatabase::class.java,
             DATABASE_NAME,
         )
-            .addMigrations(MochiDatabase.MIGRATION_4_5, MochiDatabase.MIGRATION_5_6, MochiDatabase.MIGRATION_6_7, MochiDatabase.MIGRATION_7_8, MochiDatabase.MIGRATION_8_9)
+            .addMigrations(MochiDatabase.MIGRATION_4_5, MochiDatabase.MIGRATION_5_6, MochiDatabase.MIGRATION_6_7, MochiDatabase.MIGRATION_7_8, MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10)
             .allowMainThreadQueries()
             .build()
         try {
@@ -95,7 +95,7 @@ class MochiDatabaseMigrationTest {
 
     @Test
     fun `all released schemas migrate with planner records and indefinite schedules preserved`() {
-        for (version in 1..8) {
+        for (version in 1..9) {
             context.deleteDatabase(DATABASE_NAME)
             createDatabaseFromSchema(version).apply {
                 execSQL("""INSERT INTO calendar_events
@@ -111,7 +111,7 @@ class MochiDatabaseMigrationTest {
             }
             val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
                 .addMigrations(MochiDatabase.MIGRATION_1_2, MochiDatabase.MIGRATION_2_3,
-                    MochiDatabase.MIGRATION_3_4, MochiDatabase.MIGRATION_4_5, MochiDatabase.MIGRATION_5_6, MochiDatabase.MIGRATION_6_7, MochiDatabase.MIGRATION_7_8, MochiDatabase.MIGRATION_8_9)
+                    MochiDatabase.MIGRATION_3_4, MochiDatabase.MIGRATION_4_5, MochiDatabase.MIGRATION_5_6, MochiDatabase.MIGRATION_6_7, MochiDatabase.MIGRATION_7_8, MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10)
                 .allowMainThreadQueries().build()
             try {
                 val db = database.openHelper.writableDatabase
@@ -152,7 +152,7 @@ class MochiDatabaseMigrationTest {
             close()
         }
         val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
-            .addMigrations(MochiDatabase.MIGRATION_7_8, MochiDatabase.MIGRATION_8_9).allowMainThreadQueries().build()
+            .addMigrations(MochiDatabase.MIGRATION_7_8, MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10).allowMainThreadQueries().build()
         try {
             database.openHelper.writableDatabase.query("SELECT title,text,conversationCount,userScheduleCount,taskCount,generatedAt FROM daily_journals").use {
                 assertTrue(it.moveToFirst())
@@ -172,7 +172,7 @@ class MochiDatabaseMigrationTest {
             close()
         }
         val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
-            .addMigrations(MochiDatabase.MIGRATION_8_9).allowMainThreadQueries().build()
+            .addMigrations(MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10).allowMainThreadQueries().build()
         try {
             val db = database.openHelper.writableDatabase
             db.query("""SELECT date FROM journal_search WHERE search_text MATCH '"杭州"'""").use {
@@ -187,6 +187,38 @@ class MochiDatabaseMigrationTest {
                 assertEquals(0, it.getInt(2))
             }
         } finally { database.close() }
+    }
+
+    @Test
+    fun `task migration preserves legacy memory FTS and scheduled provenance`() {
+        createDatabaseFromSchema(9).apply {
+            execSQL("""INSERT INTO agent_memories
+                (id,turn_id,role,type,content,search_text,created_at_epoch_millis,source_run_id)
+                VALUES ('saved','turn','user','user_msg','Original scheduled copy',' original scheduled copy ',123,'run')""")
+            execSQL("INSERT INTO agent_memory_fts (memory_id,search_text) VALUES ('saved',' original scheduled copy ')")
+            close()
+        }
+        val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
+            .addMigrations(MochiDatabase.MIGRATION_9_10).allowMainThreadQueries().build()
+        try {
+            val db = database.openHelper.writableDatabase
+            db.query("""SELECT m.content,m.source_run_id,m.created_at_epoch_millis,m.task_id,m.source_provenance
+                FROM agent_memories m JOIN agent_memory_fts f ON f.memory_id=m.id
+                WHERE f.search_text MATCH '"scheduled"'""").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("Original scheduled copy", it.getString(0))
+                assertEquals("run", it.getString(1))
+                assertEquals(123, it.getLong(2))
+                assertTrue(it.isNull(3))
+                assertTrue(it.isNull(4))
+            }
+            db.query("SELECT COUNT(*) FROM conversation_tasks").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
+        } finally {
+            database.close()
+        }
     }
 
     private fun createDatabaseFromSchema(version: Int): SQLiteDatabase {

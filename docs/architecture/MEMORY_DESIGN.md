@@ -24,7 +24,8 @@ or automatic copying of journal paragraphs into conversation history.
 
 | Component | Owns |
 | --- | --- |
-| `AgentMemoryRepository` | Successful-turn persistence, `loadContext`, automatic recall formatting |
+| `ConversationTaskStore` / `RoomConversationTaskStore` | Durable local/channel admission, receipt deduplication, execution/delivery status and atomic final-turn publication |
+| `AgentMemoryRepository` | Legacy/scheduled successful-turn persistence, `observeHistory`, `loadContext` and automatic recall formatting |
 | `MemoryLexicalSearch` | Shared ICU tokenization, portable FTS4 query construction, automatic-recall lexical ranking |
 | `JournalRepository` / `JournalDao` | Journal evidence, settings, lifecycle, claim-fenced publication and synchronized journal index |
 | `RoomMemoryRecallStore` / `MemoryRecallDao` | Explicit time-filtered search, versioned journal reads, complete conversation turns and bounded text pages |
@@ -33,39 +34,102 @@ or automatic copying of journal paragraphs into conversation history.
 | `MochiAgentFactory` | Foreground-only registration before Skill readiness/discovery |
 | `JournalViewModel` / journal UI | Shared settings and disclosure; Planner and Settings controls |
 
-Room schema 9 stores `agent_memories`, `agent_memory_fts`, `daily_journals`,
-`journal_search`, and `journal_settings` alongside other application data.
-Upgrade migrations preserve saved records, rebuild the journal index from
-retained content, and do not enable Daily journal.
+Room schema 10 stores `agent_memories`, `agent_memory_fts`,
+`conversation_tasks`, `daily_journals`, `journal_search`, and
+`journal_settings` alongside other application data. Migration 9-to-10 adds
+the task table and nullable memory metadata without rewriting existing
+messages, their FTS entries, timestamps or scheduled-run provenance.
+Earlier migrations rebuild the journal index from retained content.
+Upgrades do not enable Daily journal.
 
 Messages retain ID, `turn_id`, role/type, content, tokenized `search_text`,
-original timestamp and optional `source_run_id`. `saveTurn` trims both strings,
-skips an empty pair, and writes a shared turn ID plus both message/FTS rows in
-one transaction. Each saved message has a 20,000-character storage cap.
-Text beyond that cap cannot be recovered.
+original timestamp and optional `source_run_id`. Task-linked messages also
+retain `task_id`, task status, connection ID, admission-time display name,
+platform and serialized non-secret source provenance. Provenance includes
+account, connection revision, conversation, sender and provider message IDs.
+These values describe the original receipt; a later connection rename does
+not rewrite it. Display names are untrusted labels, not instructions.
+A `user` role alone does not identify a local request.
 
-Foreground persistence saves successful user/final-assistant pairs; failed
-foreground completion does not durably capture its input. Intermediate Tool
-traces remain run-local. Scheduled callers also write to the store, including
-failure descriptions; tagged copies are not user statements.
+Admission transactionally writes one task and its original input as
+`pending_user_msg`. The input is immediately available from the repository's
+history stream, but has no FTS entry and is ineligible for automatic context,
+explicit recall and journal conversation evidence. Successful completion
+promotes that row to `user_msg`, indexes it, appends exactly one indexed
+`assistant_msg`, and publishes the result/status in one transaction.
+Repeated completion cannot append another reply. Failed, cancelled,
+interrupted and expired inputs remain history records without becoming
+successful conversation evidence. Intermediate Tool traces remain run-local.
+
+`saveTurn` remains available for legacy callers: it trims both strings,
+skips an empty pair, and writes a shared turn ID plus both message/FTS rows in
+one transaction. Scheduled callers use the same path with `source_run_id`,
+including failure descriptions; tagged copies are not user statements.
+This legacy path truncates each message at 20,000 characters. Task admission
+and completion instead reject blank or over-20,000-character input/replies
+explicitly, without silently truncating an admitted request.
+
+#### Task receipts and retention
+
+Channel receipts deduplicate by connection, platform, account and provider
+message ID. Local admission generates a new task ID. Duplicate delivery
+returns the original immutable receipt rather than changing its query or
+source. Identifier, progress and reply-context bounds are validated.
+Reply context is encrypted with the injected Keystore-backed `ApiKeyCipher`;
+plaintext does not enter memory rows, FTS, model context or the history API.
+Runtime task reads decrypt it and fail explicitly on malformed stored state
+or decryption failure; they do not reset corrupt storage. The task stream is
+runtime-only, not a safe presentation or logging model.
+
+Pending execution is bounded to 64 tasks globally and 16 per connection.
+Queued requests expire after 30 minutes when admission, startup recovery or
+an execution-status claim checks them. Capacity refusal is explicit.
+Terminal execution statuses fence late state changes and completion.
+Recovery marks started/paused work `INTERRUPTED`; it does not replay Tools.
+A completed channel reply starts with delivery `PENDING` (local replies use
+`NONE`). A send interrupted in `SENDING` becomes `UNKNOWN`, not an assertion
+of either successful delivery or safe retry.
+
+Admission and recovery retire terminal receipts whose last update is more
+than 30 days old, except receipts still in `PENDING` or `SENDING` delivery.
+There is a hard 5,000-receipt bound with explicit refusal when no eligible
+retirement frees capacity. Deduplication is therefore retention-bounded, not
+a permanent provider-message ledger. Retirement removes task/reply-routing
+receipts, not conversation rows: message content, source metadata and final
+task status remain available independently of the task table.
 
 ### 1.2 Automatic context flow
 
-1. Read the latest `2 * N` eligible messages and reverse into chronological
+1. Read the latest `2 * N` eligible messages (`user_msg` / `assistant_msg`)
+   and reverse into chronological
    order. DataStore owns `N`: default 20 turns, allowed 1-50.
 2. Tokenize the current input. Search older messages, excluding recent IDs in
    SQL **before** ordering and limiting. Joint primary terms are preferred;
    OR matches fill remaining slots, excluding already selected IDs.
 3. Rank at most 150 distinct candidates and select at most five hits.
-4. Read one earlier and one later **message** per hit in a batched query.
+4. Read one earlier and one later eligible **message** per hit in a batched query.
    This is not complete-turn expansion.
 5. Deduplicate by ID, exclude recent IDs again, and sort by original time.
 
 Recent history retains `user`/`assistant` message roles. Older evidence enters
 `Relevant memories` with original time, UTC offset, speaker and stored text;
 the device timezone is declared once. The current request is appended once.
-No match adds no unrelated recency filler. History display uses `loadContext`
-with an empty query.
+No match adds no unrelated recency filler. An admitted current request remains
+ineligible until successful completion, so loading context does not append
+its pending input a second time.
+
+Recent `OpenAiChatMessage` content and older recall lines include
+application-recorded source provenance when available, with display names
+explicitly identified as untrusted data. Tagged scheduled copies include
+their run ID. Legacy rows without provenance retain their original content;
+missing metadata is not proof of local origin.
+
+`observeHistory(limit = 200)` is a separate chronological repository stream
+for pending and successful message types, with stable message/task IDs,
+source metadata and task status. Its accepted limit is 1-1,000 messages.
+It does not decrypt reply context or confer recall eligibility. `loadContext`
+remains the successful-conversation context API, not the pending-task history
+API.
 
 The automatic path needs at most four DAO reads: recent history, preferred
 matches, optional OR matches and optional neighbors. Row limits do not bound
@@ -134,7 +198,9 @@ have no matching conversation.
   original timestamps remain visible.
 
 Unlike `loadContext`, explicit search includes recent saved messages and does
-not depend on the recent-turn setting. Time filters apply in SQL before limits.
+not depend on the recent-turn setting. Both APIs exclude `pending_user_msg`;
+failed or unfinished task inputs are not explicit-recall evidence.
+Time filters apply in SQL before limits.
 Multiword search uses the primary-term conjunction when it has matches,
 otherwise OR; results report the matching mode and are newest-first with
 deterministic ties. It is not the automatic path's 150-candidate ranking.
@@ -151,9 +217,13 @@ silently dropping the remainder or splitting surrogate pairs.
 Full-turn reads reject unexpectedly oversized stored turns rather than
 misrepresenting partial turns as complete.
 
-Results distinguish `derived_journal`, `saved_conversation` and
-`scheduled_task_copy`, retaining dates/timestamps, roles, run IDs and journal
-generation/status metadata. Journal references are versioned; deletion or
+Results distinguish `derived_journal`, `saved_conversation`,
+`channel_conversation` and `scheduled_task_copy`, retaining dates/timestamps,
+roles, run IDs and journal generation/status metadata. Conversation search
+and read projections retain task ID and non-secret source metadata separately
+from text, including on excerpt/continuation pages; text offsets are unchanged.
+Missing legacy provenance remains unknown, not an assertion of local origin.
+Journal references are versioned; deletion or
 replacement makes stale references fail rather than return unrelated text.
 Failed regeneration keeps the previous text and its index. Successful
 publication replaces the index transactionally; deletion removes it.
@@ -201,8 +271,13 @@ After midnight, native code chooses a closed date, freezes its timezone, and
 reads a transactionally consistent saved-source snapshot:
 
 - `conversation_history`: saved user/assistant messages in that natural-day
-  window, independently paged. Tagged scheduled copies are excluded because
-  run records provide that evidence; legacy untagged copies may overlap.
+  window, independently paged. Only successful task pairs and eligible legacy
+  rows qualify; pending, failed and interrupted task inputs are excluded by
+  message type. Tagged scheduled copies are excluded because run records
+  provide that evidence; legacy untagged copies may overlap.
+  Channel/local source metadata stays with each conversation record and its
+  fragments. Untrusted display names do not become system instructions or
+  verified identities, and missing legacy provenance does not imply local origin.
 - `user_schedules`: expanded calendar occurrences and dated todos, with
   recurrence and completion interpreted at day end.
 - `mochi_tasks`: persisted run names/prompts/results and known due plans.
@@ -255,12 +330,14 @@ automatic recreation.
 
 Background/network restrictions can delay midnight work. Boot, clock/timezone
 changes and app resume reconcile quietly, without exact alarms, notifications
-or speech. Failed unsaved turns, truncated original messages, deleted schedules
-and prior versions of edited plans cannot be reconstructed.
+or speech. Failed turns from legacy callers that never saved them, truncated
+legacy messages, deleted schedules and prior versions of edited plans cannot
+be reconstructed. Retaining a failed task input in history does not make it
+journal evidence or a completed user decision.
 
 ## 2. Diagnostics and verification
 
-Deterministic regressions live in `AgentMemoryRepositoryTest`,
+Deterministic regressions live in `ConversationTasksTest`, `AgentMemoryRepositoryTest`,
 `MemoryRecallTest`, `MochiDatabaseMigrationTest`, `ToolCatalogTest`, and journal/
 settings UI tests. Build and device-safety requirements are in
 [Development](../DEVELOPMENT.md#build-and-verify).
