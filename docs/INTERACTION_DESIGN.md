@@ -880,6 +880,9 @@ leaving Tools. Retry/disconnect clears it; cancellation is not a failure.
 An unconnected card with a failure says Connection failed, not merely
 Authorization required. Organization, account-scope, channel and enterprise
 denials are distinguished from expired authorization and unverifiable responses.
+Rate limits and temporary server failures advise waiting rather than signing in
+again. Reconnection retains existing tool switches; only newly discovered tools
+receive their initial defaults.
 Only safe local error messages are exposed, never raw authorization responses.
 
 The Feishu MCP card opens a scrollable English/Chinese setup dialog rather

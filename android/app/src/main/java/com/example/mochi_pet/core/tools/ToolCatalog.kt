@@ -1095,14 +1095,17 @@ class DataStoreToolCatalogRepository(
         updateCatalog { existing ->
             val current = existing.servers.single { it.id == DINGTALK_SERVER_ID }
             check(current.connectionRevision == revision && current.registryRevision == revision) { DINGTALK_ACCESS_CHANGED }
+            val previous = current.tools.associateBy { it.definition.name }
             existing.copy(servers = existing.servers.filter { DingTalkService.forId(it.id) == null }.map {
                 if (it.id != DINGTALK_SERVER_ID) it else it.copy(
                     enabled = true, accessToken = access, refreshToken = refresh,
                     oauthClientId = tokens.clientId, oauthIdentity = identity, tokenExpiresAtEpochMillis = expiresAt,
+                    dingTalkAccessCheckPending = false,
                     tools = tools.map { tool -> PersistedMcpTool(
                         definition = tool,
-                        enabled = tool.name.startsWith(DingTalkService.DOCUMENTS.toolPrefix) &&
-                            tool.name != "dingtalk_docs_delete_document_block",
+                        enabled = previous[tool.name]?.enabled ?: (
+                            tool.name.startsWith(DingTalkService.DOCUMENTS.toolPrefix) &&
+                                tool.name != "dingtalk_docs_delete_document_block"),
                     ) },
                 )
             })
@@ -1117,6 +1120,7 @@ class DataStoreToolCatalogRepository(
                 if (it.id != DINGTALK_SERVER_ID) it else it.copy(
                     enabled = false, accessToken = null, refreshToken = null, oauthIdentity = null,
                     oauthClientId = null, tokenExpiresAtEpochMillis = null, tools = emptyList(),
+                    dingTalkAccessCheckPending = false,
                     connectionRevision = UUID.randomUUID().toString(),
                     registryRevision = UUID.randomUUID().toString(),
                 )
@@ -1957,13 +1961,26 @@ class DataStoreToolCatalogRepository(
                     catalog.copy(servers = catalog.servers.map {
                         if (it.id != DINGTALK_SERVER_ID || it.connectionRevision != connection) it
                         else it.copy(accessToken = access, refreshToken = refresh, oauthIdentity = identity ?: it.oauthIdentity,
-                            tokenExpiresAtEpochMillis = nowMillis() + tokens.expiresIn * 1000)
+                            tokenExpiresAtEpochMillis = nowMillis() + tokens.expiresIn * 1000,
+                            dingTalkAccessCheckPending = true)
                     })
                 }
                 server = loadCatalog().servers.first { it.id == DINGTALK_SERVER_ID }
                 if (!server.available()) return@withLock null
             }
             val token = server.accessToken?.let(::decrypt) ?: throw McpAuthenticationException(DINGTALK_RECONNECT)
+            if (server.dingTalkAccessCheckPending) {
+                dingTalkOAuthClient.checkAccess(token)
+                currentCoroutineContext().ensureActive()
+                updateCatalog { catalog ->
+                    catalog.copy(servers = catalog.servers.map {
+                        if (it.id == DINGTALK_SERVER_ID && it.connectionRevision == connection)
+                            it.copy(dingTalkAccessCheckPending = false) else it
+                    })
+                }
+                server = loadCatalog().servers.first { it.id == DINGTALK_SERVER_ID }
+                if (!server.available()) return@withLock null
+            }
             McpServerRuntime(DINGTALK_SERVER_ID, server.name, DINGTALK_MCP_ORIGIN, token, "Bearer $token")
         }
 
@@ -2610,6 +2627,7 @@ private data class PersistedMcpServer(
     val tokenExpiresAtEpochMillis: Long? = null,
     val oauthClientId: String? = null,
     val oauthIdentity: StoredSecret? = null,
+    val dingTalkAccessCheckPending: Boolean = false,
     val oauthClientSecret: StoredSecret? = null,
     val oauthTokenEndpoint: String? = null,
     val refreshExpiresAtEpochMillis: Long? = null,

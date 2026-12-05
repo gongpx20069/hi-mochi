@@ -26,6 +26,9 @@ const val DINGTALK_USER_ACCESS = "Your organization has not enabled CLI data acc
 const val DINGTALK_CHANNEL_ACCESS = "Your organization restricts CLI access channels. This connection has not been approved; contact its administrator."
 const val DINGTALK_ENTERPRISE_ACCESS = "DingTalk enterprise security verification failed. Contact your organization administrator."
 const val DINGTALK_ACCESS_CHECK_FAILED = "DingTalk access permissions could not be verified. Try again later; repeated sign-in may not resolve this."
+const val DINGTALK_SERVICE_UNAVAILABLE = "DingTalk authorization service is temporarily unavailable. Try again later."
+const val DINGTALK_RATE_LIMITED = "DingTalk authorization requests are too frequent. Wait before trying again."
+const val DINGTALK_REQUEST_FAILED = "DingTalk authorization request failed. If it persists, check account and organization access permissions."
 
 class DingTalkTokens(
     val clientId: String,
@@ -105,7 +108,6 @@ open class DingTalkOAuthClient(client: OkHttpClient = OkHttpClient()) {
     open suspend fun refresh(clientId: String, refreshToken: String, identity: String?): DingTalkTokens {
         val tokens = exchange(clientId, mapOf("refreshToken" to refreshToken, "grantType" to "refresh_token"))
         if (identity != null && tokens.identity != null && tokens.identity != identity) invalid()
-        checkAccess(tokens.accessToken)
         return tokens
     }
 
@@ -128,7 +130,7 @@ open class DingTalkOAuthClient(client: OkHttpClient = OkHttpClient()) {
         return DingTalkTokens(clientId, access, refresh, lifetime, identity)
     }
 
-    private suspend fun checkAccess(token: String) {
+    open suspend fun checkAccess(token: String) {
         val response = request("$DWS_AUTH_ORIGIN/cli/cliAuthEnabled", token = token)
         val result = response["result"] as? JsonObject
         val error = when {
@@ -162,7 +164,12 @@ open class DingTalkOAuthClient(client: OkHttpClient = OkHttpClient()) {
                 override fun onResponse(call: Call, response: Response) {
                     try {
                         response.use {
-                            if (!it.isSuccessful) invalid()
+                            if (!it.isSuccessful) throw McpAuthenticationException(when (it.code) {
+                                401 -> DINGTALK_RECONNECT
+                                429 -> DINGTALK_RATE_LIMITED
+                                in 500..599 -> DINGTALK_SERVICE_UNAVAILABLE
+                                else -> DINGTALK_REQUEST_FAILED
+                            })
                             val source = it.body.source()
                             source.request(65_537)
                             if (source.buffer.size > 65_536) invalid()

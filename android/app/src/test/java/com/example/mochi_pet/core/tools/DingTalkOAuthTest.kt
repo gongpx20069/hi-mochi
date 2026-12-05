@@ -108,11 +108,9 @@ class DingTalkOAuthTest {
             """{"success":true,"result":{}}""" to DINGTALK_ACCESS_CHECK_FAILED,
         )
         for ((response, expected) in cases) {
-            val client = fixture(mutableListOf()) {
-                if (it.url.encodedPath == "/oauth2/refreshToken") tokens else response
-            }
+            val client = fixture(mutableListOf()) { response }
             val error = assertThrows(McpAuthenticationException::class.java) {
-                runBlocking { client.refresh("fixture-client", "synthetic-refresh", null) }
+                runBlocking { client.checkAccess("synthetic-access") }
             }
             assertEquals(expected, error.message)
             assertFalse(error.toString().contains("synthetic-access"))
@@ -131,6 +129,28 @@ class DingTalkOAuthTest {
         assertEquals(2, requests.size)
     }
 
+    @Test fun `HTTP failures distinguish throttling service outages and authentication without leaking bodies`() = runBlocking {
+        for ((code, expected) in mapOf(
+            401 to DINGTALK_RECONNECT,
+            403 to DINGTALK_REQUEST_FAILED,
+            429 to DINGTALK_RATE_LIMITED,
+            503 to DINGTALK_SERVICE_UNAVAILABLE,
+        )) {
+            val requests = mutableListOf<Request>()
+            val client = fixture(requests, code) { """{"errorMsg":"synthetic-refresh"}""" }
+            for (checkAccess in listOf(false, true)) {
+                val error = assertThrows(McpAuthenticationException::class.java) {
+                    runBlocking {
+                        if (checkAccess) client.checkAccess("synthetic-access") else client.authorize {}
+                    }
+                }
+                assertEquals(expected, error.message)
+                assertFalse(error.toString().contains("synthetic-refresh"))
+            }
+            assertEquals(2, requests.size)
+        }
+    }
+
     @Test fun `refresh preserves an unrotated token and permits optional identity metadata`() = runBlocking {
         val requests = mutableListOf<Request>()
         val client = fixture(requests) {
@@ -141,7 +161,7 @@ class DingTalkOAuthTest {
         assertEquals("synthetic-refresh", result.refreshToken)
         assertEquals("new-synthetic-access", result.accessToken)
         assertNull(result.identity)
-        assertEquals(2, requests.size)
+        assertEquals(1, requests.size)
     }
 
     @Test fun `authorization cancels a stalled response and never follows redirects`() = runBlocking {
@@ -160,10 +180,10 @@ class DingTalkOAuthTest {
         }
     }
 
-    private fun fixture(requests: MutableList<Request>, respond: (Request) -> String): DingTalkOAuthClient =
+    private fun fixture(requests: MutableList<Request>, code: Int = 200, respond: (Request) -> String): DingTalkOAuthClient =
         DingTalkOAuthClient(OkHttpClient.Builder().addInterceptor {
             requests.add(it.request())
-            Response.Builder().request(it.request()).protocol(Protocol.HTTP_1_1).code(200).message("fixture")
+            Response.Builder().request(it.request()).protocol(Protocol.HTTP_1_1).code(code).message("fixture")
                 .body(respond(it.request()).toResponseBody("application/json".toMediaType())).build()
         }.build())
 

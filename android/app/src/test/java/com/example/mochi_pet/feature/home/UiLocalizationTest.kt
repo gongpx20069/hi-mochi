@@ -3,9 +3,19 @@ package com.example.mochi_pet.feature.home
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import com.example.mochi_pet.platform.voice.SynthesisFailure
+import com.example.mochi_pet.core.tools.DINGTALK_RATE_LIMITED
+import com.example.mochi_pet.core.tools.DINGTALK_REQUEST_FAILED
+import com.example.mochi_pet.core.tools.DINGTALK_SERVICE_UNAVAILABLE
 import org.junit.Test
 
 class UiLocalizationTest {
+    @Test
+    fun `DingTalk transient failures advise waiting in Chinese rather than signing in`() {
+        assertEquals("钉钉授权服务暂时不可用，请稍后重试。", localizeUiText(DINGTALK_SERVICE_UNAVAILABLE, "zh"))
+        assertEquals("钉钉授权请求过于频繁，请稍候再试。", localizeUiText(DINGTALK_RATE_LIMITED, "zh"))
+        assertEquals("钉钉授权请求失败，若持续发生，请检查账号及组织访问权限。", localizeUiText(DINGTALK_REQUEST_FAILED, "zh"))
+    }
+
     @Test
     fun `synthesis settings and safe errors have Chinese translations`() {
         assertEquals(

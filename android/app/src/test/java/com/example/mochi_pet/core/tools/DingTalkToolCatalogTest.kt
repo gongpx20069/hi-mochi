@@ -111,6 +111,21 @@ class DingTalkToolCatalogTest {
         assertEquals(1, mcp.calls)
     }
 
+    @Test fun `reconnect preserves tool choices and applies defaults only to new tools`() = runBlocking {
+        mcp.names = mcp.names + "dingtalk_docs_update_document"
+        repo.connectDingTalk {}
+        repo.setMcpToolEnabled(DINGTALK_SERVER_ID, "dingtalk_docs_update_document", false)
+        repo.setMcpToolEnabled(DINGTALK_SERVER_ID, "dingtalk_chat_send_personal_message", true)
+        mcp.names = mcp.names + "dingtalk_docs_create_document" + "dingtalk_docs_delete_document_block"
+        val tools = repo.connectDingTalk {}.servers.single { it.id == DINGTALK_SERVER_ID }
+            .tools.associateBy { it.remoteName }
+        assertFalse(tools.getValue("dingtalk_docs_update_document").enabled)
+        assertTrue(tools.getValue("dingtalk_chat_send_personal_message").enabled)
+        assertFalse(tools.getValue("dingtalk_chat_list_top_conversations").enabled)
+        assertTrue(tools.getValue("dingtalk_docs_create_document").enabled)
+        assertFalse(tools.getValue("dingtalk_docs_delete_document_block").enabled)
+    }
+
     @Test fun `late discovery and cancellation cannot restore disconnected credentials`() = runBlocking {
         mcp.release = CompletableDeferred()
         val pending = async { runCatching { repo.connectDingTalk {} } }
@@ -182,7 +197,61 @@ class DingTalkToolCatalogTest {
         val results = repo.loadEnabledMcpTools().map { tool -> async { tool.execute(buildJsonObject {}, context) } }.awaitAll()
         assertTrue(results.all { it.status == "ok" })
         assertEquals(1, oauth.refreshes)
+        assertEquals(1, oauth.accessChecks)
         assertEquals("Bearer synthetic-refreshed-access", mcp.lastRuntime!!.authorizationHeader)
+    }
+
+    @Test fun `rotated credentials survive failed checks and reopening without permitting unchecked calls`() = runBlocking {
+        repo.connectDingTalk {}
+        now = 4_000_000L
+        oauth.accessError = DINGTALK_SERVICE_UNAVAILABLE
+        assertEquals("PERMISSION_DENIED", repo.loadEnabledMcpTools().single().execute(buildJsonObject {}, context).code)
+        assertEquals(0, mcp.calls)
+        val reopened = DataStoreToolCatalogRepository(store, FixtureCipher, mcp, nowMillis = { now }, dingTalkOAuthClient = oauth)
+        val tool = reopened.loadEnabledMcpTools().single()
+        oauth.accessError = DINGTALK_ORG_ACCESS
+        assertEquals("PERMISSION_DENIED", tool.execute(buildJsonObject {}, context).code)
+        assertEquals(0, mcp.calls)
+        oauth.accessError = null
+        assertEquals("ok", tool.execute(buildJsonObject {}, context).status)
+        assertEquals(1, oauth.refreshes)
+        assertEquals(3, oauth.accessChecks)
+        assertEquals(listOf("synthetic-refreshed-access"), oauth.checkedTokens.distinct())
+        assertEquals("Bearer synthetic-refreshed-access", mcp.lastRuntime!!.authorizationHeader)
+        assertEquals("ok", tool.execute(buildJsonObject {}, context).status)
+        assertEquals(3, oauth.accessChecks)
+        now += 4_000_000L
+        assertEquals("ok", tool.execute(buildJsonObject {}, context).status)
+        assertEquals(listOf("synthetic-refresh", "synthetic-refreshed-token"), oauth.refreshTokens)
+    }
+
+    @Test fun `cancelled access check remains pending and resumes without another token exchange`() = runBlocking {
+        repo.connectDingTalk {}
+        now = 4_000_000L
+        oauth.accessRelease = CompletableDeferred()
+        val tool = repo.loadEnabledMcpTools().single()
+        val pending = async { tool.execute(buildJsonObject {}, context) }
+        withTimeout(5_000) { oauth.accessStarted.await() }
+        pending.cancelAndJoin()
+        assertEquals(0, mcp.calls)
+        oauth.accessRelease!!.complete(Unit)
+        assertEquals("ok", tool.execute(buildJsonObject {}, context).status)
+        assertEquals(1, oauth.refreshes)
+        assertEquals(2, oauth.accessChecks)
+    }
+
+    @Test fun `late access check cannot restore or execute a disconnected connection`() = runBlocking {
+        repo.connectDingTalk {}
+        now = 4_000_000L
+        oauth.accessRelease = CompletableDeferred()
+        val tool = repo.loadEnabledMcpTools().single()
+        val pending = async { tool.execute(buildJsonObject {}, context) }
+        withTimeout(5_000) { oauth.accessStarted.await() }
+        repo.disconnectDingTalk()
+        oauth.accessRelease!!.complete(Unit)
+        assertEquals("PERMISSION_DENIED", pending.await().code)
+        assertEquals(0, mcp.calls)
+        assertFalse(repo.loadSummary().servers.single { it.id == DINGTALK_SERVER_ID }.connected)
     }
 
     @Test fun `disconnect during refresh cannot restore or execute the old connection`() = runBlocking {
@@ -219,15 +288,29 @@ class DingTalkToolCatalogTest {
 
     private class FakeOAuth : DingTalkOAuthClient() {
         var refreshes = 0
+        val refreshTokens = mutableListOf<String>()
+        var accessChecks = 0
+        val checkedTokens = mutableListOf<String>()
+        var accessError: String? = null
+        val accessStarted = CompletableDeferred<Unit>()
+        var accessRelease: CompletableDeferred<Unit>? = null
         var started = CompletableDeferred<Unit>()
         var release: CompletableDeferred<Unit>? = null
         override suspend fun authorize(openAuthorization: suspend (String) -> Unit): DingTalkTokens =
             DingTalkTokens("fixture-client", "synthetic-access", "synthetic-refresh", 3600, "fixture-subject")
         override suspend fun refresh(clientId: String, refreshToken: String, identity: String?): DingTalkTokens {
             refreshes++
+            refreshTokens.add(refreshToken)
             started.complete(Unit)
             release?.await()
             return DingTalkTokens(clientId, "synthetic-refreshed-access", "synthetic-refreshed-token", 3600, identity)
+        }
+        override suspend fun checkAccess(token: String) {
+            accessChecks++
+            checkedTokens.add(token)
+            accessStarted.complete(Unit)
+            accessRelease?.await()
+            accessError?.let { throw McpAuthenticationException(it) }
         }
     }
 

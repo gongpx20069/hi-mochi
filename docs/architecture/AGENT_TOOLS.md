@@ -853,6 +853,10 @@ official endpoints in `DingTalkMcp.kt` and honest Mochi client identification.
 Refresh is serialized across both groups and rejects conflicting returned
 account identities. Omitted refresh tokens preserve the existing token, as in
 OAuth rotation semantics; optional identity metadata is not required for login.
+Refreshed credentials are saved before checking access, with a durable pending
+flag that blocks MCP execution until verification succeeds. Failed or cancelled
+checks retain rotated tokens; the next invocation retries only the access check
+while the token is fresh, including after process restart.
 No token or account identity enters summaries, model prompts or Provider shares.
 Manual setup/import rejects DingTalk gateway URLs. Existing marketplace records
 are disabled and hidden, but their encrypted credentials survive until a
@@ -869,6 +873,8 @@ Access checks map official organization/account/channel/security denial fields
 to safe actionable messages. Missing or unsuccessful verification responses
 are reported as unverifiable, not incorrectly labeled as disabled organization
 access. Provider error bodies never reach the failure dialog or card.
+HTTP 429 and server failures report throttling or temporary service unavailability,
+not expired authorization; other HTTP failures do not imply an organization denial.
 
 The document candidate set follows the public
 [DingTalk document integration reference](https://github.com/aliramw/dingtalk-docs):
@@ -877,7 +883,9 @@ The document candidate set follows the public
 `insert_document_block`, `update_document_block`, and `delete_document_block`.
 Only discovered candidates enter the catalog; an empty intersection fails setup.
 All candidates except block deletion default on. The first five are the only
-read-only child Tools. `create_file`, chat, permissions and other unknown names
+read-only child Tools. Reconnection preserves existing per-tool switches by exact
+name; defaults apply only to newly discovered Tools.
+`create_file`, chat, permissions and other unknown names
 are excluded. Aliases use `dingtalk_docs_`; argument schemas remain provider-owned.
 Markdown body operations cover ALIDOC, not spreadsheet/PPT/PDF content. Reading
 may require download permission and can be unavailable across organizations.
