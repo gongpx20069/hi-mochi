@@ -132,6 +132,13 @@ separate acceptance work. The workflow and its emulator setup are in
 
 For a narrow iteration, run the smallest affected Gradle test or compile task
 before returning to the full gates.
+Channel regressions use `:app:testDebugUnitTest --tests "*core.channels.*"
+--tests "*LocalFirstQueueTest" --tests "*MochiDatabaseMigrationTest"
+--tests "*AgentOrchestratorTest" --tests "*AgentTaskRuntimeTest"
+--tests "*CompactSurfacesUiTest"`. Also run memory/journal and Home ViewModel
+regressions when changing shared-history projection. Official-account and
+Android background acceptance remain separate from these deterministic fixtures;
+see [Channels](architecture/CHANNELS.md).
 Verify that new cases appear in the runner's JUnit XML reports: Kotlin local
 functions annotated `@Test` are not discovered as class-level tests.
 

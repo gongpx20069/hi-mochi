@@ -73,6 +73,30 @@ class CompactSurfacesUiTest {
     @Before fun english() { Locale.setDefault(Locale.ENGLISH) }
     @After fun restore() { Locale.setDefault(locale) }
 
+    @Test fun `connection named Local is not translated into a source classification`() {
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        compose.setContent { MochiTheme {
+            ConversationTaskRow(ConversationTaskChip("remote", "Local", "QUEUED", "NONE", ""), {})
+        } }
+        compose.onNodeWithText("Local").assertIsDisplayed()
+        compose.onNodeWithText("本机").assertDoesNotExist()
+    }
+
+    @Test fun `queued mode keeps composer enabled while another task runs and shows source tag`() {
+        state.value = state.value.copy(
+            queueEnabled = true, isSending = true,
+            messages = listOf(ConversationMessage("channel-message", ConversationRole.USER, "External request",
+                java.time.Instant.EPOCH, sourceName = "Custom name", sourcePlatform = "FEISHU",
+                sourceConnectionId = "connection-a", taskId = "task-a")),
+        )
+        renderConversation()
+        compose.onNodeWithText("Feishu · Custom name").assertIsDisplayed()
+        compose.onNodeWithTag("conversation-input").assertIsEnabled().performTextInput("Local priority")
+        compose.onNodeWithContentDescription("Send").performClick()
+        assertEquals(listOf("Local priority"), sent)
+        assertEquals(0, cancelled)
+    }
+
     @Test fun `assistant bubbles render Markdown while user text stays literal`() {
         state.value = state.value.copy(messages = listOf(
             ConversationMessage("user", ConversationRole.USER, "**Literal user**", java.time.Instant.EPOCH),
@@ -441,7 +465,7 @@ class CompactSurfacesUiTest {
         captureFixture("mochi-header", "navigation-header-large-text.png")
     }
 
-    @Test fun `icon navigation retains labels selected state and all four destinations`() {
+    @Test fun `icon navigation retains labels selected state and all five destinations`() {
         val surface = mutableStateOf<MochiSurface>(MochiSurface.Conversation)
         val destinations = mutableListOf<MochiNavigationIntent>()
         var opened = 0
@@ -449,7 +473,7 @@ class CompactSurfacesUiTest {
             NavigationBar(surface.value, { destinations += it }, { opened++ }, Modifier.testTag("bottom-navigation"))
         } }
         compose.onNodeWithText("Mochi").assertIsSelected().performClick()
-        listOf("Mochi", "Planner", "Skills", "Tools").forEach {
+        listOf("Mochi", "Planner", "Skills", "Tools", "Channels").forEach {
             val tab = compose.onNodeWithText(it).assertIsDisplayed()
             val bounds = tab.getUnclippedBoundsInRoot()
             assertTrue(bounds.width >= 48.dp && bounds.height >= 48.dp)
@@ -457,8 +481,10 @@ class CompactSurfacesUiTest {
             if (it != "Mochi") tab.performClick()
         }
         assertEquals(1, opened)
-        assertEquals(listOf(MochiNavigationIntent.ShowToday, MochiNavigationIntent.ShowSkills, MochiNavigationIntent.ShowTools), destinations)
-        listOf(MochiSurface.Today to "Planner", MochiSurface.Skills to "Skills", MochiSurface.Tools to "Tools").forEach { (target, label) ->
+        assertEquals(listOf(MochiNavigationIntent.ShowToday, MochiNavigationIntent.ShowSkills,
+            MochiNavigationIntent.ShowTools, MochiNavigationIntent.ShowChannels), destinations)
+        listOf(MochiSurface.Today to "Planner", MochiSurface.Skills to "Skills", MochiSurface.Tools to "Tools",
+            MochiSurface.Channels to "Channels").forEach { (target, label) ->
             compose.runOnIdle { surface.value = target }
             compose.onNodeWithText(label).assertIsSelected()
         }

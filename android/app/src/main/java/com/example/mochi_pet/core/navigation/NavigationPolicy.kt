@@ -401,6 +401,7 @@ private fun MochiSurface.toDirective(): UiDirective = when (this) {
     MochiSurface.Settings -> UiDirective("settings")
     MochiSurface.Skills -> UiDirective("skills")
     MochiSurface.Tools -> UiDirective("tools")
+    MochiSurface.Channels -> UiDirective("channels")
     MochiSurface.Today -> UiDirective("today")
     is MochiSurface.CalendarMonth -> UiDirective("calendar_month", month = month)
     is MochiSurface.CalendarDay -> UiDirective("calendar_day", date = date)

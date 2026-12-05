@@ -110,19 +110,21 @@ or verification in earlier phases.
 Deferred reliability, scenario-template and memory/backup
 ideas are recorded in [`BRAINSTORM.md`](BRAINSTORM.md), not promised as shipped.
 
-## Proposed message channels - design only
+## Message channels
 
-See the [channel design](BRAINSTORM.md#message-channels-proposal) for scope,
-ownership, UI and acceptance conditions. No item below is implemented.
+See the [Channels contract](architecture/CHANNELS.md) for implemented scope,
+ownership, UI and explicit availability limits.
 
 - [ ] Validate official Feishu, DingTalk and WeChat owner-only messaging and
   multiple independent connections per platform on Android.
-- [ ] Add user-named connection management in a fifth Channels destination.
-- [ ] Persist accepted requests in shared Main Agent history and render
+- [x] Add official Feishu WebSocket, DingTalk Stream and WeChat iLink adapters
+  with owner filtering, encrypted credentials and independent connection state.
+- [x] Add user-named connection management in a fifth Channels destination.
+- [x] Persist accepted requests in shared Main Agent history and render
   source-tagged messages/results in Mochi Chat.
-- [ ] Introduce one interactive queue with local priority, safe same-process
+- [x] Introduce one interactive queue with local priority, safe same-process
   pause/resume and resource/permission revalidation.
-- [ ] Establish deduplicated admission, independent result delivery and honest
+- [x] Establish deduplicated admission, independent result delivery and honest
   interruption/unknown-outcome reporting without replaying side effects.
 - [ ] Complete the design's real-account, multi-connection, accessibility and
   Android lifecycle acceptance gates before advertising channel support.

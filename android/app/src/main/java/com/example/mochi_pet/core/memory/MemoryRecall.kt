@@ -46,6 +46,11 @@ data class RecallRecord(
     val status: String? = null,
     val textOffset: Int = 0,
     val truncated: Boolean = false,
+    val taskId: String? = null,
+    val sourceConnectionId: String? = null,
+    val sourceName: String? = null,
+    val sourcePlatform: String? = null,
+    val sourceProvenance: String? = null,
 )
 
 @Serializable
@@ -198,8 +203,17 @@ class RoomMemoryRecallStore(
     private fun AgentMemoryEntity.record() = RecallRecord(
         ref = "conversation:$id", source = "conversations", text = content,
         timestamp = Instant.ofEpochMilli(createdAtEpochMillis).toString(), role = role, turnId = turnId,
-        origin = if (sourceRunId == null) "saved_conversation" else "scheduled_task_copy",
+        origin = when {
+            sourceRunId != null -> "scheduled_task_copy"
+            sourceConnectionId != null -> "channel_conversation"
+            else -> "saved_conversation"
+        },
         sourceRunId = sourceRunId,
+        taskId = taskId,
+        sourceConnectionId = sourceConnectionId,
+        sourceName = sourceName,
+        sourcePlatform = sourcePlatform,
+        sourceProvenance = sourceProvenance,
     )
 
     private fun DailyJournalEntity.record(): RecallRecord {

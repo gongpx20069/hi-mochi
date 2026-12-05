@@ -50,7 +50,7 @@ internal fun ToolSettingsRow(
     }
 }
 
-internal enum class ToolGlyph { APPS, PLAYER, ASSIST, RETURN, CHEVRON, CLOSE, SEARCH, WEBSITES, SEND, STOP, SPEAKER, MUTED, MOCHI, CALENDAR, SKILLS, TOOLS, TASKS, SETTINGS, CHECK, HELP, LOCK }
+internal enum class ToolGlyph { APPS, PLAYER, ASSIST, RETURN, CHEVRON, CLOSE, SEARCH, WEBSITES, SEND, STOP, SPEAKER, MUTED, MOCHI, CALENDAR, SKILLS, TOOLS, CHANNELS, TASKS, SETTINGS, CHECK, HELP, LOCK }
 
 @Composable
 internal fun ToolGlyphIcon(glyph: ToolGlyph, modifier: Modifier = Modifier, color: Color = LocalContentColor.current) {
@@ -59,6 +59,11 @@ internal fun ToolGlyphIcon(glyph: ToolGlyph, modifier: Modifier = Modifier, colo
             val stroke = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
             val path = Path()
             when (glyph) {
+                ToolGlyph.CHANNELS -> {
+                    drawRoundRect(color, Offset(3f, 3f), Size(18f, 14f), CornerRadius(3f), style = stroke)
+                    path.moveTo(7f, 17f); path.lineTo(7f, 22f); path.lineTo(13f, 17f)
+                    for (x in listOf(7f, 12f, 17f)) drawCircle(color, 1f, Offset(x, 10f))
+                }
                 ToolGlyph.HELP -> {
                     drawCircle(color, 9f, Offset(12f, 12f), style = stroke)
                     path.moveTo(9f, 8f); path.cubicTo(9f, 4f, 17f, 5f, 15f, 10f)

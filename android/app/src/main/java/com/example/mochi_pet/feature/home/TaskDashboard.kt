@@ -34,7 +34,7 @@ internal data class DashboardTask(
     val attention: Boolean = status == TaskStatus.FAILED,
     val unread: Boolean = false,
 ) {
-    val active: Boolean get() = status in setOf(TaskStatus.QUEUED, TaskStatus.RUNNING, TaskStatus.STOPPING)
+    val active: Boolean get() = status in setOf(TaskStatus.QUEUED, TaskStatus.RUNNING, TaskStatus.PAUSED, TaskStatus.STOPPING)
     fun matches(filter: TaskFilter): Boolean = when (filter) {
         TaskFilter.ALL -> true
         TaskFilter.ACTIVE -> active
@@ -130,6 +130,7 @@ internal fun termuxTaskStatus(task: TermuxTaskView): TaskStatus =
 internal fun TaskStatus.label(): String = when (this) {
     TaskStatus.QUEUED -> "Queued"
     TaskStatus.RUNNING -> "Running"
+    TaskStatus.PAUSED -> "Paused"
     TaskStatus.SUCCEEDED -> "Completed"
     TaskStatus.FAILED -> "Failed"
     TaskStatus.CANCELLED -> "Cancelled"

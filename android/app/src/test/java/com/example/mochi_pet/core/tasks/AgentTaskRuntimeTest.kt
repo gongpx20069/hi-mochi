@@ -9,6 +9,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentTaskRuntimeTest {
+    @Test fun `pausing an owner includes its child without pausing another task`() {
+        val runtime = AgentTaskRuntime()
+        val remote = Job()
+        val local = Job()
+        runtime.record(event("remote", AgentDiagnosticEventType.RUN_STARTED), null, "Remote", remote)
+        runtime.record(event("child", AgentDiagnosticEventType.RUN_STARTED, "researcher"), null, "Child", remote)
+        runtime.record(event("local", AgentDiagnosticEventType.RUN_STARTED), null, "Local", local)
+        runtime.setPaused(remote, true)
+        assertEquals(2, runtime.tasks.value.count { it.status == TaskStatus.PAUSED })
+        assertEquals(TaskStatus.RUNNING, runtime.tasks.value.single { it.id == "local" }.status)
+        runtime.record(event("child", AgentDiagnosticEventType.RUN_CANCELLED), null, "Child", remote)
+        assertEquals(TaskStatus.CANCELLED, runtime.tasks.value.single { it.id == "child" }.status)
+        runtime.setPaused(remote, false)
+        assertEquals(TaskStatus.RUNNING, runtime.tasks.value.single { it.id == "remote" }.status)
+        remote.cancel()
+        local.cancel()
+    }
+
     @Test fun `stopping a child cancels its exact foreground owner but not another run`() {
         val runtime = AgentTaskRuntime()
         val owner = Job()

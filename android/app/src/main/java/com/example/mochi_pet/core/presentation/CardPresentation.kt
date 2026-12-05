@@ -681,7 +681,8 @@ private fun JsonObject.numberText(name: String): String? =
 private fun MochiSurface.isProtectedCardSurface(): Boolean =
     this == MochiSurface.Settings ||
         this == MochiSurface.Skills ||
-        this == MochiSurface.Tools
+        this == MochiSurface.Tools ||
+        this == MochiSurface.Channels
 
 private fun MochiSurface.isHomeCardSurface(): Boolean =
     this == MochiSurface.Face ||

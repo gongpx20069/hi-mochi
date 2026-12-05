@@ -87,6 +87,15 @@ cloud voice replies are a separate opt-in.
 | Azure Speech | [Create resource](https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices) · [Quick start](https://learn.microsoft.com/azure/ai-services/speech-service/get-started-speech-to-text) |
 | Android system speech | Built in; no extra API key |
 
+### Messaging channels (preview)
+
+**Channels** is separate from Skills and Tools: connect multiple user-named
+Feishu, DingTalk or WeChat accounts to the same Main Agent and source-tagged Chat.
+Owner-bound private messages queue behind local requests; replies return to the
+original chat. Setup and platform prerequisites are in the
+[Channels guide](docs/architecture/CHANNELS.md). Real-account/device acceptance
+is still pending; Android reception is not an always-on service.
+
 ## Optional extensions
 
 Chat, voice, planner and browser work in the base app. Add only what you need.

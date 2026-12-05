@@ -104,6 +104,8 @@ internal fun TaskCenterDialog(
     onViewRemoteResult: (FollowedAgentLinkTask) -> Unit = {},
     onTelemetryQuery: (String?, String, Boolean, Int) -> Unit = { _, _, _, _ -> },
     onClearTelemetry: () -> Unit = {},
+    conversationTasks: List<ConversationTaskChip> = emptyList(),
+    onCancelConversationTask: (String) -> Unit = {},
 ) {
     val tasks = remember(state, agents, termux) { taskDashboard(state, agents, termux) }
     var filter by rememberSaveable { mutableStateOf(TaskFilter.ALL) }
@@ -156,7 +158,7 @@ internal fun TaskCenterDialog(
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             item(key = "overview") {
-                                TaskOverview(tasks, onSelect = { filter = it })
+                                TaskOverview(tasks, conversationTasks, onSelect = { filter = it })
                             }
                             item(key = "utilities") {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -193,14 +195,19 @@ internal fun TaskCenterDialog(
                                 item(key = "remote-followup") { DashboardPanel { Text(error) } }
                             }
                             val visible = tasks.filter { it.matches(filter) }
-                            if (visible.isEmpty()) item(key = "empty") {
+                            val visibleConversations = conversationTasks.filter { it.matches(filter) }
+                            items(visibleConversations, key = { "queue:${it.id}" }) { task ->
+                                ConversationTaskRow(task, onCancelConversationTask)
+                            }
+                            if (visible.isEmpty() && visibleConversations.isEmpty()) item(key = "empty") {
                                 DashboardPanel {
-                                    Text(if (tasks.isEmpty()) "Ready when you are" else "Nothing in this view",
+                                    val empty = tasks.isEmpty() && conversationTasks.isEmpty()
+                                    Text(if (empty) "Ready when you are" else "Nothing in this view",
                                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(if (tasks.isEmpty()) "Tell Mochi what to do. Your tasks will appear here."
+                                    Text(if (empty) "Tell Mochi what to do. Your tasks will appear here."
                                         else "Try another filter to see your other tasks.",
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (tasks.isEmpty()) Button(onConversation) { Text("Ask Mochi") }
+                                    if (empty) Button(onConversation) { Text("Ask Mochi") }
                                     else TextButton({ filter = TaskFilter.ALL }) { Text("All tasks") }
                                 }
                             }
@@ -262,10 +269,18 @@ internal fun TaskCenterDialog(
     }
 }
 
+private fun ConversationTaskChip.matches(filter: TaskFilter): Boolean = when (filter) {
+    TaskFilter.ALL -> true
+    TaskFilter.ACTIVE -> status in setOf("QUEUED", "PAUSING", "PAUSED", "RUNNING")
+    TaskFilter.ATTENTION -> status in setOf("FAILED", "INTERRUPTED", "EXPIRED") ||
+        delivery in setOf("UNKNOWN", "FAILED")
+    else -> false
+}
+
 @Composable
-private fun TaskOverview(tasks: List<DashboardTask>, onSelect: (TaskFilter) -> Unit) {
-    val active = tasks.count { it.active }
-    val attention = tasks.count { it.attention }
+private fun TaskOverview(tasks: List<DashboardTask>, conversations: List<ConversationTaskChip>, onSelect: (TaskFilter) -> Unit) {
+    val active = tasks.count { it.active } + conversations.count { it.matches(TaskFilter.ACTIVE) }
+    val attention = tasks.count { it.attention } + conversations.count { it.matches(TaskFilter.ATTENTION) }
     val finished = tasks.count { it.matches(TaskFilter.HISTORY) }
     Surface(shape = RoundedCornerShape(28.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f))) {
         Column(

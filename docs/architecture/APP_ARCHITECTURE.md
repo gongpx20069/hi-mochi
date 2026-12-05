@@ -85,6 +85,9 @@ run in local JVM tests.
 | `platform/journal` | quiet midnight WorkManager reconciliation, per-date workers and Provider-change cancellation |
 | `JournalViewModel` / `feature/journal` | independent opt-in settings, past-day cards and detail actions; composition slots in Settings/Planner |
 | Feature ViewModels | screen state and user events |
+| `ConversationRuntime` / `LocalFirstQueue` | Application-owned local/channel tasks, one interactive slot, cooperative pause and original-route Outbox |
+| `ChannelConnections` / `ChannelTransport` | Keystore-encrypted per-connection credentials and official owner-bound messaging adapters |
+| `ConversationTaskStore` | Room admission/deduplication, immutable source receipts, terminal fencing and restart recovery |
 
 No Composable may call the LLM, database DAO, SpeechRecognizer, TextToSpeech,
 or Android content provider directly.
@@ -274,6 +277,9 @@ Android `Context`, JSON maps, or navigation controllers through domain APIs.
   Room/DataStore repositories own execution and live state.
 - Conversation storage, memory retrieval and their settings follow
   [Memory design](MEMORY_DESIGN.md#1-current-design).
+  Channel task/history provenance, credential ownership and shared execution
+  follow [Channels](CHANNELS.md). ViewModels observe the production history
+  stream; they do not duplicate final-message persistence.
 - The Home ViewModel owns the unsent Chat draft, dictation phase and callback
   generation. Recognition only updates the draft, never the Agent/history.
   It also owns transient Chat quick-entry state. MainActivity supplies buffered
@@ -318,11 +324,12 @@ uses the exact owning Job, while scheduled cancellation uses its unique
 WorkManager name without removing the next alarm. Cancelled claimed schedules
 record the new `CANCELLED` enum value in the existing nullable text result
 column and reschedule recurrence; this adds no Room column or schema migration.
-Its dashboard excludes foreground conversation runs and their children in every
-filter/counter; their internal diagnostics and conversation cancellation remain.
-Only schedule-associated Agent runs, independent Termux tasks and AgentLink work
-are shown. Merely taking longer or moving the app offscreen does not reclassify
-a foreground conversation as independent background work.
+Its diagnostic dashboard excludes duplicate foreground run/child observations.
+Queued/active/attention conversation receipts are instead projected once from
+the shared conversation store alongside schedule-associated runs, independent
+Termux tasks and AgentLink work; they contribute to active/attention counters.
+Completed conversation text remains in Chat. Merely taking longer or moving the
+app offscreen does not reclassify a conversation as independent background work.
 Subagents retain their parent's schedule ID/Job, not another lifecycle.
 
 Task snapshots come from Room/WorkManager, the existing Termux task Tool and

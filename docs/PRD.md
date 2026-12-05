@@ -37,12 +37,25 @@ ordinary commands run in the background without switching away from Mochi.
 
 ## 3. Core experiences
 
+### Messaging channels
+
+Channels are message routes, not Skills or Tools/MCP. Feishu, DingTalk and
+personal WeChat support multiple independently configured connections with
+user-defined names. The initial scope is owner-bound private chats only.
+Local/channel requests use the same Main Agent, enabled capabilities and
+source-tagged history, but retain separate task trajectories and reply routes.
+Local requests queue ahead of channel work; a channel task can pause at a safe
+round boundary and resume in the same process after local work. New sends do not
+implicitly cancel accepted tasks. Process death is reported as interruption,
+not replayed execution. See [Channels](architecture/CHANNELS.md) for connection,
+consent, delivery and Android availability boundaries.
+
 ### 3.1 Mochi face
 
 - Full-screen animated Mochi face.
 - Listening, thinking, speaking, and emotional states.
 - Touch and gesture navigation remain available alongside voice navigation.
-- Bottom navigation has **Mochi / Planner / Skills / Tools**. Mochi contains
+- Bottom navigation has **Mochi / Planner / Skills / Tools / Channels**. Mochi contains
   **Chat / Companion** (Chinese: **对话 / 陪伴**), selected in the compact header.
   Both modes share conversation history and tasks. Returning to Mochi restores
   the last selected mode, including after the app process is killed.

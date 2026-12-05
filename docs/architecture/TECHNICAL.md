@@ -134,9 +134,12 @@ by [App architecture](APP_ARCHITECTURE.md#5-persistence), not the Agent schedule
 or conversation memory. Provider self-checks are explicit, identify partial
 speech verification honestly, and expose only bounded redacted error details.
 
-Every interaction has an immutable session ID. Starting a new interaction
-cancels the old coroutine scope. Late STT, model, tool, and TTS callbacks must
-not update state when their session ID is stale.
+Every voice interaction has an immutable session ID; starting a new voice
+interaction stops stale capture/playback callbacks. Production Agent submissions
+are application-owned queued tasks, not cancelled by another Send or a new voice
+session. Exact task Stop and Provider revocation still cancel their owning Jobs.
+Local/channel scheduling, safe pause boundaries and process-death handling follow
+[Channels](CHANNELS.md). Late STT/TTS callbacks must not update a newer voice session.
 
 Agent Browser is a Tool provider backed by one Android System WebView per
 serialized Agent turn. Foreground runs may use all five Browser Tools;

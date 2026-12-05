@@ -243,6 +243,7 @@ fun MochiApp(
         MochiHomeViewModel.factory(application, voiceRuntime, wakeRuntime)
     }
     val viewModel: MochiHomeViewModel = viewModel(factory = factory)
+    val conversationState by viewModel.conversationState.collectAsStateWithLifecycle()
     LaunchedEffect(conversationRequests) {
         conversationRequests.collect {
             viewModel.navigate(MochiNavigationIntent.ShowConversation)
@@ -374,6 +375,8 @@ fun MochiApp(
     }
     if (taskCenterState.visible) {
         TaskCenterDialog(
+            conversationTasks = conversationState.tasks,
+            onCancelConversationTask = viewModel::cancelQueuedTask,
             onViewRemoteResult = taskCenter::viewRemoteResult,
             state = taskCenterState, agents = agentTasks, termux = termuxTasks,
             onClose = taskCenter::close, onPage = taskCenter::showDiagnostics,
@@ -475,8 +478,7 @@ private fun MochiAppContent(
             ?: kotlinx.coroutines.flow.flowOf(emptySet<LocalDate>())
     }.collectAsStateWithLifecycle(emptySet())
     val plannerState by viewModel.plannerState.collectAsStateWithLifecycle()
-    val conversationState by
-        viewModel.conversationState.collectAsStateWithLifecycle()
+    val conversationState by viewModel.conversationState.collectAsStateWithLifecycle()
     val providerSettingsState by
         viewModel.providerSettingsState.collectAsStateWithLifecycle()
     val requestedSettingsPart by viewModel.requestedSettingsPart.collectAsStateWithLifecycle()
@@ -823,6 +825,7 @@ private fun MochiAppContent(
             onNavigate = viewModel::navigate,
             onSendMessage = viewModel::sendConversation,
             onCancelMessage = viewModel::cancelConversation,
+            onCancelQueuedTask = viewModel::cancelQueuedTask,
             onDraftChange = viewModel::updateConversationDraft,
             onShowHistory = viewModel::showConversationHistory,
             onStartDictation = onStartDictation,
@@ -1485,6 +1488,7 @@ private fun MochiSurface.displayName(): String =
         MochiSurface.Settings -> "Settings"
         MochiSurface.Skills -> "Skills"
         MochiSurface.Tools -> "Tools"
+        MochiSurface.Channels -> "Channels"
         MochiSurface.Today -> "Today"
         is MochiSurface.CalendarMonth ->
             month.format(uiDateFormatter("MMMM yyyy", "yyyy年M月"))
@@ -1566,6 +1570,7 @@ private fun SurfaceContent(
     onNavigate: (MochiNavigationIntent) -> Unit,
     onSendMessage: (String) -> Unit,
     onCancelMessage: () -> Unit,
+    onCancelQueuedTask: (String) -> Unit,
     onDraftChange: (String) -> Unit,
     onStartDictation: () -> Unit,
     onFinishDictation: () -> Unit,
@@ -1673,6 +1678,8 @@ private fun SurfaceContent(
                 voiceState = voiceState,
                 onSend = onSendMessage,
                 onCancel = onCancelMessage,
+                onCancelTask = onCancelQueuedTask,
+                onSource = { onNavigate(MochiNavigationIntent.ShowChannels) },
                 onDraftChange = onDraftChange,
                 onStartDictation = onStartDictation,
                 onFinishDictation = onFinishDictation,
@@ -1730,6 +1737,7 @@ private fun SurfaceContent(
                 onCheckUpdates = onCheckSkillUpdates,
                 onApplyUpdate = onApplySkillUpdate,
             )
+            MochiSurface.Channels -> ChannelsScreen()
             MochiSurface.Tools -> ToolsSurface(
                 onOpenJournalSettings = openJournalSettings,
                 state = toolsState,
@@ -4581,6 +4589,8 @@ internal fun ConversationSurface(
     onOpenSpeechSettings: () -> Unit,
     onCardAction: (CardPresentation, CardAction) -> Unit,
     onRemoteTask: (com.example.mochi_pet.core.agentlink.FollowedAgentLinkTask) -> Unit,
+    onCancelTask: (String) -> Unit = {},
+    onSource: (String) -> Unit = {},
 ) {
     val input = state.draft
     val dictating = state.dictation != DictationPhase.IDLE
@@ -4592,7 +4602,8 @@ internal fun ConversationSurface(
             override val longPressTimeoutMillis = Long.MAX_VALUE
         }
     }
-    val canSend = providerReady && input.isNotBlank() && !state.isSending && !dictating
+    val canCompose = state.queueEnabled || !state.isSending
+    val canSend = providerReady && input.isNotBlank() && canCompose && !dictating
     val send = {
         if (canSend) {
             onShowHistory()
@@ -4643,7 +4654,11 @@ internal fun ConversationSurface(
                         ConversationBubble(
                             message = message,
                             onCardAction = onCardAction,
+                            onSource = onSource,
                         )
+                    }
+                    items(state.tasks, key = { "conversation-task:${it.id}" }) { task ->
+                        ConversationTaskRow(task, onCancelTask)
                     }
                     items(state.remoteTasks, key = { "remote:${it.key}" }) { task ->
                         Surface(
@@ -4732,14 +4747,14 @@ internal fun ConversationSurface(
                         Box(
                             Modifier.weight(1f).testTag("dictation-input")
                                 .holdToDictate(
-                                    enabled = !state.isSending,
+                                    enabled = canCompose,
                                     onStart = { keyboard?.hide(); onStartDictation() },
                                     onFinish = onFinishDictation,
                                     onCancel = onCancelDictation,
                                 )
                                 .semantics {
                                     customActions = when (state.dictation) {
-                                        DictationPhase.IDLE -> if (!state.isSending) {
+                                        DictationPhase.IDLE -> if (canCompose) {
                                             listOf(CustomAccessibilityAction(localizeUiText("Start dictation")) { onStartDictation(); true })
                                         } else emptyList()
                                         DictationPhase.RECORDING -> listOf(
@@ -4759,7 +4774,7 @@ internal fun ConversationSurface(
                                     value = input,
                                     onValueChange = onDraftChange,
                                     modifier = Modifier.fillMaxWidth().testTag("conversation-input"),
-                                    enabled = !state.isSending && !voiceState.isListening && !dictating,
+                                    enabled = canCompose && !voiceState.isListening && !dictating,
                                     singleLine = true,
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
                                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -4787,21 +4802,21 @@ internal fun ConversationSurface(
                             }
                         }
                         val sendLabel = localizeUiText(when {
-                            state.isSending -> "Cancel"
+                            state.isSending && !state.queueEnabled -> "Cancel"
                             dictating -> "Cancel dictation"
                             else -> "Send"
                         })
                         FilledIconButton(
                             onClick = when {
-                                state.isSending -> onCancel
+                                state.isSending && !state.queueEnabled -> onCancel
                                 dictating -> onCancelDictation
                                 else -> send
                             },
-                            enabled = state.isSending || dictating || canSend,
+                            enabled = (state.isSending && !state.queueEnabled) || dictating || canSend,
                             modifier = Modifier.size(48.dp).semantics { contentDescription = sendLabel },
                         ) {
                             ToolGlyphIcon(when {
-                                state.isSending -> ToolGlyph.STOP
+                                state.isSending && !state.queueEnabled -> ToolGlyph.STOP
                                 dictating -> ToolGlyph.CLOSE
                                 else -> ToolGlyph.SEND
                             }, Modifier.size(20.dp))
@@ -4856,6 +4871,7 @@ private fun ConversationEmptyState() {
 private fun ConversationBubble(
     message: ConversationMessage,
     onCardAction: (CardPresentation, CardAction) -> Unit,
+    onSource: (String) -> Unit = {},
 ) {
     val isUser = message.role == ConversationRole.USER
     Row(
@@ -4913,6 +4929,27 @@ private fun ConversationBubble(
                     ),
                     style = MaterialTheme.typography.labelSmall,
                 )
+            }
+            if (message.taskId != null || message.sourceConnectionId != null) {
+                Surface(
+                    modifier = Modifier.padding(bottom = 4.dp).then(
+                        message.sourceConnectionId?.let { id -> Modifier.clickable { onSource(id) } } ?: Modifier,
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        ToolGlyphIcon(ToolGlyph.CHANNELS, Modifier.size(12.dp))
+                        MaterialText(
+                            text = if (message.sourceConnectionId == null) localizeUiText("Local")
+                                else "${channelPlatformLabel(message.sourcePlatform.orEmpty())} · ${message.sourceName.orEmpty()}",
+                            style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
             val card = message.card
             if (isUser || card == null) {
@@ -5932,6 +5969,13 @@ internal fun NavigationBar(
                 glyph = ToolGlyph.TOOLS,
                 selected = surface == MochiSurface.Tools,
                 onClick = { onNavigate(MochiNavigationIntent.ShowTools) },
+                modifier = Modifier.weight(1f),
+            )
+            MochiNavigationItem(
+                label = "Channels",
+                glyph = ToolGlyph.CHANNELS,
+                selected = surface == MochiSurface.Channels,
+                onClick = { onNavigate(MochiNavigationIntent.ShowChannels) },
                 modifier = Modifier.weight(1f),
             )
         }

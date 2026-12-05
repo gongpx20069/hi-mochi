@@ -51,6 +51,7 @@ data class AgentRunRequest(
     val recalledMemories: List<String> = emptyList(),
     val availableSkills: List<AgentSkillMetadata> = emptyList(),
     val contextSnapshot: ContextSnapshot? = null,
+    val resumedHistory: suspend () -> List<OpenAiChatMessage> = { emptyList() },
 )
 
 data class AgentReply(
@@ -367,6 +368,8 @@ class AgentOrchestrator(
             var pendingRelayImage: ModelImageAttachment? = null
             var modelImageConsumed = false
             while (true) {
+                kotlinx.coroutines.currentCoroutineContext()[AgentExecutionCheckpoint]?.awaitTurn?.invoke()
+                request.resumedHistory().forEach(runContext::append)
                 pipelineObserver.onStage(
                     if (toolRounds == 0) {
                         AgentPipelineStage.THINKING
@@ -453,6 +456,7 @@ class AgentOrchestrator(
                 toolRounds += 1
                 runContext.append(assistantMessage.copy(role = "assistant"))
                 for (toolCall in requestedToolCalls) {
+                    kotlinx.coroutines.currentCoroutineContext()[AgentExecutionCheckpoint]?.authorize?.invoke()
                     if (
                         toolCall.id.isBlank() ||
                         toolCall.function.name.isBlank()

@@ -19,8 +19,9 @@ cancel Agent work. A result notification does not retain execution protection.
 | Settings | BYOK, voice, permissions, backup, and tools |
 | Skills | Bottom-navigation destination for built-ins and skills.sh |
 | Tools | Provider connections and individual Tool controls |
+| Channels | User-named messaging connections and their task/delivery status |
 
-Bottom navigation is **Mochi / Planner / Skills / Tools**. The Mochi header
+Bottom navigation is **Mochi / Planner / Skills / Tools / Channels**. The Mochi header
 uses a **Browse** shortcut in both Chat and Companion, opening the existing
 secure website/search dialog without changing modes or clearing the draft.
 It is absent in Companion full screen and on other destinations; Tools retains
@@ -28,7 +29,7 @@ its Websites and logins entry. Closing the dialog returns to its originating
 surface and still ends manual browsing. Chat instructions do not gain a new
 browser-opening action.
 Bottom destinations pair short labels with consistent outline icons: Mochi face,
-calendar, puzzle and toolbox. Their 18 dp glyphs, small labels and restrained
+calendar, puzzle, toolbox and message bubble. Their 18 dp glyphs, small labels and restrained
 selection weight keep the bar compact; minimum 48 dp touch targets remain.
 Browse, Tasks and Settings share the same 18 dp outline-icon-over-label treatment.
 Settings uses a checkmark and Done while that page is open. Header actions retain
@@ -42,6 +43,24 @@ Companion opens its usual home view. First installation defaults to Companion.
 
 Mochi remains visible as a compact companion where space permits, but planner
 content takes priority when the selected surface requires reading or editing.
+
+### Channels
+
+Channels lists independently enabled Feishu, DingTalk and WeChat connections.
+Users choose every connection name; no work/personal grouping is imposed.
+Add/Edit provides platform credentials and explicit owner binding, or WeChat
+QR login, plus consent to shared history and enabled capabilities. Secrets stay
+out of saved UI state. Receive can be paused independently; removal confirms
+unfinished-task cancellation and credential deletion while retaining history.
+Transport phase and actionable failure text are visible per connection.
+
+All accepted requests and final replies appear in Chat. Channel messages carry
+a small platform/name tag that opens Channels. Task cards show queue, pause,
+failure and delivery state, with exact-task Stop; Channels additionally offers
+reply retry only for confirmed pre-send failure, never an uncertain send.
+Remote tasks do not speak replies or navigate the local UI. The page explains
+that Mochi must remain online and Android can interrupt background connections.
+See [Channels](architecture/CHANNELS.md) for the scheduling and delivery contract.
 
 ### App updates
 
@@ -115,7 +134,9 @@ cancellation, navigation or backgrounding. A new permission grant requires
 another hold. Accessibility actions expose start, finish and cancel.
 The muted empty hint is **点击输入，长按说话**; active hints are
 **松开转文字，移出取消** and **正在识别…**. Recording has a subtle accent outline.
-The single adjacent icon sends, cancels recognition, or cancels active Agent work.
+The adjacent icon sends or cancels recognition. In queued conversation mode,
+the composer remains available while a task runs; Stop is attached to the
+individual task card instead of replacing Send. Hold-to-dictate remains available.
 Icon actions retain localized accessibility labels and at least 48 dp touch
 targets. Keyboard Send uses the same explicit submission path.
 Restored history and Scheduled Agent
@@ -431,7 +452,7 @@ its update check remains a secondary action alongside the tabs, wrapping below
 when space or font scale requires it. Navigation, ordering
 and enablement behavior are unchanged. The shared top bar, pipeline status,
 conversation empty state and Settings header use restrained spacing and
-typography. Bottom navigation uses the four destinations above and selected-state
+typography. Bottom navigation uses the five destinations above and selected-state
 semantics, with a muted accent fill and at least 48 dp touch targets.
 Every main destination keeps the same compact Mochi wordmark in the global
 header. Chat/Companion selection sits below that header in a compact, thinly
