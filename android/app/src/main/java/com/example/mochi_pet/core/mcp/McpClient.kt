@@ -36,6 +36,7 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Response
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 
 @Serializable
@@ -313,10 +314,17 @@ open class McpStreamableHttpClient(
             payload: JsonObject,
             notification: Boolean,
         ): McpHttpResponse {
+            val body = payload.toString().toRequestBody(JSON_MEDIA_TYPE)
             val request = Request.Builder()
                 .url(endpoint)
                 .post(
-                    payload.toString().toRequestBody(JSON_MEDIA_TYPE),
+                    // Disabling connection retries alone does not block HTTP 503 follow-ups.
+                    if (dingTalk) object : RequestBody() {
+                        override fun contentType() = body.contentType()
+                        override fun contentLength() = body.contentLength()
+                        override fun writeTo(sink: okio.BufferedSink) = body.writeTo(sink)
+                        override fun isOneShot() = true
+                    } else body,
                 )
                 .header(
                     "Accept",

@@ -864,7 +864,9 @@ successful new sign-in/discovery replaces them or the user disconnects.
 Disconnect deletes local credentials and tools, not DingTalk-side consent.
 
 Authorization and MCP use bounded cancellable HTTP without redirects or
-automatic retries. Tokens are redacted from parsed MCP schemas/results/errors;
+automatic connection retries. DingTalk MCP POST bodies are one-shot, preventing
+OkHttp follow-ups such as `503 Retry-After: 0` from replaying document writes or
+personal sends. Tokens are redacted from parsed MCP schemas/results/errors;
 malformed responses and authorization errors do not retain raw bodies/causes.
 Connection and registry revisions reject late discovery and captured Tools
 after switches, reconnect or disconnect. A late refresh cannot restore a
@@ -909,7 +911,13 @@ and message, or confirmation of both before sending; a direct spoken user
 confirmation is valid. Drafting/summarizing, retrieved messages and enabling a
 Tool are not authorization. Changes to audience or content require renewed
 authorization. This is a Skill policy, not a native per-send approval dialog.
-Unknown send outcomes are reported without automatic resubmission.
+After every send, the Skill inspects the result and verifies through available
+enabled history/status Tools, distinguishing submission, history, delivery and
+read receipts. Only authoritative confirmation that nothing was sent permits
+retrying the unchanged authorized message; persistent failures stop the retry.
+Timeouts, HTTP 503 and absence from partial/delayed history are not that proof.
+Unknown outcomes require explaining the duplicate risk and explicit user
+confirmation before retrying. This is Agent-level recovery, never HTTP replay.
 
 ### Feishu user authorization
 

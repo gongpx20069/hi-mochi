@@ -868,7 +868,11 @@ required capabilities are checked. Document candidates except block deletion
 default on; chat Tools and both Skills are separately opt-in. Sending requires
 explicit user instructions or confirmation of destination/content, including
 spoken confirmation. Setup discloses ordinary-history/text-only scope and no
-encrypted messages or background subscriptions. Tokens are encrypted and never
+encrypted messages or background subscriptions. After sending, the Chat Skill
+verifies the result using available enabled Tools and reports only supported
+status. It may retry unchanged content only when non-send is confirmed; unknown
+outcomes require explaining duplicate risk and asking the user before retrying.
+Tokens are encrypted and never
 shared. Old marketplace credentials are retained but inactive until successful
 new sign-in or explicit disconnect; the dialog explains replacement.
 Disconnect removes local credentials, not DingTalk-side consent.

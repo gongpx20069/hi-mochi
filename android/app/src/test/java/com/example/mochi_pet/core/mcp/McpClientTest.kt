@@ -24,6 +24,34 @@ import kotlinx.coroutines.TimeoutCancellationException
 import org.junit.Test
 
 class McpClientTest {
+    @Test fun `DingTalk writes are not replayed after HTTP 503 with immediate retry advice`() = runBlocking {
+        for (tool in listOf("dingtalk_chat_send_personal_message", "dingtalk_docs_create_document",
+            "dingtalk_docs_update_document")) {
+            MockWebServer().use { http ->
+                val client = McpStreamableHttpClient(OkHttpClient.Builder().addInterceptor { chain ->
+                    chain.proceed(chain.request().newBuilder().url(http.url("/mcp")).build())
+                }.build())
+                val server = McpServerRuntime(DINGTALK_SERVER_ID, "DingTalk", DINGTALK_MCP_ORIGIN, "fixture")
+                http.enqueue(MockResponse().setBody("""{"jsonrpc":"2.0","id":1,"result":{}}"""))
+                http.enqueue(MockResponse().setResponseCode(202))
+                http.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "0"))
+                http.enqueue(MockResponse().setBody("""{"jsonrpc":"2.0","id":2,"result":{"content":[]}}"""))
+                val error = assertThrows(McpException::class.java) {
+                    runBlocking { client.callTool(server, tool, buildJsonObject {}) }
+                }
+                assertEquals("MCP request failed with HTTP 503", error.message)
+                assertEquals(3, http.requestCount)
+                val payloads = List(3) {
+                    Json.parseToJsonElement(http.takeRequest(1, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
+                }
+                assertEquals(listOf("initialize", "notifications/initialized", "tools/call"),
+                    payloads.map { it["method"]!!.jsonPrimitive.content })
+                assertEquals(tool.removePrefix(DingTalkService.forTool(tool)!!.toolPrefix),
+                    payloads.last()["params"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+            }
+        }
+    }
+
     @Test fun `unified DingTalk catalog routes original names and excludes unrelated capabilities`() = runBlocking {
         val calls = mutableListOf<Pair<String, String>>()
         val client = McpStreamableHttpClient(OkHttpClient.Builder().addInterceptor { chain ->
