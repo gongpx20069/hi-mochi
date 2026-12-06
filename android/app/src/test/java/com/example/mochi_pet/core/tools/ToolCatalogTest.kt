@@ -255,6 +255,38 @@ class ToolCatalogTest {
         assertTrue(catalog.loadEnabledExtensionTools().isEmpty())
     }
 
+    @Test fun `HA requires explicit enablement and revokes stale registries without background access`() = runBlocking {
+        val extension = RecordingExtensionClient(TrustedExtension.HOMEASSISTANT)
+        val catalog = DataStoreToolCatalogRepository(dataStore, PlaintextCipher, client, homeAssistantClient = extension)
+        assertTrue(catalog.loadEnabledExtensionTools().isEmpty())
+        assertFalse(catalog.loadSummary().homeAssistant.enabled)
+        catalog.setHomeAssistantEnabled(true)
+        val tools = catalog.loadEnabledExtensionTools()
+        assertEquals(setOf("ha_fixture_read", "ha_fixture_control"), tools.map { it.name }.toSet())
+        backgroundScopes.forEach { assertTrue(catalog.loadEnabledExtensionTools(it).isEmpty()) }
+        catalog.setHomeAssistantToolEnabled("ha_fixture_control", false)
+        assertEquals("PERMISSION_DENIED", tools.last().execute(JsonObject(emptyMap()), termuxContext).code)
+        assertTrue(extension.executions.isEmpty())
+        assertEquals(setOf("ha_fixture_read"), catalog.availableToolNames(tools.map { it.name }.toSet()))
+        catalog.setHomeAssistantEnabled(false)
+        catalog.setHomeAssistantEnabled(true)
+        assertEquals("PERMISSION_DENIED", tools.first().execute(JsonObject(emptyMap()), termuxContext).code)
+        catalog.disconnectHomeAssistant()
+        assertTrue(catalog.loadEnabledExtensionTools().isEmpty())
+    }
+
+    @Test fun `HA revocation cancels a dispatched request`() = runBlocking {
+        val extension = RecordingExtensionClient(TrustedExtension.HOMEASSISTANT).apply { waitForCancellation = true }
+        val catalog = DataStoreToolCatalogRepository(dataStore, PlaintextCipher, client, homeAssistantClient = extension)
+        catalog.setHomeAssistantEnabled(true)
+        val tool = catalog.loadEnabledExtensionTools().first()
+        val result = async { tool.execute(JsonObject(emptyMap()), termuxContext) }
+        withTimeout(5_000) { extension.started.await() }
+        catalog.setHomeAssistantEnabled(false)
+        assertEquals("PERMISSION_DENIED", withTimeout(5_000) { result.await() }.code)
+        assertTrue(extension.cancelled)
+    }
+
     @Test
     fun `WebDAV revocation cancels an already dispatched call`() = runBlocking {
         val extension = RecordingExtensionClient(TrustedExtension.WEBDAV).apply { waitForCancellation = true }
@@ -432,8 +464,9 @@ class ToolCatalogTest {
             TrustedExtension.TERMUX -> listOf("termux_exec", "termux_task")
             TrustedExtension.MIJIA -> listOf("mijia_list_devices")
             TrustedExtension.WEBDAV -> listOf("webdav_list", "webdav_read", "webdav_write", "webdav_manage", "webdav_transfer")
+            TrustedExtension.HOMEASSISTANT -> listOf("ha_fixture_read", "ha_fixture_control")
         }.map {
-            ExtensionToolDefinition(it, "", """{"type":"object","x-webdav-connection":"one"}""", "sensitive",
+            ExtensionToolDefinition(it, "", """{"type":"object","x-webdav-connection":"one","x-ha-revision":"one"}""", "sensitive",
                 identity != TrustedExtension.WEBDAV || it in setOf("webdav_list", "webdav_read"))
         }
 

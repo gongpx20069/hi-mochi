@@ -22,7 +22,8 @@ android/
 ├── extension-ui/        shared Mochi theme, cards, and setup shell
 ├── extensions/mijia/    optional universal Mi Home extension APK
 ├── extensions/termux/   optional universal Termux extension APK
-└── extensions/webdav/   optional universal WebDAV Files extension APK
+├── extensions/webdav/   optional universal WebDAV Files extension APK
+└── extensions/homeassistant/ optional universal Home Assistant MCP client APK
 ```
 
 ## Prerequisites
@@ -38,7 +39,7 @@ and serialization 1.13.0 across the host and extensions. The root buildscript
 pins KGP because AGP's default compiler is older; do not reapply
 `org.jetbrains.kotlin.android` in modules. The serialization runtime requires
 a compatible Kotlin compiler.
-The host and all three extensions compile against and target Android 17 (API 37);
+The host and all four extensions compile against and target Android 17 (API 37);
 the shared libraries also compile against API 37. Android 8.0 (API 26) remains
 the minimum supported version. Keep Lint warnings fatal, including target-SDK
 checks; do not suppress `OldTargetApi` to pass CI.
@@ -90,7 +91,7 @@ Set-Location android
 `verifyNative` checks architecture rules, formatting, Android Lint, JVM tests,
 the debug APK, and extension contract/provider tests. `verifyRelease` runs the
 release checks and assembles the five base APKs plus the universal signed Mi
-Home, Termux and WebDAV extension APKs. `verifyNative` also runs `verifyTermuxRunner`
+Home, Termux, WebDAV and Home Assistant extension APKs. `verifyNative` also runs `verifyTermuxRunner`
 on Linux: Python standard-library acceptance tests exercise the exact bundled
 Bash supervisor, deadlines, output caps, exit status and process-group stop.
 That Linux-only task is skipped on Windows; CI must pass it before delivery.
@@ -860,7 +861,7 @@ The build script calculates the next remote version and embeds it in five
 signed base APKs: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`, and `universal`,
 plus one signed universal `Mochi-Mijia-Extension` APK. It writes them to one
 versioned directory together with `Mochi-Termux-Extension` and
-`Mochi-WebDAV-Extension`. All three extension APKs
+`Mochi-WebDAV-Extension` and `Mochi-HomeAssistant-Extension`. All four extension APKs
 must match the base application's signing certificate and version. It writes a
 release metadata file and shared SHA-256 manifest. Use
 the exact directory printed by that script in the publish command. Local builds

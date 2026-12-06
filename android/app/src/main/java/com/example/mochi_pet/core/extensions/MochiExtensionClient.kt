@@ -80,6 +80,10 @@ enum class TrustedExtension(
         MochiExtensionProtocol.WEBDAV_EXTENSION_ID, MochiExtensionProtocol.WEBDAV_PACKAGE,
         MochiExtensionProtocol.WEBDAV_SERVICE, MochiExtensionProtocol.WEBDAV_CONFIGURATION_ACTIVITY,
     ),
+    HOMEASSISTANT(
+        MochiExtensionProtocol.HOMEASSISTANT_EXTENSION_ID, MochiExtensionProtocol.HOMEASSISTANT_PACKAGE,
+        MochiExtensionProtocol.HOMEASSISTANT_SERVICE, MochiExtensionProtocol.HOMEASSISTANT_CONFIGURATION_ACTIVITY,
+    ),
 }
 
 data class OpenedExtensionAttachment(

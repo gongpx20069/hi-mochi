@@ -141,6 +141,9 @@ tasks.register("verifyNative") {
         ":extensions:webdav:lintDebug",
         ":extensions:webdav:testDebugUnitTest",
         ":extensions:webdav:assembleDebug",
+        ":extensions:homeassistant:lintDebug",
+        ":extensions:homeassistant:testDebugUnitTest",
+        ":extensions:homeassistant:assembleDebug",
     )
 }
 
@@ -167,5 +170,8 @@ tasks.register("verifyRelease") {
         ":extensions:webdav:lintRelease",
         ":extensions:webdav:testDebugUnitTest",
         ":extensions:webdav:assembleRelease",
+        ":extensions:homeassistant:lintRelease",
+        ":extensions:homeassistant:testDebugUnitTest",
+        ":extensions:homeassistant:assembleRelease",
     )
 }

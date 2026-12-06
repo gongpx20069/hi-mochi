@@ -473,13 +473,17 @@ class CompactSurfacesUiTest {
             NavigationBar(surface.value, { destinations += it }, { opened++ }, Modifier.testTag("bottom-navigation"))
         } }
         compose.onNodeWithText("Mochi").assertIsSelected().performClick()
-        listOf("Mochi", "Planner", "Skills", "Tools", "Channels").forEach {
+        var previousRight = 0.dp
+        listOf("Planner", "Skills", "Mochi", "Tools", "Channels").forEach {
             val tab = compose.onNodeWithText(it).assertIsDisplayed()
             val bounds = tab.getUnclippedBoundsInRoot()
             assertTrue(bounds.width >= 48.dp && bounds.height >= 48.dp)
-            assertTrue("Default navigation must remain compact", bounds.height <= 52.dp)
+            assertTrue("Default navigation must remain compact", bounds.height <= 64.dp)
+            assertTrue("Navigation must keep Mochi in the middle", bounds.left >= previousRight)
+            previousRight = bounds.right
             if (it != "Mochi") tab.performClick()
         }
+        compose.onNodeWithTag("mochi-navigation-mark", useUnmergedTree = true).assertIsDisplayed()
         assertEquals(1, opened)
         assertEquals(listOf(MochiNavigationIntent.ShowToday, MochiNavigationIntent.ShowSkills,
             MochiNavigationIntent.ShowTools, MochiNavigationIntent.ShowChannels), destinations)
@@ -489,6 +493,31 @@ class CompactSurfacesUiTest {
             compose.onNodeWithText(label).assertIsSelected()
         }
         captureFixture("bottom-navigation", "compact-bottom-navigation.png")
+    }
+
+    @Test fun `centered navigation wraps all labels at double font size on a compact screen`() {
+        compose.setContent { MochiTheme {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                NavigationBar(MochiSurface.Conversation, {}, {}, Modifier.testTag("bottom-navigation"))
+            }
+        } }
+        val bar = compose.onNodeWithTag("bottom-navigation").getUnclippedBoundsInRoot()
+        captureFixture("bottom-navigation", "centered-navigation-large-text.png")
+        listOf("Planner", "Skills", "Mochi", "Tools", "Channels").forEach { label ->
+            val node = compose.onNodeWithText(label).assertIsDisplayed()
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue(bounds.width >= 48.dp && bounds.height >= 48.dp)
+            assertTrue(bounds.left >= bar.left && bounds.right <= bar.right)
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertTrue(!layout.multiParagraph.didExceedMaxLines)
+            for (line in 0 until layout.lineCount) {
+                assertTrue("$label line $line must not clip: right=${layout.getLineRight(line)}, " +
+                    "bottom=${layout.getLineBottom(line)}, size=${layout.size}", layout.getLineRight(line) <= layout.size.width &&
+                    layout.getLineBottom(line) <= layout.size.height)
+            }
+        }
     }
 
     @Test fun `long Skill action wraps below tabs at large font without hiding controls`() {

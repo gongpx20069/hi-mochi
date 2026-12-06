@@ -70,6 +70,9 @@ New-MochiReleaseAssets `
     -WebdavSourceOutputDirectory (
         Join-Path $androidRoot 'extensions\webdav\build\outputs\apk\release'
     ) `
+    -HomeAssistantSourceOutputDirectory (
+        Join-Path $androidRoot 'extensions\homeassistant\build\outputs\apk\release'
+    ) `
     -DestinationDirectory $releaseDirectory
 
 Write-Output "Version: $version"

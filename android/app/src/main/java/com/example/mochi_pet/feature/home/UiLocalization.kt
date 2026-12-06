@@ -1096,6 +1096,20 @@ private val ZH_UI_TEXT = mapOf(
     "Required Skill tools are unavailable." to "该 Skill 必需的工具不可用。",
     "Termux extension" to "Termux 扩展",
     "WebDAV Files" to "WebDAV 文件",
+    "Home Assistant extension" to "Home Assistant 扩展",
+    "Home Assistant extension is unavailable" to "Home Assistant 扩展不可用",
+    "Connect Home Assistant first." to "请先连接 Home Assistant。",
+    "Connect Home Assistant" to "连接 Home Assistant",
+    "Manage connections" to "管理连接",
+    "Connect to your existing Home Assistant MCP Server. Multiple named instances; foreground Main Agent only." to
+        "连接已有的 Home Assistant MCP Server。支持多个自定义名称的实例，仅主 Agent 对话可用。",
+    "Choose allowed tools in connection settings, then explicitly enable them here. Device data may go to your model Provider." to
+        "先在连接设置中选择允许的工具，再在此处明确启用。设备数据可能发送给模型服务商。",
+    "Disconnect Home Assistant?" to "断开 Home Assistant？",
+    "Remove all locally saved HA connections. Already dispatched actions cannot be undone. Revoke unused sessions or tokens in HA Profile > Security." to
+        "删除本机保存的全部 HA 连接，已发出的操作无法撤回。请在 HA 个人资料 → 安全中撤销不再使用的会话或令牌。",
+    "Home Assistant configuration is unavailable. Open connection settings." to "Home Assistant 配置不可用，请打开连接设置。",
+    "Allow local network access in Home Assistant connection settings." to "请在 Home Assistant 连接设置中允许局域网访问。",
     "WebDAV Files extension" to "WebDAV 文件扩展",
     "WebDAV extension is unavailable" to "WebDAV 扩展不可用",
     "Connect WebDAV first." to "请先连接 WebDAV。",

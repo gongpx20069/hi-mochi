@@ -111,6 +111,7 @@ data class ToolCatalogSummary(
     val isLoading: Boolean = false,
     val feedback: String? = null,
     val webdav: ExtensionProviderSummary = ExtensionProviderSummary(),
+    val homeAssistant: ExtensionProviderSummary = ExtensionProviderSummary(),
     val media: MediaProviderSummary = MediaProviderSummary(),
     val appControl: AppControlProviderSummary = AppControlProviderSummary(),
 )
@@ -210,6 +211,9 @@ fun ToolCatalogSummary.readyToolNames(): Set<String> =
         if (webdav.installed && webdav.trusted && webdav.connected && webdav.enabled) {
             webdav.tools.filter { it.enabled }.mapTo(this) { it.name }
         }
+        if (homeAssistant.installed && homeAssistant.trusted && homeAssistant.connected && homeAssistant.enabled) {
+            homeAssistant.tools.filter { it.enabled }.mapTo(this) { it.name }
+        }
         if (agentLink.authorized && agentLink.connected && agentLink.enabled) {
             addAll(agentLink.enabledTools)
         }
@@ -253,6 +257,7 @@ private fun ToolCatalogSummary.skillRequirementName(
         toolName.startsWith("mijia_") -> "Mi Home extension"
         toolName.startsWith("termux_") -> "Termux extension"
         toolName.startsWith("webdav_") -> "WebDAV Files extension"
+        toolName.startsWith("ha_") -> "Home Assistant extension"
         toolName.startsWith("agentlink_") -> "AgentLink"
         toolName.startsWith("notion_") ->
             servers.firstOrNull { it.id == NOTION_SERVER_ID }?.name
@@ -425,6 +430,15 @@ interface ToolCatalogRepository {
     suspend fun disconnectWebdav(): ToolCatalogSummary =
         throw UnsupportedOperationException("WebDAV extension is unavailable")
 
+    suspend fun setHomeAssistantEnabled(enabled: Boolean): ToolCatalogSummary =
+        throw UnsupportedOperationException("Home Assistant extension is unavailable")
+
+    suspend fun setHomeAssistantToolEnabled(name: String, enabled: Boolean): ToolCatalogSummary =
+        throw UnsupportedOperationException("Home Assistant extension is unavailable")
+
+    suspend fun disconnectHomeAssistant(): ToolCatalogSummary =
+        throw UnsupportedOperationException("Home Assistant extension is unavailable")
+
     suspend fun loadAmapCredentials(): AmapCredentials?
 
     suspend fun exportSharedTools(
@@ -494,6 +508,7 @@ class DataStoreToolCatalogRepository(
     private val journalEnabled: suspend () -> Boolean = { false },
     private val prepareModelSchemas: suspend (List<JsonObject>) -> Unit = {},
     private val dingTalkOAuthClient: DingTalkOAuthClient = DingTalkOAuthClient(),
+    private val homeAssistantClient: MochiExtensionClient = UnavailableExtensionClient,
 ) : ToolCatalogRepository {
     private val tencentCatalogMutex = Mutex()
     private val feishuAuthorizationMutex = Mutex()
@@ -635,6 +650,7 @@ class DataStoreToolCatalogRepository(
         val catalog = loadCatalog()
         val termux = termuxClient.snapshot()
         val webdav = webdavClient.snapshot()
+        val homeAssistant = homeAssistantClient.snapshot()
         val summary = catalog.toSummary(extensionClient.snapshot())
         val recallEnabled = journalEnabled()
         return summary.copy(
@@ -668,6 +684,19 @@ class DataStoreToolCatalogRepository(
                 tools = webdav.tools.map {
                     ExtensionToolSummary(it.name, it.description, it.riskLevel,
                         catalog.webdavToolsEnabled[it.name] ?: it.defaultEnabled)
+                },
+            ),
+            homeAssistant = ExtensionProviderSummary(
+                installed = homeAssistant.installed, trusted = homeAssistant.trusted, connected = homeAssistant.connected,
+                enabled = catalog.homeAssistantEnabled && homeAssistant.connected,
+                status = homeAssistant.connectionState.status,
+                detail = homeAssistant.detail ?: homeAssistant.connectionState.detail,
+                versionName = homeAssistant.metadata?.versionName,
+                configurationPackage = homeAssistant.configurationTarget?.packageName,
+                configurationActivity = homeAssistant.configurationTarget?.className,
+                tools = homeAssistant.tools.map {
+                    ExtensionToolSummary(it.name, it.description, it.riskLevel,
+                        catalog.homeAssistantToolsEnabled[it.name] ?: it.defaultEnabled)
                 },
             ),
         )
@@ -1699,6 +1728,7 @@ class DataStoreToolCatalogRepository(
         }
         includeExtension("termux_", catalog.termuxEnabled, termuxClient, catalog.termuxToolsEnabled)
         includeExtension("webdav_", catalog.webdavEnabled, webdavClient, catalog.webdavToolsEnabled)
+        includeExtension("ha_", catalog.homeAssistantEnabled, homeAssistantClient, catalog.homeAssistantToolsEnabled)
         includeExtension("mijia_", catalog.mijiaEnabled, extensionClient, catalog.mijiaToolsEnabled)
         for (server in catalog.servers) {
             if (!server.enabled || !server.isConnected()) continue
@@ -1760,10 +1790,28 @@ class DataStoreToolCatalogRepository(
                 val connection = parameters["x-webdav-connection"]?.jsonPrimitive?.content
                 check(!connection.isNullOrBlank()) { "WebDAV connection identity is unavailable." }
                 val definition = it.copy(inputSchemaJson = JsonObject(parameters - "x-webdav-connection").toString())
-                webdavTool(webdavClient.agentTool(definition, scope), catalog.webdavRevision, connection)
+                revocableExtensionTool(webdavClient.agentTool(definition, scope), "WebDAV", "_connection_id", connection) {
+                    val current = loadCatalog()
+                    current.webdavEnabled && current.webdavRevision == catalog.webdavRevision
+                }
             } else emptyList()
         } else emptyList()
-        val otherTools = termuxTools + webdavTools
+        val homeAssistantTools = if (foreground && catalog.homeAssistantEnabled) {
+            val snapshot = homeAssistantClient.snapshot()
+            if (snapshot.connected) snapshot.tools.filter {
+                catalog.homeAssistantToolsEnabled[it.name] ?: it.defaultEnabled
+            }.map {
+                val parameters = AgentToolJson.format.parseToJsonElement(it.inputSchemaJson).jsonObject
+                val revision = parameters["x-ha-revision"]?.jsonPrimitive?.content
+                check(!revision.isNullOrBlank()) { "Home Assistant connection identity is unavailable." }
+                val definition = it.copy(inputSchemaJson = JsonObject(parameters - "x-ha-revision").toString())
+                revocableExtensionTool(homeAssistantClient.agentTool(definition, scope), "Home Assistant", "_ha_revision", revision) {
+                    val current = loadCatalog()
+                    current.homeAssistantEnabled && current.homeAssistantRevision == catalog.homeAssistantRevision
+                }
+            } else emptyList()
+        } else emptyList()
+        val otherTools = termuxTools + webdavTools + homeAssistantTools
         if (!foreground || !catalog.mijiaEnabled) return otherTools
         val snapshot = extensionClient.snapshot()
         if (!snapshot.connected) return otherTools
@@ -1819,14 +1867,35 @@ class DataStoreToolCatalogRepository(
         return loadSummary()
     }
 
-    private fun webdavTool(delegate: AgentTool, revision: String, connection: String): AgentTool = object : AgentTool {
+    override suspend fun setHomeAssistantEnabled(enabled: Boolean): ToolCatalogSummary {
+        if (enabled) require(homeAssistantClient.snapshot().connected) { "Connect Home Assistant first." }
+        updateCatalog { it.copy(homeAssistantEnabled = enabled, homeAssistantRevision = UUID.randomUUID().toString()) }
+        return loadSummary()
+    }
+
+    override suspend fun setHomeAssistantToolEnabled(name: String, enabled: Boolean): ToolCatalogSummary {
+        require(homeAssistantClient.snapshot().tools.any { it.name == name }) { "Unknown Home Assistant tool." }
+        updateCatalog { it.copy(homeAssistantToolsEnabled = it.homeAssistantToolsEnabled + (name to enabled),
+            homeAssistantRevision = UUID.randomUUID().toString()) }
+        return loadSummary()
+    }
+
+    override suspend fun disconnectHomeAssistant(): ToolCatalogSummary {
+        updateCatalog { it.copy(homeAssistantEnabled = false, homeAssistantToolsEnabled = emptyMap(),
+            homeAssistantRevision = UUID.randomUUID().toString()) }
+        homeAssistantClient.disconnect()
+        return loadSummary()
+    }
+
+    private fun revocableExtensionTool(
+        delegate: AgentTool,
+        provider: String,
+        connectionArgument: String,
+        connection: String,
+        authorized: suspend () -> Boolean,
+    ): AgentTool = object : AgentTool {
         override val name = delegate.name
         override val schema = delegate.schema
-
-        private suspend fun authorized(): Boolean {
-            val current = loadCatalog()
-            return current.webdavEnabled && current.webdavRevision == revision
-        }
 
         override suspend fun execute(
             arguments: kotlinx.serialization.json.JsonObject,
@@ -1834,11 +1903,11 @@ class DataStoreToolCatalogRepository(
         ): com.example.mochi_pet.core.agent.tool.ToolResultEnvelope = kotlinx.coroutines.coroutineScope {
             fun denied() = com.example.mochi_pet.core.agent.tool.ToolResultEnvelope.error(
                 com.example.mochi_pet.core.agent.tool.ToolErrorCode.PERMISSION_DENIED,
-                "WebDAV tools were disabled or changed. Inspect any already dispatched write before retrying.",
+                "$provider tools were disabled or changed. Inspect any already dispatched write before retrying.",
             )
             if (!authorized()) return@coroutineScope denied()
             val operation = async {
-                delegate.execute(JsonObject(arguments + ("_connection_id" to JsonPrimitive(connection))), context)
+                delegate.execute(JsonObject(arguments + (connectionArgument to JsonPrimitive(connection))), context)
             }
             val monitor = launch {
                 dataStore.data.first { !authorized() }
@@ -2606,6 +2675,9 @@ private data class PersistedToolCatalog(
     val webdavEnabled: Boolean = false,
     val webdavToolsEnabled: Map<String, Boolean> = emptyMap(),
     val webdavRevision: String = "",
+    val homeAssistantEnabled: Boolean = false,
+    val homeAssistantToolsEnabled: Map<String, Boolean> = emptyMap(),
+    val homeAssistantRevision: String = "",
     val servers: List<PersistedMcpServer> = emptyList(),
     val pendingNotionOAuth: PendingOAuthRecord? = null,
 )

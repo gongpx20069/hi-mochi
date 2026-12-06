@@ -53,6 +53,30 @@ internal fun ToolSettingsRow(
 internal enum class ToolGlyph { APPS, PLAYER, ASSIST, RETURN, CHEVRON, CLOSE, SEARCH, WEBSITES, SEND, STOP, SPEAKER, MUTED, MOCHI, CALENDAR, SKILLS, TOOLS, CHANNELS, TASKS, SETTINGS, CHECK, HELP, LOCK }
 
 @Composable
+internal fun MochiNavigationMark(selected: Boolean, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val face = if (selected) colors.primary else colors.onSurfaceVariant
+    val ink = if (selected) colors.onPrimary else colors.surfaceVariant
+    Canvas(modifier.testTag("mochi-navigation-mark")) {
+        scale(size.width / 32f, size.height / 32f, pivot = Offset.Zero) {
+            val outline = Path().apply {
+                moveTo(3f, 20f)
+                cubicTo(3f, 3f, 29f, 3f, 29f, 20f)
+                cubicTo(29f, 29f, 3f, 29f, 3f, 20f)
+            }
+            drawPath(outline, face)
+            drawRoundRect(ink, Offset(9f, 14f), Size(2.6f, 5f), CornerRadius(1.3f))
+            drawRoundRect(ink, Offset(20.4f, 14f), Size(2.6f, 5f), CornerRadius(1.3f))
+            val smile = Path().apply {
+                moveTo(13f, 21f)
+                quadraticTo(16f, 24f, 19f, 21f)
+            }
+            drawPath(smile, ink, style = Stroke(1.6f, cap = StrokeCap.Round))
+        }
+    }
+}
+
+@Composable
 internal fun ToolGlyphIcon(glyph: ToolGlyph, modifier: Modifier = Modifier, color: Color = LocalContentColor.current) {
     Canvas(modifier.size(22.dp)) {
         scale(size.width / 24f, size.height / 24f, pivot = Offset.Zero) {

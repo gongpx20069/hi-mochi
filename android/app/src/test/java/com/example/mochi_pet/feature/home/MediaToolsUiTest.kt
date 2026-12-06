@@ -94,7 +94,7 @@ class MediaToolsUiTest {
                     onSetMediaEnabled = {}, onManageBrowser = {}, onAgentLinkAction = {},
                     onInstallMijia = {}, onConfigureMijia = {}, onDisconnectMijia = {},
                     onSetMijiaEnabled = {}, onSetMijiaToolEnabled = { _, _ -> },
-                    onTermuxAction = {}, onWebdavAction = {}, onAddServer = {},
+                    onTermuxAction = {}, onWebdavAction = {}, onHomeAssistantAction = {}, onAddServer = {},
                     restActions = RestApiActions({}, { _, _, _ -> error("Not used") }),
                     onRemoveServer = {}, onSetServerEnabled = { _, _ -> }, onSetToolEnabled = { _, _, _ -> },
                 )
@@ -162,7 +162,7 @@ class MediaToolsUiTest {
                     onSetMediaEnabled = {}, onManageBrowser = { managedBrowser = true }, onAgentLinkAction = {},
                     onInstallMijia = {}, onConfigureMijia = {}, onDisconnectMijia = {},
                     onSetMijiaEnabled = {}, onSetMijiaToolEnabled = { _, _ -> },
-                    onTermuxAction = {}, onWebdavAction = {}, onAddServer = {},
+                    onTermuxAction = {}, onWebdavAction = {}, onHomeAssistantAction = {}, onAddServer = {},
                     restActions = RestApiActions({}, { _, _, _ -> error("Not used") }),
                     onRemoveServer = {}, onSetServerEnabled = { _, _ -> }, onSetToolEnabled = { _, _, _ -> },
                 )

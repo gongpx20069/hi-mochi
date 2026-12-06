@@ -98,6 +98,8 @@ jobs:
               android/extensions/termux/build/outputs/apk/release `
             -WebdavSourceOutputDirectory `
               android/extensions/webdav/build/outputs/apk/release `
+            -HomeAssistantSourceOutputDirectory `
+              android/extensions/homeassistant/build/outputs/apk/release `
             -DestinationDirectory "android/Mochi-$env:TAG"
 
       - name: Upload workflow artifact
@@ -139,6 +141,7 @@ jobs:
           - **`Mochi-Mijia-Extension`**: optional Mi Home Tools; install beside Mochi, with no extra launcher icon / 可选米家工具扩展，与 Mochi 一同安装且不会增加桌面图标
           - **`Mochi-Termux-Extension`**: optional local shell Tools; requires a separately installed Termux / 可选本机 Shell 扩展，需要另行安装 Termux
           - **`Mochi-WebDAV-Extension`**: optional scoped WebDAV file Tools for Nutstore, compatible clouds and NAS / 可选 WebDAV 文件扩展，适用于坚果云、兼容私有云及 NAS
+          - **`Mochi-HomeAssistant-Extension`**: optional MCP client for existing HA servers / 可选 Home Assistant MCP 客户端扩展，连接已有 HA 服务端
 
           All variants provide the same Mochi features.
           EOF

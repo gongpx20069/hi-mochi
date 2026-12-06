@@ -57,6 +57,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -121,6 +122,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -883,6 +885,7 @@ private fun MochiAppContent(
             onSetMijiaToolEnabled = viewModel::setMijiaToolEnabled,
             onTermuxAction = viewModel::onTermuxAction,
             onWebdavAction = viewModel::onWebdavAction,
+            onHomeAssistantAction = viewModel::onHomeAssistantAction,
             onAddMcpServer = viewModel::addManualMcpServer,
             restActions = RestApiActions(viewModel::changeRestApi, viewModel::testRestApi),
             onRemoveMcpServer = viewModel::removeManualMcpServer,
@@ -1622,6 +1625,7 @@ private fun SurfaceContent(
     onSetMijiaToolEnabled: (String, Boolean) -> Unit,
     onTermuxAction: (TermuxUiAction) -> Unit,
     onWebdavAction: (WebdavUiAction) -> Unit,
+    onHomeAssistantAction: (HomeAssistantUiAction) -> Unit,
     onAddMcpServer: (ManualMcpServerInput) -> Unit,
     restActions: RestApiActions,
     onRemoveMcpServer: (String) -> Unit,
@@ -1767,6 +1771,7 @@ private fun SurfaceContent(
                 onSetMijiaToolEnabled = onSetMijiaToolEnabled,
                 onTermuxAction = onTermuxAction,
                 onWebdavAction = onWebdavAction,
+                onHomeAssistantAction = onHomeAssistantAction,
                 onAddServer = onAddMcpServer,
                 restActions = restActions,
                 onRemoveServer = onRemoveMcpServer,
@@ -3174,6 +3179,7 @@ internal fun ToolsSurface(
     onSetMijiaToolEnabled: (String, Boolean) -> Unit,
     onTermuxAction: (TermuxUiAction) -> Unit,
     onWebdavAction: (WebdavUiAction) -> Unit,
+    onHomeAssistantAction: (HomeAssistantUiAction) -> Unit,
     onAddServer: (ManualMcpServerInput) -> Unit,
     restActions: RestApiActions,
     onRemoveServer: (String) -> Unit,
@@ -3571,6 +3577,9 @@ internal fun ToolsSurface(
             }
             item {
                 WebdavProviderCard(state.catalog.webdav, state.isLoading || state.isDownloadingApk, onWebdavAction)
+            }
+            item {
+                HomeAssistantProviderCard(state.catalog.homeAssistant, state.isLoading || state.isDownloadingApk, onHomeAssistantAction)
             }
             item {
                 AgentLinkProviderCard(
@@ -5931,21 +5940,9 @@ internal fun NavigationBar(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
     ) {
         Row(
-            modifier = Modifier.padding(4.dp),
+            modifier = Modifier.padding(4.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            MochiNavigationItem(
-                label = "Mochi",
-                glyph = ToolGlyph.MOCHI,
-                selected =
-                    surface == MochiSurface.Face ||
-                        surface == MochiSurface.DateTime ||
-                        surface == MochiSurface.Weather ||
-                        surface == MochiSurface.Card ||
-                        surface == MochiSurface.Conversation,
-                onClick = onOpenMochi,
-                modifier = Modifier.weight(1f),
-            )
             MochiNavigationItem(
                 label = "Planner",
                 glyph = ToolGlyph.CALENDAR,
@@ -5962,6 +5959,18 @@ internal fun NavigationBar(
                 glyph = ToolGlyph.SKILLS,
                 selected = surface == MochiSurface.Skills,
                 onClick = { onNavigate(MochiNavigationIntent.ShowSkills) },
+                modifier = Modifier.weight(1f),
+            )
+            MochiNavigationItem(
+                label = "Mochi",
+                glyph = ToolGlyph.MOCHI,
+                selected =
+                    surface == MochiSurface.Face ||
+                        surface == MochiSurface.DateTime ||
+                        surface == MochiSurface.Weather ||
+                        surface == MochiSurface.Card ||
+                        surface == MochiSurface.Conversation,
+                onClick = onOpenMochi,
                 modifier = Modifier.weight(1f),
             )
             MochiNavigationItem(
@@ -5993,6 +6002,7 @@ private fun MochiNavigationItem(
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
+            .fillMaxHeight()
             .clip(RoundedCornerShape(16.dp))
             .background(
                 if (selected) {
@@ -6002,20 +6012,24 @@ private fun MochiNavigationItem(
                 },
             )
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = if (LocalDensity.current.fontScale >= 1.5f) 0.dp else 4.dp, vertical = 6.dp),
+        contentAlignment = Alignment.TopCenter,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            ToolGlyphIcon(
-                glyph,
-                Modifier.size(18.dp),
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Box(Modifier.size(44.dp, 32.dp), contentAlignment = Alignment.Center) {
+                if (glyph == ToolGlyph.MOCHI) MochiNavigationMark(selected, Modifier.size(32.dp))
+                else ToolGlyphIcon(
+                    glyph,
+                    Modifier.size(18.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Text(
                 text = label,
+                modifier = Modifier.fillMaxWidth(),
                 color = if (selected) {
                     MaterialTheme.colorScheme.primary
                 } else {
@@ -6023,7 +6037,8 @@ private fun MochiNavigationItem(
                 },
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
+                textAlign = TextAlign.Center,
+                letterSpacing = 0.sp,
             )
         }
     }

@@ -55,7 +55,9 @@ consent, delivery and Android availability boundaries.
 - Full-screen animated Mochi face.
 - Listening, thinking, speaking, and emotional states.
 - Touch and gesture navigation remain available alongside voice navigation.
-- Bottom navigation has **Mochi / Planner / Skills / Tools / Channels**. Mochi contains
+- Bottom navigation has **Planner / Skills / Mochi / Tools / Channels**, with an
+  earless, filled Mochi face at the center. This is a navigation tab, not a voice
+  trigger or new-task action. Mochi contains
   **Chat / Companion** (Chinese: **对话 / 陪伴**), selected in the compact header.
   Both modes share conversation history and tasks. Returning to Mochi restores
   the last selected mode, including after the app process is killed.

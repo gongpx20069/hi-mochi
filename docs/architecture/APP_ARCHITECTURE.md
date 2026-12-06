@@ -447,7 +447,7 @@ Compose UI, network client, secret storage, or model dependency.
 The unified extension experience in `INTERACTION_DESIGN.md` uses the
 `:extension-ui` compile-time Android UI library for the shared Mochi theme,
 cards, and setup shell. It is consumed by `app`, `extensions:mijia`, and
-`extensions:termux`, and `extensions:webdav`. That library owns only
+`extensions:termux`, `extensions:webdav`, and `extensions:homeassistant`. That library owns only
 presentation tokens/components, never authorization, provider state, Binder,
 networking, or secrets. It must not depend on an application module or change
 `extension-api` into a UI dependency. AgentLink remains an independent
@@ -472,6 +472,12 @@ credentials and transfer bytes never enter host storage. The host persists only
 provider/Tool switches and a revocation revision. Connection-scoped opaque
 identities bind registries to the selected account/root without exposing it to
 the model. The host does not depend on the extension implementation module.
+
+The Home Assistant APK follows the same dependency and trust boundary.
+It owns MCP transport, OAuth/PKCE and refresh, per-connection LAN consent,
+encrypted multi-instance state and selected remote schemas. The host owns
+only provider/Tool switches and its revocation revision. It consumes bounded
+dynamic definitions through `extension-api`, not HA implementation classes.
 
 Tool calls are asynchronous and identified by immutable call IDs. The host can
 cancel an active call, and late Binder callbacks are rejected using the same

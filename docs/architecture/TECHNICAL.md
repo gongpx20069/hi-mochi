@@ -29,6 +29,10 @@ permission. Existing Browser/REST public-address policies are not relaxed.
 The optional WebDAV extension requests its own local-network permission only
 after its separate, default-off LAN setting is selected. It does not inherit
 the host's grant. HTTPS certificate and configured-root checks always apply.
+The optional Home Assistant MCP-client APK owns the same separate LAN grant.
+It additionally allows explicitly opted-in HTTP only on private addresses;
+ordinary HTTPS certificate checks remain mandatory. Its loopback OAuth/PKCE
+callback and encrypted refresh credentials stay in that extension, not the host.
 
 ## Releases and Provider sharing
 

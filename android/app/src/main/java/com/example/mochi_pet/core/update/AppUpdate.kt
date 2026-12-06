@@ -20,7 +20,7 @@ data class AppUpdate(
     val apkUrl: String?,
 )
 
-enum class ExtensionApk { MIJIA, TERMUX, WEBDAV, AGENTLINK }
+enum class ExtensionApk { MIJIA, TERMUX, WEBDAV, HOMEASSISTANT, AGENTLINK }
 
 data class ApkDownload(val url: String, val prerelease: Boolean)
 
@@ -92,6 +92,7 @@ class AppUpdateClient(
             ExtensionApk.MIJIA -> "Mochi-Mijia-Extension-v$version.apk"
             ExtensionApk.TERMUX -> "Mochi-Termux-Extension-v$version.apk"
             ExtensionApk.WEBDAV -> "Mochi-WebDAV-Extension-v$version.apk"
+            ExtensionApk.HOMEASSISTANT -> "Mochi-HomeAssistant-Extension-v$version.apk"
             ExtensionApk.AGENTLINK -> "agentlink-$version.apk"
         }
         val url = release.publishedAsset(repository, name)?.browserDownloadUrl

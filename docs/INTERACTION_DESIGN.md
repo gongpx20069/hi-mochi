@@ -21,16 +21,20 @@ cancel Agent work. A result notification does not retain execution protection.
 | Tools | Provider connections and individual Tool controls |
 | Channels | User-named messaging connections and their task/delivery status |
 
-Bottom navigation is **Mochi / Planner / Skills / Tools / Channels**. The Mochi header
+Bottom navigation is **Planner / Skills / Mochi / Tools / Channels**. The Mochi header
 uses a **Browse** shortcut in both Chat and Companion, opening the existing
 secure website/search dialog without changing modes or clearing the draft.
 It is absent in Companion full screen and on other destinations; Tools retains
 its Websites and logins entry. Closing the dialog returns to its originating
 surface and still ends manual browsing. Chat instructions do not gain a new
 browser-opening action.
-Bottom destinations pair short labels with consistent outline icons: Mochi face,
-calendar, puzzle, toolbox and message bubble. Their 18 dp glyphs, small labels and restrained
-selection weight keep the bar compact; minimum 48 dp touch targets remain.
+Bottom destinations retain short labels. The center Mochi tab uses a 32 dp
+filled, earless face mark, warm peach when selected; the other four retain
+18 dp outline glyphs. A common 32 dp icon area aligns their labels, with no
+raised FAB or notch. The bar grows for wrapped labels at larger font sizes;
+minimum 48 dp touch targets remain. Tapping Mochi restores the last Chat or
+Companion mode without starting speech, submitting text, or cancelling work.
+Selection is not an execution-status indicator.
 Browse, Tasks and Settings share the same 18 dp outline-icon-over-label treatment.
 Settings uses a checkmark and Done while that page is open. Header actions retain
 their labels at larger font sizes, moving below the brand when necessary.
@@ -75,11 +79,27 @@ handles downloading and Android owns installation confirmation; Mochi neither
 silently installs packages nor requests installation permission for this flow.
 
 Extension download actions also open the matching APK directly. Mi Home,
-Termux and WebDAV use Mochi's latest stable release; AgentLink uses its newest
+Termux, WebDAV and Home Assistant use Mochi's latest stable release; AgentLink uses its newest
 public release, including its existing pre-release channel, and identifies a
 pre-release in download feedback. Lookup progress and retryable failures are
 visible; missing assets do not silently open a release page. Leaving the surface
 cancels pending download navigation. AgentLink's setup-guide link remains a guide.
+
+### Home Assistant extension
+
+Tools contains an optional Home Assistant card; it is not a Channel or a sixth
+bottom destination. Install the separately signed APK, then add up to four
+user-named HA MCP connections. The protected shared setup shell accepts the
+exact MCP endpoint, separate local-network/unencrypted-HTTP consent, and either
+browser OAuth/PKCE or a long-lived access token. The browser returns to an
+ephemeral loopback listener on the phone; no cloud callback service is required.
+Discovery performs only MCP initialization and tool listing, never device actions.
+Select remote tools explicitly, save, then enable the provider in Mochi.
+Tools are unselected by default, including tools labelled read-only by the server.
+Connection cards describe saved configuration, not continuous online monitoring.
+Management permits tool reselection and confirmed connection removal; removal
+clears local credentials and explains how to revoke the session/token in HA.
+See [extension architecture](architecture/EXTENSIONS.md#home-assistant-mcp-client).
 
 ## 2. Voice navigation
 

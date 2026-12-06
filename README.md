@@ -106,6 +106,7 @@ Chat, voice, planner and browser work in the base app. Add only what you need.
 | AgentLink | Send coding tasks to authorized desktop workspaces and continue shared chats | [Android app and desktop Bridge](https://github.com/gongpx20069/android-agent-link) |
 | Termux | Run local shell commands and inspect their output | [Termux extension](https://github.com/gongpx20069/hi-mochi/releases) + [Termux](https://github.com/termux/termux-app#installation) |
 | WebDAV Files (preview) | Find, read, edit and transfer files in an allowed folder | [WebDAV extension](https://github.com/gongpx20069/hi-mochi/releases) |
+| Home Assistant (preview) | Connect multiple named HA MCP servers and explicitly select device tools | Optional `Mochi-HomeAssistant-Extension` APK built with Mochi |
 
 Use matching, same-signed Mochi extension APKs and follow the connection guide in **Tools**.
 Mi Home is an unofficial integration. Termux is a full shell, **not a sandbox**.

@@ -301,6 +301,9 @@ class MochiApplication : Application() {
     val webdavClient: MochiExtensionClient by lazy {
         AndroidMochiExtensionClient(this, com.example.mochi_pet.core.extensions.TrustedExtension.WEBDAV)
     }
+    val homeAssistantClient: MochiExtensionClient by lazy {
+        AndroidMochiExtensionClient(this, com.example.mochi_pet.core.extensions.TrustedExtension.HOMEASSISTANT)
+    }
 
     val agentLinkClient: AndroidAgentLinkClient by lazy {
         AndroidAgentLinkClient(this, toolDataStore, agentLinkResults) { scheduleAgentLinkResultCollection(this) }
@@ -331,6 +334,7 @@ class MochiApplication : Application() {
             termuxClient = termuxClient,
             termuxRuntime = termuxRuntime,
             webdavClient = webdavClient,
+            homeAssistantClient = homeAssistantClient,
             journalEnabled = { memoryRecallStore.access().enabled },
             prepareModelSchemas = { englishToolSchemas.warm(it) },
         )

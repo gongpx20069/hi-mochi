@@ -102,6 +102,7 @@
 | AgentLink | 向已授权的电脑工作区发送编程任务，继续共享聊天 | [Android 应用与电脑端 Bridge](https://github.com/gongpx20069/android-agent-link) |
 | Termux | 执行本机 Shell 命令，查看输出 | [Termux 扩展](https://cnb.cool/hi-mochi/hi-mochi/-/releases/download/v1.0.24/Mochi-Termux-Extension-v1.0.24.apk) + [Termux](https://github.com/termux/termux-app#installation) |
 | WebDAV 文件（预览） | 在授权目录中查找、读写和传输文件 | [WebDAV 扩展](https://cnb.cool/hi-mochi/hi-mochi/-/releases/download/v1.0.24/Mochi-WebDAV-Extension-v1.0.24.apk) |
+| Home Assistant（预览） | 连接多个自定义名称的 HA MCP 服务端，并明确选择设备工具 | 随 Mochi 构建的可选 `Mochi-HomeAssistant-Extension` APK |
 
 Mochi 扩展使用匹配版本、相同签名的 APK，按**工具**页引导连接。
 米家为非官方集成；Termux 是完整 Shell，**不是沙箱**。

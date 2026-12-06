@@ -25,7 +25,7 @@ class MochiExtensionClientTest {
     fun `Mi Home and WebDAV adapters reject background scopes before binding`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val definition = ExtensionToolDefinition("mijia_list_devices", "", """{"type":"object"}""", "read", true)
-        for (identity in listOf(TrustedExtension.MIJIA, TrustedExtension.WEBDAV)) {
+        for (identity in listOf(TrustedExtension.MIJIA, TrustedExtension.WEBDAV, TrustedExtension.HOMEASSISTANT)) {
             val client = AndroidMochiExtensionClient(context, identity)
             listOf(ExtensionToolScope.SCHEDULED, ExtensionToolScope.SUBAGENT).forEach { scope ->
                 val result = client.agentTool(definition, scope).execute(

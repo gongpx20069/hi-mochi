@@ -2823,6 +2823,29 @@ class MochiHomeViewModel(
         }
     }
 
+    fun onHomeAssistantAction(action: HomeAssistantUiAction) {
+        when (action) {
+            HomeAssistantUiAction.Install -> downloadExtension(ExtensionApk.HOMEASSISTANT)
+            HomeAssistantUiAction.Configure -> {
+                val summary = mutableToolsState.value.catalog.homeAssistant
+                val pkg = summary.configurationPackage
+                val activity = summary.configurationActivity
+                mutableToolsState.update {
+                    if (pkg == null || activity == null) it.copy(feedback = "Home Assistant extension is unavailable")
+                    else it.copy(extensionActivityTarget = ExtensionActivityTarget(pkg, activity))
+                }
+            }
+            else -> updateTools {
+                val repository = requireRepository()
+                when (action) {
+                    HomeAssistantUiAction.Disconnect -> repository.disconnectHomeAssistant()
+                    is HomeAssistantUiAction.Enable -> repository.setHomeAssistantEnabled(action.enabled)
+                    is HomeAssistantUiAction.EnableTool -> repository.setHomeAssistantToolEnabled(action.name, action.enabled)
+                }
+            }
+        }
+    }
+
     fun onWebdavAction(action: WebdavUiAction) {
         when (action) {
             WebdavUiAction.Install -> downloadExtension(ExtensionApk.WEBDAV)

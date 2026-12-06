@@ -190,3 +190,9 @@ ownership, UI and explicit availability limits.
 - [ ] Validate user-owned Nutstore/Nextcloud/NAS compatibility and the WebDAV
   real-device SAF, certificate, LAN-permission, large-text and cancellation matrix.
   Local fixture coverage does not establish real-service compatibility.
+- [x] Add the optional Home Assistant MCP-client APK, user-named instances,
+  OAuth/PKCE and token authentication, explicit LAN/HTTP consent and selected
+  remote tools with live revocation. Center the branded Mochi navigation tab.
+- [ ] Validate Home Assistant OAuth/browser return, LAN permissions and
+  read/control behavior against user-owned HA deployments on physical Android.
+  Fake MCP servers and desktop UI fixtures are not real-device acceptance.
