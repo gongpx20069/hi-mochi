@@ -53,10 +53,10 @@ internal fun ToolSettingsRow(
 internal enum class ToolGlyph { APPS, PLAYER, ASSIST, RETURN, CHEVRON, CLOSE, SEARCH, WEBSITES, SEND, STOP, SPEAKER, MUTED, MOCHI, CALENDAR, SKILLS, TOOLS, CHANNELS, TASKS, SETTINGS, CHECK, HELP, LOCK }
 
 @Composable
-internal fun MochiNavigationMark(selected: Boolean, modifier: Modifier = Modifier) {
+internal fun MochiNavigationMark(modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    val face = if (selected) colors.primary else colors.onSurfaceVariant
-    val ink = if (selected) colors.onPrimary else colors.surfaceVariant
+    val face = colors.onPrimary
+    val ink = colors.primary
     Canvas(modifier.testTag("mochi-navigation-mark")) {
         scale(size.width / 32f, size.height / 32f, pivot = Offset.Zero) {
             val outline = Path().apply {

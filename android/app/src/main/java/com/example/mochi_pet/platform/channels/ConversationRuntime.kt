@@ -4,6 +4,7 @@ import com.example.mochi_pet.MochiApplication
 import com.example.mochi_pet.createAgentRunner
 import com.example.mochi_pet.core.agent.AgentExecutionCheckpoint
 import com.example.mochi_pet.core.agent.AgentPipelineObserver
+import com.example.mochi_pet.core.agent.AgentPipelineStage
 import com.example.mochi_pet.core.agent.AgentReply
 import com.example.mochi_pet.core.agent.AgentRunRequest
 import com.example.mochi_pet.core.agent.llm.OpenAiChatMessage
@@ -53,6 +54,8 @@ import kotlinx.coroutines.withContext
 
 data class ChannelLinkState(val phase: String, val error: String? = null)
 
+data class ConversationProgress(val taskId: String, val stage: AgentPipelineStage, val detail: String?)
+
 sealed interface ConversationRuntimeEvent {
     data class Navigation(val decision: NavigationDecision) : ConversationRuntimeEvent
     data class Weather(val weather: CurrentWeather) : ConversationRuntimeEvent
@@ -74,7 +77,7 @@ class ConversationRuntime(
     val error = mutableError.asStateFlow()
     private val mutableActive = MutableStateFlow<String?>(null)
     val active = mutableActive.asStateFlow()
-    private val mutableProgress = MutableStateFlow<Pair<String, String>?>(null)
+    private val mutableProgress = MutableStateFlow<ConversationProgress?>(null)
     val progress = mutableProgress.asStateFlow()
     private val mutableEvents = MutableSharedFlow<ConversationRuntimeEvent>(extraBufferCapacity = 32)
     val events = mutableEvents.asSharedFlow()
@@ -264,7 +267,7 @@ class ConversationRuntime(
             lease?.close()
             lease = null
             if (mutableActive.value == id) mutableActive.value = null
-            if (mutableProgress.value?.first == id) mutableProgress.value = null
+            if (mutableProgress.value?.taskId == id) mutableProgress.value = null
         }
         val checkpoint = AgentExecutionCheckpoint(authorize = { validateSource(task.source) }) {
             validateSource(task.source)
@@ -302,7 +305,7 @@ class ConversationRuntime(
                     observer = AgentPipelineObserver { stage, detail ->
                         val step = detail?.take(120) ?: stage.name
                         lease?.progress(step)
-                        mutableProgress.value = id to step
+                        mutableProgress.value = ConversationProgress(id, stage, detail)
                     },
                     onWeatherLoaded = { if (task.source.local) mutableEvents.tryEmit(ConversationRuntimeEvent.Weather(it)) },
                     includeBrowser = true,
@@ -349,7 +352,7 @@ class ConversationRuntime(
             lease?.fail()
             store.updateStatus(id, ConversationTaskStatus.FAILED,
                 error = "Task could not finish. Check model, permissions and connection; prior operations may have completed.")
-            reportFailure("A conversation task could not finish. See its status before retrying.", error)
+            android.util.Log.w("MochiChannels", "Task failed: ${error.javaClass.simpleName}")
         } finally {
             withContext(NonCancellable) { release() }
             localInputs.remove(id)

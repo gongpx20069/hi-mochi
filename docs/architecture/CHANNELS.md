@@ -33,7 +33,7 @@ on Android UI or channel implementations.
   that owner. The adapter authenticates Stream and replies through the
   session webhook from the original event. Expired webhooks require a new
   incoming conversation; credentials alone cannot renew a captured reply route.
-- **WeChat:** enter a connection name, request the QR code and scan/confirm it
+- **WeChat:** keep or edit the generated connection name, request the QR code and scan/confirm it
   with an eligible WeChat account. Complete verification if requested. The QR
   flow obtains the bot account, bound owner and iLink token; polling and sending
   use the official production iLink endpoint. Regional login redirects are not
@@ -75,6 +75,13 @@ conversations. Successful completion atomically makes the user turn eligible for
 recall, appends the final assistant text, and creates an Outbox receipt.
 Recall and journals preserve source/task provenance; a display name is never a
 trusted prompt instruction.
+
+Connection management and its on-demand Activity view observe the same task
+Flow; there is no second history store or UI polling. Activity excludes local
+requests and retains removed connections' receipts under their original names.
+Dismissed Chat notices are bounded UI saved state, not mutations of task records.
+Application-owned progress retains task ID, typed Agent stage and optional detail;
+the header ignores progress belonging to a different active task.
 
 ## Local-first execution and cancellation
 

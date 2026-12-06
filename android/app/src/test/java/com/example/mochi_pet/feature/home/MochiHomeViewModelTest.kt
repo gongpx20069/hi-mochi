@@ -73,6 +73,48 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MochiHomeViewModelTest {
+    @Test fun `channel runtime preserves typed pipeline stages and rejects progress from another task`() {
+        com.example.mochi_pet.core.agent.AgentPipelineStage.entries.forEach { stage ->
+            val progress = com.example.mochi_pet.platform.channels.ConversationProgress("current", stage, "Step detail")
+            val state = conversationPipelineState("current", progress)
+            assertEquals(ChatPipelineStage.valueOf(stage.name), state.stage)
+            assertEquals("Step detail", state.detail)
+            assertEquals(ChatPipelineUiState(ChatPipelineStage.SKILLING), conversationPipelineState("next", progress))
+        }
+        assertEquals(ChatPipelineUiState(ChatPipelineStage.SKILLING), conversationPipelineState("current", null))
+    }
+
+    @Test fun `dismissal does not hide active tasks or modify receipts and survives saved state`() {
+        val active = ConversationTaskChip("active", "Local", "RUNNING", "NONE", "")
+        val failed = active.copy(id = "failed", status = "FAILED")
+        val state = ConversationUiState(tasks = listOf(active, failed))
+        assertEquals(state, state.dismissTaskNotice(active.id))
+        assertEquals(state, state.dismissTaskNotice("missing"))
+        val dismissed = state.dismissTaskNotice(failed.id)
+        assertEquals(state.tasks, dismissed.tasks)
+        assertEquals(setOf(failed.id), dismissed.dismissedTaskNotices)
+        val handle = SavedStateHandle(mapOf("dismissed_task_notices" to ArrayList(dismissed.dismissedTaskNotices)))
+        val model = MochiHomeViewModel(plannerStore = PlannerStoreFake(), ioDispatcher = Dispatchers.Unconfined,
+            savedStateHandle = handle)
+        model.navigate(MochiNavigationIntent.ShowChannels)
+        model.navigate(MochiNavigationIntent.ShowConversation)
+        assertEquals(dismissed.dismissedTaskNotices, model.conversationState.value.dismissedTaskNotices)
+    }
+
+    @Test fun `automatic channel names reuse the first available number without classifying custom names`() {
+        val locale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            val base = com.example.mochi_pet.core.channels.ChannelConnection("wx", "WeChat 1",
+                com.example.mochi_pet.core.channels.ChannelKind.WECHAT, "fixture-bot", "fixture-owner")
+            val connections = listOf(base, base.copy(id = "wx3", name = "WeChat 3"), base.copy(id = "custom", name = "Personal"))
+            assertEquals("WeChat 2", defaultChannelName(base.kind, connections))
+            assertEquals("WeChat 1", defaultChannelName(base.kind, connections.drop(1)))
+            Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+            assertEquals("微信 2", defaultChannelName(base.kind, listOf(base.copy(name = "微信 1"))))
+        } finally { Locale.setDefault(locale) }
+    }
+
     @Test fun `DingTalk failure opens a dismissible alert and retry clears the card error`() = kotlinx.coroutines.runBlocking {
         var connect: suspend () -> com.example.mochi_pet.core.tools.ToolCatalogSummary = {
             throw com.example.mochi_pet.core.mcp.McpAuthenticationException(com.example.mochi_pet.core.tools.DINGTALK_ORG_ACCESS)
@@ -517,6 +559,8 @@ class MochiHomeViewModelTest {
         assertEquals("https://example.com/TERMUX.apk", viewModel.toolsState.value.authorizationUrl)
         viewModel.onWebdavAction(WebdavUiAction.Install)
         assertEquals("https://example.com/WEBDAV.apk", viewModel.toolsState.value.authorizationUrl)
+        viewModel.onHomeAssistantAction(HomeAssistantUiAction.Install)
+        assertEquals("https://example.com/HOMEASSISTANT.apk", viewModel.toolsState.value.authorizationUrl)
         viewModel.onAgentLinkAction(AgentLinkUiAction.Install)
         assertEquals("https://example.com/AGENTLINK.apk", viewModel.toolsState.value.authorizationUrl)
         assertTrue(viewModel.toolsState.value.feedback.orEmpty().contains("pre-release"))

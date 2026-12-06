@@ -224,7 +224,14 @@ data class ConversationTaskChip(
     val delivery: String,
     val step: String,
     val sourceLocal: Boolean = false,
+    val connectionId: String? = null,
 )
+
+internal val unfinishedConversationStatuses = setOf("QUEUED", "RUNNING", "PAUSING", "PAUSED")
+
+internal val ConversationTaskChip.needsAttention: Boolean
+    get() = status == "FAILED" || status == "INTERRUPTED" || status == "EXPIRED" ||
+        delivery == "UNKNOWN" || delivery == "FAILED"
 
 data class ConversationUiState(
     val messages: List<ConversationMessage> = emptyList(),
@@ -237,7 +244,12 @@ data class ConversationUiState(
     val quickEntry: Boolean = false,
     val queueEnabled: Boolean = false,
     val tasks: List<ConversationTaskChip> = emptyList(),
-)
+    val dismissedTaskNotices: Set<String> = emptySet(),
+) {
+    internal fun dismissTaskNotice(id: String): ConversationUiState =
+        if (tasks.none { it.id == id && it.needsAttention && it.status !in unfinishedConversationStatuses }) this
+        else copy(dismissedTaskNotices = (dismissedTaskNotices + id).toList().takeLast(128).toSet())
+}
 
 enum class DictationPhase { IDLE, RECORDING, TRANSCRIBING }
 
@@ -400,7 +412,9 @@ class MochiHomeViewModel(
     private var plannerHighlights: List<String> = emptyList()
     private val mutablePlannerState = MutableStateFlow(PlannerSurfaceState())
     private val mutableConversationState =
-        MutableStateFlow(ConversationUiState())
+        MutableStateFlow(ConversationUiState(
+            dismissedTaskNotices = savedStateHandle.get<ArrayList<String>>("dismissed_task_notices")?.toSet().orEmpty(),
+        ))
     private val mutableProviderSettingsState =
         MutableStateFlow(ProviderSettingsUiState())
     private val mutableSpeechSettingsState =
@@ -643,14 +657,14 @@ class MochiHomeViewModel(
                     state.copy(isSending = tasks.any { it.status in unfinished }, tasks = shown.map {
                         ConversationTaskChip(it.id, if (it.source.local) "Local" else it.source.connectionName,
                             it.status.name, it.delivery.name,
-                            if (progress?.first == it.id) progress.second else it.error ?: it.step,
-                            sourceLocal = it.source.local)
+                            if (progress?.taskId == it.id) progress.detail.orEmpty() else it.error ?: it.step,
+                            sourceLocal = it.source.local, connectionId = it.source.connectionId)
                     })
                 }
                 if (active != null && !voiceState.value.isListening &&
                     mutableConversationState.value.dictation == DictationPhase.IDLE &&
                     mutablePipelineState.value.stage != ChatPipelineStage.SPEAKING) {
-                    mutablePipelineState.value = ChatPipelineUiState(ChatPipelineStage.THINKING, progress?.second)
+                    mutablePipelineState.value = conversationPipelineState(active, progress)
                 } else if (active == null &&
                     mutablePipelineState.value.stage !in setOf(ChatPipelineStage.SPEAKING, ChatPipelineStage.LISTENING)) {
                     mutablePipelineState.value = ChatPipelineUiState()
@@ -703,6 +717,11 @@ class MochiHomeViewModel(
                 mutableConversationState.update { it.copy(errorMessage = "Could not cancel this task. Check its status.") }
             }
         }
+    }
+
+    fun dismissTaskNotice(id: String) {
+        mutableConversationState.update { it.dismissTaskNotice(id) }
+        savedStateHandle["dismissed_task_notices"] = ArrayList(mutableConversationState.value.dismissedTaskNotices)
     }
 
     fun browserViewHost(context: Context): FrameLayout? =
@@ -3815,6 +3834,13 @@ class MochiHomeViewModel(
 
     }
 }
+
+internal fun conversationPipelineState(
+    active: String,
+    progress: com.example.mochi_pet.platform.channels.ConversationProgress?,
+): ChatPipelineUiState = progress?.takeIf { it.taskId == active }?.let {
+    ChatPipelineUiState(it.stage.toUiStage(), it.detail)
+} ?: ChatPipelineUiState(ChatPipelineStage.SKILLING)
 
 private fun AgentPipelineStage.toUiStage(): ChatPipelineStage =
     when (this) {

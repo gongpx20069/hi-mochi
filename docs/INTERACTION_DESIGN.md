@@ -21,16 +21,16 @@ cancel Agent work. A result notification does not retain execution protection.
 | Tools | Provider connections and individual Tool controls |
 | Channels | User-named messaging connections and their task/delivery status |
 
-Bottom navigation is **Planner / Skills / Mochi / Tools / Channels**. The Mochi header
+Bottom navigation is **Skills / Tools / Mochi / Planner / Channels**. The Mochi header
 uses a **Browse** shortcut in both Chat and Companion, opening the existing
 secure website/search dialog without changing modes or clearing the draft.
 It is absent in Companion full screen and on other destinations; Tools retains
 its Websites and logins entry. Closing the dialog returns to its originating
 surface and still ends manual browsing. Chat instructions do not gain a new
 browser-opening action.
-Bottom destinations retain short labels. The center Mochi tab uses a 32 dp
-filled, earless face mark, warm peach when selected; the other four retain
-18 dp outline glyphs. A common 32 dp icon area aligns their labels, with no
+Bottom destinations retain short labels. The center Mochi tab uses a 26 dp
+filled, earless face mark on a 38 dp warm circle; the other four retain
+18 dp outline glyphs. A common 38 dp icon area aligns their labels, with no
 raised FAB or notch. The bar grows for wrapped labels at larger font sizes;
 minimum 48 dp touch targets remain. Tapping Mochi restores the last Chat or
 Companion mode without starting speech, submitting text, or cancelling work.
@@ -50,18 +50,35 @@ content takes priority when the selected surface requires reading or editing.
 
 ### Channels
 
-Channels lists independently enabled Feishu, DingTalk and WeChat connections.
-Users choose every connection name; no work/personal grouping is imposed.
+Channels lists independently enabled WeChat, Feishu and DingTalk connections.
+WeChat connections are listed first; the Add sheet also defaults to WeChat.
+Names default to the localized
+platform name plus the smallest unused positive number, and remain editable.
+Switching platforms updates an untouched default, not a custom name; editing
+an existing connection preserves its name. No work/personal grouping is imposed.
 Add/Edit provides platform credentials and explicit owner binding, or WeChat
 QR login, plus consent to shared history and enabled capabilities. Secrets stay
 out of saved UI state. Receive can be paused independently; removal confirms
 unfinished-task cancellation and credential deletion while retaining history.
-Transport phase and actionable failure text are visible per connection.
+Transport phase and actionable failure text are visible per connection. The
+receive switch stays visible; Manage reveals identity, Edit and Remove.
+The empty state explains what Channels are, example uses, shared capabilities,
+original-chat replies and retained history, with an Add channel action.
 
 All accepted requests and final replies appear in Chat. Channel messages carry
-a small platform/name tag that opens Channels. Task cards show queue, pause,
-failure and delivery state, with exact-task Stop; Channels additionally offers
-reply retry only for confirmed pre-send failure, never an uncertain send.
+a small platform/name tag that opens Channels. The Channels homepage contains
+connections only. Activity opens all-channel or per-connection active tasks
+and the latest 20 terminal receipts, including retained receipts after removal.
+Active tasks retain exact-task Stop. Reply retry is offered only for confirmed
+pre-send failure, never an uncertain send.
+Chat task-failure notices can be dismissed without deleting messages or receipts,
+retrying work, or hiding active tasks. Dismissal survives navigation and saved-state
+restoration; the last 128 dismissed task IDs are retained in UI state, not task storage.
+The associated user message keeps an expandable status while that task is in the
+Chat attention window (the latest 12 terminal receipts); Channels Activity retains
+its own record window. Task failures do not also become sticky global runtime errors.
+The conversation header maps the active task's typed Agent stage and detail,
+including Tool, Subagent and Compaction, rather than treating every stage as Thinking.
 Remote tasks do not speak replies or navigate the local UI. The page explains
 that Mochi must remain online and Android can interrupt background connections.
 See [Channels](architecture/CHANNELS.md) for the scheduling and delivery contract.

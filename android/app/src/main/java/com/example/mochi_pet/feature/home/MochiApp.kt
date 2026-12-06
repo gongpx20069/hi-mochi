@@ -828,6 +828,7 @@ private fun MochiAppContent(
             onSendMessage = viewModel::sendConversation,
             onCancelMessage = viewModel::cancelConversation,
             onCancelQueuedTask = viewModel::cancelQueuedTask,
+            onDismissTaskNotice = viewModel::dismissTaskNotice,
             onDraftChange = viewModel::updateConversationDraft,
             onShowHistory = viewModel::showConversationHistory,
             onStartDictation = onStartDictation,
@@ -1574,6 +1575,7 @@ private fun SurfaceContent(
     onSendMessage: (String) -> Unit,
     onCancelMessage: () -> Unit,
     onCancelQueuedTask: (String) -> Unit,
+    onDismissTaskNotice: (String) -> Unit,
     onDraftChange: (String) -> Unit,
     onStartDictation: () -> Unit,
     onFinishDictation: () -> Unit,
@@ -1683,6 +1685,7 @@ private fun SurfaceContent(
                 onSend = onSendMessage,
                 onCancel = onCancelMessage,
                 onCancelTask = onCancelQueuedTask,
+                onDismissTaskNotice = onDismissTaskNotice,
                 onSource = { onNavigate(MochiNavigationIntent.ShowChannels) },
                 onDraftChange = onDraftChange,
                 onStartDictation = onStartDictation,
@@ -4600,6 +4603,7 @@ internal fun ConversationSurface(
     onRemoteTask: (com.example.mochi_pet.core.agentlink.FollowedAgentLinkTask) -> Unit,
     onCancelTask: (String) -> Unit = {},
     onSource: (String) -> Unit = {},
+    onDismissTaskNotice: (String) -> Unit = {},
 ) {
     val input = state.draft
     val dictating = state.dictation != DictationPhase.IDLE
@@ -4621,6 +4625,10 @@ internal fun ConversationSurface(
         }
     }
     val listState = rememberLazyListState()
+    val tasksById = remember(state.tasks) { state.tasks.associateBy { it.id } }
+    val shownTasks = remember(state.tasks, state.dismissedTaskNotices) {
+        state.tasks.filter { it.status in unfinishedConversationStatuses || it.id !in state.dismissedTaskNotices }
+    }
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) {
             listState.animateScrollToItem(state.messages.lastIndex)
@@ -4664,10 +4672,13 @@ internal fun ConversationSurface(
                             message = message,
                             onCardAction = onCardAction,
                             onSource = onSource,
+                            task = tasksById[message.taskId]?.takeIf {
+                                message.role == ConversationRole.USER && it.needsAttention
+                            },
                         )
                     }
-                    items(state.tasks, key = { "conversation-task:${it.id}" }) { task ->
-                        ConversationTaskRow(task, onCancelTask)
+                    items(shownTasks, key = { "conversation-task:${it.id}" }) { task ->
+                        ConversationTaskRow(task, onCancelTask, onDismiss = onDismissTaskNotice)
                     }
                     items(state.remoteTasks, key = { "remote:${it.key}" }) { task ->
                         Surface(
@@ -4881,7 +4892,9 @@ private fun ConversationBubble(
     message: ConversationMessage,
     onCardAction: (CardPresentation, CardAction) -> Unit,
     onSource: (String) -> Unit = {},
+    task: ConversationTaskChip? = null,
 ) {
+    var showTask by rememberSaveable(task?.id) { mutableStateOf(false) }
     val isUser = message.role == ConversationRole.USER
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -4996,6 +5009,13 @@ private fun ConversationBubble(
                         onCardAction(card, action)
                     },
                 )
+            }
+            if (task != null) {
+                TextButton(onClick = { showTask = !showTask },
+                    modifier = Modifier.testTag("message-task-${task.id}")) {
+                    Text(if (task.delivery in setOf("UNKNOWN", "FAILED")) "Check reply delivery" else "Task needs attention")
+                }
+                if (showTask) ConversationTaskRow(task, {})
             }
         }
     }
@@ -5944,21 +5964,17 @@ internal fun NavigationBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             MochiNavigationItem(
-                label = "Planner",
-                glyph = ToolGlyph.CALENDAR,
-                selected =
-                    surface == MochiSurface.Today ||
-                    surface is MochiSurface.CalendarMonth ||
-                        surface is MochiSurface.CalendarDay ||
-                        surface is MochiSurface.Todo,
-                onClick = { onNavigate(MochiNavigationIntent.ShowToday) },
-                modifier = Modifier.weight(1f),
-            )
-            MochiNavigationItem(
                 label = "Skills",
                 glyph = ToolGlyph.SKILLS,
                 selected = surface == MochiSurface.Skills,
                 onClick = { onNavigate(MochiNavigationIntent.ShowSkills) },
+                modifier = Modifier.weight(1f),
+            )
+            MochiNavigationItem(
+                label = "Tools",
+                glyph = ToolGlyph.TOOLS,
+                selected = surface == MochiSurface.Tools,
+                onClick = { onNavigate(MochiNavigationIntent.ShowTools) },
                 modifier = Modifier.weight(1f),
             )
             MochiNavigationItem(
@@ -5974,10 +5990,11 @@ internal fun NavigationBar(
                 modifier = Modifier.weight(1f),
             )
             MochiNavigationItem(
-                label = "Tools",
-                glyph = ToolGlyph.TOOLS,
-                selected = surface == MochiSurface.Tools,
-                onClick = { onNavigate(MochiNavigationIntent.ShowTools) },
+                label = "Planner",
+                glyph = ToolGlyph.CALENDAR,
+                selected = surface == MochiSurface.Today || surface is MochiSurface.CalendarMonth ||
+                    surface is MochiSurface.CalendarDay || surface is MochiSurface.Todo,
+                onClick = { onNavigate(MochiNavigationIntent.ShowToday) },
                 modifier = Modifier.weight(1f),
             )
             MochiNavigationItem(
@@ -6005,22 +6022,28 @@ private fun MochiNavigationItem(
             .fillMaxHeight()
             .clip(RoundedCornerShape(16.dp))
             .background(
-                if (selected) {
+                if (selected && glyph != ToolGlyph.MOCHI) {
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                 } else {
                     Color.Transparent
                 },
             )
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = if (LocalDensity.current.fontScale >= 1.5f) 0.dp else 4.dp, vertical = 6.dp),
+            .padding(horizontal = if (LocalDensity.current.fontScale >= 1.5f) 0.dp else 4.dp, vertical = 4.dp),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Box(Modifier.size(44.dp, 32.dp), contentAlignment = Alignment.Center) {
-                if (glyph == ToolGlyph.MOCHI) MochiNavigationMark(selected, Modifier.size(32.dp))
+            Box(Modifier.size(44.dp, 38.dp), contentAlignment = Alignment.Center) {
+                if (glyph == ToolGlyph.MOCHI) Box(
+                    Modifier.size(38.dp).background(
+                        MaterialTheme.colorScheme.primary.copy(alpha = if (selected) 1f else .78f), CircleShape,
+                    ).testTag("mochi-navigation-circle"), contentAlignment = Alignment.Center,
+                ) {
+                    MochiNavigationMark(Modifier.size(26.dp))
+                }
                 else ToolGlyphIcon(
                     glyph,
                     Modifier.size(18.dp),

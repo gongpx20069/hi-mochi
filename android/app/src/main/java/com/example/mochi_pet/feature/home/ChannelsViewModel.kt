@@ -17,6 +17,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.currentCoroutineContext
@@ -26,6 +30,14 @@ class ChannelsViewModel(private val runtime: ConversationRuntime) : ViewModel() 
     val connections = runtime.connections.connections
     val links = runtime.links
     val tasks = runtime.tasks
+    val taskCards = combine(tasks, connections) { tasks, connections ->
+        val names = connections.associate { it.id to it.name }
+        tasks.filterNot { it.source.local }.map { task ->
+            ConversationTaskChip(task.id, names[task.source.connectionId] ?: task.source.connectionName,
+                task.status.name, task.delivery.name, task.error ?: task.step,
+                connectionId = task.source.connectionId)
+        }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val runtimeError = runtime.error
     private val mutableFeedback = MutableStateFlow<String?>(null)
     val feedback = mutableFeedback.asStateFlow()
