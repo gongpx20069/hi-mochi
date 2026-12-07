@@ -586,7 +586,7 @@ class CompactSurfacesUiTest {
             val tab = compose.onNodeWithText(it).assertIsDisplayed()
             val bounds = tab.getUnclippedBoundsInRoot()
             assertTrue(bounds.width >= 48.dp && bounds.height >= 48.dp)
-            assertTrue("Default navigation must remain compact", bounds.height <= 72.dp)
+            assertTrue("Default navigation must remain compact", bounds.height <= 64.dp)
             assertTrue("Navigation must keep Mochi in the middle", bounds.left >= previousRight)
             previousRight = bounds.right
             if (it != "Mochi") tab.performClick()
@@ -595,9 +595,19 @@ class CompactSurfacesUiTest {
         val circle = compose.onNodeWithTag("mochi-navigation-circle", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val background = compose.onNodeWithTag("navigation-bar-background").getUnclippedBoundsInRoot()
         val navigation = compose.onNodeWithTag("bottom-navigation").getUnclippedBoundsInRoot()
-        assertEquals(48.dp, circle.width)
+        assertEquals(44.dp, circle.width)
+        assertEquals(56.dp, background.height)
+        assertEquals(64.dp, navigation.height)
         assertEquals(8.dp, background.top - circle.top)
         assertTrue(circle.top >= navigation.top)
+        val centerLabel = compose.onNodeWithTag("navigation-label-Mochi", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(2.dp, centerLabel.top - circle.bottom)
+        listOf("Skills", "Tools", "Planner", "Channels").forEach { label ->
+            val icon = compose.onNodeWithTag("navigation-icon-$label", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val text = compose.onNodeWithTag("navigation-label-$label", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertEquals(4.dp, text.top - icon.bottom)
+            assertEquals(centerLabel.top, text.top)
+        }
         assertEquals(36.dp, compose.onNodeWithTag("mochi-navigation-mark", useUnmergedTree = true).getUnclippedBoundsInRoot().width)
         compose.onNodeWithTag("mochi-navigation-circle", useUnmergedTree = true).performTouchInput {
             click(Offset(center.x, 1f))

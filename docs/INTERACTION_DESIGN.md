@@ -30,11 +30,14 @@ surface and still ends manual browsing. Chat instructions do not gain a new
 browser-opening action.
 Bottom destinations retain short labels. The center Mochi tab uses the HTML
 prototype's softly tinted, outlined earless face with oval eyes at 36 dp,
-on a 48 dp peach circle. It rises just 8 dp above the bar background; this
+on a 44 dp peach circle. It rises just 8 dp above the bar background; this
 space is reserved inside the navigation layout and its touch target, not
 overlaid on page content. The other four retain 18 dp outline glyphs.
-A common 48 dp icon area aligns their labels, without a notch or floating
-action button. The bar grows for wrapped labels at larger font sizes;
+Icons and labels are bottom-aligned without a shared oversized icon area:
+ordinary glyphs sit 4 dp above their labels, and the center circle sits 2 dp
+above its label. At normal text size the bar background is 56 dp tall
+(64 dp including the raised center). There is no notch or floating action
+button. The bar grows for wrapped labels at larger font sizes;
 minimum 48 dp touch targets remain. Tapping Mochi restores the last Chat or
 Companion mode without starting speech, submitting text, or cancelling work.
 Selection is not an execution-status indicator.

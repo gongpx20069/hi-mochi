@@ -5962,7 +5962,7 @@ internal fun NavigationBar(
                 .testTag("navigation-bar-background"),
         )
         Row(
-            modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp)
+            modifier = Modifier.padding(horizontal = 4.dp)
                 .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -6025,7 +6025,7 @@ private fun MochiNavigationItem(
             .fillMaxHeight()
             .clip(RoundedCornerShape(16.dp))
             .selectable(selected = selected, role = Role.Tab, onClick = onClick),
-        contentAlignment = Alignment.TopCenter,
+        contentAlignment = Alignment.BottomCenter,
     ) {
         if (selected && glyph != ToolGlyph.MOCHI) {
             Box(Modifier.matchParentSize().padding(top = 8.dp).background(
@@ -6033,28 +6033,26 @@ private fun MochiNavigationItem(
             ))
         }
         Column(
-            modifier = Modifier.padding(bottom = 4.dp),
+            modifier = Modifier.padding(top = if (glyph == ToolGlyph.MOCHI) 0.dp else 8.dp, bottom = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(if (glyph == ToolGlyph.MOCHI) 2.dp else 4.dp),
         ) {
-            Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
-                if (glyph == ToolGlyph.MOCHI) Box(
-                    Modifier.size(48.dp)
-                        .background(if (selected) Color(0xFFFFC7B3) else Color(0xFFF2B9A9), CircleShape)
-                        .border(2.dp, MaterialTheme.colorScheme.surfaceVariant, CircleShape)
-                        .testTag("mochi-navigation-circle"), contentAlignment = Alignment.Center,
-                ) {
-                    MochiNavigationMark(Modifier.size(36.dp))
-                }
-                else ToolGlyphIcon(
-                    glyph,
-                    Modifier.size(18.dp),
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            if (glyph == ToolGlyph.MOCHI) Box(
+                Modifier.size(44.dp)
+                    .background(if (selected) Color(0xFFFFC7B3) else Color(0xFFF2B9A9), CircleShape)
+                    .border(2.dp, MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                    .testTag("mochi-navigation-circle"), contentAlignment = Alignment.Center,
+            ) {
+                MochiNavigationMark(Modifier.size(36.dp))
             }
+            else ToolGlyphIcon(
+                glyph,
+                Modifier.size(18.dp).testTag("navigation-icon-$label"),
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text(
                 text = label,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().testTag("navigation-label-$label"),
                 color = if (selected) {
                     MaterialTheme.colorScheme.primary
                 } else {
