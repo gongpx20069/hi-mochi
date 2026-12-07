@@ -60,7 +60,8 @@ receipt alone does not cancel already accepted work or prevent its reply.
 
 ## Admission and shared history
 
-Room schema 10 migrates schema 9 without deleting existing history. Admission
+Room schema 11 preserves existing history and encrypted routes; migration 10-to-11
+adds bounded-query indexes and confirmed/total reply-part counts. Admission
 atomically records the task and source-tagged user message. Duplicates are keyed
 by immutable connection/account/conversation/message identity, not user names.
 Text is limited to 20,000 characters; pending work is limited to 64 globally and
@@ -76,12 +77,20 @@ recall, appends the final assistant text, and creates an Outbox receipt.
 Recall and journals preserve source/task provenance; a display name is never a
 trusted prompt instruction.
 
-Connection management and its on-demand Activity view observe the same task
-Flow; there is no second history store or UI polling. Activity excludes local
+UI observes credential-free summaries: up to 64 unfinished tasks, the latest 20
+channel receipts and 12 terminal failures. Per-connection Activity queries its own
+bounded window on demand; there is no second history store or UI polling.
+Queries omit reply ciphertext, reply context and full request/reply bodies.
+Execution and delivery load a full record only by task ID. Startup reads queued
+summaries and pending-delivery IDs in batches of 64, not the UI history window.
+Resume context reads only the latest ten completed local replies, with bounded text.
+Activity excludes local
 requests and retains removed connections' receipts under their original names.
 Dismissed Chat notices are bounded UI saved state, not mutations of task records.
 Application-owned progress retains task ID, typed Agent stage and optional detail;
-the header ignores progress belonging to a different active task.
+the header ignores progress belonging to a different active task. Card projection
+runs only on summary changes; progress updates reuse the same card list and update
+the current row/header separately, without scanning history or decrypting credentials.
 
 ## Local-first execution and cancellation
 
@@ -121,13 +130,22 @@ channel results go only to the original account/conversation route. Channel
 navigation/weather callbacks do not take over the local UI or speak remotely
 triggered replies.
 
-Outbox states distinguish Pending, Sending, Sent, Failed and Unknown. A failed
-pre-send validation is Failed. Any unconfirmed send after dispatch, including
-process death in Sending, is Unknown: the user must check the original chat.
+Outbox states distinguish Pending, Sending, Sent, Failed and Unknown. Final replies
+are split without truncation into at most 4,096 UTF-8 bytes per part, without
+splitting surrogate pairs. The original complete reply remains in Mochi.
+Preparation (including route validation and Feishu authentication) precedes the
+durable Sending claim immediately before the reply HTTP request is enqueued.
+A failure before any part is dispatched is Failed. Any unconfirmed send after
+that claim, including process death in Sending, is Unknown: the user must check
+the original chat. Each acknowledged part increments a persisted count; the UI
+shows confirmed/total counts for multipart replies. Feishu deduplication identifiers
+include the part ordinal so identical parts are not collapsed.
 No blind POST retry or Agent rerun is used to recover a reply. The runtime only
-allows explicit delivery retry for Failed, not Unknown. Long platform replies
-may be split; partial delivery is still uncertain, not a reason to resend all
-parts automatically.
+allows explicit delivery retry only for Failed with zero confirmed parts, not
+Unknown. Partial delivery is still uncertain, not a reason to resend all parts
+automatically. Restart retains confirmed progress and never replays Sending or
+Unknown replies. Legacy Pending receipts acquire a part count before dispatch;
+migration does not fabricate acknowledgements for old receipts.
 
 ## Android availability and validation
 

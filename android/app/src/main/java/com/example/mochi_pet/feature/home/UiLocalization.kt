@@ -1337,6 +1337,8 @@ private val ZH_UI_TEXT = mapOf(
     "Task could not finish. Check model, permissions and connection; prior operations may have completed." to
         "任务未能完成，请检查模型、权限和连接；此前的操作可能已完成。",
     "Reply was not confirmed. Check the original conversation before sending again." to "回复尚未确认，请先检查原会话，不要直接重复发送。",
+    "Reply was not sent. Check connection credentials and the original conversation before retrying." to "回复尚未发送。请检查连接凭据和原会话后，再重试回复。",
+    "Confirmed reply parts" to "已确认送达的回复分段",
     "Today" to "今天",
     "Todo" to "待办",
     "Say “Hi Mochi”" to "叫我 Hi Mochi",

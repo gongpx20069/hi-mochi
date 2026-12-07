@@ -12,7 +12,7 @@ import java.time.Clock
 import java.time.Duration
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -52,16 +52,41 @@ data class ConversationTask(
     val delivery: ConversationDeliveryStatus = ConversationDeliveryStatus.NONE,
     val step: String = "",
     val updatedAt: Long = createdAt,
+    val deliveryPartsSent: Int = 0,
+    val deliveryPartsTotal: Int = 0,
 )
 
+data class ConversationTaskSummary(
+    val id: String,
+    val connectionId: String?,
+    val connectionName: String,
+    val createdAt: Long,
+    val status: ConversationTaskStatus,
+    val delivery: ConversationDeliveryStatus,
+    val error: String?,
+    val step: String,
+    val deliveryPartsSent: Int,
+    val deliveryPartsTotal: Int,
+) {
+    val local get() = connectionId == null
+}
+
+data class CompletedLocalReply(val id: String, val query: String, val reply: String)
+
 interface ConversationTaskStore {
-    /** Runtime-only receipts; replyContext must never be forwarded to UI, prompts or logs. */
-    val tasks: Flow<List<ConversationTask>>
+    val tasks: Flow<List<ConversationTaskSummary>>
+    fun connectionTasks(connectionId: String): Flow<List<ConversationTaskSummary>>
+    suspend fun summary(id: String): ConversationTaskSummary?
+    suspend fun queued(): List<ConversationTaskSummary>
+    suspend fun pendingDeliveryIds(afterId: String = ""): List<String>
+    suspend fun recentLocalReplies(): List<CompletedLocalReply>
     suspend fun admit(query: String, source: ConversationSource): ConversationTask
     suspend fun get(id: String): ConversationTask?
     suspend fun updateStatus(id: String, status: ConversationTaskStatus, step: String = "", error: String? = null)
     suspend fun complete(id: String, reply: String)
     suspend fun delivery(id: String, status: ConversationDeliveryStatus, error: String? = null)
+    suspend fun prepareDelivery(id: String, parts: Int)
+    suspend fun confirmDeliveryPart(id: String, part: Int)
     suspend fun recoverInterrupted()
 }
 
@@ -73,9 +98,12 @@ class RoomConversationTaskStore(
     private val dao = database.conversationTaskDao()
     private val memories = database.agentMemoryDao()
 
-    override val tasks: Flow<List<ConversationTask>> = dao.observeTasks().map { rows ->
-        rows.map { it.toDomain() }
-    }
+    override val tasks = dao.observeTasks().distinctUntilChanged()
+    override fun connectionTasks(connectionId: String) = dao.observeConnectionTasks(connectionId).distinctUntilChanged()
+    override suspend fun summary(id: String) = dao.summary(id)
+    override suspend fun queued() = dao.queued()
+    override suspend fun pendingDeliveryIds(afterId: String) = dao.pendingDeliveryIds(afterId)
+    override suspend fun recentLocalReplies() = dao.recentLocalReplies().asReversed()
 
     override suspend fun get(id: String): ConversationTask? {
         validateIdentifier(id, "Task ID", required = true)
@@ -164,7 +192,7 @@ class RoomConversationTaskStore(
         database.withTransaction {
             val task = requireTask(id)
             if (task.validStatus() in TERMINAL_STATUSES) return@withTransaction
-            val source = task.toDomain().source
+            val source = task.sourceMetadata()
             val searchText = MemoryLexicalSearch.searchableText(task.query)
             check(memories.promoteTaskInput("${task.id}:user", searchText) == 1) {
                 "Conversation input is missing or corrupt"
@@ -178,6 +206,7 @@ class RoomConversationTaskStore(
                 status = ConversationTaskStatus.COMPLETED.name, reply = reply, error = null, step = "",
                 updatedAt = clock.millis(),
                 delivery = if (source.local) ConversationDeliveryStatus.NONE.name else ConversationDeliveryStatus.PENDING.name,
+                deliveryPartsTotal = if (source.local) 0 else splitChannelReply(reply).size,
             ))
         }
     }
@@ -192,11 +221,31 @@ class RoomConversationTaskStore(
             val previous = task.validDelivery()
             if (previous == ConversationDeliveryStatus.SENT) return@withTransaction
             check(status != ConversationDeliveryStatus.NONE) { "Channel delivery cannot be cleared" }
-            check(status != ConversationDeliveryStatus.SENT || previous == ConversationDeliveryStatus.SENDING) {
+            check(previous != ConversationDeliveryStatus.UNKNOWN) { "An uncertain delivery cannot be retried" }
+            check(status != ConversationDeliveryStatus.PENDING ||
+                previous == ConversationDeliveryStatus.FAILED && task.deliveryPartsSent == 0) {
+                "Only a failed unsent reply can be retried"
+            }
+            check(status != ConversationDeliveryStatus.SENT ||
+                previous == ConversationDeliveryStatus.SENDING && task.deliveryPartsSent == task.deliveryPartsTotal) {
                 "Delivery must be claimed before it can be marked sent"
             }
             dao.update(task.copy(delivery = status.name, deliveryError = error, updatedAt = clock.millis()))
         }
+    }
+
+    override suspend fun prepareDelivery(id: String, parts: Int) = database.withTransaction {
+        val task = requireTask(id)
+        check(parts > 0 && task.validDelivery() == ConversationDeliveryStatus.PENDING && task.deliveryPartsSent == 0)
+        check(task.deliveryPartsTotal == 0 || task.deliveryPartsTotal == parts) { "Reply partition changed" }
+        if (task.deliveryPartsTotal == 0) dao.update(task.copy(deliveryPartsTotal = parts))
+    }
+
+    override suspend fun confirmDeliveryPart(id: String, part: Int) = database.withTransaction {
+        val task = requireTask(id)
+        check(task.validDelivery() == ConversationDeliveryStatus.SENDING &&
+            part == task.deliveryPartsSent + 1 && part <= task.deliveryPartsTotal) { "Invalid reply acknowledgement" }
+        dao.update(task.copy(deliveryPartsSent = part, updatedAt = clock.millis()))
     }
 
     override suspend fun recoverInterrupted() {
@@ -239,9 +288,7 @@ class RoomConversationTaskStore(
 
     private fun ConversationTaskEntity.toDomain(): ConversationTask {
         check((replyCiphertext == null) == (replyIv == null)) { "Stored reply context is corrupt" }
-        val source = ConversationSource(
-            connectionId, connectionName, platform, accountId, connectionRevision,
-            conversationId, senderId, messageId,
+        val source = sourceMetadata().copy(
             replyContext = if (replyCiphertext == null) "" else {
                 check(replyCiphertext.isNotBlank() && !replyIv.isNullOrBlank()) { "Stored reply context is corrupt" }
                 try {
@@ -257,8 +304,13 @@ class RoomConversationTaskStore(
         val state = validStatus()
         check((state == ConversationTaskStatus.COMPLETED) == (reply != null)) { "Stored conversation result is corrupt" }
         return ConversationTask(id, source, query, createdAt, state, reply, error ?: deliveryError,
-            validDelivery(), step, updatedAt)
+            validDelivery(), step, updatedAt, deliveryPartsSent, deliveryPartsTotal)
     }
+
+    private fun ConversationTaskEntity.sourceMetadata() = ConversationSource(
+        connectionId, connectionName, platform, accountId, connectionRevision,
+        conversationId, senderId, messageId,
+    )
 
     private fun ConversationTaskEntity.memory(role: String, text: String, time: Long, source: ConversationSource) =
         AgentMemoryEntity(

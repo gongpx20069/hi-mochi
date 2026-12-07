@@ -381,6 +381,7 @@ fun MochiApp(
     if (taskCenterState.visible) {
         TaskCenterDialog(
             conversationTasks = conversationState.tasks,
+            conversationProgress = conversationState.taskProgress,
             onCancelConversationTask = viewModel::cancelQueuedTask,
             onViewRemoteResult = taskCenter::viewRemoteResult,
             state = taskCenterState, agents = agentTasks, termux = termuxTasks,
@@ -4681,7 +4682,7 @@ internal fun ConversationSurface(
                         )
                     }
                     items(shownTasks, key = { "conversation-task:${it.id}" }) { task ->
-                        ConversationTaskRow(task, onCancelTask, onDismiss = onDismissTaskNotice)
+                        ConversationTaskRow(task, onCancelTask, onDismiss = onDismissTaskNotice, progress = state.taskProgress)
                     }
                     items(state.remoteTasks, key = { "remote:${it.key}" }) { task ->
                         Surface(

@@ -98,6 +98,8 @@ class WeChatChannel private constructor(
         credentials: ChannelCredentials,
         message: ChannelInbound,
         text: String,
+        part: Int,
+        beforeDispatch: suspend () -> Unit,
     ) {
         validateBinding(connection, credentials, ChannelKind.WECHAT)
         validateReply(connection, message, text)
@@ -119,7 +121,7 @@ class WeChatChannel private constructor(
                     })
                 })
             })
-        }, weChatHeaders(credentials.token))
+        }, weChatHeaders(credentials.token), beforeDispatch)
         checkWeChatResult(result)
     }
 

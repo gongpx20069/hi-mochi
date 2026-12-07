@@ -2,6 +2,7 @@ package com.example.mochi_pet.core.channels
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.example.mochi_pet.core.database.MochiDatabase
 import com.example.mochi_pet.core.database.PlannerRepository
@@ -26,7 +27,18 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -200,15 +212,19 @@ class ConversationTasksTest {
         store.updateStatus(paused.id, ConversationTaskStatus.PAUSED)
         val queued = store.admit("Queued", ConversationSource())
         val completed = store.admit("Send", source)
-        store.complete(completed.id, "Ready")
+        val reply = "x".repeat(5000)
+        store.complete(completed.id, reply)
         store.delivery(completed.id, ConversationDeliveryStatus.SENDING)
+        store.confirmDeliveryPart(completed.id, 1)
         store.recoverInterrupted()
         assertEquals(ConversationTaskStatus.INTERRUPTED, store.get(running.id)?.status)
         assertEquals(ConversationTaskStatus.INTERRUPTED, store.get(paused.id)?.status)
         assertEquals(ConversationTaskStatus.QUEUED, store.get(queued.id)?.status)
         assertEquals(ConversationTaskStatus.COMPLETED, store.get(completed.id)?.status)
         assertEquals(ConversationDeliveryStatus.UNKNOWN, store.get(completed.id)?.delivery)
-        assertEquals(listOf("Send", "Ready"), memories.loadContext("", 20).recentConversation.map { it.content })
+        assertEquals(1, store.summary(completed.id)?.deliveryPartsSent)
+        assertEquals(2, store.summary(completed.id)?.deliveryPartsTotal)
+        assertEquals(listOf("Send", reply), memories.loadContext("", 20).recentConversation.map { it.content })
     }
 
     @Test
@@ -256,6 +272,7 @@ class ConversationTasksTest {
         val original = store.admit("Saved", source)
         store.complete(original.id, "Saved answer")
         store.delivery(original.id, ConversationDeliveryStatus.SENDING)
+        store.confirmDeliveryPart(original.id, 1)
         store.delivery(original.id, ConversationDeliveryStatus.SENT)
         val later = RoomConversationTaskStore(database, cipher, Clock.offset(clock, java.time.Duration.ofDays(31)))
         val next = later.admit("New", source)
@@ -267,7 +284,167 @@ class ConversationTasksTest {
         assertEquals("Shared channel", history.first().sourceName)
     }
 
+    @Test
+    fun `five thousand receipts expose bounded credential-free windows and targeted recovery`() = runBlocking {
+        val active = store.admit("Active", source)
+        val dao = database.conversationTaskDao()
+        val template = checkNotNull(dao.get(active.id))
+        database.withTransaction {
+            repeat(4999) { index ->
+                val local = index >= 4979
+                dao.insert(template.copy(
+                    id = "history-${index.toString().padStart(4, '0')}", dedupeKey = null,
+                    connectionId = if (local) null else if (index < 30) "older-connection" else source.connectionId,
+                    platform = if (local) "local" else source.platform,
+                    createdAt = clock.millis() - 5000 + index, updatedAt = clock.millis() - 5000 + index,
+                    status = "COMPLETED", delivery = if (local) "NONE" else if (index < 70) "PENDING" else "SENT",
+                    query = if (local) "x".repeat(2500) else "Saved request",
+                    reply = if (local) "y".repeat(2500) else "Saved reply",
+                    deliveryPartsSent = if (local || index < 70) 0 else 1, deliveryPartsTotal = if (local) 0 else 1,
+                    replyCiphertext = if (local) null else template.replyCiphertext,
+                    replyIv = if (local) null else template.replyIv,
+                ))
+            }
+        }
+        cipher.decryptions = 0
+        assertEquals(5000, dao.count())
+        assertEquals(21, store.tasks.first().size)
+        assertEquals(20, store.connectionTasks("older-connection").first().size)
+        assertEquals(listOf(active.id), store.queued().map { it.id })
+        val pending = store.pendingDeliveryIds()
+        assertEquals(64, pending.size)
+        assertEquals(6, store.pendingDeliveryIds(pending.last()).size)
+        assertEquals(10, store.recentLocalReplies().size)
+        assertTrue(store.recentLocalReplies().all { it.query.length == 2000 && it.reply.length == 2000 })
+        store.updateStatus(active.id, ConversationTaskStatus.RUNNING)
+        assertEquals(ConversationTaskStatus.RUNNING, store.tasks.first().single { it.id == active.id }.status)
+        store.recoverInterrupted()
+        assertEquals(ConversationTaskStatus.INTERRUPTED, store.summary(active.id)?.status)
+        assertEquals(0, cipher.decryptions)
+        assertEquals(source.replyContext, store.get(active.id)?.source?.replyContext)
+        assertEquals(1, cipher.decryptions)
+    }
+
+    @Test
+    fun `outbox partitions legacy pending replies and never reruns a sent reply`() = runBlocking {
+        MockWebServer().use { server ->
+            val task = store.admit("Read", source.copy(replyContext = server.url("/reply").toString()))
+            val text = "\u4e2d".repeat(2000)
+            store.complete(task.id, text)
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE conversation_tasks SET deliveryPartsTotal = 0 WHERE id = ?", arrayOf(task.id),
+            )
+            repeat(2) { server.enqueue(MockResponse().setBody("""{"errcode":0}""")) }
+            val outbox = ChannelOutbox(store, TestConnections()) { DingTalkChannel(OkHttpClient(), server.url("/")) }
+            outbox.deliver(task.id)
+            outbox.deliver(task.id)
+            assertEquals(ConversationDeliveryStatus.SENT, store.summary(task.id)?.delivery)
+            assertEquals(2, store.summary(task.id)?.deliveryPartsSent)
+            assertEquals(2, store.summary(task.id)?.deliveryPartsTotal)
+            assertEquals(2, server.requestCount)
+            val actual = (1..2).joinToString("") {
+                parseObject(server.takeRequest().body.readUtf8()).obj("text").string("content").also {
+                    assertTrue(it.toByteArray().size <= 4096)
+                }
+            }
+            assertEquals(text, actual)
+            assertEquals(2, memories.observeHistory().first().size)
+        }
+    }
+
+    @Test
+    fun `outbox zero-request failure can retry after credentials are corrected`() = runBlocking {
+        MockWebServer().use { server ->
+            val connections = TestConnections().apply { credential = ChannelCredentials("wrong-account", "fixture") }
+            val task = store.admit("Read", source.copy(replyContext = server.url("/reply").toString()))
+            store.complete(task.id, "Ready")
+            val outbox = ChannelOutbox(store, connections) { DingTalkChannel(OkHttpClient(), server.url("/")) }
+            outbox.deliver(task.id)
+            assertEquals(0, server.requestCount)
+            assertEquals(ConversationDeliveryStatus.FAILED, store.summary(task.id)?.delivery)
+            connections.credential = ChannelCredentials(source.accountId, "fixture")
+            server.enqueue(MockResponse().setBody("""{"errcode":0}"""))
+            outbox.deliver(task.id, retry = true)
+            assertEquals(ConversationDeliveryStatus.SENT, store.summary(task.id)?.delivery)
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
+    fun `Feishu authentication failure is not an ambiguous message dispatch`() = runBlocking {
+        MockWebServer().use { server ->
+            val task = store.admit("Read", source)
+            store.complete(task.id, "Ready")
+            server.enqueue(MockResponse().setBody("""{"code":999}"""))
+            ChannelOutbox(store, TestConnections(ChannelKind.FEISHU)) {
+                FeishuChannel(OkHttpClient(), server.url("/"))
+            }.deliver(task.id)
+            assertEquals(ConversationDeliveryStatus.FAILED, store.summary(task.id)?.delivery)
+            assertEquals(1, server.requestCount)
+            assertTrue(server.takeRequest().path.orEmpty().contains("tenant_access_token"))
+        }
+    }
+
+    @Test
+    fun `partial delivery retains progress and cannot be replayed after recovery`() = runBlocking {
+        MockWebServer().use { server ->
+            val task = store.admit("Read", source.copy(replyContext = server.url("/reply").toString()))
+            store.complete(task.id, "x".repeat(9000))
+            server.enqueue(MockResponse().setBody("""{"errcode":0}"""))
+            server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+            val outbox = ChannelOutbox(store, TestConnections()) { DingTalkChannel(OkHttpClient(), server.url("/")) }
+            outbox.deliver(task.id)
+            assertEquals(ConversationDeliveryStatus.UNKNOWN, store.summary(task.id)?.delivery)
+            assertEquals(1, store.summary(task.id)?.deliveryPartsSent)
+            assertEquals(3, store.summary(task.id)?.deliveryPartsTotal)
+            store.recoverInterrupted()
+            outbox.deliver(task.id)
+            assertTrue(runCatching { outbox.deliver(task.id, retry = true) }.isFailure)
+            assertTrue(runCatching { store.delivery(task.id, ConversationDeliveryStatus.PENDING) }.isFailure)
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test
+    fun `cancellation before and after dispatch preserves delivery certainty`() = runBlocking {
+        for (dispatch in listOf(false, true)) {
+            val task = store.admit("Read", source.copy(messageId = "cancel-$dispatch"))
+            store.complete(task.id, "Ready")
+            val waiting = CompletableDeferred<Unit>()
+            val transport = object : ChannelTransport {
+                override suspend fun receive(connection: ChannelConnection, credentials: ChannelCredentials,
+                    onMessage: suspend (ChannelInbound) -> Unit, onConnected: suspend () -> Unit) = error("Unused")
+                override suspend fun send(connection: ChannelConnection, credentials: ChannelCredentials,
+                    message: ChannelInbound, text: String, part: Int, beforeDispatch: suspend () -> Unit) {
+                    if (dispatch) beforeDispatch()
+                    waiting.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+            val job = launch(Dispatchers.Default) { ChannelOutbox(store, TestConnections()) { transport }.deliver(task.id) }
+            try {
+                withTimeout(5000) { waiting.await(); job.cancelAndJoin() }
+                assertEquals(if (dispatch) ConversationDeliveryStatus.UNKNOWN else ConversationDeliveryStatus.FAILED,
+                    store.summary(task.id)?.delivery)
+            } finally { job.cancelAndJoin() }
+        }
+    }
+
+    private inner class TestConnections(kind: ChannelKind = ChannelKind.DINGTALK) : ChannelConnections {
+        override val connections = MutableStateFlow(listOf(ChannelConnection(
+            checkNotNull(source.connectionId), source.connectionName, kind, source.accountId,
+            source.senderId, false, source.connectionRevision,
+        )))
+        var credential = ChannelCredentials(source.accountId, "fixture")
+        override suspend fun credentials(id: String) = credential
+        override suspend fun load() = Unit
+        override suspend fun save(draft: ChannelDraft): ChannelConnection = error("Unused")
+        override suspend fun setEnabled(id: String, enabled: Boolean) = error("Unused")
+        override suspend fun delete(id: String) = error("Unused")
+    }
+
     private class TestCipher : ApiKeyCipher {
+        var decryptions = 0
         private val key = KeyGenerator.getInstance("AES").apply { init(128) }.generateKey()
 
         override fun encrypt(plaintext: String): EncryptedSecret {
@@ -280,6 +457,7 @@ class ConversationTasksTest {
         }
 
         override fun decrypt(secret: EncryptedSecret): String {
+            decryptions++
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, Base64.getDecoder().decode(secret.iv)))
             return String(cipher.doFinal(Base64.getDecoder().decode(secret.ciphertext)))

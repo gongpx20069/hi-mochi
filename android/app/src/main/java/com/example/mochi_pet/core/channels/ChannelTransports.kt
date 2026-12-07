@@ -35,11 +35,14 @@ interface ChannelTransport {
         onMessage: suspend (ChannelInbound) -> Unit,
         onConnected: suspend () -> Unit = {},
     )
+    /** Invoke beforeDispatch after preparation, immediately before enqueuing the reply request. */
     suspend fun send(
         connection: ChannelConnection,
         credentials: ChannelCredentials,
         message: ChannelInbound,
         text: String,
+        part: Int = 0,
+        beforeDispatch: suspend () -> Unit = {},
     )
 }
 
@@ -64,6 +67,7 @@ class ChannelTransportException(
 
 internal const val MAX_CHANNEL_BODY = 1024 * 1024
 internal const val MAX_CHANNEL_TEXT = 32 * 1024
+internal const val MAX_REPLY_BYTES = 4096
 internal const val WECHAT_ORIGIN = "https://ilinkai.weixin.qq.com/"
 internal val channelJson = Json { ignoreUnknownKeys = true }
 
@@ -98,7 +102,33 @@ internal fun validateBinding(connection: ChannelConnection, credentials: Channel
 internal fun validateReply(connection: ChannelConnection, message: ChannelInbound, text: String) {
     require(message.connectionId == connection.id && message.senderId == connection.ownerId &&
         message.conversationId.isNotBlank() && message.messageId.isNotBlank()) { "Reply owner does not match" }
-    require(text.isNotBlank() && text.toByteArray().size <= 4096) { "Reply must contain 1–4096 UTF-8 bytes" }
+    require(text.isNotEmpty() && text.toByteArray().size <= MAX_REPLY_BYTES) { "Reply must contain 1–4096 UTF-8 bytes" }
+}
+
+internal fun splitChannelReply(text: String): List<String> {
+    require(text.isNotBlank() && text.length <= RoomConversationTaskStore.MAX_TEXT_CHARS) { "Invalid reply length" }
+    val parts = mutableListOf<String>()
+    var start = 0
+    var offset = 0
+    var bytes = 0
+    while (offset < text.length) {
+        val point = text.codePointAt(offset)
+        val size = when {
+            point <= 0x7f || point in 0xd800..0xdfff -> 1
+            point <= 0x7ff -> 2
+            point <= 0xffff -> 3
+            else -> 4
+        }
+        if (bytes + size > MAX_REPLY_BYTES) {
+            parts += text.substring(start, offset)
+            start = offset
+            bytes = 0
+        }
+        bytes += size
+        offset += Character.charCount(point)
+    }
+    parts += text.substring(start)
+    return parts
 }
 
 internal fun inboundText(text: String): String {
@@ -116,6 +146,7 @@ internal class ChannelHttp(client: OkHttpClient) {
         url: HttpUrl,
         body: JsonObject? = null,
         headers: Map<String, String> = emptyMap(),
+        beforeDispatch: suspend () -> Unit = {},
     ): JsonObject {
         val builder = Request.Builder().url(url).header("Accept", "application/json")
         headers.forEach { (key, value) -> builder.header(key, value) }
@@ -129,6 +160,7 @@ internal class ChannelHttp(client: OkHttpClient) {
             })
         }
         val call = client.newCall(builder.build())
+        beforeDispatch()
         return suspendCancellableCoroutine { continuation ->
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {

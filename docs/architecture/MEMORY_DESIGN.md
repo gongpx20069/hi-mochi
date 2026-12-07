@@ -34,11 +34,14 @@ or automatic copying of journal paragraphs into conversation history.
 | `MochiAgentFactory` | Foreground-only registration before Skill readiness/discovery |
 | `JournalViewModel` / journal UI | Shared settings and disclosure; Planner and Settings controls |
 
-Room schema 10 stores `agent_memories`, `agent_memory_fts`,
+Room schema 11 stores `agent_memories`, `agent_memory_fts`,
 `conversation_tasks`, `daily_journals`, `journal_search`, and
 `journal_settings` alongside other application data. Migration 9-to-10 adds
 the task table and nullable memory metadata without rewriting existing
 messages, their FTS entries, timestamps or scheduled-run provenance.
+Migration 10-to-11 adds task-query indexes and reply-part counters without
+rewriting conversation content or encrypted reply routes. Task UI uses bounded,
+credential-free summaries rather than decrypting retained receipts.
 Earlier migrations rebuild the journal index from retained content.
 Upgrades do not enable Daily journal.
 

@@ -20,6 +20,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -32,12 +35,25 @@ class ChannelsViewModel(private val runtime: ConversationRuntime) : ViewModel() 
     val connections = runtime.connections.connections
     val links = runtime.links
     val tasks = runtime.tasks
-    val taskCards = combine(tasks, connections) { tasks, connections ->
+    private val activity = MutableStateFlow<Pair<Boolean, String?>>(false to null)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val activityTasks = activity.flatMapLatest { (visible, connectionId) ->
+        when {
+            !visible -> flowOf(emptyList())
+            connectionId == null -> tasks
+            else -> runtime.store.connectionTasks(connectionId)
+        }.catch { failure ->
+            if (failure is CancellationException) throw failure
+            mutableFeedback.value = "Could not load conversation tasks. Check local storage and reopen Mochi."
+        }
+    }
+    val taskCards = combine(activityTasks, connections) { tasks, connections ->
         val names = connections.associate { it.id to it.name }
-        tasks.filterNot { it.source.local }.map { task ->
-            ConversationTaskChip(task.id, names[task.source.connectionId] ?: task.source.connectionName,
+        tasks.filterNot { it.local }.map { task ->
+            ConversationTaskChip(task.id, names[task.connectionId] ?: task.connectionName,
                 task.status.name, task.delivery.name, task.error ?: task.step,
-                connectionId = task.source.connectionId)
+                connectionId = task.connectionId,
+                deliveryPartsSent = task.deliveryPartsSent, deliveryPartsTotal = task.deliveryPartsTotal)
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val runtimeError = runtime.error
@@ -54,6 +70,8 @@ class ChannelsViewModel(private val runtime: ConversationRuntime) : ViewModel() 
     private var verificationCode = ""
     private var loginJob: Job? = null
 
+    fun showActivity(visible: Boolean, connectionId: String?) { activity.value = visible to connectionId }
+
     fun save(draft: ChannelDraft) = action("Could not save the channel. Check the fields and account identity.") {
         runtime.connections.save(draft)
         mutableFeedback.value = "Connection saved. Enable receipt when ready."
@@ -66,7 +84,7 @@ class ChannelsViewModel(private val runtime: ConversationRuntime) : ViewModel() 
 
     fun remove(id: String) = action("Could not update this connection.") {
         runtime.connections.setEnabled(id, false)
-        tasks.value.filter { it.source.connectionId == id && it.status in ConversationRuntime.unfinished }
+        tasks.value.filter { it.connectionId == id && it.status in ConversationRuntime.unfinished }
             .forEach { runtime.cancel(it.id) }
         runtime.connections.delete(id)
     }

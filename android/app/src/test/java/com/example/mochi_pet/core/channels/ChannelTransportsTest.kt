@@ -237,43 +237,44 @@ class ChannelTransportsTest {
                     { fail("Unexpected admission") }, { ready = true })
             }
 
-            @Test fun `cancelling WeChat long poll cancels the underlying HTTP call promptly`() = runBlocking {
-                MockWebServer().use { server ->
-                    server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
-                    val receiver = async(Dispatchers.Default) {
-                        WeChatChannel(client, server.url("/"), true).receive(
-                            connection(ChannelKind.WECHAT), credentials, { fail("Unexpected admission") },
-                        )
-                    }
-                    try {
-                        assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
-                        withTimeout(2000) {
-                            receiver.cancelAndJoin()
-                            while (client.dispatcher.runningCallsCount() != 0) delay(10)
-                        }
-                    } finally { receiver.cancelAndJoin() }
-                }
-            }
-
-            @Test fun `oversized responses and upstream secret-bearing errors are not exposed`() = runBlocking {
-                MockWebServer().use { server ->
-                    val transport = DingTalkChannel(client, server.url("/"))
-                    server.enqueue(MockResponse().setBody("x".repeat(MAX_CHANNEL_BODY + 1)))
-                    val message = inbound().copy(replyContext = server.url("/reply").toString())
-                    val oversized = runCatching {
-                        transport.send(connection(ChannelKind.DINGTALK), credentials, message, "reply")
-                    }.exceptionOrNull()
-                    assertEquals("Platform response is too large", oversized?.message)
-                    server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"fixture-sensitive-token"}"""))
-                    val rejected = runCatching {
-                        transport.send(connection(ChannelKind.DINGTALK), credentials, message, "reply")
-                    }.exceptionOrNull()
-                    assertFalse(rejected.toString().contains("fixture-sensitive-token"))
-                    assertEquals(401, (rejected as ChannelTransportException).status)
-                }
-            }
             assertEquals(-14, (result.exceptionOrNull() as ChannelTransportException).status)
             assertFalse(ready)
+        }
+    }
+
+    @Test fun `cancelling WeChat long poll cancels the underlying HTTP call promptly`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+            val receiver = async(Dispatchers.Default) {
+                WeChatChannel(client, server.url("/"), true).receive(
+                    connection(ChannelKind.WECHAT), credentials, { fail("Unexpected admission") },
+                )
+            }
+            try {
+                assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+                withTimeout(2000) {
+                    receiver.cancelAndJoin()
+                    while (client.dispatcher.runningCallsCount() != 0) delay(10)
+                }
+            } finally { receiver.cancelAndJoin() }
+        }
+    }
+
+    @Test fun `oversized responses and upstream secret-bearing errors are not exposed`() = runBlocking {
+        MockWebServer().use { server ->
+            val transport = DingTalkChannel(client, server.url("/"))
+            server.enqueue(MockResponse().setBody("x".repeat(MAX_CHANNEL_BODY + 1)))
+            val message = inbound().copy(replyContext = server.url("/reply").toString())
+            val oversized = runCatching {
+                transport.send(connection(ChannelKind.DINGTALK), credentials, message, "reply")
+            }.exceptionOrNull()
+            assertEquals("Platform response is too large", oversized?.message)
+            server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"fixture-sensitive-token"}"""))
+            val rejected = runCatching {
+                transport.send(connection(ChannelKind.DINGTALK), credentials, message, "reply")
+            }.exceptionOrNull()
+            assertFalse(rejected.toString().contains("fixture-sensitive-token"))
+            assertEquals(401, (rejected as ChannelTransportException).status)
         }
     }
 
@@ -294,6 +295,31 @@ class ChannelTransportsTest {
             server.enqueue(MockResponse().setBody("""{"status":"scaned_but_redirect","redirect_host":"attacker.invalid"}"""))
             assertTrue(runCatching { login.pollQrCode(qr) }.isFailure)
             assertEquals(3, server.requestCount)
+        }
+    }
+
+    @Test fun `reply chunks respect UTF-8 bytes and preserve surrogate pairs and complete text`() {
+        for (text in listOf("a".repeat(4096), "\u4e2d".repeat(2000),
+            "a".repeat(4095) + "\uD83D\uDE00", "\uD83D\uDE00".repeat(10_000), "\u4e2d".repeat(20_000))) {
+            val parts = splitChannelReply(text)
+            assertEquals(text, parts.joinToString(""))
+            assertTrue(parts.all { it.toByteArray().size in 1..4096 })
+            assertTrue(parts.none { it.first().isLowSurrogate() || it.last().isHighSurrogate() })
+        }
+    }
+
+    @Test fun `identical Feishu chunks have distinct stable delivery identifiers`() = runBlocking {
+        MockWebServer().use { server ->
+            val transport = FeishuChannel(client, server.url("/"))
+            val ids = listOf(0, 1, 0).map { part ->
+                server.enqueue(MockResponse().setBody("""{"code":0,"tenant_access_token":"fixture-token"}"""))
+                server.enqueue(MockResponse().setBody("""{"code":0}"""))
+                transport.send(connection(ChannelKind.FEISHU), credentials, inbound(), "same text", part)
+                server.takeRequest()
+                parseObject(server.takeRequest().body.readUtf8()).string("uuid")
+            }
+            assertFalse(ids[0] == ids[1])
+            assertEquals(ids[0], ids[2])
         }
     }
 

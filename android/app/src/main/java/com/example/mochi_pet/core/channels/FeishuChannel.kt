@@ -118,6 +118,8 @@ class FeishuChannel private constructor(
         credentials: ChannelCredentials,
         message: ChannelInbound,
         text: String,
+        part: Int,
+        beforeDispatch: suspend () -> Unit,
     ) {
         validateBinding(connection, credentials, ChannelKind.FEISHU)
         validateReply(connection, message, text)
@@ -131,9 +133,9 @@ class FeishuChannel private constructor(
             put("msg_type", "text")
             put("content", buildJsonObject { put("text", text) }.toString())
             put("uuid", UUID.nameUUIDFromBytes(
-                "${connection.id}\u0000${message.messageId}\u0000$text".toByteArray(),
+                "${connection.id}\u0000${message.messageId}\u0000$part\u0000$text".toByteArray(),
             ).toString())
-        }, mapOf("Authorization" to "Bearer ${auth.required("tenant_access_token")}"))
+        }, mapOf("Authorization" to "Bearer ${auth.required("tenant_access_token")}"), beforeDispatch)
         checkCode(result)
     }
 

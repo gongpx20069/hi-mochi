@@ -1,6 +1,7 @@
 package com.example.mochi_pet.core.database.entity
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -10,6 +11,10 @@ import androidx.room.PrimaryKey
         Index(value = ["dedupeKey"], unique = true),
         Index(value = ["status", "createdAt"]),
         Index(value = ["connectionId", "status"]),
+        Index(value = ["createdAt", "id"]),
+        Index(value = ["delivery", "id"]),
+        Index(value = ["connectionId", "status", "updatedAt", "id"]),
+        Index(value = ["connectionId", "createdAt", "id"]),
     ],
 )
 data class ConversationTaskEntity(
@@ -34,4 +39,6 @@ data class ConversationTaskEntity(
     val delivery: String,
     val deliveryError: String?,
     val step: String,
+    @ColumnInfo(defaultValue = "0") val deliveryPartsSent: Int = 0,
+    @ColumnInfo(defaultValue = "0") val deliveryPartsTotal: Int = 0,
 )

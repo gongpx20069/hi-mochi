@@ -110,7 +110,8 @@ internal fun ChannelsScreen() {
     ChannelsSurface(connections, links, tasks, saving, feedback, runtimeError,
         onAdd = { editing = null; showEditor = true },
         onEdit = { editing = it; showEditor = true }, onRemove = { deleting = it },
-        onEnabled = model::setEnabled, onCancel = model::cancelTask, onRetry = model::retryDelivery)
+        onEnabled = model::setEnabled, onCancel = model::cancelTask, onRetry = model::retryDelivery,
+        onActivityQuery = model::showActivity)
     if (showEditor) ChannelEditor(editing, connections, model) { model.cancelLogin(); showEditor = false }
     deleting?.let { connection ->
         AlertDialog(
@@ -137,9 +138,11 @@ internal fun ChannelsSurface(
     onEnabled: (String, Boolean) -> Unit,
     onCancel: (String) -> Unit,
     onRetry: (String) -> Unit,
+    onActivityQuery: (Boolean, String?) -> Unit = { _, _ -> },
 ) = CompositionLocalProvider(LocalAbsoluteTonalElevation provides 0.dp) {
     var history by rememberSaveable { mutableStateOf(false) }
     var historyConnection by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(history, historyConnection) { onActivityQuery(history, historyConnection) }
     var managing by rememberSaveable { mutableStateOf<String?>(null) }
     val orderedConnections = remember(connections) { connections.sortedBy { channelPlatforms.indexOf(it.kind) } }
     BackHandler(history) { history = false }
@@ -558,6 +561,7 @@ internal fun ConversationTaskRow(
     onCancel: (String) -> Unit,
     onRetry: ((String) -> Unit)? = null,
     onDismiss: ((String) -> Unit)? = null,
+    progress: com.example.mochi_pet.platform.channels.ConversationProgress? = null,
 ) {
     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier.fillMaxWidth().testTag("conversation-task-${task.id}")) {
@@ -568,15 +572,21 @@ internal fun ConversationTaskRow(
                     style = MaterialTheme.typography.labelMedium)
                 Text(task.status, style = MaterialTheme.typography.labelSmall)
             }
-            if (task.step.isNotBlank()) Text(task.step, style = MaterialTheme.typography.bodySmall)
+            val step = if (progress?.taskId == task.id && task.status in unfinishedConversationStatuses)
+                progress.detail.orEmpty() else task.step
+            if (step.isNotBlank()) Text(step, style = MaterialTheme.typography.bodySmall)
             if (task.delivery != "NONE") Text(task.delivery, style = MaterialTheme.typography.labelSmall)
+            if (task.deliveryPartsTotal > 1) {
+                Text("${localizeUiText("Confirmed reply parts")}: ${task.deliveryPartsSent}/${task.deliveryPartsTotal}",
+                    style = MaterialTheme.typography.labelSmall)
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (task.status in unfinishedConversationStatuses) {
                     TextButton({ onCancel(task.id) }) { Text("Stop") }
                 } else if (task.needsAttention && onDismiss != null) {
                     TextButton({ onDismiss(task.id) }, Modifier.testTag("dismiss-task-${task.id}")) { Text("Dismiss notice") }
                 }
-                if (task.delivery == "FAILED" && onRetry != null) {
+                if (task.delivery == "FAILED" && task.deliveryPartsSent == 0 && onRetry != null) {
                     TextButton({ onRetry(task.id) }) { Text("Retry reply") }
                 }
             }

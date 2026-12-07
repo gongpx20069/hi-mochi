@@ -106,9 +106,12 @@ internal fun TaskCenterDialog(
     onClearTelemetry: () -> Unit = {},
     conversationTasks: List<ConversationTaskChip> = emptyList(),
     onCancelConversationTask: (String) -> Unit = {},
+    conversationProgress: com.example.mochi_pet.platform.channels.ConversationProgress? = null,
 ) {
     val tasks = remember(state, agents, termux) { taskDashboard(state, agents, termux) }
     var filter by rememberSaveable { mutableStateOf(TaskFilter.ALL) }
+    val visible = remember(tasks, filter) { tasks.filter { it.matches(filter) } }
+    val visibleConversations = remember(conversationTasks, filter) { conversationTasks.filter { it.matches(filter) } }
     var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var showHelp by rememberSaveable { mutableStateOf(false) }
     val selected = tasks.firstOrNull { it.key == selectedKey }
@@ -194,10 +197,8 @@ internal fun TaskCenterDialog(
                             state.remoteFollowUpError?.let { error ->
                                 item(key = "remote-followup") { DashboardPanel { Text(error) } }
                             }
-                            val visible = tasks.filter { it.matches(filter) }
-                            val visibleConversations = conversationTasks.filter { it.matches(filter) }
                             items(visibleConversations, key = { "queue:${it.id}" }) { task ->
-                                ConversationTaskRow(task, onCancelConversationTask)
+                                ConversationTaskRow(task, onCancelConversationTask, progress = conversationProgress)
                             }
                             if (visible.isEmpty() && visibleConversations.isEmpty()) item(key = "empty") {
                                 DashboardPanel {
@@ -279,9 +280,11 @@ private fun ConversationTaskChip.matches(filter: TaskFilter): Boolean = when (fi
 
 @Composable
 private fun TaskOverview(tasks: List<DashboardTask>, conversations: List<ConversationTaskChip>, onSelect: (TaskFilter) -> Unit) {
-    val active = tasks.count { it.active } + conversations.count { it.matches(TaskFilter.ACTIVE) }
-    val attention = tasks.count { it.attention } + conversations.count { it.matches(TaskFilter.ATTENTION) }
-    val finished = tasks.count { it.matches(TaskFilter.HISTORY) }
+    val (active, attention, finished) = remember(tasks, conversations) {
+        Triple(tasks.count { it.active } + conversations.count { it.matches(TaskFilter.ACTIVE) },
+            tasks.count { it.attention } + conversations.count { it.matches(TaskFilter.ATTENTION) },
+            tasks.count { it.matches(TaskFilter.HISTORY) })
+    }
     Surface(shape = RoundedCornerShape(28.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f))) {
         Column(
             Modifier.background(Brush.linearGradient(listOf(Color(0xFF35263F), Color(0xFF1B202D), Color(0xFF211B28))))

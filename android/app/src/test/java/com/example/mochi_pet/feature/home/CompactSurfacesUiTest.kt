@@ -144,6 +144,24 @@ class CompactSurfacesUiTest {
         assertEquals(listOf("failed"), retried)
     }
 
+    @Test fun `live task progress stops overriding terminal multipart delivery details`() {
+        val task = mutableStateOf(ConversationTaskChip("remote", "Channel", "RUNNING", "NONE", "Stored step"))
+        compose.setContent { MochiTheme {
+            ConversationTaskRow(task.value, {}, onRetry = {},
+                progress = com.example.mochi_pet.platform.channels.ConversationProgress("remote",
+                    com.example.mochi_pet.core.agent.AgentPipelineStage.TOOL, "Live detail"))
+        } }
+        compose.onNodeWithText("Live detail").assertIsDisplayed()
+        compose.runOnIdle {
+            task.value = task.value.copy(status = "COMPLETED", delivery = "UNKNOWN",
+                step = "Check original chat", deliveryPartsSent = 1, deliveryPartsTotal = 3)
+        }
+        compose.onNodeWithText("Live detail").assertDoesNotExist()
+        compose.onNodeWithText("Check original chat").assertIsDisplayed()
+        compose.onNodeWithText("Confirmed reply parts: 1/3").assertIsDisplayed()
+        compose.onNodeWithText("Retry reply").assertDoesNotExist()
+    }
+
     @Test fun `channel setup defaults to WeChat and preserves a custom name across platforms`() {
         val existing = listOf(ChannelConnection("wx", "WeChat 1", ChannelKind.WECHAT, "fixture-bot", "fixture-owner"))
         compose.setContent { MochiTheme {

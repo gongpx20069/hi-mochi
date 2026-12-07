@@ -91,6 +91,9 @@ connections only. Activity opens all-channel or per-connection active tasks
 and the latest 20 terminal receipts, including retained receipts after removal.
 Active tasks retain exact-task Stop. Reply retry is offered only for confirmed
 pre-send failure, never an uncertain send.
+Long replies are delivered in bounded parts; details show confirmed/total parts.
+Partial or uncertain delivery never offers whole-reply retry. The full answer
+remains in Mochi even when remote delivery cannot be confirmed.
 Chat task-failure notices can be dismissed without deleting messages or receipts,
 retrying work, or hiding active tasks. Dismissal survives navigation and saved-state
 restoration; the last 128 dismissed task IDs are retained in UI state, not task storage.

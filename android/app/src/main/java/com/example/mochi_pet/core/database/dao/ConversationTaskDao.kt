@@ -5,12 +5,62 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
 import com.example.mochi_pet.core.database.entity.ConversationTaskEntity
+import com.example.mochi_pet.core.channels.ConversationTaskSummary
+import com.example.mochi_pet.core.channels.CompletedLocalReply
 import kotlinx.coroutines.flow.Flow
+
+private const val SUMMARY_COLUMNS = "id, connectionId, connectionName, createdAt, status, delivery, " +
+    "COALESCE(error, deliveryError) AS error, step, deliveryPartsSent, deliveryPartsTotal"
 
 @Dao
 interface ConversationTaskDao {
-    @Query("SELECT * FROM conversation_tasks ORDER BY createdAt, id")
-    fun observeTasks(): Flow<List<ConversationTaskEntity>>
+    @Query("""
+        WITH active AS (
+            SELECT id FROM conversation_tasks WHERE status IN ('QUEUED', 'RUNNING', 'PAUSING', 'PAUSED')
+            ORDER BY createdAt, id LIMIT 64
+        ), recent_channels AS (
+            SELECT id FROM conversation_tasks WHERE connectionId IS NOT NULL
+            AND status NOT IN ('QUEUED', 'RUNNING', 'PAUSING', 'PAUSED')
+            ORDER BY createdAt DESC, id DESC LIMIT 20
+        ), recent_failures AS (
+            SELECT id FROM conversation_tasks WHERE status IN ('FAILED', 'INTERRUPTED', 'EXPIRED')
+            OR delivery IN ('FAILED', 'UNKNOWN') ORDER BY createdAt DESC, id DESC LIMIT 12
+        )
+        SELECT """ + SUMMARY_COLUMNS + """ FROM conversation_tasks WHERE id IN (
+            SELECT id FROM active UNION ALL SELECT id FROM recent_channels UNION ALL SELECT id FROM recent_failures
+        ) ORDER BY createdAt, id
+    """)
+    fun observeTasks(): Flow<List<ConversationTaskSummary>>
+
+    @Query("""
+        WITH active AS (
+            SELECT id FROM conversation_tasks WHERE connectionId = :connectionId
+            AND status IN ('QUEUED', 'RUNNING', 'PAUSING', 'PAUSED') ORDER BY createdAt, id LIMIT 64
+        ), recent AS (
+            SELECT id FROM conversation_tasks WHERE connectionId = :connectionId
+            AND status NOT IN ('QUEUED', 'RUNNING', 'PAUSING', 'PAUSED')
+            ORDER BY createdAt DESC, id DESC LIMIT 20
+        )
+        SELECT """ + SUMMARY_COLUMNS + """ FROM conversation_tasks WHERE id IN (
+            SELECT id FROM active UNION ALL SELECT id FROM recent
+        ) ORDER BY createdAt, id
+    """)
+    fun observeConnectionTasks(connectionId: String): Flow<List<ConversationTaskSummary>>
+
+    @Query("SELECT " + SUMMARY_COLUMNS + " FROM conversation_tasks WHERE id = :id")
+    suspend fun summary(id: String): ConversationTaskSummary?
+
+    @Query("SELECT " + SUMMARY_COLUMNS + " FROM conversation_tasks WHERE status = 'QUEUED' ORDER BY createdAt, id LIMIT 64")
+    suspend fun queued(): List<ConversationTaskSummary>
+
+    @Query("SELECT id FROM conversation_tasks WHERE delivery = 'PENDING' AND id > :afterId ORDER BY id LIMIT 64")
+    suspend fun pendingDeliveryIds(afterId: String): List<String>
+
+    @Query("""
+        SELECT id, substr(`query`, 1, 2000) AS `query`, substr(reply, 1, 2000) AS reply FROM conversation_tasks
+        WHERE connectionId IS NULL AND status = 'COMPLETED' ORDER BY updatedAt DESC, id DESC LIMIT 10
+    """)
+    suspend fun recentLocalReplies(): List<CompletedLocalReply>
 
     @Query("SELECT * FROM conversation_tasks WHERE id = :id")
     suspend fun get(id: String): ConversationTaskEntity?

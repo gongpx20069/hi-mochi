@@ -95,13 +95,15 @@ class DingTalkChannel private constructor(
         credentials: ChannelCredentials,
         message: ChannelInbound,
         text: String,
+        part: Int,
+        beforeDispatch: suspend () -> Unit,
     ) {
         validateBinding(connection, credentials, ChannelKind.DINGTALK)
         validateReply(connection, message, text)
         val result = http.json(webhookUrl(message.replyContext), buildJsonObject {
             put("msgtype", "text")
             put("text", buildJsonObject { put("content", text) })
-        })
+        }, beforeDispatch = beforeDispatch)
         if (result.number("errcode") != 0) {
             throw ChannelTransportException("DingTalk rejected the reply", result.number("errcode"))
         }

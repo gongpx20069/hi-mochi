@@ -225,6 +225,8 @@ data class ConversationTaskChip(
     val step: String,
     val sourceLocal: Boolean = false,
     val connectionId: String? = null,
+    val deliveryPartsSent: Int = 0,
+    val deliveryPartsTotal: Int = 0,
 )
 
 internal val unfinishedConversationStatuses = setOf("QUEUED", "RUNNING", "PAUSING", "PAUSED")
@@ -245,6 +247,7 @@ data class ConversationUiState(
     val queueEnabled: Boolean = false,
     val tasks: List<ConversationTaskChip> = emptyList(),
     val dismissedTaskNotices: Set<String> = emptySet(),
+    val taskProgress: com.example.mochi_pet.platform.channels.ConversationProgress? = null,
 ) {
     internal fun dismissTaskNotice(id: String): ConversationUiState =
         if (tasks.none { it.id == id && it.needsAttention && it.status !in unfinishedConversationStatuses }) this
@@ -641,25 +644,10 @@ class MochiHomeViewModel(
             }
         }
         viewModelScope.launch(ioDispatcher) {
-            kotlinx.coroutines.flow.combine(runtime.tasks, runtime.active, runtime.progress) { tasks, active, progress ->
-                Triple(tasks, active, progress)
-            }.collect { (tasks, active, progress) ->
-                val unfinished = com.example.mochi_pet.platform.channels.ConversationRuntime.unfinished
-                val visible = tasks.filter { it.status in unfinished ||
-                    it.status in setOf(com.example.mochi_pet.core.channels.ConversationTaskStatus.FAILED,
-                        com.example.mochi_pet.core.channels.ConversationTaskStatus.INTERRUPTED,
-                        com.example.mochi_pet.core.channels.ConversationTaskStatus.EXPIRED) ||
-                    it.delivery in setOf(com.example.mochi_pet.core.channels.ConversationDeliveryStatus.UNKNOWN,
-                        com.example.mochi_pet.core.channels.ConversationDeliveryStatus.FAILED) }
+            conversationTaskUpdates(runtime.tasks, runtime.active, runtime.progress).collect { (tasks, active, progress) ->
                 mutableConversationState.update { state ->
-                    val shown = visible.filter { it.status in unfinished } +
-                        visible.filterNot { it.status in unfinished }.takeLast(12)
-                    state.copy(isSending = tasks.any { it.status in unfinished }, tasks = shown.map {
-                        ConversationTaskChip(it.id, if (it.source.local) "Local" else it.source.connectionName,
-                            it.status.name, it.delivery.name,
-                            if (progress?.taskId == it.id) progress.detail.orEmpty() else it.error ?: it.step,
-                            sourceLocal = it.source.local, connectionId = it.source.connectionId)
-                    })
+                    state.copy(isSending = tasks.isSending,
+                        tasks = tasks.cards, taskProgress = progress?.takeIf { it.taskId == active })
                 }
                 pipelinePresentation.updateExecution(active, progress)
             }

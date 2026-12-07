@@ -43,7 +43,7 @@ import com.example.mochi_pet.core.database.entity.ConversationTaskEntity
         JournalSearchEntity::class,
         ConversationTaskEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class MochiDatabase : RoomDatabase() {
@@ -80,8 +80,22 @@ abstract class MochiDatabase : RoomDatabase() {
                     MIGRATION_7_8,
                     MIGRATION_8_9,
                     MIGRATION_9_10,
+                    MIGRATION_10_11,
                 )
                 .build()
+
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE conversation_tasks ADD COLUMN deliveryPartsSent INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE conversation_tasks ADD COLUMN deliveryPartsTotal INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE INDEX index_conversation_tasks_createdAt_id ON conversation_tasks(createdAt, id)")
+                db.execSQL("CREATE INDEX index_conversation_tasks_delivery_id ON conversation_tasks(delivery, id)")
+                db.execSQL("CREATE INDEX index_conversation_tasks_connectionId_status_updatedAt_id " +
+                    "ON conversation_tasks(connectionId, status, updatedAt, id)")
+                db.execSQL("CREATE INDEX index_conversation_tasks_connectionId_createdAt_id " +
+                    "ON conversation_tasks(connectionId, createdAt, id)")
+            }
+        }
 
         val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {

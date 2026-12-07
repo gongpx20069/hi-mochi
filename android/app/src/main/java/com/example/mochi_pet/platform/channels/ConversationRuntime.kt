@@ -12,7 +12,7 @@ import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.channels.ChannelConnection
 import com.example.mochi_pet.core.channels.ChannelConnections
 import com.example.mochi_pet.core.channels.ChannelInbound
-import com.example.mochi_pet.core.channels.ConversationDeliveryStatus
+import com.example.mochi_pet.core.channels.ChannelOutbox
 import com.example.mochi_pet.core.channels.ConversationSource
 import com.example.mochi_pet.core.channels.ConversationTask
 import com.example.mochi_pet.core.channels.ConversationTaskStatus
@@ -42,14 +42,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class ChannelLinkState(val phase: String, val error: String? = null)
@@ -86,7 +83,7 @@ class ConversationRuntime(
         reportFailure("Could not load conversation tasks. Check local storage and reopen Mochi.", failure)
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
     private val localInputs = java.util.concurrent.ConcurrentHashMap<String, LocalInput>()
-    private val deliveryMutex = Mutex()
+    private val outbox = ChannelOutbox(store, connections, transports::forKind)
     private val queue = LocalFirstQueue(scope) { reportFailure("Conversation execution could not finish.", it) }
     private var started = false
 
@@ -98,10 +95,15 @@ class ConversationRuntime(
             try {
                 store.recoverInterrupted()
                 connections.load()
-                val initial = store.tasks.first()
-                initial.filter { it.status == ConversationTaskStatus.QUEUED }.forEach { enqueue(it) }
+                store.queued().forEach { queue.submit(it.id, it.local) { execute(it.id) } }
                 ready.complete(Unit)
-                initial.filter { it.delivery == ConversationDeliveryStatus.PENDING }.forEach { deliver(it.id) }
+                var afterId = ""
+                while (true) {
+                    val pending = store.pendingDeliveryIds(afterId)
+                    if (pending.isEmpty()) break
+                    pending.forEach { outbox.deliver(it) }
+                    afterId = pending.last()
+                }
                 superviseConnections()
             } catch (error: CancellationException) {
                 ready.cancel(error)
@@ -123,19 +125,15 @@ class ConversationRuntime(
 
     suspend fun cancel(id: String) {
         ready.await()
-        val task = store.get(id) ?: return
+        val task = store.summary(id) ?: return
         if (task.status !in unfinished) return
         store.updateStatus(id, ConversationTaskStatus.CANCELLED)
         queue.cancel(id)
     }
 
     suspend fun retryDelivery(id: String) {
-        val task = store.get(id) ?: error("Task no longer exists")
-        check(task.delivery == ConversationDeliveryStatus.FAILED) {
-            "An uncertain delivery cannot be retried without checking the original conversation."
-        }
-        store.delivery(id, ConversationDeliveryStatus.PENDING)
-        deliver(id)
+        ready.await()
+        outbox.deliver(id, retry = true)
     }
 
     private suspend fun superviseConnections(): Unit = kotlinx.coroutines.coroutineScope {
@@ -203,10 +201,10 @@ class ConversationRuntime(
         if (task.status != ConversationTaskStatus.QUEUED) return
         when {
             inbound.text.trim() == "/status" -> {
-                val own = tasks.value.filter { it.source.connectionId == live.id && it.id != task.id && it.status in unfinished }
+                val own = tasks.value.filter { it.connectionId == live.id && it.id != task.id && it.status in unfinished }
                 store.complete(task.id, own.joinToString("\n") { "${it.id}: ${it.status.name}" }
                     .ifBlank { "No pending tasks." })
-                scope.launch { deliver(task.id) }
+                scope.launch { outbox.deliver(task.id) }
             }
             inbound.text.trim().startsWith("/cancel ") -> {
                 val target = store.get(inbound.text.trim().removePrefix("/cancel ").trim())
@@ -215,7 +213,7 @@ class ConversationRuntime(
                 if (allowed) cancel(requireNotNull(target).id)
                 store.complete(task.id, if (allowed) "Cancellation requested. Submitted operations may still finish."
                     else "No matching active task in this connection.")
-                scope.launch { deliver(task.id) }
+                scope.launch { outbox.deliver(task.id) }
             }
             else -> enqueue(task)
         }
@@ -246,8 +244,7 @@ class ConversationRuntime(
         var lease: ExecutionLease? = null
         var browserOwned = false
         var resumed = false
-        var completedLocalIds = store.tasks.first()
-            .filter { it.source.local && it.status == ConversationTaskStatus.COMPLETED }.map { it.id }.toSet()
+        var completedLocalIds = if (task.source.local) emptySet() else store.recentLocalReplies().map { it.id }.toSet()
         suspend fun acquire() {
             currentCoroutineContext().ensureActive()
             validateSource(task.source)
@@ -256,7 +253,7 @@ class ConversationRuntime(
             browserOwned = true
             mutableActive.value = id
             store.updateStatus(id, ConversationTaskStatus.RUNNING)
-            check(store.get(id)?.status == ConversationTaskStatus.RUNNING) { "Task is no longer runnable" }
+            check(store.summary(id)?.status == ConversationTaskStatus.RUNNING) { "Task is no longer runnable" }
             app.agentTaskRuntime.setPaused(owner, false)
         }
         suspend fun release() {
@@ -319,9 +316,7 @@ class ConversationRuntime(
                     resumedHistory = {
                         if (!resumed) emptyList() else {
                             resumed = false
-                            val completedLocal = store.tasks.first().filter {
-                                it.source.local && it.status == ConversationTaskStatus.COMPLETED && it.id != id
-                            }
+                            val completedLocal = store.recentLocalReplies()
                             val intervening = completedLocal.filter { it.id !in completedLocalIds }
                             completedLocalIds = completedLocal.map { it.id }.toSet()
                             listOf(OpenAiChatMessage(role = "user", content =
@@ -341,10 +336,10 @@ class ConversationRuntime(
             currentCoroutineContext().ensureActive()
             validateSource(task.source)
             store.complete(id, reply.reply)
-            if (store.get(id)?.status != ConversationTaskStatus.COMPLETED) return
+            if (store.summary(id)?.status != ConversationTaskStatus.COMPLETED) return
             lease?.complete(notificationPreview(reply.reply))
             if (task.source.local) mutableEvents.emit(ConversationRuntimeEvent.Completed(id, reply, input.followUp))
-            else scope.launch { deliver(id) }
+            else scope.launch { outbox.deliver(id) }
         } catch (error: CancellationException) {
             withContext(NonCancellable) { store.updateStatus(id, ConversationTaskStatus.CANCELLED) }
             throw error
@@ -356,32 +351,6 @@ class ConversationRuntime(
         } finally {
             withContext(NonCancellable) { release() }
             localInputs.remove(id)
-        }
-    }
-
-    private suspend fun deliver(id: String) = deliveryMutex.withLock {
-        val task = store.get(id) ?: return@withLock
-        if (task.source.local || task.delivery != ConversationDeliveryStatus.PENDING) return@withLock
-        val connection = connections.connections.value.singleOrNull { it.id == task.source.connectionId }
-        try {
-            validateSource(task.source)
-            check(connection != null) { "Channel removed" }
-            val credentials = connections.credentials(connection.id)
-            store.delivery(id, ConversationDeliveryStatus.SENDING)
-            transports.forKind(connection.kind).send(connection, credentials, ChannelInbound(
-                connection.id, task.source.messageId, task.source.conversationId,
-                task.source.senderId, task.query, task.source.replyContext,
-            ), requireNotNull(task.reply))
-            store.delivery(id, ConversationDeliveryStatus.SENT)
-        } catch (error: CancellationException) {
-            withContext(NonCancellable) { store.delivery(id, ConversationDeliveryStatus.UNKNOWN) }
-            throw error
-        } catch (error: Exception) {
-            val latest = store.get(id)
-            store.delivery(id, if (latest?.delivery == ConversationDeliveryStatus.SENDING)
-                ConversationDeliveryStatus.UNKNOWN else ConversationDeliveryStatus.FAILED,
-                "Reply was not confirmed. Check the original conversation before sending again.")
-            android.util.Log.w("MochiChannels", "Delivery not confirmed: ${error.javaClass.simpleName}")
         }
     }
 
