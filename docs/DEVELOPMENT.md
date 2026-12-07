@@ -98,13 +98,17 @@ That Linux-only task is skipped on Windows; CI must pass it before delivery.
 
 CI also runs `:app:connectedDebugAndroidTest` on fresh x86_64 Google APIs
 emulators for API 29 (Android 10) and API 35 (Android 15).
-AVDs use 2 GiB RAM and `vm.heapSize=256` MiB; RAM size alone
-does not set the per-process heap. The pre-launch hook writes the canonical
-`vm.heapSize` key directly because the emulator action's `heap-size` input
-writes `hw.heapSize`. The smoke suite logs and verifies its actual maximum
-heap before loading the packaged tokenizer, preventing an accidental 16 MiB
-AVD default from surfacing as unrelated out-of-memory test failures. This
-changes only the disposable emulator, not the application's heap policy.
+AVDs use 2 GiB RAM and a 256 MiB application heap. RAM size and AVD
+`vm.heapSize` alone do not override the system image's separate ART growth
+limit. Before installing Mochi, `configure-smoke-heap.sh` verifies an emulator
+and root access, sets both `dalvik.vm.heapsize` and `dalvik.vm.heapgrowthlimit`,
+and restarts the Android framework so Zygote reads the new limits. Readiness
+and property verification are bounded and fail explicitly. Shell fixtures
+cover the real-device/root guards and failed or ineffective property writes.
+The smoke suite also logs and verifies its actual maximum heap before loading
+the packaged tokenizer. This changes only the disposable emulator, not the
+application's heap policy; it prevents a 16 MiB image default from surfacing
+as unrelated out-of-memory test failures.
 The explicit
 [`CiSmokeTestSuite`](../android/app/src/androidTest/java/com/example/mochi_pet/CiSmokeTestSuite.kt)
 allowlist covers connection/settings screens, REST/MCP editors, task-center

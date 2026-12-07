@@ -21,6 +21,9 @@ jobs:
           ./scripts/Test-AndroidReleaseVersion.ps1
           ./scripts/Test-CnbAndroidRelease.ps1
 
+      - name: Check smoke emulator preparation
+        run: python3 .github/scripts/test_smoke_heap.py
+
   android-native:
     name: Native Android Verification
     runs-on: ubuntu-latest
@@ -98,15 +101,11 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          avd-name: mochi-smoke
           ram-size: 2048M
           disable-animations: true
           working-directory: android
-          pre-emulator-launch-script: |
-            test -f "$ANDROID_AVD_HOME/mochi-smoke.avd/config.ini"
-            sed -i '/^vm\.heapSize[[:space:]]*=/d' "$ANDROID_AVD_HOME/mochi-smoke.avd/config.ini"
-            printf '\nvm.heapSize=256\n' >> "$ANDROID_AVD_HOME/mochi-smoke.avd/config.ini"
           script: |
+            bash ../.github/scripts/configure-smoke-heap.sh
             if [ "${{ matrix.api-level }}" = "29" ]; then adb install -r "$RUNNER_TEMP/SystemWebView.apk" && adb shell cmd webviewupdate set-webview-implementation com.android.webview | grep -Fx Success; fi
             adb shell dumpsys webviewupdate
             adb install -r -g app/build/outputs/apk/debug/app-x86_64-debug.apk
