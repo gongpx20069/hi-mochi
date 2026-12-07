@@ -97,7 +97,15 @@ Bash supervisor, deadlines, output caps, exit status and process-group stop.
 That Linux-only task is skipped on Windows; CI must pass it before delivery.
 
 CI also runs `:app:connectedDebugAndroidTest` on fresh x86_64 Google APIs
-emulators for API 29 (Android 10) and API 35 (Android 15). The explicit
+emulators for API 29 (Android 10) and API 35 (Android 15).
+AVDs use 2 GiB RAM and `vm.heapSize=256` MiB; RAM size alone
+does not set the per-process heap. The pre-launch hook writes the canonical
+`vm.heapSize` key directly because the emulator action's `heap-size` input
+writes `hw.heapSize`. The smoke suite logs and verifies its actual maximum
+heap before loading the packaged tokenizer, preventing an accidental 16 MiB
+AVD default from surfacing as unrelated out-of-memory test failures. This
+changes only the disposable emulator, not the application's heap policy.
+The explicit
 [`CiSmokeTestSuite`](../android/app/src/androidTest/java/com/example/mochi_pet/CiSmokeTestSuite.kt)
 allowlist covers connection/settings screens, REST/MCP editors, task-center
 navigation, local WebView semantic snapshots, and bundled synthetic wake-word

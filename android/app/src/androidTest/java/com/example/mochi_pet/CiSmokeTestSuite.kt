@@ -8,6 +8,8 @@ import com.example.mochi_pet.feature.home.RestApiSmokeTest
 import com.example.mochi_pet.feature.home.TaskCenterSmokeTest
 import com.example.mochi_pet.platform.browser.AgentBrowserSemanticSnapshotTest
 import com.example.mochi_pet.platform.wake.WakeKeywordDeviceTest
+import org.junit.Assert.assertTrue
+import org.junit.BeforeClass
 import org.junit.runner.RunWith
 import org.junit.runners.Suite
 
@@ -22,4 +24,15 @@ import org.junit.runners.Suite
     AgentBrowserSemanticSnapshotTest::class,
     WakeKeywordDeviceTest::class,
 )
-class CiSmokeTestSuite
+class CiSmokeTestSuite {
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun verifyHeapBudget() {
+            val heapMiB = Runtime.getRuntime().maxMemory() / (1024 * 1024)
+            android.util.Log.i("MochiSmoke", "Application max heap: $heapMiB MiB")
+            assertTrue("CI emulator requires a 256 MiB app heap; actual=$heapMiB MiB. Check vm.heapSize.",
+                heapMiB >= 256)
+        }
+    }
+}
