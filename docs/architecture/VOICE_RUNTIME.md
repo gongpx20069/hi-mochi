@@ -220,7 +220,8 @@ Mochi Navigation's `end_voice_session` marks the active interaction as not
 eligible for automatic follow-up STT. It does not cancel the Agent, tool effects,
 history persistence or final reply playback. The ViewModel checks this
 interaction-scoped marker at playback completion, including weather fallback
-replies, then returns to idle and restores wake capture instead of starting STT.
+replies, then ends local playback and restores wake capture instead of starting
+STT. Any active shared task remains visible; otherwise the header returns to Idle.
 Repeated requests are idempotent and later navigation cannot re-enable it.
 Interaction-version checks reject stale directives and playback callbacks;
 a fresh wake, microphone or media-button trigger starts an independent session.
@@ -240,6 +241,17 @@ to disable all microphone capture.
 reports typed completed/failed results. The ViewModel opens follow-up STT only
 after completed reply playback. Platform failures expose safe localized status;
 raw provider bodies, signed URLs, credentials, and reply text are not logged.
+
+The ViewModel keeps shared task execution separate from local listening/playback.
+`ConversationRuntime.active/progress` updates the execution snapshot even while
+Listening or Speaking takes display priority. Ending playback, muting, stopping
+input, or finishing dictation clears only the local presentation; the current
+task phase returns immediately without another progress event. With no active
+execution it returns to Idle; queued task records and sending state remain owned
+by the runtime. Playback and interaction versions still reject obsolete callbacks.
+Presentation updates are constant-time, synchronized state assignments: no polling,
+extra collector, or UI emission for task changes hidden behind local speech.
+Remote tasks neither trigger speech nor interrupt a local reply.
 
 `AndroidVoiceRuntime` owns synthesis cancellation and audio focus. iFlytek uses
 HMAC-signed `tts-api.xfyun.cn/v2/tts` WebSockets with UTF-8/base64 text and raw

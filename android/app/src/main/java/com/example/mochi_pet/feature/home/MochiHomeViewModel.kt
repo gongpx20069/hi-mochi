@@ -427,7 +427,7 @@ class MochiHomeViewModel(
     private val unavailableVoiceState = MutableStateFlow(VoiceRuntimeState())
     private val unavailableWakeState = MutableStateFlow(WakeRuntimeState())
     private val mutableWakeFeedback = MutableStateFlow<String?>(null)
-    private val mutablePipelineState = MutableStateFlow(ChatPipelineUiState())
+    private val pipelinePresentation = ChatPipelinePresentation()
     private val mutableSkillsState = MutableStateFlow(SkillsUiState())
     private val mutableToolsState = MutableStateFlow(ToolsUiState())
     private val mutableWeatherState = MutableStateFlow(WeatherUiState())
@@ -486,7 +486,7 @@ class MochiHomeViewModel(
         wakeRuntime?.state ?: unavailableWakeState.asStateFlow()
     val wakeFeedback: StateFlow<String?> = mutableWakeFeedback.asStateFlow()
     val pipelineState: StateFlow<ChatPipelineUiState> =
-        mutablePipelineState.asStateFlow()
+        pipelinePresentation.state
     val skillsState: StateFlow<SkillsUiState> = mutableSkillsState.asStateFlow()
     val toolsState: StateFlow<ToolsUiState> = mutableToolsState.asStateFlow()
     val weatherState: StateFlow<WeatherUiState> =
@@ -661,14 +661,7 @@ class MochiHomeViewModel(
                             sourceLocal = it.source.local, connectionId = it.source.connectionId)
                     })
                 }
-                if (active != null && !voiceState.value.isListening &&
-                    mutableConversationState.value.dictation == DictationPhase.IDLE &&
-                    mutablePipelineState.value.stage != ChatPipelineStage.SPEAKING) {
-                    mutablePipelineState.value = conversationPipelineState(active, progress)
-                } else if (active == null &&
-                    mutablePipelineState.value.stage !in setOf(ChatPipelineStage.SPEAKING, ChatPipelineStage.LISTENING)) {
-                    mutablePipelineState.value = ChatPipelineUiState()
-                }
+                pipelinePresentation.updateExecution(active, progress)
             }
         }
         viewModelScope.launch(mainDispatcher) {
@@ -975,7 +968,7 @@ class MochiHomeViewModel(
         wakeRuntime?.setCaptureAllowed(allowed)
         if (!allowed) {
             endedVoiceInteractionVersion = interactionVersion
-            if (voiceInteraction && mutablePipelineState.value.stage == ChatPipelineStage.LISTENING) stopVoiceInput()
+            if (voiceInteraction && pipelineState.value.stage == ChatPipelineStage.LISTENING) stopVoiceInput()
         }
     }
 
@@ -989,7 +982,7 @@ class MochiHomeViewModel(
             return
         }
         if (appWasAway) {
-            val idle = !mutablePipelineState.value.isActive && !voiceState.value.isListening
+            val idle = !pipelineState.value.isActive && !voiceState.value.isListening
             mutableConversationState.update {
                 it.copy(quickEntry = allowQuickEntry && mutableSurface.value == MochiSurface.Conversation &&
                     idle && !it.isSending && it.dictation == DictationPhase.IDLE)
@@ -1018,6 +1011,7 @@ class MochiHomeViewModel(
         dictationStarted = false
         pendingDictation = null
         mutableConversationState.update { it.copy(dictation = DictationPhase.RECORDING, errorMessage = null) }
+        pipelinePresentation.updateLocal(ChatPipelineUiState(ChatPipelineStage.LISTENING))
         val begin = {
             if (version == dictationVersion && mutableConversationState.value.dictation == DictationPhase.RECORDING) {
                 dictationStarted = true
@@ -1040,6 +1034,7 @@ class MochiHomeViewModel(
                                     errorMessage = runtime.state.value.errorMessage ?: "No speech was detected",
                                 )
                             }
+                            pipelinePresentation.updateLocal(ChatPipelineUiState())
                         }
                     },
                     manualEndpoint = true,
@@ -1074,6 +1069,7 @@ class MochiHomeViewModel(
             )
         }
         dictationVersion++
+        pipelinePresentation.updateLocal(ChatPipelineUiState())
     }
 
     fun cancelDictation() {
@@ -1083,6 +1079,7 @@ class MochiHomeViewModel(
         dictationStarted = false
         voiceRuntime?.stopListening()
         mutableConversationState.update { it.copy(dictation = DictationPhase.IDLE) }
+        pipelinePresentation.updateLocal(ChatPipelineUiState())
     }
 
     fun setFocusMode(enabled: Boolean) {
@@ -1308,7 +1305,9 @@ class MochiHomeViewModel(
         }
         showConversationHistory()
         conversationRuntime?.let { runtime ->
+            replyPlaybackVersion++
             voiceRuntime?.stopSpeaking()
+            pipelinePresentation.updateLocal(ChatPipelineUiState())
             mutableConversationState.update { it.copy(errorMessage = null) }
             viewModelScope.launch(ioDispatcher) {
                 try {
@@ -1348,9 +1347,9 @@ class MochiHomeViewModel(
                 errorMessage = null,
             )
         }
-        mutablePipelineState.value = ChatPipelineUiState(
+        pipelinePresentation.updateLocal(ChatPipelineUiState(
             stage = ChatPipelineStage.SKILLING,
-        )
+        ))
         agentJob = viewModelScope.launch(ioDispatcher) {
             var interactionWeather: CurrentWeather? = null
             var executionLease: com.example.mochi_pet.core.tasks.ExecutionLease? = null
@@ -1374,10 +1373,10 @@ class MochiHomeViewModel(
                         detail?.takeIf(String::isNotBlank)?.take(120) ?: stage.toUiStage().displayText(),
                     ))
                     if (version == interactionVersion) {
-                        mutablePipelineState.value = ChatPipelineUiState(
+                        pipelinePresentation.updateLocal(ChatPipelineUiState(
                             stage = stage.toUiStage(),
                             detail = detail,
-                        )
+                        ))
                     }
                 }
                 agentBrowserRuntime?.beginTurn()
@@ -1445,7 +1444,7 @@ class MochiHomeViewModel(
                         isSending = false,
                         errorMessage = if (error is com.example.mochi_pet.core.tasks.ExecutionInterrupted) error.message else it.errorMessage,
                     ) }
-                    mutablePipelineState.value = ChatPipelineUiState()
+                    pipelinePresentation.updateLocal(ChatPipelineUiState())
                     wakeRuntime?.resume()
                 }
                 throw error
@@ -1458,7 +1457,7 @@ class MochiHomeViewModel(
                             errorMessage = error.message,
                         )
                     }
-                    mutablePipelineState.value = ChatPipelineUiState()
+                    pipelinePresentation.updateLocal(ChatPipelineUiState())
                     wakeRuntime?.resume()
                 }
             } catch (error: Exception) {
@@ -1500,7 +1499,7 @@ class MochiHomeViewModel(
                                 errorMessage = conversationErrorMessage(error),
                             )
                         }
-                        mutablePipelineState.value = ChatPipelineUiState()
+                        pipelinePresentation.updateLocal(ChatPipelineUiState())
                         wakeRuntime?.resume()
                     }
                 }
@@ -1549,13 +1548,13 @@ class MochiHomeViewModel(
         if (runtime == null || ((chatReply || mutableSurface.value == MochiSurface.Conversation) &&
                 (speechSettings.isLoading || speechSettings.settings.chatMuted))
         ) {
-            mutablePipelineState.value = ChatPipelineUiState()
+            pipelinePresentation.updateLocal(ChatPipelineUiState())
             wakeRuntime?.resume()
             return
         }
-        mutablePipelineState.value = ChatPipelineUiState(
+        pipelinePresentation.updateLocal(ChatPipelineUiState(
             stage = ChatPipelineStage.SPEAKING,
-        )
+        ))
         val playbackVersion = ++replyPlaybackVersion
         runtime.speak(text) { result ->
             if (version != interactionVersion || playbackVersion != replyPlaybackVersion) {
@@ -1568,7 +1567,7 @@ class MochiHomeViewModel(
             ) {
                 startFollowUpListening(version)
             } else {
-                mutablePipelineState.value = ChatPipelineUiState()
+                pipelinePresentation.updateLocal(ChatPipelineUiState())
                 wakeRuntime?.resume()
             }
         }
@@ -1607,9 +1606,9 @@ class MochiHomeViewModel(
             if (!canContinueVoiceInteraction(version)) {
                 return@startListening
             }
-            mutablePipelineState.value = ChatPipelineUiState(
+            pipelinePresentation.updateLocal(ChatPipelineUiState(
                 stage = ChatPipelineStage.LISTENING,
-            )
+            ))
             val onTranscript: (String) -> Unit = { transcript ->
                     if (version == interactionVersion) {
                         wakeRuntime?.resume()
@@ -1623,7 +1622,7 @@ class MochiHomeViewModel(
                     if (version == interactionVersion) {
                         if (briefingDismissed) startFollowUpListening(version)
                         else {
-                            mutablePipelineState.value = ChatPipelineUiState()
+                            pipelinePresentation.updateLocal(ChatPipelineUiState())
                             wakeRuntime?.resume()
                         }
                     }
@@ -1647,9 +1646,9 @@ class MochiHomeViewModel(
                 return@beginVoiceInput
             }
             if (acknowledgeWake && candidate == null && interruptedBriefing == null) {
-                mutablePipelineState.value = ChatPipelineUiState(
+                pipelinePresentation.updateLocal(ChatPipelineUiState(
                     stage = ChatPipelineStage.SPEAKING,
-                )
+                ))
                 runtime.speak(
                     "嗯？",
                     purpose = SpeechPurpose.WAKE_ACKNOWLEDGEMENT,
@@ -1687,7 +1686,7 @@ class MochiHomeViewModel(
         if (!canContinueVoiceInteraction(version)) return
         val runtime = voiceRuntime
         if (runtime == null) {
-            mutablePipelineState.value = ChatPipelineUiState()
+            pipelinePresentation.updateLocal(ChatPipelineUiState())
             wakeRuntime?.resume()
             return
         }
@@ -1695,9 +1694,9 @@ class MochiHomeViewModel(
             if (!canContinueVoiceInteraction(version)) {
                 return@startListening
             }
-            mutablePipelineState.value = ChatPipelineUiState(
+            pipelinePresentation.updateLocal(ChatPipelineUiState(
                 stage = ChatPipelineStage.LISTENING,
-            )
+            ))
             runtime.startListening(
                 onFinalTranscript = { transcript ->
                     if (version == interactionVersion) {
@@ -1710,7 +1709,7 @@ class MochiHomeViewModel(
                 },
                 onNoResult = {
                     if (version == interactionVersion) {
-                        mutablePipelineState.value = ChatPipelineUiState()
+                        pipelinePresentation.updateLocal(ChatPipelineUiState())
                         wakeRuntime?.resume()
                     }
                 },
@@ -1727,7 +1726,7 @@ class MochiHomeViewModel(
     private fun canContinueVoiceInteraction(version: Long): Boolean {
         if (version != interactionVersion) return false
         if (endedVoiceInteractionVersion == version) {
-            mutablePipelineState.value = ChatPipelineUiState()
+            pipelinePresentation.updateLocal(ChatPipelineUiState())
             wakeRuntime?.resume()
             return false
         }
@@ -1740,8 +1739,8 @@ class MochiHomeViewModel(
         interactionVersion += 1
         agentJob?.cancel()
         agentJob = null
-        mutableConversationState.update { it.copy(isSending = false) }
-        mutablePipelineState.value = ChatPipelineUiState()
+        if (conversationRuntime == null) mutableConversationState.update { it.copy(isSending = false) }
+        pipelinePresentation.updateLocal(ChatPipelineUiState())
     }
 
     fun stopVoiceInput() {
@@ -1979,7 +1978,7 @@ class MochiHomeViewModel(
             mutableSpeechSettingsState.value.profiles.profiles.firstOrNull { it.id == profileId }?.settings
         val error = when {
             runtime == null -> "Voice preview is unavailable"
-            mutablePipelineState.value.isActive || mutableConversationState.value.isSending ->
+            pipelineState.value.isActive || mutableConversationState.value.isSending ->
                 "Finish the current voice interaction before previewing"
             summary?.provider != provider || !summary.isReady -> "Save the connection settings first"
             voiceId.length > 256 || voiceId.any(Char::isISOControl) ||
@@ -2216,8 +2215,8 @@ class MochiHomeViewModel(
         if (muted && mutableSurface.value == MochiSurface.Conversation) {
             replyPlaybackVersion++
             voiceRuntime?.stopSpeaking()
-            if (mutablePipelineState.value.stage == ChatPipelineStage.SPEAKING) {
-                mutablePipelineState.value = ChatPipelineUiState()
+            if (pipelineState.value.stage == ChatPipelineStage.SPEAKING) {
+                pipelinePresentation.updateLocal(ChatPipelineUiState())
             }
         }
         viewModelScope.launch(ioDispatcher) {
@@ -3198,7 +3197,7 @@ class MochiHomeViewModel(
                     mutableSurface.value = if (companion) MochiSurface.Face else MochiSurface.Conversation
                     mutableConversationState.update {
                         it.copy(quickEntry = !companion && !it.isSending &&
-                            !mutablePipelineState.value.isActive && it.dictation == DictationPhase.IDLE)
+                            !pipelineState.value.isActive && it.dictation == DictationPhase.IDLE)
                     }
                 }
                 mutableAgentSettingsState.value = AgentSettingsUiState(

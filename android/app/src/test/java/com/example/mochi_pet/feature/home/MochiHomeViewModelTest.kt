@@ -63,6 +63,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.buildJsonObject
@@ -73,6 +74,43 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MochiHomeViewModelTest {
+    @Test fun `local speech and listening restore the latest remote tool without another progress event`() =
+        kotlinx.coroutines.runBlocking {
+            for (voiceStage in listOf(ChatPipelineStage.SPEAKING, ChatPipelineStage.LISTENING)) {
+                val pipeline = ChatPipelinePresentation()
+                val displayed = mutableListOf<ChatPipelineUiState>()
+                val collector = launch(Dispatchers.Unconfined) { pipeline.state.collect { displayed += it } }
+                val voice = ChatPipelineUiState(voiceStage)
+                pipeline.updateLocal(voice)
+                pipeline.updateExecution("local-a", null)
+                pipeline.updateExecution("remote-b", com.example.mochi_pet.platform.channels.ConversationProgress(
+                    "remote-b", com.example.mochi_pet.core.agent.AgentPipelineStage.TOOL, "Long tool call"))
+                assertEquals(voice, pipeline.state.value)
+                assertEquals(listOf(ChatPipelineUiState(), voice), displayed)
+
+                pipeline.updateLocal(ChatPipelineUiState())
+
+                val tool = ChatPipelineUiState(ChatPipelineStage.TOOL, "Long tool call")
+                assertEquals(tool, pipeline.state.value)
+                assertEquals(listOf(ChatPipelineUiState(), voice, tool), displayed)
+                collector.cancel()
+            }
+        }
+
+    @Test fun `execution finishing during local speech returns to idle and ignores stale task progress`() {
+        val pipeline = ChatPipelinePresentation()
+        val progress = com.example.mochi_pet.platform.channels.ConversationProgress(
+            "remote", com.example.mochi_pet.core.agent.AgentPipelineStage.TOOL, "Old tool")
+        pipeline.updateExecution("remote", progress)
+        pipeline.updateLocal(ChatPipelineUiState(ChatPipelineStage.SPEAKING))
+        pipeline.updateExecution(null, progress)
+        assertEquals(ChatPipelineStage.SPEAKING, pipeline.state.value.stage)
+        pipeline.updateLocal(ChatPipelineUiState())
+        assertEquals(ChatPipelineUiState(), pipeline.state.value)
+        pipeline.updateExecution("next", progress)
+        assertEquals(ChatPipelineUiState(ChatPipelineStage.SKILLING), pipeline.state.value)
+    }
+
     @Test fun `channel runtime preserves typed pipeline stages and rejects progress from another task`() {
         com.example.mochi_pet.core.agent.AgentPipelineStage.entries.forEach { stage ->
             val progress = com.example.mochi_pet.platform.channels.ConversationProgress("current", stage, "Step detail")

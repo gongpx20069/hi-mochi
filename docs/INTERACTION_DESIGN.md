@@ -99,6 +99,9 @@ Chat attention window (the latest 12 terminal receipts); Channels Activity retai
 its own record window. Task failures do not also become sticky global runtime errors.
 The conversation header maps the active task's typed Agent stage and detail,
 including Tool, Subagent and Compaction, rather than treating every stage as Thinking.
+Local Listening/Speaking temporarily takes priority without discarding task progress.
+When local input/playback ends, the header immediately restores the current task's
+stage; it must not show Idle while another task is still executing.
 Remote tasks do not speak replies or navigate the local UI. The page explains
 that Mochi must remain online and Android can interrupt background connections.
 See [Channels](architecture/CHANNELS.md) for the scheduling and delivery contract.
