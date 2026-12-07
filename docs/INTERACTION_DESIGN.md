@@ -28,10 +28,13 @@ It is absent in Companion full screen and on other destinations; Tools retains
 its Websites and logins entry. Closing the dialog returns to its originating
 surface and still ends manual browsing. Chat instructions do not gain a new
 browser-opening action.
-Bottom destinations retain short labels. The center Mochi tab uses a 26 dp
-filled, earless face mark on a 38 dp warm circle; the other four retain
-18 dp outline glyphs. A common 38 dp icon area aligns their labels, with no
-raised FAB or notch. The bar grows for wrapped labels at larger font sizes;
+Bottom destinations retain short labels. The center Mochi tab uses the HTML
+prototype's softly tinted, outlined earless face with oval eyes at 36 dp,
+on a 48 dp peach circle. It rises just 8 dp above the bar background; this
+space is reserved inside the navigation layout and its touch target, not
+overlaid on page content. The other four retain 18 dp outline glyphs.
+A common 48 dp icon area aligns their labels, without a notch or floating
+action button. The bar grows for wrapped labels at larger font sizes;
 minimum 48 dp touch targets remain. Tapping Mochi restores the last Chat or
 Companion mode without starting speech, submitting text, or cancelling work.
 Selection is not an execution-status indicator.

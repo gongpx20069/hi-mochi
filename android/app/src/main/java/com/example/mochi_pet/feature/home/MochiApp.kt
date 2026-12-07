@@ -38,6 +38,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -5953,14 +5954,16 @@ internal fun NavigationBar(
     onOpenMochi: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f),
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-    ) {
+    Box(modifier) {
+        Box(
+            Modifier.matchParentSize().padding(top = 8.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f), RoundedCornerShape(20.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(20.dp))
+                .testTag("navigation-bar-background"),
+        )
         Row(
-            modifier = Modifier.padding(4.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp)
+                .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             MochiNavigationItem(
@@ -6021,28 +6024,27 @@ private fun MochiNavigationItem(
             .heightIn(min = 48.dp)
             .fillMaxHeight()
             .clip(RoundedCornerShape(16.dp))
-            .background(
-                if (selected && glyph != ToolGlyph.MOCHI) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                } else {
-                    Color.Transparent
-                },
-            )
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = if (LocalDensity.current.fontScale >= 1.5f) 0.dp else 4.dp, vertical = 4.dp),
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
         contentAlignment = Alignment.TopCenter,
     ) {
+        if (selected && glyph != ToolGlyph.MOCHI) {
+            Box(Modifier.matchParentSize().padding(top = 8.dp).background(
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), RoundedCornerShape(16.dp),
+            ))
+        }
         Column(
+            modifier = Modifier.padding(bottom = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Box(Modifier.size(44.dp, 38.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
                 if (glyph == ToolGlyph.MOCHI) Box(
-                    Modifier.size(38.dp).background(
-                        MaterialTheme.colorScheme.primary.copy(alpha = if (selected) 1f else .78f), CircleShape,
-                    ).testTag("mochi-navigation-circle"), contentAlignment = Alignment.Center,
+                    Modifier.size(48.dp)
+                        .background(if (selected) Color(0xFFFFC7B3) else Color(0xFFF2B9A9), CircleShape)
+                        .border(2.dp, MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                        .testTag("mochi-navigation-circle"), contentAlignment = Alignment.Center,
                 ) {
-                    MochiNavigationMark(Modifier.size(26.dp))
+                    MochiNavigationMark(Modifier.size(36.dp))
                 }
                 else ToolGlyphIcon(
                     glyph,

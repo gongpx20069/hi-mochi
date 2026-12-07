@@ -54,24 +54,26 @@ internal enum class ToolGlyph { APPS, PLAYER, ASSIST, RETURN, CHEVRON, CLOSE, SE
 
 @Composable
 internal fun MochiNavigationMark(modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val face = colors.onPrimary
-    val ink = colors.primary
+    val ink = Color(0xFF492924)
     Canvas(modifier.testTag("mochi-navigation-mark")) {
-        scale(size.width / 32f, size.height / 32f, pivot = Offset.Zero) {
+        scale(size.width / 40f, size.height / 40f, pivot = Offset.Zero) {
             val outline = Path().apply {
-                moveTo(3f, 20f)
-                cubicTo(3f, 3f, 29f, 3f, 29f, 20f)
-                cubicTo(29f, 29f, 3f, 29f, 3f, 20f)
+                moveTo(5f, 23f)
+                cubicTo(5f, 12f, 11f, 6f, 20f, 6f)
+                cubicTo(29f, 6f, 35f, 12f, 35f, 23f)
+                cubicTo(35f, 32f, 28f, 35f, 20f, 35f)
+                cubicTo(12f, 35f, 5f, 32f, 5f, 23f)
+                close()
             }
-            drawPath(outline, face)
-            drawRoundRect(ink, Offset(9f, 14f), Size(2.6f, 5f), CornerRadius(1.3f))
-            drawRoundRect(ink, Offset(20.4f, 14f), Size(2.6f, 5f), CornerRadius(1.3f))
+            drawPath(outline, ink.copy(alpha = .17f))
+            drawPath(outline, ink, style = Stroke(1.9f))
+            drawOval(ink, Offset(12.3f, 18.4f), Size(3.4f, 5.2f))
+            drawOval(ink, Offset(24.3f, 18.4f), Size(3.4f, 5.2f))
             val smile = Path().apply {
-                moveTo(13f, 21f)
-                quadraticTo(16f, 24f, 19f, 21f)
+                moveTo(17f, 27f)
+                quadraticTo(20f, 30f, 23f, 27f)
             }
-            drawPath(smile, ink, style = Stroke(1.6f, cap = StrokeCap.Round))
+            drawPath(smile, ink, style = Stroke(1.7f, cap = StrokeCap.Round))
         }
     }
 }

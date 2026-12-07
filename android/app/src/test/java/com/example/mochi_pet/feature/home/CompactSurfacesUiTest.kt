@@ -576,7 +576,9 @@ class CompactSurfacesUiTest {
         val destinations = mutableListOf<MochiNavigationIntent>()
         var opened = 0
         compose.setContent { MochiTheme {
-            NavigationBar(surface.value, { destinations += it }, { opened++ }, Modifier.testTag("bottom-navigation"))
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                NavigationBar(surface.value, { destinations += it }, { opened++ }, Modifier.testTag("bottom-navigation"))
+            }
         } }
         compose.onNodeWithText("Mochi").assertIsSelected().performClick()
         var previousRight = 0.dp
@@ -584,16 +586,23 @@ class CompactSurfacesUiTest {
             val tab = compose.onNodeWithText(it).assertIsDisplayed()
             val bounds = tab.getUnclippedBoundsInRoot()
             assertTrue(bounds.width >= 48.dp && bounds.height >= 48.dp)
-            assertTrue("Default navigation must remain compact", bounds.height <= 64.dp)
+            assertTrue("Default navigation must remain compact", bounds.height <= 72.dp)
             assertTrue("Navigation must keep Mochi in the middle", bounds.left >= previousRight)
             previousRight = bounds.right
             if (it != "Mochi") tab.performClick()
         }
         compose.onNodeWithTag("mochi-navigation-mark", useUnmergedTree = true).assertIsDisplayed()
         val circle = compose.onNodeWithTag("mochi-navigation-circle", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        assertEquals(38.dp, circle.width)
-        assertEquals(26.dp, compose.onNodeWithTag("mochi-navigation-mark", useUnmergedTree = true).getUnclippedBoundsInRoot().width)
-        assertEquals(1, opened)
+        val background = compose.onNodeWithTag("navigation-bar-background").getUnclippedBoundsInRoot()
+        val navigation = compose.onNodeWithTag("bottom-navigation").getUnclippedBoundsInRoot()
+        assertEquals(48.dp, circle.width)
+        assertEquals(8.dp, background.top - circle.top)
+        assertTrue(circle.top >= navigation.top)
+        assertEquals(36.dp, compose.onNodeWithTag("mochi-navigation-mark", useUnmergedTree = true).getUnclippedBoundsInRoot().width)
+        compose.onNodeWithTag("mochi-navigation-circle", useUnmergedTree = true).performTouchInput {
+            click(Offset(center.x, 1f))
+        }
+        assertEquals(2, opened)
         assertEquals(listOf(MochiNavigationIntent.ShowSkills, MochiNavigationIntent.ShowTools,
             MochiNavigationIntent.ShowToday, MochiNavigationIntent.ShowChannels), destinations)
         listOf(MochiSurface.Today to "Planner", MochiSurface.Skills to "Skills", MochiSurface.Tools to "Tools",
@@ -607,7 +616,9 @@ class CompactSurfacesUiTest {
     @Test fun `centered navigation wraps all labels at double font size on a compact screen`() {
         compose.setContent { MochiTheme {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
-                NavigationBar(MochiSurface.Conversation, {}, {}, Modifier.testTag("bottom-navigation"))
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    NavigationBar(MochiSurface.Conversation, {}, {}, Modifier.testTag("bottom-navigation"))
+                }
             }
         } }
         val bar = compose.onNodeWithTag("bottom-navigation").getUnclippedBoundsInRoot()
