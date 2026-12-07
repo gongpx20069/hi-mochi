@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -134,11 +135,11 @@ internal fun ChannelsSurface(
         selected.filter { it.status in unfinishedConversationStatuses } +
             selected.filterNot { it.status in unfinishedConversationStatuses }.takeLast(20).asReversed()
     }
-    LazyColumn(Modifier.fillMaxWidth().testTag("channels-screen"),
+    LazyColumn(Modifier.fillMaxSize().testTag("channels-screen"),
         state = remember(history, historyConnection) { LazyListState() },
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            Row(Modifier.fillMaxWidth().testTag("channel-header"), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(if (history) "Channel activity" else "Channels",
                     modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -80,6 +81,29 @@ class CompactSurfacesUiTest {
 
     @Before fun english() { Locale.setDefault(Locale.ENGLISH) }
     @After fun restore() { Locale.setDefault(locale) }
+
+    @Test fun `one channel and short activity pages start at the top of a centered host`() {
+        val connection = ChannelConnection("wx", "WeChat 1", ChannelKind.WECHAT, "fixture-bot", "fixture-owner")
+        compose.setContent { MochiTheme { androidx.compose.material3.Surface {
+            Box(Modifier.fillMaxSize().padding(18.dp).testTag("channel-viewport"),
+                contentAlignment = androidx.compose.ui.Alignment.Center) {
+                ChannelsSurface(listOf(connection), emptyMap(), emptyList(), onAdd = {}, onEdit = {},
+                    onRemove = {}, onEnabled = { _, _ -> }, onCancel = {}, onRetry = {})
+            }
+        } } }
+        val viewport = compose.onNodeWithTag("channel-viewport").getUnclippedBoundsInRoot()
+        val list = compose.onNodeWithTag("channels-screen").getUnclippedBoundsInRoot()
+        assertEquals(viewport.top, list.top)
+        assertEquals(viewport.height, list.height)
+        assertEquals(viewport.top, compose.onNodeWithTag("channel-header").getUnclippedBoundsInRoot().top)
+        val cardTitle = compose.onNodeWithText("WeChat 1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(cardTitle.top < viewport.top + viewport.height / 2)
+        captureFixture("channel-viewport", "channels-one-connection.png")
+        compose.onNodeWithTag("channel-activity").performClick()
+        compose.onNodeWithText("No channel activity yet").assertIsDisplayed()
+        assertEquals(viewport.top, compose.onNodeWithTag("channel-header").getUnclippedBoundsInRoot().top)
+        assertEquals(viewport.height, compose.onNodeWithTag("channels-screen").getUnclippedBoundsInRoot().height)
+    }
 
     @Test fun `channel records stay behind entry and survive removing every connection`() {
         val connection = ChannelConnection("wx", "WeChat 1", ChannelKind.WECHAT, "fixture-bot", "fixture-owner")
@@ -588,7 +612,7 @@ class CompactSurfacesUiTest {
         } }
         compose.onNodeWithText("Mochi").assertIsSelected().performClick()
         var previousRight = 0.dp
-        listOf("Skills", "Tools", "Mochi", "Planner", "Channels").forEach {
+        listOf("Planner", "Channels", "Mochi", "Skills", "Tools").forEach {
             val tab = compose.onNodeWithText(it).assertIsDisplayed()
             val bounds = tab.getUnclippedBoundsInRoot()
             assertTrue(bounds.width >= 48.dp && bounds.height >= 48.dp)
@@ -626,8 +650,8 @@ class CompactSurfacesUiTest {
         compose.onNodeWithTag("navigation-host").performTouchInput {
             click(Offset(24.dp.toPx(), (navigation.top - host.top - 4.dp).toPx()))
         }
-        assertEquals(listOf(MochiNavigationIntent.ShowSkills, MochiNavigationIntent.ShowTools,
-            MochiNavigationIntent.ShowToday, MochiNavigationIntent.ShowChannels), destinations)
+        assertEquals(listOf(MochiNavigationIntent.ShowToday, MochiNavigationIntent.ShowChannels,
+            MochiNavigationIntent.ShowSkills, MochiNavigationIntent.ShowTools), destinations)
         listOf(MochiSurface.Today to "Planner", MochiSurface.Skills to "Skills", MochiSurface.Tools to "Tools",
             MochiSurface.Channels to "Channels").forEach { (target, label) ->
             compose.runOnIdle { surface.value = target }
@@ -647,7 +671,7 @@ class CompactSurfacesUiTest {
         } }
         val bar = compose.onNodeWithTag("bottom-navigation").getUnclippedBoundsInRoot()
         captureFixture("bottom-navigation", "centered-navigation-large-text.png")
-        listOf("Skills", "Tools", "Mochi", "Planner", "Channels").forEach { label ->
+        listOf("Planner", "Channels", "Mochi", "Skills", "Tools").forEach { label ->
             val node = compose.onNodeWithText(label).assertIsDisplayed()
             val bounds = node.getUnclippedBoundsInRoot()
             assertTrue(bounds.width >= 48.dp && bounds.height >= 48.dp)

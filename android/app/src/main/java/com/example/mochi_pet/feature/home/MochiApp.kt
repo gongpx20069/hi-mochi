@@ -5974,17 +5974,18 @@ internal fun NavigationBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             MochiNavigationItem(
-                label = "Skills",
-                glyph = ToolGlyph.SKILLS,
-                selected = surface == MochiSurface.Skills,
-                onClick = { onNavigate(MochiNavigationIntent.ShowSkills) },
+                label = "Planner",
+                glyph = ToolGlyph.CALENDAR,
+                selected = surface == MochiSurface.Today || surface is MochiSurface.CalendarMonth ||
+                    surface is MochiSurface.CalendarDay || surface is MochiSurface.Todo,
+                onClick = { onNavigate(MochiNavigationIntent.ShowToday) },
                 modifier = Modifier.weight(1f),
             )
             MochiNavigationItem(
-                label = "Tools",
-                glyph = ToolGlyph.TOOLS,
-                selected = surface == MochiSurface.Tools,
-                onClick = { onNavigate(MochiNavigationIntent.ShowTools) },
+                label = "Channels",
+                glyph = ToolGlyph.CHANNELS,
+                selected = surface == MochiSurface.Channels,
+                onClick = { onNavigate(MochiNavigationIntent.ShowChannels) },
                 modifier = Modifier.weight(1f),
             )
             MochiNavigationItem(
@@ -6000,18 +6001,17 @@ internal fun NavigationBar(
                 modifier = Modifier.weight(1f),
             )
             MochiNavigationItem(
-                label = "Planner",
-                glyph = ToolGlyph.CALENDAR,
-                selected = surface == MochiSurface.Today || surface is MochiSurface.CalendarMonth ||
-                    surface is MochiSurface.CalendarDay || surface is MochiSurface.Todo,
-                onClick = { onNavigate(MochiNavigationIntent.ShowToday) },
+                label = "Skills",
+                glyph = ToolGlyph.SKILLS,
+                selected = surface == MochiSurface.Skills,
+                onClick = { onNavigate(MochiNavigationIntent.ShowSkills) },
                 modifier = Modifier.weight(1f),
             )
             MochiNavigationItem(
-                label = "Channels",
-                glyph = ToolGlyph.CHANNELS,
-                selected = surface == MochiSurface.Channels,
-                onClick = { onNavigate(MochiNavigationIntent.ShowChannels) },
+                label = "Tools",
+                glyph = ToolGlyph.TOOLS,
+                selected = surface == MochiSurface.Tools,
+                onClick = { onNavigate(MochiNavigationIntent.ShowTools) },
                 modifier = Modifier.weight(1f),
             )
         }

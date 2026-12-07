@@ -21,7 +21,7 @@ cancel Agent work. A result notification does not retain execution protection.
 | Tools | Provider connections and individual Tool controls |
 | Channels | User-named messaging connections and their task/delivery status |
 
-Bottom navigation is **Skills / Tools / Mochi / Planner / Channels**. The Mochi header
+Bottom navigation is **Planner / Channels / Mochi / Skills / Tools**. The Mochi header
 uses a **Browse** shortcut in both Chat and Companion, opening the existing
 secure website/search dialog without changing modes or clearing the draft.
 It is absent in Companion full screen and on other destinations; Tools retains
@@ -58,6 +58,8 @@ content takes priority when the selected surface requires reading or editing.
 ### Channels
 
 Channels lists independently enabled WeChat, Feishu and DingTalk connections.
+The connection list and Activity fill the available content area and start at
+the top, like Skills and Tools; short lists must not float in the middle.
 WeChat connections are listed first; the Add sheet also defaults to WeChat.
 Names default to the localized
 platform name plus the smallest unused positive number, and remain editable.
