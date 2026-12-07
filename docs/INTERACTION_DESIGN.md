@@ -61,16 +61,27 @@ Channels lists independently enabled WeChat, Feishu and DingTalk connections.
 The connection list and Activity fill the available content area and start at
 the top, like Skills and Tools; short lists must not float in the middle.
 WeChat connections are listed first; the Add sheet also defaults to WeChat.
-Names default to the localized
-platform name plus the smallest unused positive number, and remain editable.
+Platform marks use distinct offline line art and tinted rounded-square backgrounds,
+shared by connection cards, the empty state and the three Add-sheet selection tiles.
+The header uses a history icon and an accented plus action; the list ends with a
+quiet dashed Add action. Each card keeps its platform identity above a divider,
+with transport status and receipt switch below; its ellipsis opens a management
+sheet rather than expanding extra controls into the list.
+Names default to the localized platform name plus the smallest unused positive
+number. Add shows the generated name first; Edit reveals its field.
 Switching platforms updates an untouched default, not a custom name; editing
 an existing connection preserves its name. No work/personal grouping is imposed.
-Add/Edit provides platform credentials and explicit owner binding, or WeChat
-QR login, plus consent to shared history and enabled capabilities. Secrets stay
+Add first collects platform, optional name and explicit shared-history/capability
+consent. Next opens either real WeChat QR authorization or the platform's credential
+and owner-binding form. Back from QR cancels login; switching platforms clears
+entered credentials. Successful persistence closes the editor, while failure stays
+in the affected step. Existing WeChat names can still be saved without reauthorizing.
+Secrets stay
 out of saved UI state. Receive can be paused independently; removal confirms
 unfinished-task cancellation and credential deletion while retaining history.
 Transport phase and actionable failure text are visible per connection. The
-receive switch stays visible; Manage reveals identity, Edit and Remove.
+receive switch stays visible; Manage reveals identity, Edit, per-connection Activity
+and Remove. The history icon opens all-channel Activity, including removed connections.
 The empty state explains what Channels are, example uses, shared capabilities,
 original-chat replies and retained history, with an Add channel action.
 

@@ -13,6 +13,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -123,6 +125,8 @@ class CompactSurfacesUiTest {
         } } }
         compose.onNodeWithTag("conversation-task-failed").assertDoesNotExist()
         compose.onNodeWithText("Remove").assertDoesNotExist()
+        compose.onNodeWithTag("channel-activity-wx").assertDoesNotExist()
+        compose.onNodeWithTag("channel-manage-wx").performClick()
         compose.onNodeWithTag("channel-activity-wx").performClick()
         compose.onNodeWithText("Stop").performScrollTo().performClick()
         compose.onNodeWithText("Retry reply").performScrollTo().performClick()
@@ -148,10 +152,13 @@ class CompactSurfacesUiTest {
         compose.onNodeWithText("WeChat").assertIsSelected()
         assertTrue(compose.onNodeWithText("WeChat").getUnclippedBoundsInRoot().left <
             compose.onNodeWithText("Feishu").getUnclippedBoundsInRoot().left)
-        val name = compose.onNodeWithTag("channel-name")
-        assertEquals("WeChat 2", name.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        compose.onNodeWithTag("channel-name").assertDoesNotExist()
+        compose.onNodeWithText("WeChat 2").assertIsDisplayed()
+        captureFixture("channel-editor", "channels-add-platform.png")
         compose.onNodeWithText("Feishu").performClick()
-        assertEquals("Feishu 1", name.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        compose.onNodeWithText("Feishu 1").assertIsDisplayed()
+        compose.onNodeWithTag("channel-edit-name").performClick()
+        val name = compose.onNodeWithTag("channel-name")
         name.performTextReplacement("My connection")
         compose.onNodeWithText("DingTalk").performScrollTo().performClick()
         assertEquals("My connection", name.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
@@ -166,10 +173,96 @@ class CompactSurfacesUiTest {
                     { name, _ -> loginName = name }, {}, {}, {})
             }
         } }
-        compose.onNodeWithText("通过微信扫码连接").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("channel-setup-next").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithContentDescription("共享历史").performScrollTo().performClick()
-        compose.onNodeWithText("通过微信扫码连接").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithTag("channel-setup-next").performScrollTo().assertIsEnabled()
+        captureFixture("channel-editor", "channels-add-large-text.png")
+        compose.onNodeWithTag("channel-setup-next").performClick()
         assertEquals("微信 1", loginName)
+    }
+
+    @Test fun `platform credentials appear only after consent and do not cross platforms`() {
+        var saved: com.example.mochi_pet.core.channels.ChannelDraft? = null
+        compose.setContent { MochiTheme {
+            ChannelEditorForm(null, emptyList(), false, null, null, false,
+                { saved = it }, { _, _ -> error("Only WeChat requests QR login") }, {}, {}, {})
+        } }
+        compose.onNodeWithText("Feishu").performClick()
+        compose.onNodeWithTag("channel-app-id").assertDoesNotExist()
+        compose.onNodeWithTag("channel-setup-next").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Shared history").performScrollTo().performClick()
+        compose.onNodeWithTag("channel-setup-next").performScrollTo().performClick()
+        compose.onNodeWithTag("channel-save").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("channel-app-id").performScrollTo().performTextInput("fixture-app")
+        compose.onNodeWithTag("channel-secret").performScrollTo().performTextInput("fixture-credential")
+        compose.onNodeWithTag("channel-owner").performScrollTo().performTextInput("fixture-owner")
+        compose.onNodeWithTag("channel-save").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("channel-setup-back").performScrollTo().performClick()
+        compose.onNodeWithText("DingTalk").performScrollTo().performClick()
+        compose.onNodeWithTag("channel-setup-next").performScrollTo().performClick()
+        listOf("channel-app-id", "channel-secret", "channel-owner").forEach { tag ->
+            assertEquals("", compose.onNodeWithTag(tag).performScrollTo().fetchSemanticsNode()
+                .config[SemanticsProperties.EditableText].text)
+        }
+        compose.onNodeWithTag("channel-app-id").performScrollTo().performTextInput("fixture-dingtalk")
+        compose.onNodeWithTag("channel-secret").performScrollTo().performTextInput("fixture-credential")
+        compose.onNodeWithTag("channel-owner").performScrollTo().performTextInput("fixture-owner")
+        compose.onNodeWithTag("channel-save").performScrollTo().performClick()
+        assertEquals(ChannelKind.DINGTALK, saved?.kind)
+        assertEquals("DingTalk 1", saved?.name)
+        assertEquals("fixture-dingtalk", saved?.appId)
+    }
+
+    @Test fun `QR step keeps errors visible and back cancels login without saving`() {
+        var logins = 0
+        var cancellations = 0
+        var dismissals = 0
+        val feedback = mutableStateOf<String?>(null)
+        compose.setContent { MochiTheme {
+            ChannelEditorForm(null, emptyList(), false, feedback.value, null, false,
+                { error("QR login persists through the ViewModel, not the credential form") },
+                { _, _ -> logins++ }, {}, { cancellations++ }, { dismissals++ })
+        } }
+        compose.onNodeWithContentDescription("Shared history").performScrollTo().performClick()
+        compose.onNodeWithTag("channel-setup-next").performScrollTo().performClick()
+        assertEquals(1, logins)
+        compose.onNodeWithTag("channel-setup-next").assertDoesNotExist()
+        compose.runOnIdle { feedback.value = "Login expired. Start again." }
+        compose.onNodeWithText("Login expired. Start again.").performScrollTo().assertIsDisplayed()
+        assertEquals(0, dismissals)
+        compose.onNodeWithTag("channel-setup-back").performScrollTo().performClick()
+        assertEquals(1, cancellations)
+        compose.onNodeWithTag("channel-generated-name").assertIsDisplayed()
+        compose.onNodeWithTag("channel-setup-next").performScrollTo().assertIsEnabled()
+    }
+
+    @Test fun `platform marks and management sheet preserve receiving and original account`() {
+        val connections = mutableStateOf(channelPlatforms.map { kind ->
+            ChannelConnection(kind.name, channelPlatformLabel(kind.name) + " 1", kind, "fixture-account", "fixture-owner")
+        })
+        var adds = 0
+        compose.setContent { MochiTheme { androidx.compose.material3.Surface {
+            ChannelsSurface(connections.value, emptyMap(), emptyList(), onAdd = { adds++ }, onEdit = {},
+                onRemove = {}, onEnabled = { id, enabled ->
+                    connections.value = connections.value.map { if (it.id == id) it.copy(enabled = enabled) else it }
+                }, onCancel = {}, onRetry = {})
+        } } }
+        channelPlatforms.forEach { kind ->
+            compose.onNodeWithTag("channel-mark-${kind.name}", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        }
+        captureFixture("channels-screen", "channels-platform-marks.png")
+        compose.onNodeWithTag("channel-add").performScrollTo().performClick()
+        assertEquals(1, adds)
+        compose.onNodeWithTag("channel-manage-WECHAT").performScrollTo().performClick()
+        compose.onNodeWithText("Manage connection").assertIsDisplayed()
+        compose.onNodeWithText("fixture-account").assertIsDisplayed()
+        compose.onNode(hasTestTag("channel-receive-WECHAT") and hasAnyAncestor(hasTestTag("channel-management")))
+            .performScrollTo().performClick()
+        assertTrue(connections.value.first().enabled)
+        compose.onNodeWithText("fixture-account").assertIsDisplayed()
+        captureFixture("channel-activity-WECHAT", "channels-manage.png")
+        compose.onNodeWithTag("channel-activity-WECHAT").performScrollTo().performClick()
+        compose.onNodeWithText("Channel activity").assertIsDisplayed()
     }
 
     @Test fun `editing a WeChat name saves without a new QR login`() {

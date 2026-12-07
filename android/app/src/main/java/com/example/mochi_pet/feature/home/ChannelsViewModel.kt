@@ -16,6 +16,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
@@ -39,6 +41,8 @@ class ChannelsViewModel(private val runtime: ConversationRuntime) : ViewModel() 
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val runtimeError = runtime.error
+    private val mutableSavedConnections = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val savedConnections = mutableSavedConnections.asSharedFlow()
     private val mutableFeedback = MutableStateFlow<String?>(null)
     val feedback = mutableFeedback.asStateFlow()
     private val mutableSaving = MutableStateFlow(false)
@@ -53,6 +57,7 @@ class ChannelsViewModel(private val runtime: ConversationRuntime) : ViewModel() 
     fun save(draft: ChannelDraft) = action("Could not save the channel. Check the fields and account identity.") {
         runtime.connections.save(draft)
         mutableFeedback.value = "Connection saved. Enable receipt when ready."
+        mutableSavedConnections.emit(Unit)
     }
 
     fun setEnabled(id: String, enabled: Boolean) = action("Could not update this connection.") {
@@ -111,6 +116,7 @@ class ChannelsViewModel(private val runtime: ConversationRuntime) : ViewModel() 
                                 ))
                                 mutableFeedback.value = "Connection saved. Enable receipt when ready."
                                 complete = true
+                                mutableSavedConnections.emit(Unit)
                             }
                             is WeChatQrStatus.Pending -> Unit
                             WeChatQrStatus.RequiresVerification -> mutableVerification.value = true
