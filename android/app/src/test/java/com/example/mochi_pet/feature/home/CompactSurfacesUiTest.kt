@@ -84,13 +84,14 @@ class CompactSurfacesUiTest {
     @Before fun english() { Locale.setDefault(Locale.ENGLISH) }
     @After fun restore() { Locale.setDefault(locale) }
 
-    @Test fun `one channel and short activity pages start at the top of a centered host`() {
+    @Test fun `one channel starts at the top of a centered host and opens all message history`() {
         val connection = ChannelConnection("wx", "WeChat 1", ChannelKind.WECHAT, "fixture-bot", "fixture-owner")
+        val opened = mutableListOf<String?>()
         compose.setContent { MochiTheme { androidx.compose.material3.Surface {
             Box(Modifier.fillMaxSize().padding(18.dp).testTag("channel-viewport"),
                 contentAlignment = androidx.compose.ui.Alignment.Center) {
-                ChannelsSurface(listOf(connection), emptyMap(), emptyList(), onAdd = {}, onEdit = {},
-                    onRemove = {}, onEnabled = { _, _ -> }, onCancel = {}, onRetry = {})
+                ChannelsSurface(listOf(connection), emptyMap(), onAdd = {}, onEdit = {},
+                    onRemove = {}, onEnabled = { _, _ -> }, onHistory = opened::add)
             }
         } } }
         val viewport = compose.onNodeWithTag("channel-viewport").getUnclippedBoundsInRoot()
@@ -102,46 +103,31 @@ class CompactSurfacesUiTest {
         assertTrue(cardTitle.top < viewport.top + viewport.height / 2)
         captureFixture("channel-viewport", "channels-one-connection.png")
         compose.onNodeWithTag("channel-activity").performClick()
-        compose.onNodeWithText("No channel activity yet").assertIsDisplayed()
-        assertEquals(viewport.top, compose.onNodeWithTag("channel-header").getUnclippedBoundsInRoot().top)
-        assertEquals(viewport.height, compose.onNodeWithTag("channels-screen").getUnclippedBoundsInRoot().height)
+        assertEquals(listOf<String?>(null), opened)
     }
 
     @Test fun `channel records stay behind entry and survive removing every connection`() {
         val connection = ChannelConnection("wx", "WeChat 1", ChannelKind.WECHAT, "fixture-bot", "fixture-owner")
         val connections = mutableStateOf(listOf(connection))
-        val tasks = listOf(
-            ConversationTaskChip("failed", "WeChat 1", "COMPLETED", "FAILED", "Delivery failed", connectionId = "wx"),
-            ConversationTaskChip("active", "WeChat 1", "PAUSED", "NONE", "", connectionId = "wx"),
-            ConversationTaskChip("uncertain", "WeChat 1", "COMPLETED", "UNKNOWN", "", connectionId = "wx"),
-            ConversationTaskChip("local", "Local", "FAILED", "NONE", "", sourceLocal = true),
-        )
-        val cancelled = mutableListOf<String>()
-        val retried = mutableListOf<String>()
+        val opened = mutableListOf<String?>()
         compose.setContent { MochiTheme { androidx.compose.material3.Surface {
-            ChannelsSurface(connections.value, emptyMap(), tasks, onAdd = {}, onEdit = {},
+            ChannelsSurface(connections.value, emptyMap(), onAdd = {}, onEdit = {},
                 onRemove = { connections.value = emptyList() }, onEnabled = { _, _ -> },
-                onCancel = cancelled::add, onRetry = retried::add)
+                onHistory = opened::add)
         } } }
         compose.onNodeWithTag("conversation-task-failed").assertDoesNotExist()
         compose.onNodeWithText("Remove").assertDoesNotExist()
         compose.onNodeWithTag("channel-activity-wx").assertDoesNotExist()
         compose.onNodeWithTag("channel-manage-wx").performClick()
         compose.onNodeWithTag("channel-activity-wx").performClick()
-        compose.onNodeWithText("Stop").performScrollTo().performClick()
-        compose.onNodeWithText("Retry reply").performScrollTo().performClick()
-        assertEquals(listOf("active"), cancelled)
-        assertEquals(listOf("failed"), retried)
-        compose.onNodeWithTag("conversation-task-local").assertDoesNotExist()
-        compose.onNodeWithTag("channel-activity").performScrollTo().performClick()
+        assertEquals(listOf("wx"), opened)
         compose.onNodeWithTag("channel-manage-wx").performClick()
         compose.onNodeWithText("Remove").performClick()
         compose.onNodeWithText("Connect your first channel").assertIsDisplayed()
         compose.onNodeWithText("Removing connections does not delete conversation history.").performScrollTo().assertIsDisplayed()
         captureFixture("channels-screen", "channels-empty.png")
         compose.onNodeWithTag("channel-activity").performScrollTo().performClick()
-        compose.onNodeWithTag("conversation-task-failed").performScrollTo().assertIsDisplayed()
-        assertEquals(listOf("failed"), retried)
+        assertEquals(listOf("wx", null), opened)
     }
 
     @Test fun `live task progress stops overriding terminal multipart delivery details`() {
@@ -259,11 +245,12 @@ class CompactSurfacesUiTest {
             ChannelConnection(kind.name, channelPlatformLabel(kind.name) + " 1", kind, "fixture-account", "fixture-owner")
         })
         var adds = 0
+        var history: String? = null
         compose.setContent { MochiTheme { androidx.compose.material3.Surface {
-            ChannelsSurface(connections.value, emptyMap(), emptyList(), onAdd = { adds++ }, onEdit = {},
+            ChannelsSurface(connections.value, emptyMap(), onAdd = { adds++ }, onEdit = {},
                 onRemove = {}, onEnabled = { id, enabled ->
                     connections.value = connections.value.map { if (it.id == id) it.copy(enabled = enabled) else it }
-                }, onCancel = {}, onRetry = {})
+                }, onHistory = { history = it })
         } } }
         channelPlatforms.forEach { kind ->
             compose.onNodeWithTag("channel-mark-${kind.name}", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
@@ -280,7 +267,7 @@ class CompactSurfacesUiTest {
         compose.onNodeWithText("fixture-account").assertIsDisplayed()
         captureFixture("channel-activity-WECHAT", "channels-manage.png")
         compose.onNodeWithTag("channel-activity-WECHAT").performScrollTo().performClick()
-        compose.onNodeWithText("Channel activity").assertIsDisplayed()
+        assertEquals("WECHAT", history)
     }
 
     @Test fun `editing a WeChat name saves without a new QR login`() {
@@ -298,23 +285,26 @@ class CompactSurfacesUiTest {
         assertEquals("fixture-owner", saved?.ownerId)
     }
 
-    @Test fun `closing a failed task notice preserves message status and active task controls`() {
+    @Test fun `task details open only from message status and retain exact stop without stacked notices`() {
         val failed = ConversationTaskChip("failed", "WeChat 1", "FAILED", "NONE", "Task failed", connectionId = "wx")
-        state.value = state.value.copy(tasks = listOf(failed),
-            messages = listOf(ConversationMessage("user", ConversationRole.USER, "A request", java.time.Instant.EPOCH,
-                taskId = failed.id)))
-        renderConversation()
-        compose.onNodeWithTag("dismiss-task-failed").performScrollTo().performClick()
+        val active = failed.copy(id = "active", status = "PAUSED")
+        state.value = state.value.copy(tasks = listOf(failed, active),
+            messages = listOf(
+                ConversationMessage("user", ConversationRole.USER, "A request", java.time.Instant.EPOCH, taskId = failed.id),
+                ConversationMessage("next", ConversationRole.USER, "Another request", java.time.Instant.EPOCH, taskId = active.id),
+            ))
+        val stopped = mutableListOf<String>()
+        renderConversation(onCancelTask = stopped::add)
         compose.onNodeWithTag("conversation-task-failed").assertDoesNotExist()
-        assertEquals(listOf(failed), state.value.tasks)
+        compose.onNodeWithTag("conversation-task-active").assertDoesNotExist()
         compose.onNodeWithTag("message-task-failed").performScrollTo().performClick()
-        compose.onNodeWithTag("conversation-task-failed").assertIsDisplayed()
-        compose.runOnIdle {
-            state.value = state.value.copy(tasks = listOf(failed, failed.copy(id = "active", status = "PAUSED")),
-                dismissedTaskNotices = state.value.dismissedTaskNotices + "active")
-        }
-        compose.onNodeWithTag("dismiss-task-active").assertDoesNotExist()
-        compose.onNodeWithText("Stop").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("conversation-task-failed").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("message-task-failed").performScrollTo().performClick()
+        compose.onNodeWithTag("conversation-task-failed").assertDoesNotExist()
+        compose.onNodeWithTag("message-task-active").performScrollTo().performClick()
+        compose.onNodeWithText("Stop").performScrollTo().performClick()
+        assertEquals(listOf("active"), stopped)
+        assertEquals(listOf(failed, active), state.value.tasks)
         assertTrue(sent.isEmpty())
     }
 
@@ -829,7 +819,7 @@ class CompactSurfacesUiTest {
         }
     }
 
-    private fun renderConversation(fontScale: Float = 1f) {
+    private fun renderConversation(fontScale: Float = 1f, onCancelTask: (String) -> Unit = {}) {
         compose.setContent {
             MochiTheme {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
@@ -839,7 +829,7 @@ class CompactSurfacesUiTest {
                             state = state.value, providerReady = ready.value, voiceState = voice.value, onSend = sent::add,
                             onShowHistory = { state.value = state.value.copy(quickEntry = false) },
                             onCancel = { cancelled++ },
-                            onDismissTaskNotice = { state.value = state.value.dismissTaskNotice(it) },
+                            onCancelTask = onCancelTask,
                             onDraftChange = { state.value = state.value.copy(draft = it) },
                             onStartDictation = { started++; state.value = state.value.copy(dictation = DictationPhase.RECORDING) },
                             onFinishDictation = { stopped++; state.value = state.value.copy(dictation = DictationPhase.TRANSCRIBING) },

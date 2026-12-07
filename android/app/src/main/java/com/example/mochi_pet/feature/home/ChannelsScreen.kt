@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -100,18 +99,23 @@ internal fun ChannelsScreen() {
     })
     val connections by model.connections.collectAsStateWithLifecycle()
     val links by model.links.collectAsStateWithLifecycle()
-    val tasks by model.taskCards.collectAsStateWithLifecycle()
     val feedback by model.feedback.collectAsStateWithLifecycle()
     val runtimeError by model.runtimeError.collectAsStateWithLifecycle()
     val saving by model.saving.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<ChannelConnection?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ChannelConnection?>(null) }
-    ChannelsSurface(connections, links, tasks, saving, feedback, runtimeError,
-        onAdd = { editing = null; showEditor = true },
-        onEdit = { editing = it; showEditor = true }, onRemove = { deleting = it },
-        onEnabled = model::setEnabled, onCancel = model::cancelTask, onRetry = model::retryDelivery,
-        onActivityQuery = model::showActivity)
+    var history by rememberSaveable { mutableStateOf(false) }
+    var historyConnection by rememberSaveable { mutableStateOf<String?>(null) }
+    if (history) {
+        ChannelHistoryScreen(historyConnection, connections, onBack = { history = false },
+            onCancel = model::cancelTask, onRetry = model::retryDelivery, actionFeedback = feedback)
+    } else {
+        ChannelsSurface(connections, links, saving, feedback, runtimeError,
+            onAdd = { editing = null; showEditor = true },
+            onEdit = { editing = it; showEditor = true }, onRemove = { deleting = it },
+            onEnabled = model::setEnabled, onHistory = { historyConnection = it; history = true })
+    }
     if (showEditor) ChannelEditor(editing, connections, model) { model.cancelLogin(); showEditor = false }
     deleting?.let { connection ->
         AlertDialog(
@@ -128,7 +132,6 @@ internal fun ChannelsScreen() {
 internal fun ChannelsSurface(
     connections: List<ChannelConnection>,
     links: Map<String, ChannelLinkState>,
-    tasks: List<ConversationTaskChip>,
     saving: Boolean = false,
     feedback: String? = null,
     runtimeError: String? = null,
@@ -136,61 +139,28 @@ internal fun ChannelsSurface(
     onEdit: (ChannelConnection) -> Unit,
     onRemove: (ChannelConnection) -> Unit,
     onEnabled: (String, Boolean) -> Unit,
-    onCancel: (String) -> Unit,
-    onRetry: (String) -> Unit,
-    onActivityQuery: (Boolean, String?) -> Unit = { _, _ -> },
+    onHistory: (String?) -> Unit,
 ) = CompositionLocalProvider(LocalAbsoluteTonalElevation provides 0.dp) {
-    var history by rememberSaveable { mutableStateOf(false) }
-    var historyConnection by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(history, historyConnection) { onActivityQuery(history, historyConnection) }
     var managing by rememberSaveable { mutableStateOf<String?>(null) }
     val orderedConnections = remember(connections) { connections.sortedBy { channelPlatforms.indexOf(it.kind) } }
-    BackHandler(history) { history = false }
-    val historyTasks = remember(tasks, historyConnection, history) {
-        if (!history) return@remember emptyList()
-        val selected = tasks.filter { !it.sourceLocal && (historyConnection == null || it.connectionId == historyConnection) }
-        selected.filter { it.status in unfinishedConversationStatuses } +
-            selected.filterNot { it.status in unfinishedConversationStatuses }.takeLast(20).asReversed()
-    }
     LazyColumn(Modifier.fillMaxSize().testTag("channels-screen"),
-        state = remember(history, historyConnection) { LazyListState() },
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(Modifier.fillMaxWidth().testTag("channel-header"), horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                if (history) ChannelIconAction(ChannelIcons.Back, "Back", "channel-activity") { history = false }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(if (history) "Channel activity" else "Channels", style = MaterialTheme.typography.titleLarge)
-                    if (!history) Text("Chat with Mochi from the apps you already use.",
+                    Text("Channels", style = MaterialTheme.typography.titleLarge)
+                    Text("Chat with Mochi from the apps you already use.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (!history) {
-                    ChannelIconAction(ChannelIcons.History, "View activity", "channel-activity") {
-                        historyConnection = null; history = true
-                    }
-                    ChannelIconAction(ChannelIcons.Add, "Add channel", "channel-add", !saving, accent = true, onClick = onAdd)
+                ChannelIconAction(ChannelIcons.History, "Channel messages", "channel-activity") {
+                    onHistory(null)
                 }
+                ChannelIconAction(ChannelIcons.Add, "Add channel", "channel-add", !saving, accent = true, onClick = onAdd)
             }
         }
         if (feedback != null) item { Text(requireNotNull(feedback), color = MaterialTheme.colorScheme.primary) }
         runtimeError?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
-        if (history) {
-            item {
-                historyConnection?.let { id ->
-                    connections.firstOrNull { it.id == id }?.let {
-                        MaterialText(it.name, style = MaterialTheme.typography.titleMedium)
-                    }
-                    TextButton({ historyConnection = null }) { Text("All channels") }
-                }
-                Text("Active tasks and the latest 20 completed tasks. Messages remain in Mochi.",
-                    style = MaterialTheme.typography.bodySmall)
-            }
-            if (historyTasks.isEmpty()) item { Text("No channel activity yet") }
-            items(historyTasks, key = { "task:${it.id}" }) {
-                ConversationTaskRow(it, onCancel, onRetry)
-            }
-            return@LazyColumn
-        }
         if (connections.isEmpty()) item {
             Column(Modifier.fillMaxWidth().padding(vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -284,7 +254,7 @@ internal fun ChannelsSurface(
         ChannelManagementSheet(connection, links[connection.id], saving, onEnabled,
             onEdit = { managing = null; onEdit(connection) },
             onRemove = { managing = null; onRemove(connection) },
-            onActivity = { managing = null; historyConnection = connection.id; history = true },
+            onActivity = { managing = null; onHistory(connection.id) },
             onDismiss = { managing = null })
     }
 }
@@ -354,7 +324,7 @@ private fun ChannelManagementSheet(
                 Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(ChannelIcons.History, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.secondary)
-                    Text("View activity", Modifier.weight(1f))
+                    Text("Channel messages", Modifier.weight(1f))
                     ToolGlyphIcon(ToolGlyph.CHEVRON)
                 }
             }
@@ -558,9 +528,8 @@ internal fun ChannelEditorForm(
 @Composable
 internal fun ConversationTaskRow(
     task: ConversationTaskChip,
-    onCancel: (String) -> Unit,
+    onCancel: ((String) -> Unit)?,
     onRetry: ((String) -> Unit)? = null,
-    onDismiss: ((String) -> Unit)? = null,
     progress: com.example.mochi_pet.platform.channels.ConversationProgress? = null,
 ) {
     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
@@ -581,10 +550,8 @@ internal fun ConversationTaskRow(
                     style = MaterialTheme.typography.labelSmall)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (task.status in unfinishedConversationStatuses) {
+                if (task.status in unfinishedConversationStatuses && onCancel != null) {
                     TextButton({ onCancel(task.id) }) { Text("Stop") }
-                } else if (task.needsAttention && onDismiss != null) {
-                    TextButton({ onDismiss(task.id) }, Modifier.testTag("dismiss-task-${task.id}")) { Text("Dismiss notice") }
                 }
                 if (task.delivery == "FAILED" && task.deliveryPartsSent == 0 && onRetry != null) {
                     TextButton({ onRetry(task.id) }) { Text("Retry reply") }

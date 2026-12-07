@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -829,7 +830,6 @@ private fun MochiAppContent(
             onSendMessage = viewModel::sendConversation,
             onCancelMessage = viewModel::cancelConversation,
             onCancelQueuedTask = viewModel::cancelQueuedTask,
-            onDismissTaskNotice = viewModel::dismissTaskNotice,
             onDraftChange = viewModel::updateConversationDraft,
             onShowHistory = viewModel::showConversationHistory,
             onStartDictation = onStartDictation,
@@ -910,7 +910,7 @@ private fun MochiAppContent(
     }
 
     Surface(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().imePadding(),
         color = MaterialTheme.colorScheme.background,
     ) {
         if (focusMode && homePresentation) {
@@ -1576,7 +1576,6 @@ private fun SurfaceContent(
     onSendMessage: (String) -> Unit,
     onCancelMessage: () -> Unit,
     onCancelQueuedTask: (String) -> Unit,
-    onDismissTaskNotice: (String) -> Unit,
     onDraftChange: (String) -> Unit,
     onStartDictation: () -> Unit,
     onFinishDictation: () -> Unit,
@@ -1686,7 +1685,6 @@ private fun SurfaceContent(
                 onSend = onSendMessage,
                 onCancel = onCancelMessage,
                 onCancelTask = onCancelQueuedTask,
-                onDismissTaskNotice = onDismissTaskNotice,
                 onSource = { onNavigate(MochiNavigationIntent.ShowChannels) },
                 onDraftChange = onDraftChange,
                 onStartDictation = onStartDictation,
@@ -4604,7 +4602,6 @@ internal fun ConversationSurface(
     onRemoteTask: (com.example.mochi_pet.core.agentlink.FollowedAgentLinkTask) -> Unit,
     onCancelTask: (String) -> Unit = {},
     onSource: (String) -> Unit = {},
-    onDismissTaskNotice: (String) -> Unit = {},
 ) {
     val input = state.draft
     val dictating = state.dictation != DictationPhase.IDLE
@@ -4627,9 +4624,6 @@ internal fun ConversationSurface(
     }
     val listState = rememberLazyListState()
     val tasksById = remember(state.tasks) { state.tasks.associateBy { it.id } }
-    val shownTasks = remember(state.tasks, state.dismissedTaskNotices) {
-        state.tasks.filter { it.status in unfinishedConversationStatuses || it.id !in state.dismissedTaskNotices }
-    }
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) {
             listState.animateScrollToItem(state.messages.lastIndex)
@@ -4674,12 +4668,12 @@ internal fun ConversationSurface(
                             onCardAction = onCardAction,
                             onSource = onSource,
                             task = tasksById[message.taskId]?.takeIf {
-                                message.role == ConversationRole.USER && it.needsAttention
+                                message.role == ConversationRole.USER &&
+                                    (it.needsAttention || it.status in unfinishedConversationStatuses)
                             },
+                            onCancelTask = onCancelTask,
+                            progress = state.taskProgress?.takeIf { it.taskId == message.taskId },
                         )
-                    }
-                    items(shownTasks, key = { "conversation-task:${it.id}" }) { task ->
-                        ConversationTaskRow(task, onCancelTask, onDismiss = onDismissTaskNotice, progress = state.taskProgress)
                     }
                     items(state.remoteTasks, key = { "remote:${it.key}" }) { task ->
                         Surface(
@@ -4894,6 +4888,8 @@ private fun ConversationBubble(
     onCardAction: (CardPresentation, CardAction) -> Unit,
     onSource: (String) -> Unit = {},
     task: ConversationTaskChip? = null,
+    onCancelTask: (String) -> Unit = {},
+    progress: com.example.mochi_pet.platform.channels.ConversationProgress? = null,
 ) {
     var showTask by rememberSaveable(task?.id) { mutableStateOf(false) }
     val isUser = message.role == ConversationRole.USER
@@ -4954,23 +4950,34 @@ private fun ConversationBubble(
                 )
             }
             if (message.taskId != null || message.sourceConnectionId != null) {
-                Surface(
-                    modifier = Modifier.padding(bottom = 4.dp).then(
-                        message.sourceConnectionId?.let { id -> Modifier.clickable { onSource(id) } } ?: Modifier,
-                    ),
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                ) {
-                    Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        ToolGlyphIcon(ToolGlyph.CHANNELS, Modifier.size(12.dp))
-                        MaterialText(
-                            text = if (message.sourceConnectionId == null) localizeUiText("Local")
-                                else "${channelPlatformLabel(message.sourcePlatform.orEmpty())} · ${message.sourceName.orEmpty()}",
-                            style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        modifier = Modifier.weight(1f, fill = false).then(
+                            message.sourceConnectionId?.let { id -> Modifier.clickable { onSource(id) } } ?: Modifier,
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                    ) {
+                        Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            ToolGlyphIcon(ToolGlyph.CHANNELS, Modifier.size(12.dp))
+                            MaterialText(
+                                text = if (message.sourceConnectionId == null) localizeUiText("Local")
+                                    else "${channelPlatformLabel(message.sourcePlatform.orEmpty())} · ${message.sourceName.orEmpty()}",
+                                style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (task != null) {
+                        TextButton(onClick = { showTask = !showTask },
+                            modifier = Modifier.testTag("message-task-${task.id}")) {
+                            Text(if (task.delivery in setOf("UNKNOWN", "FAILED")) "Reply unconfirmed" else task.status,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = if (task.needsAttention) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
+                        }
                     }
                 }
             }
@@ -5011,13 +5018,7 @@ private fun ConversationBubble(
                     },
                 )
             }
-            if (task != null) {
-                TextButton(onClick = { showTask = !showTask },
-                    modifier = Modifier.testTag("message-task-${task.id}")) {
-                    Text(if (task.delivery in setOf("UNKNOWN", "FAILED")) "Check reply delivery" else "Task needs attention")
-                }
-                if (showTask) ConversationTaskRow(task, {})
-            }
+            if (task != null && showTask) ConversationTaskRow(task, onCancelTask, progress = progress)
         }
     }
 }

@@ -7,9 +7,55 @@ import androidx.room.Transaction
 import com.example.mochi_pet.core.database.entity.AgentMemoryFtsEntity
 import com.example.mochi_pet.core.database.entity.AgentMemoryEntity
 import kotlinx.coroutines.flow.Flow
+import com.example.mochi_pet.core.channels.ChannelHistorySource
+import com.example.mochi_pet.core.channels.ChannelMessageSummary
+import com.example.mochi_pet.core.channels.ChannelMessageContent
+
+private const val CHANNEL_MESSAGE_COLUMNS = "id, task_id AS taskId, source_connection_id AS connectionId, " +
+    "COALESCE(source_name, '') AS sourceName, COALESCE(source_platform, '') AS platform, " +
+    "created_at_epoch_millis AS createdAt, substr(content, 1, 180) AS preview, task_status AS status"
+private const val CHANNEL_MESSAGE_WINDOW = """
+    AND role = 'user' AND type IN ('user_msg', 'pending_user_msg') AND task_id IS NOT NULL
+    AND created_at_epoch_millis >= :start AND created_at_epoch_millis < :end
+    AND created_at_epoch_millis <= :before
+    AND (created_at_epoch_millis < :before OR id < :beforeId)
+    ORDER BY created_at_epoch_millis DESC, id DESC LIMIT 21
+"""
 
 @Dao
 interface AgentMemoryDao {
+    @Query("SELECT " + CHANNEL_MESSAGE_COLUMNS + " FROM agent_memories WHERE source_connection_id IS NOT NULL " +
+        CHANNEL_MESSAGE_WINDOW)
+    fun observeChannelMessages(start: Long, end: Long, before: Long, beforeId: String): Flow<List<ChannelMessageSummary>>
+
+    @Query("SELECT " + CHANNEL_MESSAGE_COLUMNS + " FROM agent_memories WHERE source_connection_id = :connectionId " +
+        CHANNEL_MESSAGE_WINDOW)
+    fun observeConnectionMessages(connectionId: String, start: Long, end: Long, before: Long, beforeId: String): Flow<List<ChannelMessageSummary>>
+
+    @Query("""
+        WITH sources AS (
+            SELECT DISTINCT source_connection_id FROM agent_memories WHERE source_connection_id IS NOT NULL
+        )
+        SELECT source_connection_id AS id, COALESCE(source_name, '') AS name,
+            COALESCE(source_platform, '') AS platform FROM agent_memories
+        WHERE id IN (
+            SELECT (SELECT id FROM agent_memories
+                WHERE source_connection_id = sources.source_connection_id AND role = 'user' AND task_id IS NOT NULL
+                ORDER BY created_at_epoch_millis DESC, id DESC LIMIT 1)
+            FROM sources
+        )
+        ORDER BY name, id
+    """)
+    fun observeChannelSources(): Flow<List<ChannelHistorySource>>
+
+    @Query("""
+        SELECT role, content, created_at_epoch_millis AS createdAt FROM agent_memories
+        WHERE task_id = :taskId AND source_connection_id = :connectionId
+            AND role IN ('user', 'assistant') AND type IN ('user_msg', 'pending_user_msg', 'assistant_msg')
+        ORDER BY CASE role WHEN 'user' THEN 0 ELSE 1 END LIMIT 2
+    """)
+    fun observeChannelConversation(taskId: String, connectionId: String): Flow<List<ChannelMessageContent>>
+
     @Query("""
         SELECT * FROM agent_memories
         WHERE type IN ('user_msg', 'assistant_msg', 'pending_user_msg')

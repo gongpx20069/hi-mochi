@@ -43,7 +43,7 @@ import com.example.mochi_pet.core.database.entity.ConversationTaskEntity
         JournalSearchEntity::class,
         ConversationTaskEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 abstract class MochiDatabase : RoomDatabase() {
@@ -81,8 +81,18 @@ abstract class MochiDatabase : RoomDatabase() {
                     MIGRATION_8_9,
                     MIGRATION_9_10,
                     MIGRATION_10_11,
+                    MIGRATION_11_12,
                 )
                 .build()
+
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX index_agent_memories_role_created_at_epoch_millis_id " +
+                    "ON agent_memories(role, created_at_epoch_millis, id)")
+                db.execSQL("CREATE INDEX index_agent_memories_source_connection_id_role_created_at_epoch_millis_id " +
+                    "ON agent_memories(source_connection_id, role, created_at_epoch_millis, id)")
+            }
+        }
 
         val MIGRATION_10_11 = object : Migration(10, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {

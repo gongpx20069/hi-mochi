@@ -78,6 +78,63 @@ class ConversationTasksTest {
     }
 
     @Test
+    fun `channel messages paginate equal timestamps without local leakage and retain full content after receipt expiry`() = runBlocking {
+        val history = RoomChannelMessageHistory(database.agentMemoryDao(), database.conversationTaskDao(), ZoneOffset.UTC)
+        val timestamp = clock.millis()
+        val rows = (0..44).map { index ->
+            com.example.mochi_pet.core.database.entity.AgentMemoryEntity(
+                id = "message-${index.toString().padStart(3, '0')}", turnId = "turn-$index", role = "user",
+                type = "pending_user_msg", content = "Full request $index ".repeat(30), searchText = "",
+                createdAtEpochMillis = timestamp, taskId = "task-$index", sourceConnectionId = "wx",
+                sourceName = if (index == 0) "Old name" else "Removed channel", sourcePlatform = "WECHAT", taskStatus = "FAILED",
+            )
+        }
+        database.agentMemoryDao().insertMemoryRows(rows + listOf(
+            rows.first().copy(id = "local", sourceConnectionId = null),
+            rows.first().copy(id = "other", sourceConnectionId = "feishu", sourcePlatform = "FEISHU"),
+            rows.last().copy(id = "reply", role = "assistant", type = "assistant_msg",
+                content = "Full reply ".repeat(500), createdAtEpochMillis = timestamp + 1),
+        ))
+        val filter = ChannelMessageFilter("wx")
+        val first = history.page(filter, null).first()
+        assertEquals(20, first.messages.size)
+        assertTrue(first.hasNext)
+        assertTrue(first.messages.all { it.preview.length == 180 && it.connectionId == "wx" })
+        val last = first.messages.last()
+        val second = history.page(filter, ChannelMessageCursor(last.createdAt, last.id)).first()
+        assertEquals(20, second.messages.size)
+        val tail = second.messages.last()
+        val third = history.page(filter, ChannelMessageCursor(tail.createdAt, tail.id)).first()
+        assertEquals(5, third.messages.size)
+        assertFalse(third.hasNext)
+        assertEquals(45, (first.messages + second.messages + third.messages).map { it.id }.toSet().size)
+        val detail = history.detail(first.messages.first()).first()
+        assertEquals(listOf(rows.last().content, "Full reply ".repeat(500)), detail.messages.map { it.content })
+        assertEquals(null, detail.receipt)
+        assertEquals(setOf("wx", "feishu"), history.sources().first().map { it.id }.toSet())
+        assertEquals("Removed channel", history.sources().first().single { it.id == "wx" }.name)
+        assertTrue(history.page(ChannelMessageFilter(), null).first().messages.none { it.id == "local" })
+    }
+
+    @Test
+    fun `channel date range includes local calendar day across daylight saving but excludes the next midnight`() = runBlocking {
+        val zone = java.time.ZoneId.of("America/New_York")
+        val date = java.time.LocalDate.of(2026, 3, 8)
+        val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        val end = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        database.agentMemoryDao().insertMemoryRows(listOf(start - 1, start, end - 1, end).mapIndexed { index, time ->
+            com.example.mochi_pet.core.database.entity.AgentMemoryEntity(
+                id = "message-$index", turnId = "turn-$index", role = "user", type = "pending_user_msg",
+                content = "Request $index", searchText = "", createdAtEpochMillis = time,
+                taskId = "task-$index", sourceConnectionId = "wx", sourceName = "Channel", sourcePlatform = "WECHAT",
+            )
+        })
+        val history = RoomChannelMessageHistory(database.agentMemoryDao(), database.conversationTaskDao(), zone)
+        assertEquals(listOf("message-2", "message-1"),
+            history.page(ChannelMessageFilter("wx", date, date), null).first().messages.map { it.id })
+    }
+
+    @Test
     fun `concurrent delivery admission deduplicates with immutable source and immediate history`() = runBlocking {
         val tasks = (1..8).map { async { store.admit("Read the report", source) } }.awaitAll()
         assertEquals(1, tasks.map { it.id }.distinct().size)

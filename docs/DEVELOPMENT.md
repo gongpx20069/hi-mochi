@@ -148,7 +148,7 @@ before returning to the full gates.
 Channel regressions use `:app:testDebugUnitTest --tests "*core.channels.*"
 --tests "*LocalFirstQueueTest" --tests "*MochiDatabaseMigrationTest"
 --tests "*AgentOrchestratorTest" --tests "*AgentTaskRuntimeTest"
---tests "*CompactSurfacesUiTest"`. Also run memory/journal and Home ViewModel
+--tests "*CompactSurfacesUiTest" --tests "*ChannelHistory*Test"`. Also run memory/journal and Home ViewModel
 regressions when changing shared-history projection. Official-account and
 Android background acceptance remain separate from these deterministic fixtures;
 see [Channels](architecture/CHANNELS.md).

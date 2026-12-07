@@ -249,7 +249,21 @@ class ProviderProfilesSmokeTest {
         assertTrue(speaker.bottom <= compose.onNodeWithTag("mochi-modes").getUnclippedBoundsInRoot().bottom)
         assertTrue(speaker.bottom < composer.getUnclippedBoundsInRoot().top)
         val input = compose.onNodeWithTag("conversation-input")
+        hideKeyboard()
+        val headerTags = listOf("mochi-browse", "mochi-tasks", "mochi-settings")
+        val headerTops = headerTags.map { compose.onNodeWithTag(it).getUnclippedBoundsInRoot().top }
         input.performTextInput("Synthetic local draft. ".repeat(20))
+        compose.waitUntil(10_000) {
+            compose.runOnUiThread {
+                androidx.core.view.ViewCompat.getRootWindowInsets(compose.activity.window.decorView)
+                    ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+            }
+        }
+        compose.waitForIdle()
+        headerTags.forEachIndexed { index, tag ->
+            compose.onNodeWithTag(tag).assertIsDisplayed()
+            assertEquals(headerTops[index], compose.onNodeWithTag(tag).getUnclippedBoundsInRoot().top)
+        }
         assertEquals(height, composer.getUnclippedBoundsInRoot().height)
         val send = compose.onNodeWithContentDescription(localizeUiText("Send"))
         send.assertIsDisplayed()

@@ -12,6 +12,8 @@ import androidx.room.PrimaryKey
         Index(value = ["type"]),
         Index(value = ["created_at_epoch_millis"]),
         Index(value = ["task_id"]),
+        Index(value = ["role", "created_at_epoch_millis", "id"]),
+        Index(value = ["source_connection_id", "role", "created_at_epoch_millis", "id"]),
     ],
 )
 data class AgentMemoryEntity(

@@ -19,13 +19,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.currentCoroutineContext
@@ -35,27 +28,6 @@ class ChannelsViewModel(private val runtime: ConversationRuntime) : ViewModel() 
     val connections = runtime.connections.connections
     val links = runtime.links
     val tasks = runtime.tasks
-    private val activity = MutableStateFlow<Pair<Boolean, String?>>(false to null)
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private val activityTasks = activity.flatMapLatest { (visible, connectionId) ->
-        when {
-            !visible -> flowOf(emptyList())
-            connectionId == null -> tasks
-            else -> runtime.store.connectionTasks(connectionId)
-        }.catch { failure ->
-            if (failure is CancellationException) throw failure
-            mutableFeedback.value = "Could not load conversation tasks. Check local storage and reopen Mochi."
-        }
-    }
-    val taskCards = combine(activityTasks, connections) { tasks, connections ->
-        val names = connections.associate { it.id to it.name }
-        tasks.filterNot { it.local }.map { task ->
-            ConversationTaskChip(task.id, names[task.connectionId] ?: task.connectionName,
-                task.status.name, task.delivery.name, task.error ?: task.step,
-                connectionId = task.connectionId,
-                deliveryPartsSent = task.deliveryPartsSent, deliveryPartsTotal = task.deliveryPartsTotal)
-        }
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val runtimeError = runtime.error
     private val mutableSavedConnections = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val savedConnections = mutableSavedConnections.asSharedFlow()
@@ -69,8 +41,6 @@ class ChannelsViewModel(private val runtime: ConversationRuntime) : ViewModel() 
     val verification = mutableVerification.asStateFlow()
     private var verificationCode = ""
     private var loginJob: Job? = null
-
-    fun showActivity(visible: Boolean, connectionId: String?) { activity.value = visible to connectionId }
 
     fun save(draft: ChannelDraft) = action("Could not save the channel. Check the fields and account identity.") {
         runtime.connections.save(draft)

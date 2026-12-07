@@ -58,7 +58,7 @@ content takes priority when the selected surface requires reading or editing.
 ### Channels
 
 Channels lists independently enabled WeChat, Feishu and DingTalk connections.
-The connection list and Activity fill the available content area and start at
+The connection list and Channel Messages fill the available content area and start at
 the top, like Skills and Tools; short lists must not float in the middle.
 WeChat connections are listed first; the Add sheet also defaults to WeChat.
 Platform marks use distinct offline line art and tinted rounded-square backgrounds,
@@ -80,26 +80,33 @@ Secrets stay
 out of saved UI state. Receive can be paused independently; removal confirms
 unfinished-task cancellation and credential deletion while retaining history.
 Transport phase and actionable failure text are visible per connection. The
-receive switch stays visible; Manage reveals identity, Edit, per-connection Activity
-and Remove. The history icon opens all-channel Activity, including removed connections.
+receive switch stays visible; Manage reveals identity, Edit, per-connection Messages
+and Remove. The history icon opens all-channel Messages, including removed connections.
 The empty state explains what Channels are, example uses, shared capabilities,
 original-chat replies and retained history, with an Add channel action.
 
 All accepted requests and final replies appear in Chat. Channel messages carry
 a small platform/name tag that opens Channels. The Channels homepage contains
-connections only. Activity opens all-channel or per-connection active tasks
-and the latest 20 terminal receipts, including retained receipts after removal.
-Active tasks retain exact-task Stop. Reply retry is offered only for confirmed
+connections only. Channel Messages filters saved requests by channel and optional
+inclusive start/end dates in the device's timezone. It shows 20 request previews
+per page, newest first, with source and timestamp; previous/next use stable cursors.
+Tapping a preview opens the full saved request and reply, not another status card.
+Removed connections remain selectable while their messages exist. The view uses
+shared conversation history, so expiring a delivery receipt does not remove messages.
+Execution and delivery metadata is collapsed inside the detail sheet. Active tasks
+retain a pinned exact-task Stop; Close stays visible above scrolling content.
+Reply retry is offered only for confirmed
 pre-send failure, never an uncertain send.
 Long replies are delivered in bounded parts; details show confirmed/total parts.
 Partial or uncertain delivery never offers whole-reply retry. The full answer
 remains in Mochi even when remote delivery cannot be confirmed.
-Chat task-failure notices can be dismissed without deleting messages or receipts,
-retrying work, or hiding active tasks. Dismissal survives navigation and saved-state
-restoration; the last 128 dismissed task IDs are retained in UI state, not task storage.
-The associated user message keeps an expandable status while that task is in the
-Chat attention window (the latest 12 terminal receipts); Channels Activity retains
-its own record window. Task failures do not also become sticky global runtime errors.
+Chat never appends standalone task-status or failure cards below the conversation.
+The source tag on each request has an adjacent compact status; tapping it expands
+details and exact-task Stop for unfinished requests. Failure details stay attached
+to the originating message while its receipt is in the Chat attention window
+(the latest 12 terminal receipts); Channel Messages retains the saved conversation.
+Collapsing details does not change receipts or retry work.
+Task failures do not also become sticky global runtime errors.
 The conversation header maps the active task's typed Agent stage and detail,
 including Tool, Subagent and Compaction, rather than treating every stage as Thinking.
 Local Listening/Speaking temporarily takes priority without discarding task progress.
@@ -423,7 +430,7 @@ cards and counters. Ordinary chat, immediate device commands and their foregroun
 Subagents stay in the conversation, regardless of duration or success/failure.
 This also applies to local and channel conversation-queue receipts: they never
 enter dashboard cards or counters, including Needs attention. Their status and
-failure details remain in Chat and Channels Activity without deleting receipts.
+failure details remain in Chat and Channel Messages without deleting receipts.
 Tapping a metric filters the same list. One horizontally scrollable filter
 strip offers All, In progress, Needs attention, Schedules and Finished; task
 sources are badges, not four long repeated sections. Active work sorts first,
@@ -560,6 +567,10 @@ a draft hides the placeholder.
 Sending also restores normal Chat. Switching from Companion or another in-app
 page opens normal Chat, not quick entry. A keyboard, a pause-only permission
 dialog, or configuration recreation does not count as an external return.
+The activity uses resize-mode soft input and the root consumes IME insets.
+Opening the keyboard shrinks the conversation viewport instead of panning the
+whole screen: Browse, Tasks and Settings retain their top positions, and the
+same composer remains above the keyboard without resetting its draft or focus.
 Returning during Agent work, listening, dictation, reply playback or a covering
 workflow keeps the normal view; finishing that work does not later recenter it.
 

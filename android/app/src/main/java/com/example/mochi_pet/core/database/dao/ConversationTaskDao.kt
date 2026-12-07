@@ -50,6 +50,9 @@ interface ConversationTaskDao {
     @Query("SELECT " + SUMMARY_COLUMNS + " FROM conversation_tasks WHERE id = :id")
     suspend fun summary(id: String): ConversationTaskSummary?
 
+    @Query("SELECT " + SUMMARY_COLUMNS + " FROM conversation_tasks WHERE id = :id")
+    fun observeSummary(id: String): Flow<ConversationTaskSummary?>
+
     @Query("SELECT " + SUMMARY_COLUMNS + " FROM conversation_tasks WHERE status = 'QUEUED' ORDER BY createdAt, id LIMIT 64")
     suspend fun queued(): List<ConversationTaskSummary>
 

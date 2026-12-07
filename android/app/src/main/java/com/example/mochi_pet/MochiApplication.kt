@@ -224,6 +224,10 @@ class MochiApplication : Application() {
         RoomAgentMemoryRepository(database.agentMemoryDao())
     }
 
+    val channelMessageHistory: com.example.mochi_pet.core.channels.ChannelMessageHistory by lazy {
+        com.example.mochi_pet.core.channels.RoomChannelMessageHistory(database.agentMemoryDao(), database.conversationTaskDao())
+    }
+
     val channelConnections by lazy {
         com.example.mochi_pet.core.channels.DataStoreChannelConnections(
             channelDataStore,

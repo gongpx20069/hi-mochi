@@ -122,23 +122,6 @@ class MochiHomeViewModelTest {
         assertEquals(ChatPipelineUiState(ChatPipelineStage.SKILLING), conversationPipelineState("current", null))
     }
 
-    @Test fun `dismissal does not hide active tasks or modify receipts and survives saved state`() {
-        val active = ConversationTaskChip("active", "Local", "RUNNING", "NONE", "")
-        val failed = active.copy(id = "failed", status = "FAILED")
-        val state = ConversationUiState(tasks = listOf(active, failed))
-        assertEquals(state, state.dismissTaskNotice(active.id))
-        assertEquals(state, state.dismissTaskNotice("missing"))
-        val dismissed = state.dismissTaskNotice(failed.id)
-        assertEquals(state.tasks, dismissed.tasks)
-        assertEquals(setOf(failed.id), dismissed.dismissedTaskNotices)
-        val handle = SavedStateHandle(mapOf("dismissed_task_notices" to ArrayList(dismissed.dismissedTaskNotices)))
-        val model = MochiHomeViewModel(plannerStore = PlannerStoreFake(), ioDispatcher = Dispatchers.Unconfined,
-            savedStateHandle = handle)
-        model.navigate(MochiNavigationIntent.ShowChannels)
-        model.navigate(MochiNavigationIntent.ShowConversation)
-        assertEquals(dismissed.dismissedTaskNotices, model.conversationState.value.dismissedTaskNotices)
-    }
-
     @Test fun `automatic channel names reuse the first available number without classifying custom names`() {
         val locale = Locale.getDefault()
         try {

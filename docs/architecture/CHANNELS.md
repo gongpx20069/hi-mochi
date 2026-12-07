@@ -60,8 +60,9 @@ receipt alone does not cancel already accepted work or prevent its reply.
 
 ## Admission and shared history
 
-Room schema 11 preserves existing history and encrypted routes; migration 10-to-11
-adds bounded-query indexes and confirmed/total reply-part counts. Admission
+Room schema 12 preserves existing history and encrypted routes; migration 10-to-11
+adds bounded-query indexes and confirmed/total reply-part counts, and 11-to-12
+adds conversation role/date/ID and channel/role/date/ID indexes. Admission
 atomically records the task and source-tagged user message. Duplicates are keyed
 by immutable connection/account/conversation/message identity, not user names.
 Text is limited to 20,000 characters; pending work is limited to 64 globally and
@@ -78,15 +79,22 @@ Recall and journals preserve source/task provenance; a display name is never a
 trusted prompt instruction.
 
 UI observes credential-free summaries: up to 64 unfinished tasks, the latest 20
-channel receipts and 12 terminal failures. Per-connection Activity queries its own
-bounded window on demand; there is no second history store or UI polling.
+channel receipts and 12 terminal failures. There is no second history store or UI polling.
 Queries omit reply ciphertext, reply context and full request/reply bodies.
 Execution and delivery load a full record only by task ID. Startup reads queued
 summaries and pending-delivery IDs in batches of 64, not the UI history window.
 Resume context reads only the latest ten completed local replies, with bounded text.
-Activity excludes local
-requests and retains removed connections' receipts under their original names.
-Dismissed Chat notices are bounded UI saved state, not mutations of task records.
+Channel Messages queries shared `agent_memories` on demand, excluding local
+requests and retaining removed connections under their original names. Channel
+and inclusive local-date filters are applied in SQL; each keyset page reads at
+most 21 request summaries with 180-character previews and displays 20. Timestamp
+plus ID provides stable ordering even when admissions share a timestamp. Details
+read only the selected task's original request and final reply, plus a separate
+credential-free receipt if still retained. Neither history queries nor details
+load/decrypt reply routing data. Filter changes, detail switches and leaving the
+page cancel obsolete subscriptions; no historical body list is held in the UI.
+Chat uses expandable message-local status rather than appended notices or a
+dismissed-ID store; collapsing details never mutates receipts.
 Application-owned progress retains task ID, typed Agent stage and optional detail;
 the header ignores progress belonging to a different active task. Card projection
 runs only on summary changes; progress updates reuse the same card list and update

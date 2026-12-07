@@ -246,13 +246,8 @@ data class ConversationUiState(
     val quickEntry: Boolean = false,
     val queueEnabled: Boolean = false,
     val tasks: List<ConversationTaskChip> = emptyList(),
-    val dismissedTaskNotices: Set<String> = emptySet(),
     val taskProgress: com.example.mochi_pet.platform.channels.ConversationProgress? = null,
-) {
-    internal fun dismissTaskNotice(id: String): ConversationUiState =
-        if (tasks.none { it.id == id && it.needsAttention && it.status !in unfinishedConversationStatuses }) this
-        else copy(dismissedTaskNotices = (dismissedTaskNotices + id).toList().takeLast(128).toSet())
-}
+)
 
 enum class DictationPhase { IDLE, RECORDING, TRANSCRIBING }
 
@@ -415,9 +410,7 @@ class MochiHomeViewModel(
     private var plannerHighlights: List<String> = emptyList()
     private val mutablePlannerState = MutableStateFlow(PlannerSurfaceState())
     private val mutableConversationState =
-        MutableStateFlow(ConversationUiState(
-            dismissedTaskNotices = savedStateHandle.get<ArrayList<String>>("dismissed_task_notices")?.toSet().orEmpty(),
-        ))
+        MutableStateFlow(ConversationUiState())
     private val mutableProviderSettingsState =
         MutableStateFlow(ProviderSettingsUiState())
     private val mutableSpeechSettingsState =
@@ -698,11 +691,6 @@ class MochiHomeViewModel(
                 mutableConversationState.update { it.copy(errorMessage = "Could not cancel this task. Check its status.") }
             }
         }
-    }
-
-    fun dismissTaskNotice(id: String) {
-        mutableConversationState.update { it.dismissTaskNotice(id) }
-        savedStateHandle["dismissed_task_notices"] = ArrayList(mutableConversationState.value.dismissedTaskNotices)
     }
 
     fun browserViewHost(context: Context): FrameLayout? =

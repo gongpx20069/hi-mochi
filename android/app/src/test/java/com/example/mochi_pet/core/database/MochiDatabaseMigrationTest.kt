@@ -68,7 +68,7 @@ class MochiDatabaseMigrationTest {
             MochiDatabase::class.java,
             DATABASE_NAME,
         )
-            .addMigrations(MochiDatabase.MIGRATION_4_5, MochiDatabase.MIGRATION_5_6, MochiDatabase.MIGRATION_6_7, MochiDatabase.MIGRATION_7_8, MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11)
+            .addMigrations(MochiDatabase.MIGRATION_4_5, MochiDatabase.MIGRATION_5_6, MochiDatabase.MIGRATION_6_7, MochiDatabase.MIGRATION_7_8, MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11, MochiDatabase.MIGRATION_11_12)
             .allowMainThreadQueries()
             .build()
         try {
@@ -111,7 +111,7 @@ class MochiDatabaseMigrationTest {
             }
             val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
                 .addMigrations(MochiDatabase.MIGRATION_1_2, MochiDatabase.MIGRATION_2_3,
-                    MochiDatabase.MIGRATION_3_4, MochiDatabase.MIGRATION_4_5, MochiDatabase.MIGRATION_5_6, MochiDatabase.MIGRATION_6_7, MochiDatabase.MIGRATION_7_8, MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11)
+                    MochiDatabase.MIGRATION_3_4, MochiDatabase.MIGRATION_4_5, MochiDatabase.MIGRATION_5_6, MochiDatabase.MIGRATION_6_7, MochiDatabase.MIGRATION_7_8, MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11, MochiDatabase.MIGRATION_11_12)
                 .allowMainThreadQueries().build()
             try {
                 val db = database.openHelper.writableDatabase
@@ -152,7 +152,7 @@ class MochiDatabaseMigrationTest {
             close()
         }
         val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
-            .addMigrations(MochiDatabase.MIGRATION_7_8, MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11).allowMainThreadQueries().build()
+            .addMigrations(MochiDatabase.MIGRATION_7_8, MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11, MochiDatabase.MIGRATION_11_12).allowMainThreadQueries().build()
         try {
             database.openHelper.writableDatabase.query("SELECT title,text,conversationCount,userScheduleCount,taskCount,generatedAt FROM daily_journals").use {
                 assertTrue(it.moveToFirst())
@@ -172,7 +172,7 @@ class MochiDatabaseMigrationTest {
             close()
         }
         val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
-            .addMigrations(MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11).allowMainThreadQueries().build()
+            .addMigrations(MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11, MochiDatabase.MIGRATION_11_12).allowMainThreadQueries().build()
         try {
             val db = database.openHelper.writableDatabase
             db.query("""SELECT date FROM journal_search WHERE search_text MATCH '"杭州"'""").use {
@@ -199,7 +199,7 @@ class MochiDatabaseMigrationTest {
             close()
         }
         val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
-            .addMigrations(MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11).allowMainThreadQueries().build()
+            .addMigrations(MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11, MochiDatabase.MIGRATION_11_12).allowMainThreadQueries().build()
         try {
             val db = database.openHelper.writableDatabase
             db.query("""SELECT m.content,m.source_run_id,m.created_at_epoch_millis,m.task_id,m.source_provenance
@@ -237,7 +237,7 @@ class MochiDatabaseMigrationTest {
             close()
         }
         val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
-            .addMigrations(MochiDatabase.MIGRATION_10_11).allowMainThreadQueries().build()
+            .addMigrations(MochiDatabase.MIGRATION_10_11, MochiDatabase.MIGRATION_11_12).allowMainThreadQueries().build()
         try {
             database.openHelper.readableDatabase.query("""
                 SELECT id,delivery,replyCiphertext,replyIv,query,reply,deliveryPartsSent,deliveryPartsTotal
@@ -253,6 +253,33 @@ class MochiDatabaseMigrationTest {
                     assertEquals(0, it.getInt(6))
                     assertEquals(0, it.getInt(7))
                 }
+            }
+        } finally { database.close() }
+    }
+
+    @Test
+    fun `channel history migration preserves messages and indexes channel date pagination`() {
+        createDatabaseFromSchema(11).apply {
+            execSQL("""INSERT INTO agent_memories
+                (id,turn_id,role,type,content,search_text,created_at_epoch_millis,task_id,source_connection_id,source_name,source_platform,task_status)
+                VALUES ('saved','turn','user','pending_user_msg','Saved channel request','',123,'task','wx','Original name','WECHAT','FAILED')""")
+            close()
+        }
+        val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
+            .addMigrations(MochiDatabase.MIGRATION_11_12).allowMainThreadQueries().build()
+        try {
+            val db = database.openHelper.readableDatabase
+            db.query("SELECT content,task_status,source_connection_id FROM agent_memories WHERE id='saved'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("Saved channel request", it.getString(0))
+                assertEquals("FAILED", it.getString(1))
+                assertEquals("wx", it.getString(2))
+            }
+            db.query("""EXPLAIN QUERY PLAN SELECT id FROM agent_memories
+                WHERE source_connection_id='wx' AND role='user' AND created_at_epoch_millis>=0
+                AND created_at_epoch_millis<200 ORDER BY created_at_epoch_millis DESC,id DESC LIMIT 21""").use {
+                assertTrue(it.moveToFirst())
+                assertTrue(it.getString(3).contains("index_agent_memories_source_connection_id_role_created_at_epoch_millis_id"))
             }
         } finally { database.close() }
     }
