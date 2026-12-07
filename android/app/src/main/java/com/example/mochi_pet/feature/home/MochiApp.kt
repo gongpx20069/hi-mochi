@@ -380,9 +380,6 @@ fun MochiApp(
     }
     if (taskCenterState.visible) {
         TaskCenterDialog(
-            conversationTasks = conversationState.tasks,
-            conversationProgress = conversationState.taskProgress,
-            onCancelConversationTask = viewModel::cancelQueuedTask,
             onViewRemoteResult = taskCenter::viewRemoteResult,
             state = taskCenterState, agents = agentTasks, termux = termuxTasks,
             onClose = taskCenter::close, onPage = taskCenter::showDiagnostics,

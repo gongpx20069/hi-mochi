@@ -421,6 +421,9 @@ The overview summarizes active, attention-needed and finished records.
 Only scheduled Agent work, remote work and independent Shell tasks contribute
 cards and counters. Ordinary chat, immediate device commands and their foreground
 Subagents stay in the conversation, regardless of duration or success/failure.
+This also applies to local and channel conversation-queue receipts: they never
+enter dashboard cards or counters, including Needs attention. Their status and
+failure details remain in Chat and Channels Activity without deleting receipts.
 Tapping a metric filters the same list. One horizontally scrollable filter
 strip offers All, In progress, Needs attention, Schedules and Finished; task
 sources are badges, not four long repeated sections. Active work sorts first,

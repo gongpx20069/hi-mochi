@@ -58,21 +58,6 @@ class TaskCenterUiTest {
     @Before fun english() { Locale.setDefault(Locale.ENGLISH) }
     @After fun restore() { Locale.setDefault(locale) }
 
-    @Test fun `paused conversation contributes to active overview and has an exact stop action`() {
-        var stopped: String? = null
-        render(TaskCenterUiState(), conversations = listOf(
-            ConversationTaskChip("paused-channel", "My bot", "PAUSED", "NONE", "Local request has priority."),
-        ), stopConversation = { stopped = it })
-        compose.onNodeWithText("Mochi is on it").assertIsDisplayed()
-        compose.onNodeWithTag("task-center-list").performScrollToNode(hasText("My bot"))
-        compose.onNodeWithText("Stop").performClick()
-        assertEquals("paused-channel", stopped)
-        compose.onNodeWithTag("task-center-list").performScrollToNode(hasText("Activity"))
-        compose.onNodeWithTag("task-filter-HISTORY").performScrollTo().performClick()
-        compose.onNodeWithTag("conversation-task-paused-channel").assertDoesNotExist()
-        compose.onNodeWithTag("task-center-list").performScrollToNode(hasText("Nothing in this view"))
-    }
-
     @Test fun `task card opens focused details and stopping a child clearly affects its parent`() {
         val child = AgentTaskView("child", "researcher", "schedule", "Researcher", TaskStatus.RUNNING, Instant.EPOCH)
         var stopped: AgentTaskView? = null
@@ -308,8 +293,6 @@ class TaskCenterUiTest {
         close: () -> Unit = {},
         fontScale: Float = 1f,
         clearTelemetry: () -> Unit = {},
-        conversations: List<ConversationTaskChip> = emptyList(),
-        stopConversation: (String) -> Unit = {},
     ) {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
@@ -317,8 +300,6 @@ class TaskCenterUiTest {
                     TaskCenterDialog(
                         state, agents, termux, close, {}, {}, {}, {}, repair, stop, {}, { _, _ -> }, {}, {}, {}, {}, { _, _ -> },
                         onClearTelemetry = clearTelemetry,
-                        conversationTasks = conversations,
-                        onCancelConversationTask = stopConversation,
                     )
                 }
             }
