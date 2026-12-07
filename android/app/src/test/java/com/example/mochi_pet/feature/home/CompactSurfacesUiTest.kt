@@ -30,6 +30,10 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -576,7 +580,9 @@ class CompactSurfacesUiTest {
         val destinations = mutableListOf<MochiNavigationIntent>()
         var opened = 0
         compose.setContent { MochiTheme {
-            Column(Modifier.padding(horizontal = 16.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp).testTag("navigation-host")) {
+                Box(Modifier.fillMaxWidth().height(24.dp).testTag("navigation-content"))
+                Spacer(Modifier.height(12.dp))
                 NavigationBar(surface.value, { destinations += it }, { opened++ }, Modifier.testTag("bottom-navigation"))
             }
         } }
@@ -597,9 +603,12 @@ class CompactSurfacesUiTest {
         val navigation = compose.onNodeWithTag("bottom-navigation").getUnclippedBoundsInRoot()
         assertEquals(44.dp, circle.width)
         assertEquals(56.dp, background.height)
-        assertEquals(64.dp, navigation.height)
+        assertEquals(56.dp, navigation.height)
         assertEquals(8.dp, background.top - circle.top)
-        assertTrue(circle.top >= navigation.top)
+        assertEquals(8.dp, navigation.top - circle.top)
+        val content = compose.onNodeWithTag("navigation-content").getUnclippedBoundsInRoot()
+        assertEquals(12.dp, navigation.top - content.bottom)
+        assertTrue(circle.top >= content.bottom)
         val centerLabel = compose.onNodeWithTag("navigation-label-Mochi", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertEquals(2.dp, centerLabel.top - circle.bottom)
         listOf("Skills", "Tools", "Planner", "Channels").forEach { label ->
@@ -613,6 +622,10 @@ class CompactSurfacesUiTest {
             click(Offset(center.x, 1f))
         }
         assertEquals(2, opened)
+        val host = compose.onNodeWithTag("navigation-host").getUnclippedBoundsInRoot()
+        compose.onNodeWithTag("navigation-host").performTouchInput {
+            click(Offset(24.dp.toPx(), (navigation.top - host.top - 4.dp).toPx()))
+        }
         assertEquals(listOf(MochiNavigationIntent.ShowSkills, MochiNavigationIntent.ShowTools,
             MochiNavigationIntent.ShowToday, MochiNavigationIntent.ShowChannels), destinations)
         listOf(MochiSurface.Today to "Planner", MochiSurface.Skills to "Skills", MochiSurface.Tools to "Tools",
@@ -627,6 +640,7 @@ class CompactSurfacesUiTest {
         compose.setContent { MochiTheme {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
                 Column(Modifier.padding(horizontal = 16.dp)) {
+                    Spacer(Modifier.height(32.dp))
                     NavigationBar(MochiSurface.Conversation, {}, {}, Modifier.testTag("bottom-navigation"))
                 }
             }

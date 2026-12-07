@@ -142,7 +142,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -5954,7 +5956,12 @@ internal fun NavigationBar(
     onOpenMochi: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier) {
+    Box(modifier.layout { measurable, constraints ->
+        val rise = 8.dp.roundToPx()
+        val bar = measurable.measure(constraints.offset(vertical = rise))
+        // Draw into the existing canvas gap without increasing the bar's layout height.
+        layout(bar.width, bar.height - rise) { bar.placeRelative(0, -rise) }
+    }) {
         Box(
             Modifier.matchParentSize().padding(top = 8.dp)
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f), RoundedCornerShape(20.dp))
@@ -6021,6 +6028,7 @@ private fun MochiNavigationItem(
 ) {
     Box(
         modifier = modifier
+            .padding(top = if (glyph == ToolGlyph.MOCHI) 0.dp else 8.dp)
             .heightIn(min = 48.dp)
             .fillMaxHeight()
             .clip(RoundedCornerShape(16.dp))
@@ -6028,12 +6036,12 @@ private fun MochiNavigationItem(
         contentAlignment = Alignment.BottomCenter,
     ) {
         if (selected && glyph != ToolGlyph.MOCHI) {
-            Box(Modifier.matchParentSize().padding(top = 8.dp).background(
+            Box(Modifier.matchParentSize().background(
                 MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), RoundedCornerShape(16.dp),
             ))
         }
         Column(
-            modifier = Modifier.padding(top = if (glyph == ToolGlyph.MOCHI) 0.dp else 8.dp, bottom = 2.dp),
+            modifier = Modifier.padding(bottom = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (glyph == ToolGlyph.MOCHI) 2.dp else 4.dp),
         ) {
