@@ -5227,44 +5227,7 @@ internal fun ProviderSettingsSurface(
         )
         val appLanguageSection: LazyListScope.() -> Unit = {
             item {
-                Text(
-                    text = "App language",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Chinese system languages use Chinese; " +
-                            "all other system languages use English.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AppLanguage.entries.forEach { language ->
-                            if (language == appLanguage) {
-                                Button(
-                                    onClick = { language.apply(context) },
-                                ) {
-                                    Text(language.displayName())
-                                }
-                            } else {
-                                OutlinedButton(
-                                    onClick = { language.apply(context) },
-                                ) {
-                                    Text(language.displayName())
-                                }
-                            }
-                        }
-                    }
-                }
+                AppLanguageSettings(appLanguage) { it.apply(context) }
             }
         }
         val providerShareSection: LazyListScope.() -> Unit = {
@@ -5873,13 +5836,6 @@ private fun ShareConnectionOption(
         }
     }
 }
-
-private fun AppLanguage.displayName(): String =
-    when (this) {
-        AppLanguage.SYSTEM -> "Follow system"
-        AppLanguage.CHINESE -> "Chinese"
-        AppLanguage.ENGLISH -> "English"
-    }
 
 private fun SpeechProvider.displayName(): String =
     when (this) {

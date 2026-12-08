@@ -20,6 +20,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -29,6 +35,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.example.mochi_pet.core.settings.AgentSettings
 import com.example.mochi_pet.core.settings.AppAppearance
+import com.example.mochi_pet.core.settings.AppLanguage
 import com.example.mochi_ui.MochiTheme
 import java.util.Locale
 import org.junit.After
@@ -50,6 +57,37 @@ class AppearanceSettingsUiTest {
     private lateinit var colors: ColorScheme
 
     @After fun restoreLocale() { Locale.setDefault(locale) }
+
+    @Test fun `language rows remain selectable at large font in both themes`() {
+        Locale.setDefault(Locale.ENGLISH)
+        val language = mutableStateOf(AppLanguage.SYSTEM)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                MochiTheme(darkTheme = appearance.value.isDark(false)) {
+                    Surface(Modifier.fillMaxSize()) {
+                        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                            AppLanguageSettings(language.value) { language.value = it }
+                        }
+                    }
+                }
+            }
+        }
+        for (mode in listOf(AppAppearance.DARK, AppAppearance.LIGHT)) {
+            compose.runOnIdle { appearance.value = mode }
+            compose.onNodeWithTag("language-SYSTEM").performScrollTo().assertTextContains(
+                "Chinese system languages use Chinese; all other system languages use English.",
+            )
+            for (choice in listOf(AppLanguage.CHINESE, AppLanguage.ENGLISH, AppLanguage.SYSTEM)) {
+                compose.onNodeWithTag("language-${choice.name}").performScrollTo().assertIsDisplayed()
+                    .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                    .performClick().assertIsSelected()
+                assertEquals(choice, language.value)
+                AppLanguage.entries.filter { it != choice }.forEach {
+                    compose.onNodeWithTag("language-${it.name}").assertIsNotSelected()
+                }
+            }
+        }
+    }
 
     @Test fun `large font settings select dark light and live system colors without overriding explicit choice`() {
         render(2f)
