@@ -365,6 +365,39 @@ class CompactSurfacesUiTest {
         }
     }
 
+    @Test fun `message status shares source label font size and baseline while retaining task details`() {
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        renderConversation(fontScale = 2f)
+        for (connection in listOf(null, "channel")) {
+            compose.runOnIdle {
+                state.value = state.value.copy(
+                    messages = listOf(ConversationMessage("user", ConversationRole.USER, "Request",
+                        java.time.Instant.EPOCH, taskId = "task", sourceConnectionId = connection,
+                        sourceName = "Bot", sourcePlatform = "FEISHU")),
+                    tasks = listOf(ConversationTaskChip("task", "Bot", "RUNNING", "NONE", "",
+                        sourceLocal = connection == null, connectionId = connection)),
+                )
+            }
+            val source = compose.onNodeWithText(if (connection == null) "本机" else "飞书 · Bot", useUnmergedTree = true)
+            val status = compose.onNodeWithText("执行中", useUnmergedTree = true)
+            source.assertIsDisplayed()
+            status.assertIsDisplayed()
+            val sourceLayouts = mutableListOf<TextLayoutResult>()
+            val statusLayouts = mutableListOf<TextLayoutResult>()
+            source.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(sourceLayouts) }
+            status.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(statusLayouts) }
+            val sourceLayout = sourceLayouts.single()
+            val statusLayout = statusLayouts.single()
+            assertEquals(sourceLayout.layoutInput.style.fontSize, statusLayout.layoutInput.style.fontSize)
+            assertEquals(source.fetchSemanticsNode().boundsInRoot.top + sourceLayout.firstBaseline,
+                status.fetchSemanticsNode().boundsInRoot.top + statusLayout.firstBaseline, 1f)
+            compose.onNodeWithTag("message-task-task").performClick()
+            compose.onNodeWithTag("conversation-task-task").assertIsDisplayed()
+            compose.onNodeWithTag("message-task-task").performClick()
+            compose.onNodeWithTag("conversation-task-task").assertDoesNotExist()
+        }
+    }
+
     @Test fun `scheduled source tags are localized and legacy messages remain untagged`() {
         Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
         state.value = state.value.copy(messages = listOf(

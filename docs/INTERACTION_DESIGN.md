@@ -109,7 +109,8 @@ Long replies are delivered in bounded parts; details show confirmed/total parts.
 Partial or uncertain delivery never offers whole-reply retry. The full answer
 remains in Mochi even when remote delivery cannot be confirmed.
 Chat never appends standalone task-status or failure cards below the conversation.
-The source tag on each request has an adjacent compact status; tapping it expands
+The source tag on each request has an adjacent compact status using the same
+small-label typography and text baseline; tapping the status expands
 details and exact-task Stop for unfinished requests. Failure details stay attached
 to the originating message while its receipt is in the Chat attention window
 (the latest 12 terminal receipts); Channel Messages retains the saved conversation.

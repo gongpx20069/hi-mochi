@@ -4976,7 +4976,7 @@ private fun ConversationBubble(
                     horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically) {
                     Surface(
-                        modifier = Modifier.weight(1f, fill = false).testTag("message-source-${message.id}").then(
+                        modifier = Modifier.weight(1f, fill = false).alignByBaseline().testTag("message-source-${message.id}").then(
                             message.sourceConnectionId?.let { id -> Modifier.clickable { onSource(id) } } ?: Modifier,
                         ),
                         shape = RoundedCornerShape(8.dp),
@@ -5004,8 +5004,9 @@ private fun ConversationBubble(
                     }
                     if (task != null) {
                         TextButton(onClick = { showTask = !showTask },
-                            modifier = Modifier.testTag("message-task-${task.id}")) {
+                            modifier = Modifier.alignByBaseline().testTag("message-task-${task.id}")) {
                             Text(if (task.delivery in setOf("UNKNOWN", "FAILED")) "Reply unconfirmed" else task.status,
+                                style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 color = if (task.needsAttention) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
                         }
