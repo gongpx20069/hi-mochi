@@ -1,5 +1,7 @@
 package com.example.mochi_pet.feature.home
 
+import com.example.mochi_ui.mochiColor
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -129,7 +131,9 @@ internal fun TaskCenterDialog(
     Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BackHandler(onBack = onBack)
         Surface(Modifier.fillMaxSize().testTag("task-dashboard"), color = MaterialTheme.colorScheme.background) {
-            Box(Modifier.background(Brush.verticalGradient(listOf(Color(0xFF211B2D), MaterialTheme.colorScheme.background)))) {
+            Box(Modifier.background(Brush.verticalGradient(listOf(
+                mochiColor(Color(0xFF211B2D), MaterialTheme.colorScheme.surfaceContainerLow),
+                MaterialTheme.colorScheme.background)))) {
                 Column(
                     Modifier.align(Alignment.TopCenter).safeDrawingPadding().widthIn(max = 680.dp)
                         .fillMaxSize().padding(horizontal = 20.dp),
@@ -272,7 +276,10 @@ private fun TaskOverview(tasks: List<DashboardTask>, onSelect: (TaskFilter) -> U
     }
     Surface(shape = RoundedCornerShape(28.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f))) {
         Column(
-            Modifier.background(Brush.linearGradient(listOf(Color(0xFF35263F), Color(0xFF1B202D), Color(0xFF211B28))))
+            Modifier.background(Brush.linearGradient(listOf(
+                mochiColor(Color(0xFF35263F), Color(0xFFF1E7F5)),
+                mochiColor(Color(0xFF1B202D), Color(0xFFF0F3FA)),
+                mochiColor(Color(0xFF211B28), Color(0xFFFAF1EB)))))
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
@@ -291,7 +298,7 @@ private fun TaskOverview(tasks: List<DashboardTask>, onSelect: (TaskFilter) -> U
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SummaryMetric(active, "In progress", MaterialTheme.colorScheme.secondary, Modifier.weight(1f)) { onSelect(TaskFilter.ACTIVE) }
                 SummaryMetric(attention, "Needs attention", MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { onSelect(TaskFilter.ATTENTION) }
-                SummaryMetric(finished, "Finished", Color(0xFF9BD8C6), Modifier.weight(1f)) { onSelect(TaskFilter.HISTORY) }
+                SummaryMetric(finished, "Finished", mochiColor(Color(0xFF9BD8C6), Color(0xFF236C57)), Modifier.weight(1f)) { onSelect(TaskFilter.HISTORY) }
             }
         }
     }
@@ -300,7 +307,7 @@ private fun TaskOverview(tasks: List<DashboardTask>, onSelect: (TaskFilter) -> U
 @Composable
 private fun SummaryMetric(count: Int, label: String, accent: Color, modifier: Modifier, onClick: () -> Unit) {
     Surface(onClick, modifier.heightIn(min = 80.dp), shape = RoundedCornerShape(16.dp),
-        color = Color.Black.copy(alpha = 0.16f)) {
+        color = mochiColor(Color.Black.copy(alpha = 0.16f), MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(count.toString(), color = accent, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -432,7 +439,7 @@ private fun StatusPill(label: String, accent: Color, modifier: Modifier = Modifi
 
 @Composable
 private fun taskAccent(task: DashboardTask): Color = when {
-    task.status == TaskStatus.SUCCEEDED -> Color(0xFF9BD8C6)
+    task.status == TaskStatus.SUCCEEDED -> mochiColor(Color(0xFF9BD8C6), Color(0xFF236C57))
     task.attention -> MaterialTheme.colorScheme.error
     task.active -> MaterialTheme.colorScheme.secondary
     task.reference is TaskReference.Shell -> MaterialTheme.colorScheme.primary
@@ -640,7 +647,7 @@ internal fun DiagnosticsPanel(
 internal fun ConfigurationCheckCard(check: ConfigurationCheck, onRepair: (RepairTarget) -> Unit) {
     var details by remember { mutableStateOf(false) }
     val accent = when (check.status) {
-        CheckStatus.PASSED -> Color(0xFF9BD8C6)
+        CheckStatus.PASSED -> mochiColor(Color(0xFF9BD8C6), Color(0xFF236C57))
         CheckStatus.ATTENTION -> MaterialTheme.colorScheme.error
         CheckStatus.NOT_TESTED -> MaterialTheme.colorScheme.secondary
         CheckStatus.DISABLED -> MaterialTheme.colorScheme.onSurfaceVariant

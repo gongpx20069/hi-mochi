@@ -10,6 +10,24 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class AgentSettingsRepositoryTest {
+    @Test fun `appearance defaults dark and persists independently of mode and standby`() = runBlocking {
+        val store = TestPreferencesDataStore()
+        val repository = DataStoreAgentSettingsRepository(store)
+        assertEquals(AppAppearance.DARK, repository.load().appearance)
+        for (appearance in listOf(AppAppearance.LIGHT, AppAppearance.SYSTEM, AppAppearance.DARK)) {
+            repository.setAppearance(appearance)
+            repository.setFocusStandby(false, 300)
+            repository.setCompanionMode(false)
+            repository.setChatMuted(true)
+            val saved = DataStoreAgentSettingsRepository(store).load()
+            assertEquals(appearance, saved.appearance)
+            assertEquals(false, saved.focusStandbyEnabled)
+            assertEquals(300, saved.focusStandbyDelaySeconds)
+            assertEquals(false, saved.companionMode)
+            assertEquals(true, saved.chatMuted)
+        }
+    }
+
     @Test fun `selected mode survives recreation and unrelated preference updates`() = runBlocking {
         val store = TestPreferencesDataStore()
         val first = DataStoreAgentSettingsRepository(store)

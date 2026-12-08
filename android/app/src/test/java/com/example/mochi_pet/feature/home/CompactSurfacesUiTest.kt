@@ -33,6 +33,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -76,6 +77,7 @@ class CompactSurfacesUiTest {
     private val voice = mutableStateOf(VoiceRuntimeState(recognitionAvailable = true))
     private val ready = mutableStateOf(true)
     private val muted = mutableStateOf(false)
+    private val dark = mutableStateOf(true)
     private val sent = mutableListOf<String>()
     private var started = 0
     private var stopped = 0
@@ -84,6 +86,24 @@ class CompactSurfacesUiTest {
 
     @Before fun english() { Locale.setDefault(Locale.ENGLISH) }
     @After fun restore() { Locale.setDefault(locale) }
+
+    @Test fun `changing chat appearance preserves draft source status and expanded task details`() {
+        state.value = state.value.copy(queueEnabled = true, isSending = true,
+            messages = listOf(ConversationMessage("user", ConversationRole.USER, "Request",
+                java.time.Instant.EPOCH, taskId = "active")),
+            tasks = listOf(ConversationTaskChip("active", "Local", "RUNNING", "NONE", "Current tool", true)))
+        renderConversation()
+        compose.onNodeWithTag("conversation-input").performTextInput("Keep this draft")
+        compose.onNodeWithTag("message-task-active").performClick()
+        compose.runOnIdle { dark.value = false }
+        compose.onNodeWithTag("conversation-task-active").assertIsDisplayed()
+        compose.onNodeWithText("Keep this draft").assertIsDisplayed()
+        compose.onNodeWithText("Current tool").assertIsDisplayed()
+        captureFixture("conversation-composer", "conversation-light-appearance.png")
+        compose.runOnIdle { dark.value = true }
+        compose.onNodeWithTag("conversation-task-active").assertIsDisplayed()
+        assertEquals("Keep this draft", state.value.draft)
+    }
 
     @Test fun `one channel starts at the top of a centered host and opens all message history`() {
         val connection = ChannelConnection("wx", "WeChat 1", ChannelKind.WECHAT, "fixture-bot", "fixture-owner")
@@ -941,9 +961,9 @@ class CompactSurfacesUiTest {
     private fun renderConversation(fontScale: Float = 1f, onCancelTask: (String) -> Unit = {},
         imageActions: ConversationImageActions? = null) {
         compose.setContent {
-            MochiTheme {
+            MochiTheme(darkTheme = dark.value) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                    Column {
+                    Column(Modifier.background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
                         MochiModeSwitch(false, {}, muted.value, true, { muted.value = it })
                         ConversationSurface(
                             state = state.value, providerReady = ready.value, voiceState = voice.value, onSend = sent::add,

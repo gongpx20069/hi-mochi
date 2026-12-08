@@ -192,6 +192,7 @@ data class AgentSettingsUiState(
     val settings: AgentSettings = AgentSettings(),
     val isLoading: Boolean = true,
     val isSavingChatMute: Boolean = false,
+    val isSavingAppearance: Boolean = false,
     val feedback: String? = null,
 )
 
@@ -2343,6 +2344,31 @@ class MochiHomeViewModel(
                         feedback = "Could not save fullscreen standby settings",
                     )
                 }
+            }
+        }
+    }
+
+    fun setAppearance(appearance: com.example.mochi_pet.core.settings.AppAppearance) {
+        val state = mutableAgentSettingsState.value
+        if (state.isLoading || state.isSavingAppearance || state.settings.appearance == appearance) return
+        val repository = agentSettingsRepository ?: run {
+            mutableAgentSettingsState.update { it.copy(feedback = "Appearance settings are unavailable") }
+            return
+        }
+        val previous = state.settings.appearance
+        mutableAgentSettingsState.update {
+            it.copy(settings = it.settings.copy(appearance = appearance), isSavingAppearance = true, feedback = null)
+        }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                repository.setAppearance(appearance)
+            } catch (_: IOException) {
+                mutableAgentSettingsState.update {
+                    it.copy(settings = it.settings.copy(appearance = previous),
+                        feedback = "Could not save appearance. The previous choice was restored.")
+                }
+            } finally {
+                mutableAgentSettingsState.update { it.copy(isSavingAppearance = false) }
             }
         }
     }

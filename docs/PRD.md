@@ -322,6 +322,11 @@ contract are defined in [Memory design](architecture/MEMORY_DESIGN.md#17-daily-j
 - API keys are never displayed again after saving.
 - Settings groups are ordered: Share/import, AI connections, Speech/wake,
   Conversation/persona, Display/language.
+- Display/language offers Dark (default for new and existing users), Light,
+  and Follow system appearance. Selection persists locally and updates native
+  screens without interrupting voice, tasks, drafts or standby timing. The
+  OLED power-saving note is qualified, not a battery-life guarantee. Pure-black
+  fullscreen standby is independent of appearance.
 - Speech also uses named connection cards and a secure editor, including multiple
   iFlytek/Azure accounts with independent credentials, voice and synthesis opt-in.
   Android is the built-in, nondeletable zero-configuration connection. Adding

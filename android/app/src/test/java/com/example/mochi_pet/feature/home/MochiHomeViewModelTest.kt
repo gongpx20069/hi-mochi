@@ -74,6 +74,58 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MochiHomeViewModelTest {
+    @Test fun `appearance changes preserve voice playback task ownership and the composer draft`() = kotlinx.coroutines.runBlocking {
+        val settings = com.example.mochi_pet.core.settings.DataStoreAgentSettingsRepository(
+            com.example.mochi_pet.core.settings.SpeechPreferencesDataStore())
+        val reply = CompletableDeferred<AgentReply>()
+        val voice = VoiceRuntimeFake("Question", autoCompleteSpeech = false)
+        val model = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(), agentSettingsRepository = settings,
+            providerSettingsRepository = ProviderSettingsRepositoryFake(),
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { reply.await() } },
+            voiceRuntime = voice, wakeRuntime = WakeRuntimeFake(),
+            ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+        )
+        model.startVoiceInput()
+        model.updateConversationDraft("Keep my draft")
+        val stage = model.pipelineState.value
+        val surface = model.surface.value
+        model.setAppearance(com.example.mochi_pet.core.settings.AppAppearance.LIGHT)
+        assertEquals(stage, model.pipelineState.value)
+        assertEquals(surface, model.surface.value)
+        assertTrue(model.conversationState.value.isSending)
+        assertEquals("Keep my draft", model.conversationState.value.draft)
+        assertEquals(com.example.mochi_pet.core.settings.AppAppearance.LIGHT, settings.load().appearance)
+        reply.complete(AgentReply("Answer", "neutral"))
+        model.setAppearance(com.example.mochi_pet.core.settings.AppAppearance.SYSTEM)
+        assertEquals(ChatPipelineStage.SPEAKING, model.pipelineState.value.stage)
+        voice.speechCallbacks.single()(SpeechPlaybackResult.COMPLETED)
+        assertEquals(2, voice.listenCount)
+    }
+
+    @Test fun `appearance saves serialize clicks and restore previous choice on storage failure`() = kotlinx.coroutines.runBlocking {
+        val base = com.example.mochi_pet.core.settings.DataStoreAgentSettingsRepository(
+            com.example.mochi_pet.core.settings.SpeechPreferencesDataStore())
+        val saving = CompletableDeferred<Unit>()
+        val settings = object : com.example.mochi_pet.core.settings.AgentSettingsRepository by base {
+            override suspend fun setAppearance(appearance: com.example.mochi_pet.core.settings.AppAppearance):
+                com.example.mochi_pet.core.settings.AgentSettings {
+                saving.await()
+                throw java.io.IOException("Synthetic write failure")
+            }
+        }
+        val model = MochiHomeViewModel(plannerStore = PlannerStoreFake(), agentSettingsRepository = settings,
+            ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined)
+        model.setAppearance(com.example.mochi_pet.core.settings.AppAppearance.LIGHT)
+        assertTrue(model.agentSettingsState.value.isSavingAppearance)
+        model.setAppearance(com.example.mochi_pet.core.settings.AppAppearance.SYSTEM)
+        assertEquals(com.example.mochi_pet.core.settings.AppAppearance.LIGHT, model.agentSettingsState.value.settings.appearance)
+        saving.complete(Unit)
+        assertFalse(model.agentSettingsState.value.isSavingAppearance)
+        assertEquals(com.example.mochi_pet.core.settings.AppAppearance.DARK, model.agentSettingsState.value.settings.appearance)
+        assertEquals("Could not save appearance. The previous choice was restored.", model.agentSettingsState.value.feedback)
+    }
+
     @Test fun `submission bridges listening and execution through queued without an idle gap`() =
         kotlinx.coroutines.runBlocking {
             val pipeline = ChatPipelinePresentation()

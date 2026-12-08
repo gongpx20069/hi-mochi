@@ -1,5 +1,7 @@
 package com.example.mochi_pet.feature.home
 
+import com.example.mochi_ui.mochiColor
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
@@ -262,7 +264,7 @@ internal fun ChannelsSurface(
 @Composable
 private fun ChannelConnectionStatus(connection: ChannelConnection, link: ChannelLinkState?) {
     val connected = connection.enabled && link?.phase == "Connected"
-    val color = if (connected) Color(0xFFB2CBBD) else MaterialTheme.colorScheme.onSurfaceVariant
+    val color = if (connected) mochiColor(Color(0xFFB2CBBD), Color(0xFF236C57)) else MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.size(5.dp).background(color, CircleShape))
@@ -274,8 +276,8 @@ private fun ChannelConnectionStatus(connection: ChannelConnection, link: Channel
 @Composable
 private fun ChannelReceiveSwitch(connection: ChannelConnection, saving: Boolean, onEnabled: (String, Boolean) -> Unit) {
     Switch(connection.enabled, { onEnabled(connection.id, it) }, enabled = !saving,
-        colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF342441), checkedTrackColor = Color(0xFFC5AFD9),
-            uncheckedThumbColor = Color(0xFFBDB1C6), uncheckedTrackColor = Color(0xFF514756), uncheckedBorderColor = Color.Transparent),
+        colors = SwitchDefaults.colors(checkedThumbColor = MaterialTheme.colorScheme.onSecondary,
+            checkedTrackColor = MaterialTheme.colorScheme.secondary),
         modifier = Modifier.testTag("channel-receive-${connection.id}")
             .semantics { contentDescription = localizeUiText("Receive messages") + ": " + connection.name })
 }

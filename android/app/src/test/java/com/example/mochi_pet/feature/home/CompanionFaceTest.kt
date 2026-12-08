@@ -46,8 +46,17 @@ class CompanionFaceTest {
     private val wake = mutableStateOf(WakeRuntimeState(WakeCaptureStatus.LISTENING, keyword = WakeKeyword.CHINESE))
     private val pipeline = mutableStateOf(ChatPipelineUiState())
     private val focused = mutableStateOf(false)
+    private val dark = mutableStateOf(true)
 
     @After fun restoreLocale() { Locale.setDefault(originalLocale) }
+
+    @Test fun `light appearance preserves companion geometry and every pipeline stage`() {
+        dark.value = false
+        render(Locale.CHINESE)
+        checkGeometry()
+        saveFixture("companion-light-appearance.png")
+        checkStablePosition()
+    }
 
     @Test fun `Chinese invitation overlaps crown not eyes and keeps only the fullscreen action`() {
         render(Locale.CHINESE)
@@ -173,8 +182,8 @@ class CompanionFaceTest {
         Locale.setDefault(locale)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
-                MochiTheme {
-                    Box(Modifier.fillMaxSize().background(Color(0xFF1C1B1E))) {
+                MochiTheme(darkTheme = dark.value) {
+                    Box(Modifier.fillMaxSize().background(if (dark.value) Color(0xFF1C1B1E) else Color(0xFFF5EEE7))) {
                         if (focused.value) {
                             CompanionFocusFrame(pipeline.value, { focused.value = false }) {
                                 MochiFace(pipeline.value, wake.value, true, {})

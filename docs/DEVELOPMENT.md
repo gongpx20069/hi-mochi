@@ -145,6 +145,11 @@ separate acceptance work. The workflow and its emulator setup are in
 
 For a narrow iteration, run the smallest affected Gradle test or compile task
 before returning to the full gates.
+Appearance regressions use `*AgentSettingsRepositoryTest`, `*MochiHomeViewModelTest`,
+`*AppearanceSettingsUiTest`, `*ProviderProfilesUiTest`, `*CompactSurfacesUiTest`,
+`*CompanionFaceTest`, `*FocusStandbyUiTest` and `*TaskCenterUiTest`.
+They cover default-dark persistence, storage failure, live system resolution,
+palette contrast, large fonts, draft/task/voice continuity and pure-black standby.
 Image/camera regressions include `*core.images.*`, `*platform.images.*`,
 `*AgentOrchestratorTest`, `*AgentMemoryRepositoryTest`,
 `*MochiDatabaseMigrationTest`, `*MochiExtensionClientTest` and

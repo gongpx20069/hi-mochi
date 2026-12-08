@@ -5,7 +5,18 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.first
+
+enum class AppAppearance {
+    DARK, LIGHT, SYSTEM;
+
+    fun isDark(systemDark: Boolean): Boolean = when (this) {
+        DARK -> true
+        LIGHT -> false
+        SYSTEM -> systemDark
+    }
+}
 
 data class AgentSettings(
     val recentConversationTurns: Int = DEFAULT_RECENT_CONVERSATION_TURNS,
@@ -14,6 +25,7 @@ data class AgentSettings(
         DEFAULT_FOCUS_STANDBY_DELAY_SECONDS,
     val chatMuted: Boolean = false,
     val companionMode: Boolean = true,
+    val appearance: AppAppearance = AppAppearance.DARK,
 )
 
 interface AgentSettingsRepository {
@@ -22,6 +34,8 @@ interface AgentSettingsRepository {
     suspend fun setChatMuted(muted: Boolean): AgentSettings
 
     suspend fun setCompanionMode(companion: Boolean): AgentSettings
+
+    suspend fun setAppearance(appearance: AppAppearance): AgentSettings
 
     suspend fun setRecentConversationTurns(turns: Int): AgentSettings
 
@@ -38,6 +52,10 @@ class DataStoreAgentSettingsRepository(
         val preferences = dataStore.data.first()
         return AgentSettings(
             companionMode = preferences[COMPANION_MODE] ?: true,
+            appearance = preferences[APPEARANCE]?.let { value ->
+                AppAppearance.entries.firstOrNull { it.name == value }
+                    ?: throw java.io.IOException("Unknown appearance preference")
+            } ?: AppAppearance.DARK,
             chatMuted = preferences[CHAT_MUTED] ?: false,
             recentConversationTurns = preferences[RECENT_TURNS]
                 ?.coerceIn(
@@ -83,6 +101,11 @@ class DataStoreAgentSettingsRepository(
         return load()
     }
 
+    override suspend fun setAppearance(appearance: AppAppearance): AgentSettings {
+        dataStore.edit { it[APPEARANCE] = appearance.name }
+        return load()
+    }
+
     override suspend fun setFocusStandby(
         enabled: Boolean,
         delaySeconds: Int,
@@ -100,6 +123,7 @@ class DataStoreAgentSettingsRepository(
 
     private companion object {
         val COMPANION_MODE = booleanPreferencesKey("display.companion_mode")
+        val APPEARANCE = stringPreferencesKey("display.appearance")
         val CHAT_MUTED = booleanPreferencesKey("speech.chat_muted")
         val RECENT_TURNS = intPreferencesKey("agent.recent_conversation_turns")
         val FOCUS_STANDBY_ENABLED =

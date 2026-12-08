@@ -1,5 +1,7 @@
 package com.example.mochi_pet.feature.home
 
+import com.example.mochi_ui.mochiColor
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -249,10 +251,10 @@ private fun UsageSummary(snapshot: TelemetrySnapshot) {
         } else {
             if (largeText) {
                 UsageTotal("Reported input", snapshot.requestInput.total, MaterialTheme.colorScheme.secondary)
-                UsageTotal("Reported output", snapshot.requestOutput.total, Color(0xFF9BD8C6))
+                UsageTotal("Reported output", snapshot.requestOutput.total, mochiColor(Color(0xFF9BD8C6), Color(0xFF236C57)))
             } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 UsageTotal("Reported input", snapshot.requestInput.total, MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
-                UsageTotal("Reported output", snapshot.requestOutput.total, Color(0xFF9BD8C6), Modifier.weight(1f))
+                UsageTotal("Reported output", snapshot.requestOutput.total, mochiColor(Color(0xFF9BD8C6), Color(0xFF236C57)), Modifier.weight(1f))
             }
             TelemetryCard(modifier = Modifier.testTag("telemetry-metrics")) {
                 if (!largeText) MetricRow("Metric", "Input tokens", "Output tokens", header = true)
@@ -308,7 +310,7 @@ private fun RequestRow(record: TelemetryRecord, onClick: () -> Unit) {
     val color = when {
         record.status != "success" || record.compactionOutcome == "failed" -> MaterialTheme.colorScheme.error
         record.purpose == "COMPACTION" && record.after == null -> MaterialTheme.colorScheme.onSurfaceVariant
-        else -> Color(0xFF9BD8C6)
+        else -> mochiColor(Color(0xFF9BD8C6), Color(0xFF236C57))
     }
     Surface(onClick = onClick, color = Color.Transparent, modifier = Modifier.fillMaxWidth().testTag("telemetry-request-${record.id}")) {
         Column {

@@ -11,6 +11,14 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.mochi_pet.feature.home.MochiHomeViewModel
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import androidx.appcompat.app.AppCompatActivity
@@ -66,18 +74,30 @@ class MainActivity : AppCompatActivity() {
         handleConversationIntent(intent)
         enableEdgeToEdge()
         setContent {
-            MochiTheme {
+            val home: MochiHomeViewModel = viewModel(factory = remember(application) {
+                MochiHomeViewModel.factory(application, application.voiceRuntime, application.wakeRuntime)
+            })
+            val settings by home.agentSettingsState.collectAsStateWithLifecycle()
+            val darkTheme = settings.settings.appearance.isDark(isSystemInDarkTheme())
+            LaunchedEffect(darkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT) { darkTheme },
+                    navigationBarStyle = SystemBarStyle.auto(0xE6FFFFFF.toInt(), 0x801B1B1B.toInt()) { darkTheme },
+                )
+            }
+            MochiTheme(darkTheme = darkTheme) {
                 MochiApp(
-                    voiceRuntime = application.voiceRuntime,
+                    viewModel = home,
                     wakeRuntime = application.wakeRuntime,
-                    voiceTriggers = voiceTriggers.receiveAsFlow(),
-                    appVisibility = appVisibility.receiveAsFlow(),
-                    conversationRequests = conversationRequests.receiveAsFlow(),
-                    oauthCallbacks = oauthCallbacks.receiveAsFlow(),
+                    voiceTriggers = remember { voiceTriggers.receiveAsFlow() },
+                    appVisibility = remember { appVisibility.receiveAsFlow() },
+                    conversationRequests = remember { conversationRequests.receiveAsFlow() },
+                    oauthCallbacks = remember { oauthCallbacks.receiveAsFlow() },
                     providerShareCallbacks =
-                        providerShareCallbacks.receiveAsFlow(),
-                    agentLinkResults = agentLinkResults.receiveAsFlow(),
-                    plannerDates = plannerDates.receiveAsFlow(),
+                        remember { providerShareCallbacks.receiveAsFlow() },
+                    agentLinkResults = remember { agentLinkResults.receiveAsFlow() },
+                    plannerDates = remember { plannerDates.receiveAsFlow() },
                     launchAgentLink = { request ->
                         lifecycleScope.launch {
                             try {

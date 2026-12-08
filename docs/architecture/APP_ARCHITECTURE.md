@@ -457,6 +457,16 @@ networking, or secrets. It must not depend on an application module or change
 repository/protocol and needs coordinated native-page styling; it cannot
 consume Mochi's host application module.
 
+The shared theme library owns explicit dark/light palettes, defaulting to dark;
+it never reads host preferences. `AgentSettingsRepository` persists the host's
+`AppAppearance` in the existing DataStore. The Home ViewModel owns selection,
+serialized saves and visible rollback on failure. MainActivity resolves System
+against Compose's current Android configuration and applies the palette above
+all host dialogs plus matching system-bar icons. It handles `uiMode` changes
+without recreation so voice lifecycle gates and active tasks remain undisturbed.
+Optional extension APKs keep their own presentation lifecycle; changing the
+host preference does not silently change settings in another application.
+
 `ExtensionManager` binds an explicit package only after PackageManager confirms
 the expected package name, signing-certificate digest, signature-level bind
 permission, exported service identity, minimum host version, and supported

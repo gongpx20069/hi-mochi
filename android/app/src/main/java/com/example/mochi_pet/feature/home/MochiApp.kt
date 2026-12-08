@@ -1,5 +1,7 @@
 package com.example.mochi_pet.feature.home
 
+import com.example.mochi_ui.mochiColor
+
 import androidx.compose.ui.platform.testTag
 
 import androidx.compose.foundation.BorderStroke
@@ -198,7 +200,6 @@ import com.example.mochi_pet.core.agentlink.AgentLinkActivityRequest
 import com.example.mochi_pet.core.agentlink.AgentLinkAuthorizationResult
 import com.example.mochi_pet.core.agentlink.AgentLinkUiAction
 import com.example.mochi_pet.core.tools.ToolShareSelection
-import com.example.mochi_pet.core.voice.VoiceRuntime
 import com.example.mochi_pet.core.settings.connectionTitle
 import com.example.mochi_pet.core.voice.VoiceInputTrigger
 import com.example.mochi_pet.core.voice.VoiceRuntimeState
@@ -231,7 +232,7 @@ private data class AddTodoRequest(
 
 @Composable
 fun MochiApp(
-    voiceRuntime: VoiceRuntime,
+    viewModel: MochiHomeViewModel,
     wakeRuntime: WakeRuntime,
     voiceTriggers: Flow<VoiceInputTrigger>,
     oauthCallbacks: Flow<String>,
@@ -245,10 +246,6 @@ fun MochiApp(
     val context = LocalContext.current
     val application = context.applicationContext as MochiApplication
     val coroutineScope = rememberCoroutineScope()
-    val factory = remember(application, voiceRuntime, wakeRuntime) {
-        MochiHomeViewModel.factory(application, voiceRuntime, wakeRuntime)
-    }
-    val viewModel: MochiHomeViewModel = viewModel(factory = factory)
     val conversationState by viewModel.conversationState.collectAsStateWithLifecycle()
     LaunchedEffect(conversationRequests) {
         conversationRequests.collect {
@@ -857,6 +854,7 @@ private fun MochiAppContent(
             onSetRecentConversationTurns =
                 viewModel::setRecentConversationTurns,
             onSetFocusStandby = viewModel::setFocusStandby,
+            onSetAppearance = viewModel::setAppearance,
             onSavePersona = viewModel::savePersona,
             onSearchSkills = viewModel::searchSkills,
             onLoadPopularSkills = viewModel::loadPopularSkills,
@@ -937,8 +935,10 @@ private fun MochiAppContent(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                if (companionFaceVisible) Color(0xFF1C1B1E) else Color(0xFF17131D),
-                                if (companionFaceVisible) Color(0xFF1C1B1E) else MaterialTheme.colorScheme.background,
+                                if (companionFaceVisible) mochiColor(Color(0xFF1C1B1E), Color(0xFFF5EEE7))
+                                else mochiColor(Color(0xFF17131D), Color(0xFFFCF8F5)),
+                                if (companionFaceVisible) mochiColor(Color(0xFF1C1B1E), Color(0xFFF5EEE7))
+                                else MaterialTheme.colorScheme.background,
                             ),
                         ),
                     ),
@@ -1000,8 +1000,10 @@ private fun MochiAppContent(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                if (companionFaceVisible) Color(0xFF1C1B1E) else Color(0xFF17131D),
-                                if (companionFaceVisible) Color(0xFF1C1B1E) else MaterialTheme.colorScheme.background,
+                                if (companionFaceVisible) mochiColor(Color(0xFF1C1B1E), Color(0xFFF5EEE7))
+                                else mochiColor(Color(0xFF17131D), Color(0xFFFCF8F5)),
+                                if (companionFaceVisible) mochiColor(Color(0xFF1C1B1E), Color(0xFFF5EEE7))
+                                else MaterialTheme.colorScheme.background,
                             ),
                         ),
                     )
@@ -1322,7 +1324,7 @@ private fun PipelineCard(state: ChatPipelineUiState) {
                     "${localizeUiText(state.stage.displayText())}. " +
                     localizeUiText(state.stage.supportingText())
             },
-        color = Color(0xFF211C28),
+        color = mochiColor(Color(0xFF211C28), MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(16.dp),
     ) {
         Column(
@@ -1337,7 +1339,7 @@ private fun PipelineCard(state: ChatPipelineUiState) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = state.stage.displayText(),
-                        color = Color(0xFFF8F2FA),
+                        color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -1347,14 +1349,14 @@ private fun PipelineCard(state: ChatPipelineUiState) {
                     if (detail == null) {
                         Text(
                             text = state.stage.supportingText(),
-                            color = Color(0xFFBDB3C2),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 2,
                         )
                     } else {
                         MaterialText(
                             text = if (state.stage == ChatPipelineStage.QUEUED) localizeUiText(detail) else detail,
-                            color = Color(0xFFBDB3C2),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 2,
                         )
@@ -1440,7 +1442,7 @@ private fun PipelineTrack(
                         when {
                             selected -> accent
                             completed -> accent.copy(alpha = 0.38f)
-                            else -> Color.White.copy(alpha = 0.08f)
+                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
                         },
                     ),
             )
@@ -1480,18 +1482,19 @@ private fun ChatPipelineStage.supportingText(): String =
 private fun ChatPipelineStage.accessibilityText(): String =
     "${displayText()}. ${supportingText()}"
 
+@Composable
 private fun ChatPipelineStage.accentColor(): Color =
     when (this) {
-        ChatPipelineStage.LISTENING -> Color(0xFF62DFC3)
-        ChatPipelineStage.QUEUED -> Color(0xFFB8C2CE)
-        ChatPipelineStage.SKILLING -> Color(0xFFB399FF)
-        ChatPipelineStage.THINKING -> Color(0xFFFFBD70)
-        ChatPipelineStage.SUBAGENT -> Color(0xFF68C7FF)
-        ChatPipelineStage.TOOL -> Color(0xFF8FAEFF)
-        ChatPipelineStage.SUMMARY -> Color(0xFFFFA76C)
-        ChatPipelineStage.COMPACTING -> Color(0xFFB399FF)
-        ChatPipelineStage.SPEAKING -> Color(0xFFFF8FB4)
-        ChatPipelineStage.IDLE -> Color(0xFFFF8F70)
+        ChatPipelineStage.LISTENING -> mochiColor(Color(0xFF62DFC3), Color(0xFF147D68))
+        ChatPipelineStage.QUEUED -> mochiColor(Color(0xFFB8C2CE), Color(0xFF5C6470))
+        ChatPipelineStage.SKILLING -> mochiColor(Color(0xFFB399FF), Color(0xFF70518D))
+        ChatPipelineStage.THINKING -> mochiColor(Color(0xFFFFBD70), Color(0xFF8E551B))
+        ChatPipelineStage.SUBAGENT -> mochiColor(Color(0xFF68C7FF), Color(0xFF23658E))
+        ChatPipelineStage.TOOL -> mochiColor(Color(0xFF8FAEFF), Color(0xFF345FA7))
+        ChatPipelineStage.SUMMARY -> mochiColor(Color(0xFFFFA76C), Color(0xFF9E5025))
+        ChatPipelineStage.COMPACTING -> mochiColor(Color(0xFFB399FF), Color(0xFF70518D))
+        ChatPipelineStage.SPEAKING -> mochiColor(Color(0xFFFF8FB4), Color(0xFFA54269))
+        ChatPipelineStage.IDLE -> MaterialTheme.colorScheme.primary
     }
 
 private fun MochiSurface.displayName(): String =
@@ -1603,6 +1606,7 @@ private fun SurfaceContent(
     onReceiveProviderShareLink: (String) -> Unit,
     onSetRecentConversationTurns: (Int) -> Unit,
     onSetFocusStandby: (Boolean, Int) -> Unit,
+    onSetAppearance: (com.example.mochi_pet.core.settings.AppAppearance) -> Unit,
     onSavePersona: (String, String, String) -> Unit,
     onSearchSkills: (String) -> Unit,
     onLoadPopularSkills: () -> Unit,
@@ -1740,6 +1744,7 @@ private fun SurfaceContent(
                 onSetRecentConversationTurns =
                     onSetRecentConversationTurns,
                 onSetFocusStandby = onSetFocusStandby,
+                onSetAppearance = onSetAppearance,
                 onSavePersona = onSavePersona,
             )
             MochiSurface.Skills -> SkillsSurface(
@@ -2090,7 +2095,7 @@ private fun InlineMochiCard(
     card: CardPresentation,
     onAction: (CardAction) -> Unit,
 ) {
-    val accent = card.type.accentColor()
+    val accent = card.type.accentColor(compact = true)
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = accent.copy(alpha = 0.10f),
@@ -2338,17 +2343,20 @@ private fun CardType.displayName(): String =
         CardType.PROGRESS -> "Progress"
     }
 
-private fun CardType.accentColor(): Color =
-    when (this) {
-        CardType.DAILY_BRIEFING -> Color(0xFFFFA56F)
-        CardType.AGENDA_TIMELINE -> Color(0xFF8FAEFF)
-        CardType.TODO_FOCUS -> Color(0xFF72D8C0)
-        CardType.CONTENT -> Color(0xFF8EA7FF)
-        CardType.RESEARCH_SUMMARY -> Color(0xFFB399FF)
-        CardType.COMPARISON -> Color(0xFFFF8FB4)
-        CardType.INSIGHT -> Color(0xFFFFBD70)
-        CardType.PROGRESS -> Color(0xFF73BFE6)
+@Composable
+private fun CardType.accentColor(compact: Boolean = false): Color {
+    val dark = !compact || com.example.mochi_ui.LocalMochiDarkTheme.current
+    return when (this) {
+        CardType.DAILY_BRIEFING -> if (dark) Color(0xFFFFA56F) else Color(0xFF9E5025)
+        CardType.AGENDA_TIMELINE -> if (dark) Color(0xFF8FAEFF) else Color(0xFF345FA7)
+        CardType.TODO_FOCUS -> if (dark) Color(0xFF72D8C0) else Color(0xFF236C57)
+        CardType.CONTENT -> if (dark) Color(0xFF8EA7FF) else Color(0xFF345FA7)
+        CardType.RESEARCH_SUMMARY -> if (dark) Color(0xFFB399FF) else Color(0xFF70518D)
+        CardType.COMPARISON -> if (dark) Color(0xFFFF8FB4) else Color(0xFFA54269)
+        CardType.INSIGHT -> if (dark) Color(0xFFFFBD70) else Color(0xFF8E551B)
+        CardType.PROGRESS -> if (dark) Color(0xFF73BFE6) else Color(0xFF23658E)
     }
+}
 
 @Composable
 private fun MochiDateTime(onRestoreFace: () -> Unit) {
@@ -4485,7 +4493,7 @@ private fun PlannerStatus(state: PlannerSurfaceState) {
             modifier = Modifier.fillMaxWidth().padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator(color = Color.White)
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
         }
         state.errorMessage != null -> Text(
             text = state.errorMessage,
@@ -4515,7 +4523,7 @@ private fun TodoRow(
             Column(modifier = Modifier.weight(1f)) {
                 MaterialText(
                     text = todo.content,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
@@ -4525,9 +4533,9 @@ private fun TodoRow(
                         }"
                     } ?: todo.priority.name.lowercase(),
                     color = if (carriedFrom != null) {
-                        Color(0xFFFFBD70)
+                        mochiColor(Color(0xFFFFBD70), Color(0xFF8E551B))
                     } else {
-                        Color.Gray
+                        MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     style = MaterialTheme.typography.labelMedium,
                 )
@@ -4749,13 +4757,13 @@ internal fun ConversationSurface(
                         ) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
-                                color = Color(0xFF72D8C0),
+                                color = mochiColor(Color(0xFF72D8C0), Color(0xFF236C57)),
                                 strokeWidth = 2.dp,
                             )
                             Column {
                                 Text(
                                     text = "Listening",
-                                    color = Color(0xFF72D8C0),
+                                    color = mochiColor(Color(0xFF72D8C0), Color(0xFF236C57)),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -5161,6 +5169,7 @@ internal fun ProviderSettingsSurface(
     onJournalSettingsFocused: () -> Unit = {},
     requestedPart: SettingsPart? = null,
     onPartFocused: () -> Unit = {},
+    onSetAppearance: (com.example.mochi_pet.core.settings.AppAppearance) -> Unit = {},
 ) {
     val settingsListState = rememberLazyListState()
     var expandedPart by rememberSaveable { mutableStateOf<SettingsPart?>(null) }
@@ -5636,7 +5645,11 @@ internal fun ProviderSettingsSurface(
                     }
                     SettingsPart.SPEECH -> { speechSection(); wakeSection() }
                     SettingsPart.CONVERSATION -> { conversationSection(); personaSection() }
-                    SettingsPart.DISPLAY -> { appLanguageSection(); focusStandbySection() }
+                    SettingsPart.DISPLAY -> {
+                        item { AppearanceSettings(agentSettingsState, onSetAppearance) }
+                        appLanguageSection()
+                        focusStandbySection()
+                    }
                 }
             }
         }

@@ -319,12 +319,13 @@ form or routine confirmation. It uses
 a breathing activity pulse, concise status copy, and a stage progress
 track so stage changes remain legible without relying on color alone.
 
-The Companion Face uses a quiet warm-dark canvas without an inset panel.
+The Companion Face uses a quiet warm-dark canvas, or warm ivory in Light
+appearance, without an inset panel.
 Mochi is a round, earless cream-colored character with tucked paws, glossy eyes,
 short whiskers, restrained highlights and blush, gentle breathing and animated
 expressions. A single comic speech bubble sits above/right, slightly overlapping
-the crown without covering the eyes. It uses a flat dark-gray fill, a thin muted
-outline and light text; no bubble gradient or shadow.
+the crown without covering the eyes. Its flat fill, thin muted outline and text
+follow the active palette; no bubble gradient or shadow.
 
 Expressions use larger eyes and mouths with stage-specific features: wide-eyed
 listening, a curious head tilt and raised paw for skill selection, an asymmetric
@@ -790,6 +791,21 @@ connections do not receive the ready color. Speech has a separate **Recommended*
 badge; the built-in Android default is named explicitly and retains a neutral
 surface. Loading does not advertise a selection, and storage failure shows an
 error rather than a successful/default connection.
+
+**Display/language** places Appearance before App language and Fullscreen standby.
+Appearance is a vertical, whole-row radio group: Dark, Light, Follow system.
+Dark is the default for new and upgraded installations, with a small Default
+label and the note "Dark backgrounds can reduce display power use on OLED
+screens." Light uses warm ivory backgrounds, white cards and dark text with
+peach/lavender accents. Follow system reacts to Android night-mode changes.
+The selected row has a subtle tint and thin accent outline. Selection applies
+immediately and persists; rows are temporarily disabled during the write.
+A failed write restores the previous choice and shows an explicit error.
+Native conversation, companion, pipeline, settings, task panels, dialogs and
+system-bar icons use the resolved palette. Mascot artwork and photo/web content
+are not recolored. Pure-black fullscreen standby and its timer remain independent;
+returning from standby uses the latest resolved appearance. Theme changes do not
+recreate the host Activity, restart Agents or audio, or clear drafts.
 
 **Conversation/persona** includes a rounded **Daily journal / 每日小记** card.
 The switch defaults off; enabling first explains use of saved records, the
