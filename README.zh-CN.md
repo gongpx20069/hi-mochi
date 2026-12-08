@@ -85,6 +85,13 @@
 | Azure Speech | [创建资源](https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices) · [快速开始](https://learn.microsoft.com/azure/ai-services/speech-service/get-started-speech-to-text) |
 | Android 系统语音 | 内置，无需额外 API 密钥 |
 
+### 消息渠道（预览）
+
+**渠道**独立于技能和工具：可添加多个自行命名的飞书、钉钉或微信连接，
+共用主 Agent 和带来源标签的对话历史。仅接收已绑定本人的私聊，本机请求优先，
+结果回复到原会话。配置及平台前提见[渠道指南](docs/architecture/CHANNELS.md)。
+真实账号与设备验收仍待完成；Android 后台接收不保证持续在线。
+
 ## 可选扩展
 
 主应用已包含聊天、语音、日程和浏览器，只有需要额外能力时才安装扩展。
@@ -95,6 +102,7 @@
 | AgentLink | 向已授权的电脑工作区发送编程任务，继续共享聊天 | [Android 应用与电脑端 Bridge](https://github.com/gongpx20069/android-agent-link) |
 | Termux | 执行本机 Shell 命令，查看输出 | [Termux 扩展](https://cnb.cool/hi-mochi/hi-mochi/-/releases/download/v1.0.24/Mochi-Termux-Extension-v1.0.24.apk) + [Termux](https://github.com/termux/termux-app#installation) |
 | WebDAV 文件（预览） | 在授权目录中查找、读写和传输文件 | [WebDAV 扩展](https://cnb.cool/hi-mochi/hi-mochi/-/releases/download/v1.0.24/Mochi-WebDAV-Extension-v1.0.24.apk) |
+| Home Assistant（预览） | 连接多个自定义名称的 HA MCP 服务端，并明确选择设备工具 | 随 Mochi 构建的可选 `Mochi-HomeAssistant-Extension` APK |
 
 Mochi 扩展使用匹配版本、相同签名的 APK，按**工具**页引导连接。
 米家为非官方集成；Termux 是完整 Shell，**不是沙箱**。

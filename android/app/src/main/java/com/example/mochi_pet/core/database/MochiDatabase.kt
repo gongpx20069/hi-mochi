@@ -25,6 +25,8 @@ import com.example.mochi_pet.core.database.entity.DailyJournalEntity
 import com.example.mochi_pet.core.database.entity.JournalSettingsEntity
 import com.example.mochi_pet.core.database.entity.JournalSearchEntity
 import com.example.mochi_pet.core.database.dao.MemoryRecallDao
+import com.example.mochi_pet.core.database.dao.ConversationTaskDao
+import com.example.mochi_pet.core.database.entity.ConversationTaskEntity
 
 @Database(
     entities = [
@@ -39,8 +41,9 @@ import com.example.mochi_pet.core.database.dao.MemoryRecallDao
         DailyJournalEntity::class,
         JournalSettingsEntity::class,
         JournalSearchEntity::class,
+        ConversationTaskEntity::class,
     ],
-    version = 9,
+    version = 13,
     exportSchema = true,
 )
 abstract class MochiDatabase : RoomDatabase() {
@@ -56,6 +59,7 @@ abstract class MochiDatabase : RoomDatabase() {
 
     abstract fun journalDao(): JournalDao
     abstract fun memoryRecallDao(): MemoryRecallDao
+    abstract fun conversationTaskDao(): ConversationTaskDao
 
     companion object {
         const val DATABASE_NAME = "mochi.db"
@@ -75,8 +79,65 @@ abstract class MochiDatabase : RoomDatabase() {
                     MIGRATION_6_7,
                     MIGRATION_7_8,
                     MIGRATION_8_9,
+                    MIGRATION_9_10,
+                    MIGRATION_10_11,
+                    MIGRATION_11_12,
+                    MIGRATION_12_13,
                 )
                 .build()
+
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE agent_memories ADD COLUMN image_id TEXT")
+                db.execSQL("CREATE INDEX index_agent_memories_image_id ON agent_memories(image_id)")
+            }
+        }
+
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX index_agent_memories_role_created_at_epoch_millis_id " +
+                    "ON agent_memories(role, created_at_epoch_millis, id)")
+                db.execSQL("CREATE INDEX index_agent_memories_source_connection_id_role_created_at_epoch_millis_id " +
+                    "ON agent_memories(source_connection_id, role, created_at_epoch_millis, id)")
+            }
+        }
+
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE conversation_tasks ADD COLUMN deliveryPartsSent INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE conversation_tasks ADD COLUMN deliveryPartsTotal INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE INDEX index_conversation_tasks_createdAt_id ON conversation_tasks(createdAt, id)")
+                db.execSQL("CREATE INDEX index_conversation_tasks_delivery_id ON conversation_tasks(delivery, id)")
+                db.execSQL("CREATE INDEX index_conversation_tasks_connectionId_status_updatedAt_id " +
+                    "ON conversation_tasks(connectionId, status, updatedAt, id)")
+                db.execSQL("CREATE INDEX index_conversation_tasks_connectionId_createdAt_id " +
+                    "ON conversation_tasks(connectionId, createdAt, id)")
+            }
+        }
+
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf("task_id", "source_connection_id", "source_name", "source_platform",
+                    "source_provenance", "task_status").forEach {
+                    db.execSQL("ALTER TABLE agent_memories ADD COLUMN $it TEXT")
+                }
+                db.execSQL("CREATE INDEX index_agent_memories_task_id ON agent_memories(task_id)")
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS conversation_tasks (
+                        id TEXT NOT NULL PRIMARY KEY, dedupeKey TEXT,
+                        connectionId TEXT, connectionName TEXT NOT NULL, platform TEXT NOT NULL,
+                        accountId TEXT NOT NULL, connectionRevision INTEGER NOT NULL,
+                        conversationId TEXT NOT NULL, senderId TEXT NOT NULL, messageId TEXT NOT NULL,
+                        replyCiphertext TEXT, replyIv TEXT, query TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, status TEXT NOT NULL,
+                        reply TEXT, error TEXT, delivery TEXT NOT NULL, deliveryError TEXT, step TEXT NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE UNIQUE INDEX index_conversation_tasks_dedupeKey ON conversation_tasks(dedupeKey)")
+                db.execSQL("CREATE INDEX index_conversation_tasks_status_createdAt ON conversation_tasks(status, createdAt)")
+                db.execSQL("CREATE INDEX index_conversation_tasks_connectionId_status ON conversation_tasks(connectionId, status)")
+            }
+        }
 
         val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {

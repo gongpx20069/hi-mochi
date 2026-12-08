@@ -4,6 +4,10 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
@@ -11,6 +15,7 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -42,6 +47,7 @@
         <package android:name="com.example.mochi_pet.extension.mijia" />
         <package android:name="com.example.mochi_pet.extension.termux" />
         <package android:name="com.example.mochi_pet.extension.webdav" />
+        <package android:name="com.example.mochi_pet.extension.homeassistant" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
@@ -63,8 +69,10 @@
         tools:targetApi="33">
         <activity
             android:name=".MainActivity"
+            android:configChanges="uiMode|locale|layoutDirection|screenLayout"
             android:exported="true"
-            android:launchMode="singleTop">
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -88,6 +96,10 @@
                     android:scheme="mochi" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".platform.images.CameraCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
         <service
             android:name=".platform.execution.MochiForegroundService"
             android:exported="false"

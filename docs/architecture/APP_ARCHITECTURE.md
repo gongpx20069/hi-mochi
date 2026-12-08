@@ -85,6 +85,12 @@ run in local JVM tests.
 | `platform/journal` | quiet midnight WorkManager reconciliation, per-date workers and Provider-change cancellation |
 | `JournalViewModel` / `feature/journal` | independent opt-in settings, past-day cards and detail actions; composition slots in Settings/Planner |
 | Feature ViewModels | screen state and user events |
+| `ConversationRuntime` / `LocalFirstQueue` | Application-owned local/channel tasks, one interactive slot, cooperative pause and original-route Outbox |
+| `ChannelConnections` / `ChannelTransport` | Keystore-encrypted per-connection credentials and official owner-bound messaging adapters |
+| `ConversationTaskStore` | Room admission/deduplication, immutable source receipts, terminal fencing and restart recovery |
+| `ImageNormalizer` | Shared bounded image decoding, orientation, metadata removal and transport limits; no source authorization or persistence |
+| `ChatImageStore` | Backup-excluded immutable image files, opaque message references, bounded previews and orphan cleanup |
+| `CameraRuntime` / `CameraCaptureService` | One cancellable CameraX session, optional manual preview, automatic capture-scoped camera service and OS admission failures; no draft or Agent ownership |
 
 No Composable may call the LLM, database DAO, SpeechRecognizer, TextToSpeech,
 or Android content provider directly.
@@ -274,6 +280,9 @@ Android `Context`, JSON maps, or navigation controllers through domain APIs.
   Room/DataStore repositories own execution and live state.
 - Conversation storage, memory retrieval and their settings follow
   [Memory design](MEMORY_DESIGN.md#1-current-design).
+  Channel task/history provenance, credential ownership and shared execution
+  follow [Channels](CHANNELS.md). ViewModels observe the production history
+  stream; they do not duplicate final-message persistence.
 - The Home ViewModel owns the unsent Chat draft, dictation phase and callback
   generation. Recognition only updates the draft, never the Agent/history.
   It also owns transient Chat quick-entry state. MainActivity supplies buffered
@@ -318,11 +327,12 @@ uses the exact owning Job, while scheduled cancellation uses its unique
 WorkManager name without removing the next alarm. Cancelled claimed schedules
 record the new `CANCELLED` enum value in the existing nullable text result
 column and reschedule recurrence; this adds no Room column or schema migration.
-Its dashboard excludes foreground conversation runs and their children in every
-filter/counter; their internal diagnostics and conversation cancellation remain.
-Only schedule-associated Agent runs, independent Termux tasks and AgentLink work
-are shown. Merely taking longer or moving the app offscreen does not reclassify
-a foreground conversation as independent background work.
+Its diagnostic dashboard excludes duplicate foreground run/child observations.
+Queued/active/attention conversation receipts are instead projected once from
+the shared conversation store alongside schedule-associated runs, independent
+Termux tasks and AgentLink work; they contribute to active/attention counters.
+Completed conversation text remains in Chat. Merely taking longer or moving the
+app offscreen does not reclassify a conversation as independent background work.
 Subagents retain their parent's schedule ID/Job, not another lifecycle.
 
 Task snapshots come from Room/WorkManager, the existing Termux task Tool and
@@ -440,12 +450,27 @@ Compose UI, network client, secret storage, or model dependency.
 The unified extension experience in `INTERACTION_DESIGN.md` uses the
 `:extension-ui` compile-time Android UI library for the shared Mochi theme,
 cards, and setup shell. It is consumed by `app`, `extensions:mijia`, and
-`extensions:termux`, and `extensions:webdav`. That library owns only
+`extensions:termux`, `extensions:webdav`, and `extensions:homeassistant`. That library owns only
 presentation tokens/components, never authorization, provider state, Binder,
 networking, or secrets. It must not depend on an application module or change
 `extension-api` into a UI dependency. AgentLink remains an independent
 repository/protocol and needs coordinated native-page styling; it cannot
 consume Mochi's host application module.
+
+The shared theme library owns explicit dark/light palettes, defaulting to dark;
+it never reads host preferences. `AgentSettingsRepository` persists the host's
+`AppAppearance` in the existing DataStore. The Home ViewModel owns selection,
+serialized saves and visible rollback on failure. MainActivity resolves System
+against Compose's current Android configuration and applies the palette above
+all host dialogs plus matching system-bar icons. It handles
+`uiMode|locale|layoutDirection|screenLayout` without recreation, including OEM
+screen-layout notifications during locale changes. AppCompat owns app-locale
+persistence; a static Compose localization scope refreshes translated labels
+while retaining state and effects.
+Below API 33, the host forwards AppCompat configuration callbacks to the view hierarchy.
+Same-language selection skips writes and notification-refresh broadcasts.
+Optional extension APKs keep their own presentation lifecycle; changing the
+host preference does not silently change settings in another application.
 
 `ExtensionManager` binds an explicit package only after PackageManager confirms
 the expected package name, signing-certificate digest, signature-level bind
@@ -465,6 +490,12 @@ credentials and transfer bytes never enter host storage. The host persists only
 provider/Tool switches and a revocation revision. Connection-scoped opaque
 identities bind registries to the selected account/root without exposing it to
 the model. The host does not depend on the extension implementation module.
+
+The Home Assistant APK follows the same dependency and trust boundary.
+It owns MCP transport, OAuth/PKCE and refresh, per-connection LAN consent,
+encrypted multi-instance state and selected remote schemas. The host owns
+only provider/Tool switches and its revocation revision. It consumes bounded
+dynamic definitions through `extension-api`, not HA implementation classes.
 
 Tool calls are asynchronous and identified by immutable call IDs. The host can
 cancel an active call, and late Binder callbacks are rejected using the same

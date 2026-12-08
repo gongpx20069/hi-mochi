@@ -84,6 +84,26 @@ class ProviderProfilesUiTest {
     private val first = profile("first", "First")
     private val second = profile("second", "Second")
 
+    @Test fun `display group applies appearance without collapsing or hiding language and standby`() {
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        val agent = mutableStateOf(AgentSettingsUiState(isLoading = false))
+        render(agent = agent, appearance = { agent.value = agent.value.copy(
+            settings = agent.value.settings.copy(appearance = it)) })
+        openPart("Display and language")
+        compose.onNodeWithTag("appearance-DARK").performScrollTo().assertIsSelected()
+        compose.onNodeWithTag("appearance-LIGHT").performScrollTo().performClick().assertIsSelected()
+        assertEquals(com.example.mochi_pet.core.settings.AppAppearance.LIGHT, agent.value.settings.appearance)
+        capture("settings-parts", "settings-display-light.png")
+        compose.onNodeWithTag("settings-parts").performScrollToNode(hasText("应用语言"))
+        compose.onNodeWithText("应用语言").assertIsDisplayed()
+        compose.onNodeWithTag("language-SYSTEM").performScrollTo().assertIsSelected()
+        compose.onNodeWithTag("language-CHINESE").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("language-ENGLISH").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("settings-parts").performScrollToNode(hasText("低功耗待机"))
+        compose.onNodeWithText("低功耗待机").assertIsDisplayed()
+        assertTrue(agent.value.settings.focusStandbyEnabled)
+    }
+
     @Test fun `OpenAI endpoint is filled and selecting Kimi replaces it before saving`() {
         Locale.setDefault(Locale.ENGLISH)
         var saved: ProviderProfileInput? = null
@@ -637,9 +657,11 @@ class ProviderProfilesUiTest {
         provider: State<ProviderSettingsUiState> = mutableStateOf(ProviderSettingsUiState(
             summary = first.settings, isLoading = false, profiles = ProviderProfilesSummary(listOf(first, second), first.id))),
         speechUi: State<SpeechSettingsUiState>? = null,
+        agent: State<AgentSettingsUiState> = mutableStateOf(AgentSettingsUiState()),
+        appearance: (com.example.mochi_pet.core.settings.AppAppearance) -> Unit = {},
     ) {
         compose.setContent {
-            MochiTheme {
+            MochiTheme(darkTheme = agent.value.settings.appearance.isDark(false)) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                     ProviderSettingsSurface(
                         focusJournalSettings = focusJournal,
@@ -652,7 +674,8 @@ class ProviderProfilesUiTest {
                         speechState = speechUi?.value ?: SpeechSettingsUiState(summary = speechProfiles.active.settings,
                             profiles = speechProfiles, isLoading = false),
                         providerShareState = ProviderShareUiState(), toolsState = ToolsUiState(),
-                        agentSettingsState = AgentSettingsUiState(), personaState = PersonaUiState(),
+                        agentSettingsState = agent.value, personaState = PersonaUiState(),
+                        onSetAppearance = appearance,
                         wakeState = wake.value, wakeFeedback = null, onSelectWakeKeyword = selectKeyword,
                         onEnableWake = {}, onDisableWake = {}, onProviderAction = {}, onSpeechAction = {},
                         onCreateProviderShareLink = share, onReceiveProviderShareLink = {},

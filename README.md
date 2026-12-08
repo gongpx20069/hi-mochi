@@ -87,6 +87,15 @@ cloud voice replies are a separate opt-in.
 | Azure Speech | [Create resource](https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices) · [Quick start](https://learn.microsoft.com/azure/ai-services/speech-service/get-started-speech-to-text) |
 | Android system speech | Built in; no extra API key |
 
+### Messaging channels (preview)
+
+**Channels** is separate from Skills and Tools: connect multiple user-named
+Feishu, DingTalk or WeChat accounts to the same Main Agent and source-tagged Chat.
+Owner-bound private messages queue behind local requests; replies return to the
+original chat. Setup and platform prerequisites are in the
+[Channels guide](docs/architecture/CHANNELS.md). Real-account/device acceptance
+is still pending; Android reception is not an always-on service.
+
 ## Optional extensions
 
 Chat, voice, planner and browser work in the base app. Add only what you need.
@@ -97,6 +106,7 @@ Chat, voice, planner and browser work in the base app. Add only what you need.
 | AgentLink | Send coding tasks to authorized desktop workspaces and continue shared chats | [Android app and desktop Bridge](https://github.com/gongpx20069/android-agent-link) |
 | Termux | Run local shell commands and inspect their output | [Termux extension](https://github.com/gongpx20069/hi-mochi/releases) + [Termux](https://github.com/termux/termux-app#installation) |
 | WebDAV Files (preview) | Find, read, edit and transfer files in an allowed folder | [WebDAV extension](https://github.com/gongpx20069/hi-mochi/releases) |
+| Home Assistant (preview) | Connect multiple named HA MCP servers and explicitly select device tools | Optional `Mochi-HomeAssistant-Extension` APK built with Mochi |
 
 Use matching, same-signed Mochi extension APKs and follow the connection guide in **Tools**.
 Mi Home is an unofficial integration. Termux is a full shell, **not a sandbox**.

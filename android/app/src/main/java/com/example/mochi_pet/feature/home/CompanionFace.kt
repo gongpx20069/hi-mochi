@@ -1,5 +1,7 @@
 package com.example.mochi_pet.feature.home
 
+import com.example.mochi_ui.mochiColor
+
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -65,6 +67,7 @@ import kotlin.math.roundToInt
 internal fun CompanionFocusFrame(
     pipelineState: ChatPipelineUiState,
     onExit: () -> Unit,
+    taskQueue: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -76,7 +79,7 @@ internal fun CompanionFocusFrame(
             )
         }
         Box(Modifier.weight(1f)) {
-            CompanionPipelineOverlay(pipelineState, content = content)
+            CompanionPipelineOverlay(pipelineState, taskQueue = taskQueue, content = content)
         }
     }
 }
@@ -84,6 +87,7 @@ internal fun CompanionFocusFrame(
 @Composable
 internal fun CompanionPipelineOverlay(
     pipelineState: ChatPipelineUiState,
+    taskQueue: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -95,6 +99,14 @@ internal fun CompanionPipelineOverlay(
                 .testTag("companion-pipeline-overlay"),
         ) {
             ChatPipelineIndicator(pipelineState)
+        }
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .heightIn(max = maxHeight / 3)
+                .verticalScroll(rememberScrollState())
+                .testTag("companion-task-overlay"),
+        ) {
+            taskQueue()
         }
     }
 }
@@ -108,19 +120,22 @@ internal fun MochiFace(
 ) {
     val inviting = !pipelineState.isActive && wakeState.status == WakeCaptureStatus.LISTENING
     val label = localizeUiText("Say \u201c${wakeState.keyword.phrase}\u201d")
+    val bubbleSurface = mochiColor(Color(0xFF302D30), MaterialTheme.colorScheme.surface)
+    val bubbleOutline = mochiColor(Color(0xFF756B65), MaterialTheme.colorScheme.outline)
+    val keywordColor = MaterialTheme.colorScheme.onSurface
     val bubbleText = buildAnnotatedString {
         append(label)
         val start = label.indexOf(wakeState.keyword.phrase)
         if (start >= 0) {
             addStyle(
-                SpanStyle(color = Color(0xFFEDE4DC), fontWeight = FontWeight.Medium),
+                SpanStyle(color = keywordColor, fontWeight = FontWeight.Medium),
                 start, start + wakeState.keyword.phrase.length,
             )
         }
     }
     BoxWithConstraints(
         Modifier.fillMaxSize().testTag("companion-face")
-            .padding(horizontal = 12.dp, vertical = 16.dp),
+            .padding(horizontal = 12.dp, vertical = 16.dp).padding(bottom = 64.dp),
         contentAlignment = Alignment.Center,
     ) {
         val availableHeight = maxHeight
@@ -157,15 +172,15 @@ internal fun MochiFace(
                                     close()
                                 }
                                 onDrawBehind {
-                                    drawPath(path, Color(0xFF302D30))
-                                    drawPath(path, Color(0xFF756B65).copy(alpha = .65f), style = Stroke(.8.dp.toPx()))
+                                    drawPath(path, bubbleSurface)
+                                    drawPath(path, bubbleOutline.copy(alpha = .65f), style = Stroke(.8.dp.toPx()))
                                 }
                             }.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 38.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             bubbleText, Modifier.testTag("companion-bubble-text"),
-                            color = Color(0xFFBCB3AD), fontSize = 14.sp, lineHeight = 24.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, lineHeight = 24.sp,
                             textAlign = TextAlign.Center,
                         )
                     }
@@ -210,12 +225,12 @@ internal fun FullscreenToggleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val contentColor = Color(0xFFAAA09A)
+    val contentColor = MaterialTheme.colorScheme.onSurfaceVariant
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp).widthIn(min = 168.dp),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Color(0xFF494340)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor),
     ) {
         Row(
@@ -258,7 +273,7 @@ internal fun CompanionCharacter(stage: ChatPipelineStage, modifier: Modifier) {
             ChatPipelineStage.TOOL -> .75f
             ChatPipelineStage.SUMMARY, ChatPipelineStage.COMPACTING -> .3f
             ChatPipelineStage.SPEAKING -> .9f
-            ChatPipelineStage.IDLE -> 1f
+            ChatPipelineStage.IDLE, ChatPipelineStage.QUEUED -> 1f
         },
         tween(280), label = "companion-eyes",
     )
@@ -395,7 +410,7 @@ internal fun CompanionCharacter(stage: ChatPipelineStage, modifier: Modifier) {
                                 drawPath(thoughtfulMouth, Color(0xFF7A5145), style = Stroke(3.5f, cap = StrokeCap.Round))
                             ChatPipelineStage.SKILLING ->
                                 drawPath(curiousMouth, Color(0xFF7A5145), style = Stroke(3.5f, cap = StrokeCap.Round))
-                            ChatPipelineStage.IDLE, ChatPipelineStage.TOOL -> {
+                            ChatPipelineStage.IDLE, ChatPipelineStage.QUEUED, ChatPipelineStage.TOOL -> {
                                 drawPath(smile, Color(0xFF7A5145), style = Stroke(3.5f, cap = StrokeCap.Round))
                                 if (stage == ChatPipelineStage.TOOL) {
                                     drawOval(Color(0xFFE5A092), Offset(144f, 161f), Size(10f, 9f))

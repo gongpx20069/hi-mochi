@@ -30,9 +30,9 @@ Build on existing Scheduled Agents and Skills rather than another executor.
 - Weekly research: gather sources, summarize findings and write to an
   explicitly selected Notion or Tencent Docs destination.
 - Ask for only the time, topics and destination needed by the template.
-  Show dependencies and the resulting editable instruction before enabling it.
+- Show dependencies and the resulting editable instruction before enabling it.
 - Distinguish informational output from actions that modify external data.
-  Installing a template must not enable Providers, Tools or permissions.
+- Installing a template must not enable Providers, Tools or permissions.
 
 ## Memory management and local backup
 
@@ -46,6 +46,13 @@ Local backup is also deferred:
   default. Provider sharing remains a separate, explicit flow.
 - Test restoration to a fresh installation and recovery from interrupted
   imports. Define schema migration and secret reconfiguration requirements.
+
+## Channel extensions
+
+The current owner-bound messaging implementation is specified in
+[Channels](architecture/CHANNELS.md). Group conversations, an optional always-on
+gateway, and durable execution snapshots that survive process death remain
+deferred. Do not resume interrupted side effects by replaying a prompt.
 
 ## Prioritization
 

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mochi Home Assistant</string>
+    <string name="connection">Connection</string>
+    <string name="tools">Tools</string>
+    <string name="enable">Enable in Mochi</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="add_connection">Add connection</string>
+    <string name="connect">Connect and discover tools</string>
+    <string name="save">Save selected tools</string>
+    <string name="manage">Manage</string>
+    <string name="remove">Remove connection</string>
+    <string name="help">Connect to your existing Home Assistant MCP Server. This extension is a client, not a Home Assistant server.</string>
+    <string name="consent">Selected tools can query or control your devices when enabled in Mochi. Results may be sent to your model Provider. Connecting does not enable the provider. Foreground Main Agent only; no background event monitoring.</string>
+    <string name="no_connections">No connections. Choose your own name for each instance.</string>
+    <plurals name="selected_count">
+        <item quantity="one">Configured · %1$d selected tool · not a live availability check</item>
+        <item quantity="other">Configured · %1$d selected tools · not a live availability check</item>
+    </plurals>
+    <string name="name">Connection name</string>
+    <string name="endpoint">Full MCP endpoint URL</string>
+    <string name="endpoint_help">Prefer the Device control endpoint, for example /api/mcp/assist. Use the URL shown by your HA integration. /api/mcp may expose administrator tools. Main-endpoint read-only settings do not protect individual tool-set URLs.</string>
+    <string name="lan">Allow this connection to access my local network</string>
+    <string name="http">Allow unencrypted HTTP on this local connection. Others on the network may read credentials and device data.</string>
+    <string name="use_token">Use a long-lived access token instead of browser sign-in</string>
+    <string name="token">Access token</string>
+    <string name="token_help">Create in HA Profile → Security. Leave blank only to retain the token for the same saved endpoint. Never paste it into chat.</string>
+    <string name="oauth_help">Use your browser to sign in with OAuth and PKCE. The callback stays on this phone. Return here after authorization; setup resumes automatically.</string>
+    <string name="tools_help">Select only tools you trust. Nothing is selected automatically. Server read-only hints are descriptive, not a security boundary. Maximum 32 selected tools across four connections.</string>
+    <string name="no_tools">The server exposes no tools. Check the HA MCP integration and exposed entities.</string>
+    <string name="read_hint">Server labels this tool read-only; verify its behavior before enabling.</string>
+    <string name="action_hint">May change devices or configuration.</string>
+    <string name="remove_help">Remove locally saved credentials and permissions. Already dispatched actions cannot be undone. Revoke the app session or long-lived token in HA Profile → Security if it is no longer needed.</string>
+    <string name="error_input">Check the name, access token and full /api/mcp endpoint URL.</string>
+    <string name="error_network">Local access requires explicit consent and Android permission. HTTP is allowed only on an opted-in private network. Link-local and multicast addresses are blocked.</string>
+    <string name="error_auth">Authorization failed or expired. Sign in again, or check the token and HA permissions. A browser is required for sign-in.</string>
+    <string name="error_connection">Cannot reach HA. Check the address, network and trusted HTTPS certificate. Redirects and automatic retries are disabled.</string>
+    <string name="error_protocol">The server did not return a supported MCP response. Check the HA integration and tool definitions.</string>
+    <string name="error_limit">Too many or oversized tools. Select at most 32 tools across four connections, within the shared schema limit.</string>
+    <string name="error_changed">This connection or its tools changed. Reopen settings and check the selection again.</string>
+    <string name="error_storage">Encrypted settings could not be read or saved. No tools are available until storage is recovered.</string>
+    <string name="error_timeout">The connection attempt timed out. Check HA and retry explicitly.</string>
+</resources>

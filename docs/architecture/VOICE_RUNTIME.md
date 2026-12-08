@@ -80,7 +80,9 @@ conversion would invalidate its verified byte length.
 `MochiForegroundService` also owns the active MediaSession and persistent
 notification. Notification actions and headset media keys enter the same voice
 path. Wake capture requires visible foreground Companion and an interactive,
-unlocked screen. Chat, other destinations, covering full-screen surfaces,
+unlocked screen. Automatic Agent browser cards, including channel subagent
+browsing, remain part of Companion and do not close this gate. Manual browsing,
+user browser takeover, Chat, other destinations, covering full-screen surfaces,
 Activity pause and screen-off close the runtime capture gate. Service startup,
 worker initialization, delayed resumes and wake delivery recheck it. The service
 is non-sticky; no background/lock-screen wake detection or silent keep-alive
@@ -102,6 +104,11 @@ cancelling Agent work or suppressing its final history entry or reply playback
 completion and follow-up wake-pause callbacks recheck the interaction version and
 its ended marker before starting audio. Returning to Companion does not revive
 those callbacks; only a new voice interaction can start listening again.
+Automatic camera capture does not cover Companion or end this interaction.
+Its initial Android permission dialog temporarily closes capture but preserves
+the voice turn, allowing follow-up listening after the reply when Companion
+is visible again. Actual app backgrounding still ends follow-up listening,
+including while camera authorization is pending.
 
 The wake service emits a typed wake event only. UI and agent work remain
 outside the audio thread.
@@ -112,6 +119,10 @@ outside the audio thread.
 - Background thread; never block the main thread.
 - Bounded chunk cadence and two-second duplicate suppression.
 - Stop wake capture before STT obtains the microphone.
+- Wake acknowledgement and STT do not wait for Agent scheduling. Local voice
+  input reserves queue priority until request admission or input termination;
+  root/channel children yield only at safe round boundaries. Waking does not
+  cancel a remote task. Active browser operations still expose a waiting reason.
 - Without new task results, after a confirmed selected-keyword detection, speak a fixed one-syllable
   acknowledgement (the same bundled "嗯？" cue in every language) before STT starts. This
   acknowledgement is transient audio only and never enters conversation
@@ -220,7 +231,8 @@ Mochi Navigation's `end_voice_session` marks the active interaction as not
 eligible for automatic follow-up STT. It does not cancel the Agent, tool effects,
 history persistence or final reply playback. The ViewModel checks this
 interaction-scoped marker at playback completion, including weather fallback
-replies, then returns to idle and restores wake capture instead of starting STT.
+replies, then ends local playback and restores wake capture instead of starting
+STT. Any active shared task remains visible; otherwise the header returns to Idle.
 Repeated requests are idempotent and later navigation cannot re-enable it.
 Interaction-version checks reject stale directives and playback callbacks;
 a fresh wake, microphone or media-button trigger starts an independent session.
@@ -240,6 +252,17 @@ to disable all microphone capture.
 reports typed completed/failed results. The ViewModel opens follow-up STT only
 after completed reply playback. Platform failures expose safe localized status;
 raw provider bodies, signed URLs, credentials, and reply text are not logged.
+
+The ViewModel keeps shared task execution separate from local listening/playback.
+`ConversationRuntime.active/progress` updates the execution snapshot even while
+Listening or Speaking takes display priority. Ending playback, muting, stopping
+input, or finishing dictation clears only the local presentation; the current
+task phase returns immediately without another progress event. With no active
+execution it returns to Idle; queued task records and sending state remain owned
+by the runtime. Playback and interaction versions still reject obsolete callbacks.
+Presentation updates are constant-time, synchronized state assignments: no polling,
+extra collector, or UI emission for task changes hidden behind local speech.
+Remote tasks neither trigger speech nor interrupt a local reply.
 
 `AndroidVoiceRuntime` owns synthesis cancellation and audio focus. iFlytek uses
 HMAC-signed `tts-api.xfyun.cn/v2/tts` WebSockets with UTF-8/base64 text and raw

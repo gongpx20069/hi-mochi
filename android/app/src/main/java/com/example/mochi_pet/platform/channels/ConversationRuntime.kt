@@ -1,0 +1,390 @@
+package com.example.mochi_pet.platform.channels
+
+import com.example.mochi_pet.MochiApplication
+import com.example.mochi_pet.createAgentRunner
+import com.example.mochi_pet.core.agent.AgentExecutionCheckpoint
+import com.example.mochi_pet.core.agent.AgentPipelineObserver
+import com.example.mochi_pet.core.agent.AgentPipelineStage
+import com.example.mochi_pet.core.agent.AgentReply
+import com.example.mochi_pet.core.agent.AgentRunRequest
+import com.example.mochi_pet.core.agent.llm.OpenAiChatMessage
+import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
+import com.example.mochi_pet.core.channels.ChannelConnection
+import com.example.mochi_pet.core.channels.ChannelConnections
+import com.example.mochi_pet.core.channels.ChannelInbound
+import com.example.mochi_pet.core.channels.ChannelOutbox
+import com.example.mochi_pet.core.channels.ConversationSource
+import com.example.mochi_pet.core.channels.ConversationTask
+import com.example.mochi_pet.core.channels.ConversationTaskStatus
+import com.example.mochi_pet.core.channels.ConversationTaskStore
+import com.example.mochi_pet.core.channels.LocalFirstQueue
+import com.example.mochi_pet.core.channels.OfficialChannelTransports
+import com.example.mochi_pet.core.model.MochiSurface
+import com.example.mochi_pet.core.navigation.NavigationDecision
+import com.example.mochi_pet.core.navigation.UiDirectiveSink
+import com.example.mochi_pet.core.tasks.ExecutionLease
+import com.example.mochi_pet.core.text.notificationPreview
+import com.example.mochi_pet.core.weather.CurrentWeather
+import java.time.LocalDate
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class ChannelLinkState(val phase: String, val error: String? = null)
+
+data class ConversationProgress(
+    val taskId: String,
+    val stage: AgentPipelineStage,
+    val detail: String?,
+    val localWaitReason: String? = null,
+)
+
+sealed interface ConversationRuntimeEvent {
+    data class Navigation(val decision: NavigationDecision) : ConversationRuntimeEvent
+    data class Weather(val weather: CurrentWeather) : ConversationRuntimeEvent
+    data class Completed(val taskId: String, val reply: AgentReply, val followUp: Boolean) : ConversationRuntimeEvent
+}
+
+class ConversationRuntime(
+    private val app: MochiApplication,
+    private val scope: CoroutineScope,
+    val connections: ChannelConnections,
+    val store: ConversationTaskStore,
+    private val transports: OfficialChannelTransports = OfficialChannelTransports(),
+) {
+    private data class LocalInput(val surface: MochiSurface, val emotion: String, val followUp: Boolean)
+    private val ready = CompletableDeferred<Unit>()
+    private val mutableLinks = MutableStateFlow<Map<String, ChannelLinkState>>(emptyMap())
+    val links = mutableLinks.asStateFlow()
+    private val mutableError = MutableStateFlow<String?>(null)
+    val error = mutableError.asStateFlow()
+    private val mutableActive = MutableStateFlow<String?>(null)
+    val active = mutableActive.asStateFlow()
+    private val mutableProgress = MutableStateFlow<ConversationProgress?>(null)
+    val progress = mutableProgress.asStateFlow()
+    private val mutableEvents = MutableSharedFlow<ConversationRuntimeEvent>(extraBufferCapacity = 32)
+    val events = mutableEvents.asSharedFlow()
+    val tasks = store.tasks.catch { failure ->
+        if (failure is CancellationException) throw failure
+        reportFailure("Could not load conversation tasks. Check local storage and reopen Mochi.", failure)
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+    private val localInputs = java.util.concurrent.ConcurrentHashMap<String, LocalInput>()
+    private val outbox = ChannelOutbox(store, connections, transports::forKind)
+    private val queue = LocalFirstQueue(scope) { reportFailure("Conversation execution could not finish.", it) }
+    private var started = false
+
+    @Synchronized
+    fun start() {
+        if (started) return
+        started = true
+        scope.launch {
+            try {
+                store.recoverInterrupted()
+                connections.load()
+                store.queued().forEach { queue.submit(it.id, it.local) { execute(it.id) } }
+                ready.complete(Unit)
+                try {
+                    app.chatImages.cleanOrphans()
+                } catch (error: java.io.IOException) {
+                    reportFailure("Unused images could not be cleaned. Check local storage.", error)
+                }
+                var afterId = ""
+                while (true) {
+                    val pending = store.pendingDeliveryIds(afterId)
+                    if (pending.isEmpty()) break
+                    pending.forEach { outbox.deliver(it) }
+                    afterId = pending.last()
+                }
+                superviseConnections()
+            } catch (error: CancellationException) {
+                ready.cancel(error)
+                throw error
+            } catch (error: Exception) {
+                ready.completeExceptionally(error)
+                reportFailure("Channels could not start. Reopen Mochi after checking storage and credentials.", error)
+            }
+        }
+    }
+
+    fun reserveLocalInput(): AutoCloseable = queue.reserveLocalInput()
+
+    suspend fun submitLocal(query: String, surface: MochiSurface, emotion: String, followUp: Boolean,
+        imageId: String? = null): String {
+        ready.await()
+        if (imageId != null) check(app.providerSettingsRepository.loadRuntimeConfig().imageInputEnabled) {
+            "Enable image input in the active AI connection first."
+        }
+        val task = app.chatImages.retain(imageId) {
+            store.admit(query, ConversationSource(messageId = UUID.randomUUID().toString()), imageId)
+        }
+        localInputs[task.id] = LocalInput(surface, emotion, followUp)
+        enqueue(task)
+        return task.id
+    }
+
+    suspend fun cancel(id: String) {
+        ready.await()
+        val task = store.summary(id) ?: return
+        if (task.status !in unfinished) return
+        store.updateStatus(id, ConversationTaskStatus.CANCELLED)
+        queue.cancel(id)
+    }
+
+    suspend fun retryDelivery(id: String) {
+        ready.await()
+        outbox.deliver(id, retry = true)
+    }
+
+    private suspend fun superviseConnections(): Unit = kotlinx.coroutines.coroutineScope {
+        val receivers = mutableMapOf<String, Pair<ChannelConnection, Job>>()
+        connections.connections.collect { current ->
+            val desired = current.filter { it.enabled }.associateBy { it.id }
+            receivers.keys.toList().forEach { id ->
+                if (receivers[id]?.first != desired[id]) {
+                    receivers.remove(id)?.second?.cancelAndJoin()
+                }
+            }
+            current.filterNot { it.enabled }.forEach { connection ->
+                mutableLinks.update { it + (connection.id to ChannelLinkState("Paused")) }
+            }
+            mutableLinks.update { it.filterKeys { id -> current.any { connection -> connection.id == id } } }
+            desired.values.forEach { connection ->
+                if (connection.id !in receivers) {
+                    receivers[connection.id] = connection to launch {
+                        var backoff = 2_000L
+                        while (isActive) {
+                            mutableLinks.update { it + (connection.id to ChannelLinkState("Connecting")) }
+                            try {
+                                val credentials = connections.credentials(connection.id)
+                                transports.forKind(connection.kind).receive(
+                                    connection,
+                                    credentials,
+                                    onMessage = { inbound -> accept(connection, inbound) },
+                                    onConnected = {
+                                        backoff = 2_000
+                                        mutableLinks.update { it + (connection.id to ChannelLinkState("Connected")) }
+                                    },
+                                )
+                                error("Channel transport disconnected")
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                mutableLinks.update { it + (connection.id to ChannelLinkState(
+                                    "Disconnected", "Check credentials, owner binding and network; reconnecting.",
+                                )) }
+                                android.util.Log.w("MochiChannels", "Channel disconnected: ${error.javaClass.simpleName}")
+                                delay(backoff)
+                                backoff = (backoff * 2).coerceAtMost(60_000)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun accept(connection: ChannelConnection, inbound: ChannelInbound) {
+        val live = connections.connections.value.singleOrNull { it.id == connection.id }
+            ?: error("Channel was removed")
+        check(live.enabled && live.revision == connection.revision && live.accountId == connection.accountId) {
+            "Channel authorization changed"
+        }
+        require(inbound.connectionId == live.id && inbound.senderId == live.ownerId) { "Sender is not bound" }
+        val source = ConversationSource(
+            connectionId = live.id, connectionName = live.name, platform = live.kind.name,
+            accountId = live.accountId, connectionRevision = live.revision,
+            conversationId = inbound.conversationId, senderId = inbound.senderId,
+            messageId = inbound.messageId, replyContext = inbound.replyContext,
+        )
+        val task = store.admit(inbound.text, source)
+        if (task.status != ConversationTaskStatus.QUEUED) return
+        when {
+            inbound.text.trim() == "/status" -> {
+                val own = tasks.value.filter { it.connectionId == live.id && it.id != task.id && it.status in unfinished }
+                store.complete(task.id, own.joinToString("\n") { "${it.id}: ${it.status.name}" }
+                    .ifBlank { "No pending tasks." })
+                scope.launch { outbox.deliver(task.id) }
+            }
+            inbound.text.trim().startsWith("/cancel ") -> {
+                val target = store.get(inbound.text.trim().removePrefix("/cancel ").trim())
+                val allowed = target != null && target.source.connectionId == live.id &&
+                    target.source.senderId == inbound.senderId && target.status in unfinished
+                if (allowed) cancel(requireNotNull(target).id)
+                store.complete(task.id, if (allowed) "Cancellation requested. Submitted operations may still finish."
+                    else "No matching active task in this connection.")
+                scope.launch { outbox.deliver(task.id) }
+            }
+            else -> enqueue(task)
+        }
+    }
+
+    private suspend fun enqueue(task: ConversationTask) {
+        queue.submit(task.id, task.source.local) { execute(task.id) }
+    }
+
+    private fun validateSource(source: ConversationSource) {
+        if (source.local) return
+        val live = connections.connections.value.singleOrNull { it.id == source.connectionId }
+        check(live != null && live.revision == source.connectionRevision &&
+            live.accountId == source.accountId && live.ownerId == source.senderId) {
+            "Channel was removed or its authorization changed."
+        }
+    }
+
+    private suspend fun execute(id: String) {
+        val task = store.get(id) ?: return
+        if (task.status != ConversationTaskStatus.QUEUED) return
+        if (System.currentTimeMillis() - task.createdAt > 30 * 60_000) {
+            store.updateStatus(id, ConversationTaskStatus.EXPIRED, error = "Request expired before execution.")
+            return
+        }
+        val input = localInputs[id] ?: LocalInput(MochiSurface.Conversation, "neutral", false)
+        val owner = currentCoroutineContext().job
+        var lease: ExecutionLease? = null
+        var browserOwned = false
+        var resumed = false
+        var localWaitReason: String? = null
+        var completedLocalIds = if (task.source.local) emptySet() else store.recentLocalReplies().map { it.id }.toSet()
+        suspend fun acquire() {
+            currentCoroutineContext().ensureActive()
+            validateSource(task.source)
+            lease = app.executionHost.acquire(owner)
+            app.agentBrowserRuntime.beginTurn()
+            browserOwned = true
+            mutableActive.value = id
+            store.updateStatus(id, ConversationTaskStatus.RUNNING)
+            check(store.summary(id)?.status == ConversationTaskStatus.RUNNING) { "Task is no longer runnable" }
+            app.agentTaskRuntime.setPaused(owner, false)
+        }
+        suspend fun release() {
+            if (browserOwned) {
+                app.agentBrowserRuntime.closeTurn()
+                browserOwned = false
+            }
+            lease?.close()
+            lease = null
+            if (mutableActive.value == id) mutableActive.value = null
+            if (mutableProgress.value?.taskId == id) mutableProgress.value = null
+        }
+        val checkpoint = AgentExecutionCheckpoint(authorize = { validateSource(task.source) }) {
+            validateSource(task.source)
+            localWaitReason = null
+            if (!task.source.local && queue.hasLocalWaiting()) {
+                if (app.agentBrowserRuntime.state.value.active || app.agentBrowserRuntime.assistance.request.value != null) {
+                    val reason = "Waiting for the browser operation before yielding."
+                    localWaitReason = reason
+                    store.updateStatus(id, ConversationTaskStatus.RUNNING, reason)
+                } else {
+                    resumed = queue.yieldToLocal(
+                        before = {
+                            store.updateStatus(id, ConversationTaskStatus.PAUSING, "Yielding to a local request.")
+                            app.agentTaskRuntime.setPaused(owner, true)
+                            release()
+                            store.updateStatus(id, ConversationTaskStatus.PAUSED, "Local request has priority.")
+                        },
+                        after = {
+                            check(System.currentTimeMillis() - task.createdAt <= 30 * 60_000) {
+                                "Paused request expired; submit it again after checking prior operations."
+                            }
+                            acquire()
+                        },
+                    ) || resumed
+                }
+            }
+        }
+        try {
+            app.providerRuns.register(currentCoroutineContext().job)
+            acquire()
+            val provider = app.providerSettingsRepository.loadRuntimeConfig().forForegroundRequest()
+            val settings = app.agentSettingsRepository.load()
+            val persona = app.personaRepository.load()
+            val history = app.agentMemoryRepository.loadContext(task.query, settings.recentConversationTurns)
+            val reply = withContext(checkpoint) {
+                app.createAgentRunner(
+                    sink = UiDirectiveSink { if (task.source.local) mutableEvents.emit(ConversationRuntimeEvent.Navigation(it)) },
+                    observer = AgentPipelineObserver { stage, detail ->
+                        val step = detail?.take(120) ?: stage.name
+                        lease?.progress(step)
+                        mutableProgress.value = ConversationProgress(id, stage, detail, localWaitReason)
+                    },
+                    onWeatherLoaded = { if (task.source.local) mutableEvents.tryEmit(ConversationRuntimeEvent.Weather(it)) },
+                    includeBrowser = true,
+                    taskTitle = if (task.source.local) "Conversation" else task.source.connectionName,
+                    taskOwner = owner,
+                    cameraTaskId = task.id,
+                ).run(AgentRunRequest(
+                    provider = provider, query = task.query, currentEmotion = input.emotion,
+                    inputImage = if (task.source.local) app.chatImages.inputImage(id) else null,
+                    context = ToolExecutionContext(LocalDate.now(), input.surface, provider.imageInputEnabled),
+                    history = history.recentMessages, personaSections = persona.sections,
+                    recalledMemories = history.recalledLines,
+                    resumedHistory = {
+                        if (!resumed) emptyList() else {
+                            resumed = false
+                            val completedLocal = store.recentLocalReplies()
+                            val intervening = completedLocal.filter { it.id !in completedLocalIds }
+                            completedLocalIds = completedLocal.map { it.id }.toSet()
+                            if (intervening.isEmpty()) emptyList() else listOf(OpenAiChatMessage(role = "user", content =
+                                "Application resume notice: other local requests have already completed. " +
+                                "Do not execute them again. Re-read any affected external state before mutations.\n" +
+                                intervening.takeLast(10).joinToString("\n") { completed ->
+                                    kotlinx.serialization.json.buildJsonObject {
+                                        put("completed_task", kotlinx.serialization.json.JsonPrimitive(completed.id))
+                                        put("request", kotlinx.serialization.json.JsonPrimitive(completed.query.take(2000)))
+                                        put("result", kotlinx.serialization.json.JsonPrimitive(completed.reply.orEmpty().take(2000)))
+                                    }.toString()
+                                }))
+                        }
+                    },
+                ))
+            }
+            currentCoroutineContext().ensureActive()
+            validateSource(task.source)
+            store.complete(id, reply.reply)
+            if (store.summary(id)?.status != ConversationTaskStatus.COMPLETED) return
+            lease?.complete(notificationPreview(reply.reply))
+            if (task.source.local) mutableEvents.emit(ConversationRuntimeEvent.Completed(id, reply, input.followUp))
+            else scope.launch { outbox.deliver(id) }
+        } catch (error: CancellationException) {
+            withContext(NonCancellable) { store.updateStatus(id, ConversationTaskStatus.CANCELLED) }
+            throw error
+        } catch (error: Exception) {
+            lease?.fail()
+            store.updateStatus(id, ConversationTaskStatus.FAILED,
+                error = "Task could not finish. Check model, permissions and connection; prior operations may have completed.")
+            android.util.Log.w("MochiChannels", "Task failed: ${error.javaClass.simpleName}")
+        } finally {
+            withContext(NonCancellable) { release() }
+            localInputs.remove(id)
+        }
+    }
+
+    private fun reportFailure(message: String, error: Throwable) {
+        mutableError.value = message
+        android.util.Log.e("MochiChannels", "Runtime failure: ${error.javaClass.simpleName}")
+    }
+
+    companion object {
+        val unfinished = setOf(ConversationTaskStatus.QUEUED, ConversationTaskStatus.RUNNING,
+            ConversationTaskStatus.PAUSING, ConversationTaskStatus.PAUSED)
+    }
+}

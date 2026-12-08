@@ -8,6 +8,7 @@ import com.example.mochi_pet.core.database.dao.AgentMemoryDao
 import com.example.mochi_pet.core.database.entity.AgentMemoryEntity
 import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -34,6 +35,35 @@ class AgentMemoryRepositoryTest {
     @After
     fun tearDown() {
         database.close()
+    }
+
+    @Test
+    fun `history exposes image references but model history and recall never load image bytes`() = runBlocking {
+        val dao = database.agentMemoryDao()
+        dao.insertAll(listOf(memory("image-user", "user", "A test image", 1).copy(imageId = "private-image-id")))
+        dao.insertMemoryRows(listOf(memory("camera-photo", "assistant", "[Image]", 2).copy(
+            type = "image_msg", imageId = "camera-image-id",
+        )))
+        val repository = RoomAgentMemoryRepository(dao)
+        assertEquals(listOf("private-image-id", "camera-image-id"), repository.observeHistory().first().map { it.imageId })
+        val context = repository.loadContext("test image", 1)
+        assertEquals(1, context.recentMessages.size)
+        assertTrue(context.recentMessages.single().content.orEmpty().contains("Historical image omitted"))
+        assertTrue(context.recentMessages.all { it.contentParts == null })
+        assertTrue(context.recentMessages.none { it.content.orEmpty().contains("private-image-id") })
+    }
+
+    @Test
+    fun `history preserves scheduled origin on both messages without tagging ordinary turns`() = runBlocking {
+        val repository = RoomAgentMemoryRepository(database.agentMemoryDao())
+        repository.saveScheduledTurn("scheduled-run", "Scheduled request", "Scheduled reply")
+        repository.saveTurn("Ordinary request", "Ordinary reply")
+
+        val history = repository.observeHistory().first()
+
+        assertEquals(listOf("user", "assistant", "user", "assistant"), history.map { it.role })
+        assertEquals(listOf("scheduled-run", "scheduled-run", null, null), history.map { it.sourceRunId })
+        assertTrue(history.all { it.taskId == null && it.sourceConnectionId == null })
     }
 
     @Test

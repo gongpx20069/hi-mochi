@@ -44,6 +44,97 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentOrchestratorTest {
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun `delegated rounds yield to voice without replaying completed child tools`() = kotlinx.coroutines.test.runTest {
+        val events = mutableListOf<String>()
+        val finishTool = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val queue = com.example.mochi_pet.core.channels.LocalFirstQueue(backgroundScope) { throw AssertionError(it) }
+        val echo = object : AgentTool by EchoTool() {
+            override suspend fun execute(arguments: JsonObject, context: ToolExecutionContext): ToolResultEnvelope {
+                events += "write"
+                finishTool.await()
+                return ToolResultEnvelope.success(arguments)
+            }
+        }
+        val child = QueueChatClient(toolResponse("child-write", "echo", """{"value":"written"}"""),
+            finalResponse("""{"reply":"Found","emotion":"neutral"}"""))
+        val delegate = DelegateAgentTool(SerialSubagentCoordinator(SubagentExecutor { _, _, _, _ ->
+            orchestrator(child, ToolRegistry(listOf(echo))).run(request()).reply
+        }))
+        val parent = QueueChatClient(
+            toolResponse("delegate", "delegate_agent", """{"agent":"researcher","task":"Investigate"}"""),
+            finalResponse("""{"reply":"Done","emotion":"neutral"}"""),
+        )
+        queue.submit("remote", false) {
+            kotlinx.coroutines.withContext(AgentExecutionCheckpoint {
+                queue.yieldToLocal({ events += "pause" }, { events += "resume" })
+            }) {
+                orchestrator(parent, ToolRegistry(listOf(delegate))).run(request())
+                events += "reply"
+            }
+        }
+        testScheduler.runCurrent()
+        val input = queue.reserveLocalInput()
+        queue.submit("local", true) { events += "local" }
+        testScheduler.runCurrent()
+        assertEquals(listOf("write"), events)
+        finishTool.complete(Unit)
+        testScheduler.runCurrent()
+        assertEquals(listOf("write", "pause"), events)
+        assertEquals(1, child.requests.size)
+        input.close()
+        testScheduler.runCurrent()
+        assertEquals(listOf("write", "pause", "local", "resume", "reply"), events)
+        assertEquals(2, parent.requests.size)
+        assertEquals(2, child.requests.size)
+        assertEquals(1, child.requests.last().messages.count { it.toolCallId == "child-write" })
+    }
+
+    @Test fun `revoking a task between calls blocks the remaining tool batch`() {
+        var executions = 0
+        val tool = object : AgentTool {
+            override val name = "echo"
+            override val schema = functionToolSchema(name, "Echo", buildJsonObject {}, emptyList())
+            override suspend fun execute(arguments: JsonObject, context: ToolExecutionContext): ToolResultEnvelope {
+                executions++
+                return ToolResultEnvelope.success()
+            }
+        }
+        val calls = listOf("one", "two").map { OpenAiToolCall(it, function = OpenAiFunctionCall("echo", "{}")) }
+        val client = QueueChatClient(OpenAiChatResponse(listOf(
+            OpenAiChoice(OpenAiChatMessage("assistant", toolCalls = calls)),
+        )))
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking(AgentExecutionCheckpoint(authorize = { check(executions == 0) { "Revoked" } }) {}) {
+                orchestrator(client, ToolRegistry(listOf(tool))).run(request())
+            }
+        }
+        assertEquals(1, executions)
+        assertEquals(1, client.requests.size)
+    }
+
+    @Test fun `resume checkpoint preserves completed tools and adds history only between rounds`() = runBlocking {
+        val client = QueueChatClient(
+            toolResponse("call", "echo", """{"value":"written"}"""),
+            finalResponse("""{"reply":"Done","emotion":"neutral"}"""),
+        )
+        var boundaries = 0
+        var historyAdded = false
+        kotlinx.coroutines.withContext(AgentExecutionCheckpoint { boundaries++ }) {
+            orchestrator(client, ToolRegistry(listOf(EchoTool()))).run(request().copy(
+                resumedHistory = {
+                    if (boundaries == 2 && !historyAdded) {
+                        historyAdded = true
+                        listOf(OpenAiChatMessage("user", "Local request already completed; do not repeat it."))
+                    } else emptyList()
+                },
+            ))
+        }
+        assertEquals(2, boundaries)
+        assertEquals(1, client.requests[1].messages.count { it.toolCallId == "call" })
+        assertEquals("Local request already completed; do not repeat it.", client.requests[1].messages.last().content)
+    }
+
     @Test fun `search cannot resolve a Skill absent from this actors visible metadata`() = runBlocking {
         val client = QueueChatClient(
             toolResponse("search", "tool_search", """{"query":"document","skill_name":"other-actor"}"""),
@@ -274,6 +365,41 @@ class AgentOrchestratorTest {
         assertEquals("echo", client.requests[1].messages
             .first { !it.toolCalls.isNullOrEmpty() }.toolCalls!!.single().function.name)
         assertTrue(toolMessage.content.orEmpty().contains("calendar"))
+    }
+
+    @Test
+    fun `user image is supplied only to first completion and does not consume Tool image slot`() = runBlocking {
+        val client = QueueChatClient(
+            toolResponse("call_1", "camera_image", "{}"),
+            toolResponse("call_2", "camera_image", "{}"),
+            finalResponse("""{"reply":"Done","emotion":"neutral"}"""),
+        )
+        val input = request().copy(
+            provider = OpenAiProviderConfig(endpoint = "https://example.com/v1", apiKey = "test-key",
+                model = "vision-model", imageInputEnabled = true),
+            context = context.copy(modelImageInputAllowed = true),
+            inputImage = ModelImageAttachment("image/png", byteArrayOf(7, 8, 9)),
+        )
+        orchestrator(client, ToolRegistry(listOf(CameraImageTool()))).run(input)
+        val images = client.requests.map { request ->
+            request.messages.flatMap { it.contentParts.orEmpty() }.mapNotNull { it.imageUrl?.url }
+        }
+        assertEquals(listOf(1, 1, 0), images.map { it.size })
+        assertTrue(images[0].single().startsWith("data:image/png;"))
+        assertTrue(images[1].single().startsWith("data:image/jpeg;"))
+        assertTrue(client.requests.last().messages.none { it.content.orEmpty().contains("base64") })
+    }
+
+    @Test
+    fun `disabled image input rejects the whole request instead of silently dropping attachment`() = runBlocking {
+        val client = QueueChatClient()
+        val result = runCatching {
+            orchestrator(client, ToolRegistry(emptyList())).run(
+                request().copy(inputImage = ModelImageAttachment("image/png", byteArrayOf(1))),
+            )
+        }
+        assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(client.requests.isEmpty())
     }
 
     @Test

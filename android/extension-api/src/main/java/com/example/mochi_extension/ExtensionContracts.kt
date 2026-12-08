@@ -25,6 +25,10 @@ object MochiExtensionProtocol {
     const val WEBDAV_PACKAGE = "com.example.mochi_pet.extension.webdav"
     const val WEBDAV_SERVICE = "com.example.mochi_webdav.WebdavExtensionService"
     const val WEBDAV_CONFIGURATION_ACTIVITY = "com.example.mochi_webdav.WebdavConfigurationActivity"
+    const val HOMEASSISTANT_EXTENSION_ID = "homeassistant"
+    const val HOMEASSISTANT_PACKAGE = "com.example.mochi_pet.extension.homeassistant"
+    const val HOMEASSISTANT_SERVICE = "com.example.mochi_ha.HaExtensionService"
+    const val HOMEASSISTANT_CONFIGURATION_ACTIVITY = "com.example.mochi_ha.HaConfigurationActivity"
 }
 
 object ExtensionConnectionStatus {

@@ -90,6 +90,7 @@ private val Application.speechDataStore by preferencesDataStore(
 )
 
 private val Application.contextDataStore by preferencesDataStore(name = "agent_context")
+private val Application.channelDataStore by preferencesDataStore(name = "message_channels")
 
 class MochiApplication : Application() {
     private val applicationScope =
@@ -109,6 +110,7 @@ class MochiApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        conversationRuntime.start()
         applicationScope.launch {
             try {
                 com.example.mochi_pet.platform.diagnostics.scheduleTelemetryMaintenance(this@MochiApplication)
@@ -163,6 +165,11 @@ class MochiApplication : Application() {
     private val database: MochiDatabase by lazy {
         MochiDatabase.create(this)
     }
+
+    val chatImages by lazy {
+        com.example.mochi_pet.platform.images.ChatImageStore(this, database.agentMemoryDao())
+    }
+    val cameraRuntime by lazy { com.example.mochi_pet.platform.images.CameraRuntime(this, chatImages) }
 
     val plannerStore: PlannerStore by lazy {
         PlannerRepository(
@@ -222,6 +229,30 @@ class MochiApplication : Application() {
         RoomAgentMemoryRepository(database.agentMemoryDao())
     }
 
+    val channelMessageHistory: com.example.mochi_pet.core.channels.ChannelMessageHistory by lazy {
+        com.example.mochi_pet.core.channels.RoomChannelMessageHistory(database.agentMemoryDao(), database.conversationTaskDao())
+    }
+
+    val channelConnections by lazy {
+        com.example.mochi_pet.core.channels.DataStoreChannelConnections(
+            channelDataStore,
+            AndroidKeystoreApiKeyCipher(keyAlias = "mochi_channel_credentials_v1"),
+        )
+    }
+
+    val conversationTasks by lazy {
+        com.example.mochi_pet.core.channels.RoomConversationTaskStore(
+            database,
+            AndroidKeystoreApiKeyCipher(keyAlias = "mochi_channel_receipts_v1"),
+        )
+    }
+
+    val conversationRuntime by lazy {
+        com.example.mochi_pet.platform.channels.ConversationRuntime(
+            this, applicationScope, channelConnections, conversationTasks,
+        )
+    }
+
     val agentScheduleStore: AgentScheduleStore by lazy {
         RoomAgentScheduleRepository(database.agentScheduleDao())
     }
@@ -279,6 +310,9 @@ class MochiApplication : Application() {
     val webdavClient: MochiExtensionClient by lazy {
         AndroidMochiExtensionClient(this, com.example.mochi_pet.core.extensions.TrustedExtension.WEBDAV)
     }
+    val homeAssistantClient: MochiExtensionClient by lazy {
+        AndroidMochiExtensionClient(this, com.example.mochi_pet.core.extensions.TrustedExtension.HOMEASSISTANT)
+    }
 
     val agentLinkClient: AndroidAgentLinkClient by lazy {
         AndroidAgentLinkClient(this, toolDataStore, agentLinkResults) { scheduleAgentLinkResultCollection(this) }
@@ -309,6 +343,7 @@ class MochiApplication : Application() {
             termuxClient = termuxClient,
             termuxRuntime = termuxRuntime,
             webdavClient = webdavClient,
+            homeAssistantClient = homeAssistantClient,
             journalEnabled = { memoryRecallStore.access().enabled },
             prepareModelSchemas = { englishToolSchemas.warm(it) },
         )

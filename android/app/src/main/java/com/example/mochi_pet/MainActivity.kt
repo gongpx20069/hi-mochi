@@ -5,12 +5,21 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.mochi_pet.feature.home.MochiHomeViewModel
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import androidx.appcompat.app.AppCompatActivity
@@ -18,6 +27,7 @@ import androidx.core.content.ContextCompat
 import com.example.mochi_pet.core.voice.VoiceInputTrigger
 import com.example.mochi_pet.core.agentlink.AgentLinkAuthorizationResult
 import com.example.mochi_pet.feature.home.MochiApp
+import com.example.mochi_pet.feature.home.MochiLocalization
 import com.example.mochi_pet.platform.execution.MochiForegroundService
 import com.example.mochi_pet.ui.theme.MochiTheme
 import kotlinx.coroutines.channels.Channel
@@ -66,29 +76,51 @@ class MainActivity : AppCompatActivity() {
         handleConversationIntent(intent)
         enableEdgeToEdge()
         setContent {
-            MochiTheme {
-                MochiApp(
-                    voiceRuntime = application.voiceRuntime,
-                    wakeRuntime = application.wakeRuntime,
-                    voiceTriggers = voiceTriggers.receiveAsFlow(),
-                    appVisibility = appVisibility.receiveAsFlow(),
-                    conversationRequests = conversationRequests.receiveAsFlow(),
-                    oauthCallbacks = oauthCallbacks.receiveAsFlow(),
-                    providerShareCallbacks =
-                        providerShareCallbacks.receiveAsFlow(),
-                    agentLinkResults = agentLinkResults.receiveAsFlow(),
-                    plannerDates = plannerDates.receiveAsFlow(),
-                    launchAgentLink = { request ->
-                        lifecycleScope.launch {
-                            try {
-                                agentLinkLauncher.launch(application.agentLinkClient.activityIntent(request))
-                            } catch (_: Exception) {
-                                agentLinkResults.trySend(AgentLinkAuthorizationResult(null, 0, false))
-                            }
-                        }
-                    },
+            val home: MochiHomeViewModel = viewModel(factory = remember(application) {
+                MochiHomeViewModel.factory(application, application.voiceRuntime, application.wakeRuntime)
+            })
+            val settings by home.agentSettingsState.collectAsStateWithLifecycle()
+            val darkTheme = settings.settings.appearance.isDark(isSystemInDarkTheme())
+            LaunchedEffect(darkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT) { darkTheme },
+                    navigationBarStyle = SystemBarStyle.auto(0xE6FFFFFF.toInt(), 0x801B1B1B.toInt()) { darkTheme },
                 )
             }
+            MochiTheme(darkTheme = darkTheme) {
+                MochiLocalization {
+                    MochiApp(
+                        viewModel = home,
+                        wakeRuntime = application.wakeRuntime,
+                        voiceTriggers = remember { voiceTriggers.receiveAsFlow() },
+                        appVisibility = remember { appVisibility.receiveAsFlow() },
+                        conversationRequests = remember { conversationRequests.receiveAsFlow() },
+                        oauthCallbacks = remember { oauthCallbacks.receiveAsFlow() },
+                        providerShareCallbacks =
+                            remember { providerShareCallbacks.receiveAsFlow() },
+                        agentLinkResults = remember { agentLinkResults.receiveAsFlow() },
+                        plannerDates = remember { plannerDates.receiveAsFlow() },
+                        launchAgentLink = { request ->
+                            lifecycleScope.launch {
+                                try {
+                                    agentLinkLauncher.launch(application.agentLinkClient.activityIntent(request))
+                                } catch (_: Exception) {
+                                    agentLinkResults.trySend(AgentLinkAuthorizationResult(null, 0, false))
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (Build.VERSION.SDK_INT < 33) {
+            // AppCompat's locale callback does not notify the Compose view hierarchy.
+            window.decorView.dispatchConfigurationChanged(resources.configuration)
         }
     }
 
@@ -145,6 +177,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        (application as MochiApplication).cameraRuntime.stopped()
         if (!isChangingConfigurations) appVisibility.trySend(false)
         unregisterReceiver(wakeTriggerReceiver)
         super.onStop()
@@ -152,10 +185,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        (application as MochiApplication).cameraRuntime.resumed()
         (application as MochiApplication).mediaPlatform.onActivityResumed(this)
     }
 
     override fun onPause() {
+        (application as MochiApplication).cameraRuntime.paused()
         (application as MochiApplication).wakeRuntime.setCaptureAllowed(false)
         (application as MochiApplication).mediaPlatform.onActivityPaused(this)
         super.onPause()

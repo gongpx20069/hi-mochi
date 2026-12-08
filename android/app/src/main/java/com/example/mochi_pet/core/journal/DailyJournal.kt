@@ -44,6 +44,11 @@ data class JournalRecord(
     val recurring: Boolean? = null,
     val status: String? = null,
     val part: String? = null,
+    val taskId: String? = null,
+    val sourceConnectionId: String? = null,
+    val sourceName: String? = null,
+    val sourcePlatform: String? = null,
+    val sourceProvenance: String? = null,
 )
 
 data class JournalEvidence(

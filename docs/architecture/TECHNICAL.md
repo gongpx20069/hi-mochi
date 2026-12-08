@@ -29,6 +29,49 @@ permission. Existing Browser/REST public-address policies are not relaxed.
 The optional WebDAV extension requests its own local-network permission only
 after its separate, default-off LAN setting is selected. It does not inherit
 the host's grant. HTTPS certificate and configured-root checks always apply.
+The optional Home Assistant MCP-client APK owns the same separate LAN grant.
+It additionally allows explicitly opted-in HTTP only on private addresses;
+ordinary HTTPS certificate checks remain mandatory. Its loopback OAuth/PKCE
+callback and encrypted refresh credentials stay in that extension, not the host.
+
+## Shared image input
+
+Gallery selection, phone CameraX capture and Mi Home event attachments share
+`ImageNormalizer`, then the existing typed `ModelImageAttachment` transport.
+Source adapters retain their own authorization and retention rules. Channel
+image reception/download and image replies are not implemented; adding them
+must reuse this processing path rather than duplicate image codecs.
+
+The normalizer accepts bounded JPEG/PNG/WebP input (20 MiB, 100 million source
+pixels), samples decoding to a 2048-pixel edge, applies EXIF orientation, and
+removes EXIF/location and text metadata. It preserves color profiles. Valid
+JPEG/PNG images at or below 1 MiB and the pixel limit keep compressed pixels
+without re-encoding. Above 1 MiB it optimizes encoding; this is a trigger, not
+a promise to fit below 1 MiB. PNG/alpha images keep lossless encoding rather
+than guessing whether content is text; photos use bounded JPEG quality.
+The final model payload is at most 2 MiB. Oversized results fail explicitly
+rather than repeatedly degrading text. Byte reduction is not a promise of
+lower vision-token charges. Decoding and private-file I/O run off Main.
+
+A user attachment enters only the first model completion of its request, not
+stored model history or each subsequent Tool round. The existing one-Tool-image
+slot remains separate; its next completion consumes that transient image once.
+The explicit, single-use Subagent image relay is unchanged. Transport/context
+recovery may retry a request; it cannot guarantee a Provider will not bill it.
+Image-input-disabled connections reject image sends rather than dropping the
+attachment. Model capability errors remain visible task failures.
+
+`CameraRuntime` owns one cancellable capture at a time. Manual input uses a
+visible CameraX preview and shutter. Automatic Tool capture uses ImageCapture
+without a preview, a capture-scoped LifecycleOwner, and a short, non-sticky
+`CameraCaptureService` with the camera foreground-service type, notification
+and exact-request Stop. It does not depend on Activity visibility and does not
+hold the camera between calls. Android controls background/locked camera and
+foreground-service admission; rejection, missing permissions/lens, timeouts
+and unavailable cameras are explicit failures, not retries or lens fallback.
+First-time permission must be granted through Android in the visible app.
+No boot receiver, screen wake, permission bypass or persistent camera service
+is added. Scheduled Agents and Subagents do not receive the camera Tool.
 
 ## Releases and Provider sharing
 
@@ -134,9 +177,12 @@ by [App architecture](APP_ARCHITECTURE.md#5-persistence), not the Agent schedule
 or conversation memory. Provider self-checks are explicit, identify partial
 speech verification honestly, and expose only bounded redacted error details.
 
-Every interaction has an immutable session ID. Starting a new interaction
-cancels the old coroutine scope. Late STT, model, tool, and TTS callbacks must
-not update state when their session ID is stale.
+Every voice interaction has an immutable session ID; starting a new voice
+interaction stops stale capture/playback callbacks. Production Agent submissions
+are application-owned queued tasks, not cancelled by another Send or a new voice
+session. Exact task Stop and Provider revocation still cancel their owning Jobs.
+Local/channel scheduling, safe pause boundaries and process-death handling follow
+[Channels](CHANNELS.md). Late STT/TTS callbacks must not update a newer voice session.
 
 Agent Browser is a Tool provider backed by one Android System WebView per
 serialized Agent turn. Foreground runs may use all five Browser Tools;

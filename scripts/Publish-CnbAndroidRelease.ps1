@@ -127,6 +127,11 @@ function Get-MirrorAssetPlan {
         "Mochi-WebDAV-Extension-$ReleaseTag.apk",
         "Mochi-$ReleaseTag-SHA256SUMS.txt"
     )
+    # Preserve historical releases while mirroring the new extension when it ships.
+    $haName = "Mochi-HomeAssistant-Extension-$ReleaseTag.apk"
+    if ($Release.assets.name -ccontains $haName) {
+        $names += $haName
+    }
     foreach ($name in $names) {
         $matches = @($Release.assets | Where-Object { $_.name -ceq $name })
         if ($matches.Count -ne 1) { throw "Missing or duplicate GitHub asset: $name" }

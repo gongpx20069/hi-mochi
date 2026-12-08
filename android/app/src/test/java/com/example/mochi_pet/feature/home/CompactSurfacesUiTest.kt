@@ -12,7 +12,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -22,12 +25,20 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -40,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import com.example.mochi_pet.core.voice.VoiceRuntimeState
+import com.example.mochi_pet.core.channels.ChannelConnection
+import com.example.mochi_pet.core.channels.ChannelKind
 import com.example.mochi_ui.MochiTheme
 import java.io.File
 import java.util.Locale
@@ -64,6 +77,7 @@ class CompactSurfacesUiTest {
     private val voice = mutableStateOf(VoiceRuntimeState(recognitionAvailable = true))
     private val ready = mutableStateOf(true)
     private val muted = mutableStateOf(false)
+    private val dark = mutableStateOf(true)
     private val sent = mutableListOf<String>()
     private var started = 0
     private var stopped = 0
@@ -72,6 +86,380 @@ class CompactSurfacesUiTest {
 
     @Before fun english() { Locale.setDefault(Locale.ENGLISH) }
     @After fun restore() { Locale.setDefault(locale) }
+
+    @Test fun `changing chat appearance preserves draft source status and expanded task details`() {
+        state.value = state.value.copy(queueEnabled = true, isSending = true,
+            messages = listOf(ConversationMessage("user", ConversationRole.USER, "Request",
+                java.time.Instant.EPOCH, taskId = "active")),
+            tasks = listOf(ConversationTaskChip("active", "Local", "RUNNING", "NONE", "Current tool", true)))
+        renderConversation()
+        compose.onNodeWithTag("conversation-input").performTextInput("Keep this draft")
+        compose.onNodeWithTag("message-task-active").performClick()
+        compose.runOnIdle { dark.value = false }
+        compose.onNodeWithTag("conversation-task-active").assertIsDisplayed()
+        compose.onNodeWithText("Keep this draft").assertIsDisplayed()
+        compose.onNodeWithText("Current tool").assertIsDisplayed()
+        captureFixture("conversation-composer", "conversation-light-appearance.png")
+        compose.runOnIdle { dark.value = true }
+        compose.onNodeWithTag("conversation-task-active").assertIsDisplayed()
+        assertEquals("Keep this draft", state.value.draft)
+    }
+
+    @Test fun `one channel starts at the top of a centered host and opens all message history`() {
+        val connection = ChannelConnection("wx", "WeChat 1", ChannelKind.WECHAT, "fixture-bot", "fixture-owner")
+        val opened = mutableListOf<String?>()
+        compose.setContent { MochiTheme { androidx.compose.material3.Surface {
+            Box(Modifier.fillMaxSize().padding(18.dp).testTag("channel-viewport"),
+                contentAlignment = androidx.compose.ui.Alignment.Center) {
+                ChannelsSurface(listOf(connection), emptyMap(), onAdd = {}, onEdit = {},
+                    onRemove = {}, onEnabled = { _, _ -> }, onHistory = opened::add)
+            }
+        } } }
+        val viewport = compose.onNodeWithTag("channel-viewport").getUnclippedBoundsInRoot()
+        val list = compose.onNodeWithTag("channels-screen").getUnclippedBoundsInRoot()
+        assertEquals(viewport.top, list.top)
+        assertEquals(viewport.height, list.height)
+        assertEquals(viewport.top, compose.onNodeWithTag("channel-header").getUnclippedBoundsInRoot().top)
+        val cardTitle = compose.onNodeWithText("WeChat 1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(cardTitle.top < viewport.top + viewport.height / 2)
+        captureFixture("channel-viewport", "channels-one-connection.png")
+        compose.onNodeWithTag("channel-activity").performClick()
+        assertEquals(listOf<String?>(null), opened)
+    }
+
+    @Test fun `channel records stay behind entry and survive removing every connection`() {
+        val connection = ChannelConnection("wx", "WeChat 1", ChannelKind.WECHAT, "fixture-bot", "fixture-owner")
+        val connections = mutableStateOf(listOf(connection))
+        val opened = mutableListOf<String?>()
+        compose.setContent { MochiTheme { androidx.compose.material3.Surface {
+            ChannelsSurface(connections.value, emptyMap(), onAdd = {}, onEdit = {},
+                onRemove = { connections.value = emptyList() }, onEnabled = { _, _ -> },
+                onHistory = opened::add)
+        } } }
+        compose.onNodeWithTag("conversation-task-failed").assertDoesNotExist()
+        compose.onNodeWithText("Remove").assertDoesNotExist()
+        compose.onNodeWithTag("channel-activity-wx").assertDoesNotExist()
+        compose.onNodeWithTag("channel-manage-wx").performClick()
+        compose.onNodeWithTag("channel-activity-wx").performClick()
+        assertEquals(listOf("wx"), opened)
+        compose.onNodeWithTag("channel-manage-wx").performClick()
+        compose.onNodeWithText("Remove").performClick()
+        compose.onNodeWithText("Connect your first channel").assertIsDisplayed()
+        compose.onNodeWithText("Removing connections does not delete conversation history.").performScrollTo().assertIsDisplayed()
+        captureFixture("channels-screen", "channels-empty.png")
+        compose.onNodeWithTag("channel-activity").performScrollTo().performClick()
+        assertEquals(listOf("wx", null), opened)
+    }
+
+    @Test fun `live task progress stops overriding terminal multipart delivery details`() {
+        val task = mutableStateOf(ConversationTaskChip("remote", "Channel", "RUNNING", "NONE", "Stored step"))
+        compose.setContent { MochiTheme {
+            ConversationTaskRow(task.value, {}, onRetry = {},
+                progress = com.example.mochi_pet.platform.channels.ConversationProgress("remote",
+                    com.example.mochi_pet.core.agent.AgentPipelineStage.TOOL, "Live detail"))
+        } }
+        compose.onNodeWithText("Live detail").assertIsDisplayed()
+        compose.runOnIdle {
+            task.value = task.value.copy(status = "COMPLETED", delivery = "UNKNOWN",
+                step = "Check original chat", deliveryPartsSent = 1, deliveryPartsTotal = 3)
+        }
+        compose.onNodeWithText("Live detail").assertDoesNotExist()
+        compose.onNodeWithText("Check original chat").assertIsDisplayed()
+        compose.onNodeWithText("Confirmed reply parts: 1/3").assertIsDisplayed()
+        compose.onNodeWithText("Retry reply").assertDoesNotExist()
+    }
+
+    @Test fun `channel setup defaults to WeChat and preserves a custom name across platforms`() {
+        val existing = listOf(ChannelConnection("wx", "WeChat 1", ChannelKind.WECHAT, "fixture-bot", "fixture-owner"))
+        compose.setContent { MochiTheme {
+            ChannelEditorForm(null, existing, false, null, null, false, {}, { _, _ -> }, {}, {}, {})
+        } }
+        compose.onNodeWithText("WeChat").assertIsSelected()
+        assertTrue(compose.onNodeWithText("WeChat").getUnclippedBoundsInRoot().left <
+            compose.onNodeWithText("Feishu").getUnclippedBoundsInRoot().left)
+        compose.onNodeWithTag("channel-name").assertDoesNotExist()
+        compose.onNodeWithText("WeChat 2").assertIsDisplayed()
+        captureFixture("channel-editor", "channels-add-platform.png")
+        compose.onNodeWithText("Feishu").performClick()
+        compose.onNodeWithText("Feishu 1").assertIsDisplayed()
+        compose.onNodeWithTag("channel-edit-name").performClick()
+        val name = compose.onNodeWithTag("channel-name")
+        name.performTextReplacement("My connection")
+        compose.onNodeWithText("DingTalk").performScrollTo().performClick()
+        assertEquals("My connection", name.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
+
+    @Test fun `channel setup keeps consent and QR action reachable at double Chinese font size`() {
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        var loginName: String? = null
+        compose.setContent { MochiTheme {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                ChannelEditorForm(null, emptyList(), false, null, null, false, {},
+                    { name, _ -> loginName = name }, {}, {}, {})
+            }
+        } }
+        compose.onNodeWithTag("channel-setup-next").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithContentDescription("共享历史").performScrollTo().performClick()
+        compose.onNodeWithTag("channel-setup-next").performScrollTo().assertIsEnabled()
+        captureFixture("channel-editor", "channels-add-large-text.png")
+        compose.onNodeWithTag("channel-setup-next").performClick()
+        assertEquals("微信 1", loginName)
+    }
+
+    @Test fun `platform credentials appear only after consent and do not cross platforms`() {
+        var saved: com.example.mochi_pet.core.channels.ChannelDraft? = null
+        compose.setContent { MochiTheme {
+            ChannelEditorForm(null, emptyList(), false, null, null, false,
+                { saved = it }, { _, _ -> error("Only WeChat requests QR login") }, {}, {}, {})
+        } }
+        compose.onNodeWithText("Feishu").performClick()
+        compose.onNodeWithTag("channel-app-id").assertDoesNotExist()
+        compose.onNodeWithTag("channel-setup-next").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Shared history").performScrollTo().performClick()
+        compose.onNodeWithTag("channel-setup-next").performScrollTo().performClick()
+        compose.onNodeWithTag("channel-save").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("channel-app-id").performScrollTo().performTextInput("fixture-app")
+        compose.onNodeWithTag("channel-secret").performScrollTo().performTextInput("fixture-credential")
+        compose.onNodeWithTag("channel-owner").performScrollTo().performTextInput("fixture-owner")
+        compose.onNodeWithTag("channel-save").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("channel-setup-back").performScrollTo().performClick()
+        compose.onNodeWithText("DingTalk").performScrollTo().performClick()
+        compose.onNodeWithTag("channel-setup-next").performScrollTo().performClick()
+        listOf("channel-app-id", "channel-secret", "channel-owner").forEach { tag ->
+            assertEquals("", compose.onNodeWithTag(tag).performScrollTo().fetchSemanticsNode()
+                .config[SemanticsProperties.EditableText].text)
+        }
+        compose.onNodeWithTag("channel-app-id").performScrollTo().performTextInput("fixture-dingtalk")
+        compose.onNodeWithTag("channel-secret").performScrollTo().performTextInput("fixture-credential")
+        compose.onNodeWithTag("channel-owner").performScrollTo().performTextInput("fixture-owner")
+        compose.onNodeWithTag("channel-save").performScrollTo().performClick()
+        assertEquals(ChannelKind.DINGTALK, saved?.kind)
+        assertEquals("DingTalk 1", saved?.name)
+        assertEquals("fixture-dingtalk", saved?.appId)
+    }
+
+    @Test fun `QR step keeps errors visible and back cancels login without saving`() {
+        var logins = 0
+        var cancellations = 0
+        var dismissals = 0
+        val feedback = mutableStateOf<String?>(null)
+        compose.setContent { MochiTheme {
+            ChannelEditorForm(null, emptyList(), false, feedback.value, null, false,
+                { error("QR login persists through the ViewModel, not the credential form") },
+                { _, _ -> logins++ }, {}, { cancellations++ }, { dismissals++ })
+        } }
+        compose.onNodeWithContentDescription("Shared history").performScrollTo().performClick()
+        compose.onNodeWithTag("channel-setup-next").performScrollTo().performClick()
+        assertEquals(1, logins)
+        compose.onNodeWithTag("channel-setup-next").assertDoesNotExist()
+        compose.runOnIdle { feedback.value = "Login expired. Start again." }
+        compose.onNodeWithText("Login expired. Start again.").performScrollTo().assertIsDisplayed()
+        assertEquals(0, dismissals)
+        compose.onNodeWithTag("channel-setup-back").performScrollTo().performClick()
+        assertEquals(1, cancellations)
+        compose.onNodeWithTag("channel-generated-name").assertIsDisplayed()
+        compose.onNodeWithTag("channel-setup-next").performScrollTo().assertIsEnabled()
+    }
+
+    @Test fun `platform marks and management sheet preserve receiving and original account`() {
+        val connections = mutableStateOf(channelPlatforms.map { kind ->
+            ChannelConnection(kind.name, channelPlatformLabel(kind.name) + " 1", kind, "fixture-account", "fixture-owner")
+        })
+        var adds = 0
+        var history: String? = null
+        compose.setContent { MochiTheme { androidx.compose.material3.Surface {
+            ChannelsSurface(connections.value, emptyMap(), onAdd = { adds++ }, onEdit = {},
+                onRemove = {}, onEnabled = { id, enabled ->
+                    connections.value = connections.value.map { if (it.id == id) it.copy(enabled = enabled) else it }
+                }, onHistory = { history = it })
+        } } }
+        channelPlatforms.forEach { kind ->
+            compose.onNodeWithTag("channel-mark-${kind.name}", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        }
+        captureFixture("channels-screen", "channels-platform-marks.png")
+        compose.onNodeWithTag("channel-add").performScrollTo().performClick()
+        assertEquals(1, adds)
+        compose.onNodeWithTag("channel-manage-WECHAT").performScrollTo().performClick()
+        compose.onNodeWithText("Manage connection").assertIsDisplayed()
+        compose.onNodeWithText("fixture-account").assertIsDisplayed()
+        compose.onNode(hasTestTag("channel-receive-WECHAT") and hasAnyAncestor(hasTestTag("channel-management")))
+            .performScrollTo().performClick()
+        assertTrue(connections.value.first().enabled)
+        compose.onNodeWithText("fixture-account").assertIsDisplayed()
+        captureFixture("channel-activity-WECHAT", "channels-manage.png")
+        compose.onNodeWithTag("channel-activity-WECHAT").performScrollTo().performClick()
+        assertEquals("WECHAT", history)
+    }
+
+    @Test fun `editing a WeChat name saves without a new QR login`() {
+        val connection = ChannelConnection("wx", "Custom name", ChannelKind.WECHAT, "fixture-bot", "fixture-owner")
+        var saved: com.example.mochi_pet.core.channels.ChannelDraft? = null
+        compose.setContent { MochiTheme {
+            ChannelEditorForm(connection, listOf(connection), false, null, null, false,
+                { saved = it }, { _, _ -> error("Rename must not log in") }, {}, {}, {})
+        } }
+        compose.onNodeWithTag("channel-name").performTextReplacement("New name")
+        compose.onNodeWithText("Save").performScrollTo().performClick()
+        assertEquals("New name", saved?.name)
+        assertEquals("wx", saved?.id)
+        assertEquals("", saved?.secret)
+        assertEquals("fixture-owner", saved?.ownerId)
+    }
+
+    @Test fun `task details open only from message status and retain exact stop without stacked notices`() {
+        val failed = ConversationTaskChip("failed", "WeChat 1", "FAILED", "NONE", "Task failed", connectionId = "wx")
+        val active = failed.copy(id = "active", status = "PAUSED")
+        state.value = state.value.copy(tasks = listOf(failed, active),
+            messages = listOf(
+                ConversationMessage("user", ConversationRole.USER, "A request", java.time.Instant.EPOCH, taskId = failed.id),
+                ConversationMessage("next", ConversationRole.USER, "Another request", java.time.Instant.EPOCH, taskId = active.id),
+            ))
+        val stopped = mutableListOf<String>()
+        renderConversation(onCancelTask = stopped::add)
+        compose.onNodeWithTag("conversation-task-failed").assertDoesNotExist()
+        compose.onNodeWithTag("conversation-task-active").assertDoesNotExist()
+        compose.onNodeWithTag("message-task-failed").performScrollTo().performClick()
+        compose.onNodeWithTag("conversation-task-failed").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("message-task-failed").performScrollTo().performClick()
+        compose.onNodeWithTag("conversation-task-failed").assertDoesNotExist()
+        compose.onNodeWithTag("message-task-active").performScrollTo().performClick()
+        compose.onNodeWithText("Stop").performScrollTo().performClick()
+        assertEquals(listOf("active"), stopped)
+        assertEquals(listOf(failed, active), state.value.tasks)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun `connection named Local is not translated into a source classification`() {
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        compose.setContent { MochiTheme {
+            ConversationTaskRow(ConversationTaskChip("remote", "Local", "QUEUED", "NONE", ""), {})
+        } }
+        compose.onNodeWithText("Local").assertIsDisplayed()
+        compose.onNodeWithText("本机").assertDoesNotExist()
+    }
+
+    @Test fun `queued mode keeps composer enabled while another task runs and shows source tag`() {
+        state.value = state.value.copy(
+            queueEnabled = true, isSending = true,
+            messages = listOf(ConversationMessage("channel-message", ConversationRole.USER, "External request",
+                java.time.Instant.EPOCH, sourceName = "Custom name", sourcePlatform = "FEISHU",
+                sourceConnectionId = "connection-a", taskId = "task-a")),
+        )
+        renderConversation()
+        compose.onNodeWithText("Feishu · Custom name").assertIsDisplayed()
+        compose.onNodeWithTag("conversation-input").assertIsEnabled().performTextInput("Local priority")
+        compose.onNodeWithContentDescription("Send").performClick()
+        assertEquals(listOf("Local priority"), sent)
+        assertEquals(0, cancelled)
+    }
+
+    @Test fun `local channel and scheduled source tags align with their own user and assistant bubbles`() {
+        renderConversation()
+        for ((connection, runId) in listOf(null to null, "channel" to null, null to "scheduled-run")) {
+            compose.runOnIdle {
+                state.value = state.value.copy(messages = listOf(
+                    ConversationMessage("user", ConversationRole.USER, "Request", java.time.Instant.EPOCH,
+                        taskId = if (runId == null) "task" else null, sourceConnectionId = connection,
+                        sourceName = "Bot", sourcePlatform = "WECHAT", sourceRunId = runId),
+                    ConversationMessage("assistant", ConversationRole.ASSISTANT, "Reply", java.time.Instant.EPOCH,
+                        taskId = if (runId == null) "task" else null, sourceConnectionId = connection,
+                        sourceName = "Bot", sourcePlatform = "WECHAT", sourceRunId = runId),
+                ))
+            }
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("Reply").fetchSemanticsNodes().isNotEmpty()
+            }
+            val userTag = compose.onNodeWithTag("message-source-user").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val userBody = compose.onNodeWithTag("message-body-user").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val replyTag = compose.onNodeWithTag("message-source-assistant").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val replyBody = compose.onNodeWithTag("message-body-assistant").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertEquals(userBody.right, userTag.right)
+            assertEquals(replyBody.left, replyTag.left)
+            assertTrue(userTag.bottom <= userBody.top)
+            assertTrue(replyTag.bottom <= replyBody.top)
+            compose.onAllNodesWithText(when {
+                connection != null -> "WeChat · Bot"
+                runId != null -> "Local · Scheduled task"
+                else -> "Local"
+            }).assertCountEquals(2)
+        }
+    }
+
+    @Test fun `message status stays compact and opens details at normal font size`() = assertCompactMessageStatus(1f)
+
+    @Test fun `message status stays compact and opens details at large font size`() = assertCompactMessageStatus(2f)
+
+    private fun assertCompactMessageStatus(fontScale: Float) {
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        renderConversation(fontScale = fontScale)
+        for (connection in listOf(null, "channel")) {
+            compose.runOnIdle {
+                state.value = state.value.copy(
+                    messages = listOf(ConversationMessage("user", ConversationRole.USER, "Request",
+                        java.time.Instant.EPOCH, taskId = "task", sourceConnectionId = connection,
+                        sourceName = "Bot", sourcePlatform = "FEISHU")),
+                    tasks = listOf(ConversationTaskChip("task", "Bot", "RUNNING", "NONE", "",
+                        sourceLocal = connection == null, connectionId = connection)),
+                )
+            }
+            val source = compose.onNodeWithText(if (connection == null) "本机" else "飞书 · Bot", useUnmergedTree = true)
+            val status = compose.onNodeWithText("执行中", useUnmergedTree = true)
+            source.assertIsDisplayed()
+            status.assertIsDisplayed()
+            val sourceLayouts = mutableListOf<TextLayoutResult>()
+            val statusLayouts = mutableListOf<TextLayoutResult>()
+            source.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(sourceLayouts) }
+            status.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(statusLayouts) }
+            val sourceLayout = sourceLayouts.single()
+            val statusLayout = statusLayouts.single()
+            assertEquals(sourceLayout.layoutInput.style.fontSize, statusLayout.layoutInput.style.fontSize)
+            assertEquals(source.fetchSemanticsNode().boundsInRoot.top + sourceLayout.firstBaseline,
+                status.fetchSemanticsNode().boundsInRoot.top + statusLayout.firstBaseline, 1f)
+            val sourceBounds = compose.onNodeWithTag("message-source-user").getUnclippedBoundsInRoot()
+            val statusBounds = compose.onNodeWithTag("message-task-task").getUnclippedBoundsInRoot()
+            assertEquals(sourceBounds.top, statusBounds.top)
+            assertEquals(sourceBounds.height, statusBounds.height)
+            assertTrue(sourceLayout.layoutInput.style.color != statusLayout.layoutInput.style.color)
+            compose.onNodeWithTag("message-task-task").performClick()
+            compose.onNodeWithTag("conversation-task-task").assertIsDisplayed()
+            compose.onNodeWithTag("message-task-task").performClick()
+            compose.onNodeWithTag("conversation-task-task").assertDoesNotExist()
+            val bodyTop = compose.onNodeWithTag("message-body-user").getUnclippedBoundsInRoot().top
+            compose.runOnIdle { state.value = state.value.copy(tasks = emptyList()) }
+            assertEquals(bodyTop, compose.onNodeWithTag("message-body-user").getUnclippedBoundsInRoot().top)
+        }
+    }
+
+    @Test fun `queued local request explains browser ownership without changing remote progress`() {
+        state.value = state.value.copy(
+            messages = listOf(ConversationMessage("user", ConversationRole.USER, "Request",
+                java.time.Instant.EPOCH, taskId = "local")),
+            tasks = listOf(ConversationTaskChip("local", "Local", "QUEUED", "NONE", "", sourceLocal = true)),
+            taskProgress = com.example.mochi_pet.platform.channels.ConversationProgress(
+                "remote", com.example.mochi_pet.core.agent.AgentPipelineStage.SUBAGENT, "Researching",
+                "Waiting for the browser operation before yielding."),
+        )
+        renderConversation()
+        compose.onNodeWithTag("message-task-local").performClick()
+        compose.onNodeWithText("Waiting for the browser operation before yielding.").assertIsDisplayed()
+    }
+
+    @Test fun `scheduled source tags are localized and legacy messages remain untagged`() {
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        state.value = state.value.copy(messages = listOf(
+            ConversationMessage("user", ConversationRole.USER, "Scheduled request", java.time.Instant.EPOCH,
+                sourceRunId = "scheduled-run"),
+            ConversationMessage("assistant", ConversationRole.ASSISTANT, "Scheduled reply", java.time.Instant.EPOCH,
+                sourceRunId = "scheduled-run"),
+        ))
+        renderConversation()
+        compose.onAllNodesWithText("本机 · 定时任务").assertCountEquals(2)
+        compose.runOnIdle {
+            state.value = state.value.copy(messages = state.value.messages.map { it.copy(sourceRunId = null) })
+        }
+        compose.onNodeWithTag("message-source-user").assertDoesNotExist()
+        compose.onNodeWithTag("message-source-assistant").assertDoesNotExist()
+    }
 
     @Test fun `assistant bubbles render Markdown while user text stays literal`() {
         state.value = state.value.copy(messages = listOf(
@@ -441,28 +829,93 @@ class CompactSurfacesUiTest {
         captureFixture("mochi-header", "navigation-header-large-text.png")
     }
 
-    @Test fun `icon navigation retains labels selected state and all four destinations`() {
+    @Test fun `icon navigation retains labels selected state and all five destinations`() {
         val surface = mutableStateOf<MochiSurface>(MochiSurface.Conversation)
         val destinations = mutableListOf<MochiNavigationIntent>()
         var opened = 0
         compose.setContent { MochiTheme {
-            NavigationBar(surface.value, { destinations += it }, { opened++ }, Modifier.testTag("bottom-navigation"))
+            Column(Modifier.padding(horizontal = 16.dp).testTag("navigation-host")) {
+                Box(Modifier.fillMaxWidth().height(24.dp).testTag("navigation-content"))
+                Spacer(Modifier.height(12.dp))
+                NavigationBar(surface.value, { destinations += it }, { opened++ }, Modifier.testTag("bottom-navigation"))
+            }
         } }
         compose.onNodeWithText("Mochi").assertIsSelected().performClick()
-        listOf("Mochi", "Planner", "Skills", "Tools").forEach {
+        var previousRight = 0.dp
+        listOf("Planner", "Channels", "Mochi", "Skills", "Tools").forEach {
             val tab = compose.onNodeWithText(it).assertIsDisplayed()
             val bounds = tab.getUnclippedBoundsInRoot()
             assertTrue(bounds.width >= 48.dp && bounds.height >= 48.dp)
-            assertTrue("Default navigation must remain compact", bounds.height <= 52.dp)
+            assertTrue("Default navigation must remain compact", bounds.height <= 64.dp)
+            assertTrue("Navigation must keep Mochi in the middle", bounds.left >= previousRight)
+            previousRight = bounds.right
             if (it != "Mochi") tab.performClick()
         }
-        assertEquals(1, opened)
-        assertEquals(listOf(MochiNavigationIntent.ShowToday, MochiNavigationIntent.ShowSkills, MochiNavigationIntent.ShowTools), destinations)
-        listOf(MochiSurface.Today to "Planner", MochiSurface.Skills to "Skills", MochiSurface.Tools to "Tools").forEach { (target, label) ->
+        compose.onNodeWithTag("mochi-navigation-mark", useUnmergedTree = true).assertIsDisplayed()
+        val circle = compose.onNodeWithTag("mochi-navigation-circle", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val background = compose.onNodeWithTag("navigation-bar-background").getUnclippedBoundsInRoot()
+        val navigation = compose.onNodeWithTag("bottom-navigation").getUnclippedBoundsInRoot()
+        assertEquals(44.dp, circle.width)
+        assertEquals(56.dp, background.height)
+        assertEquals(56.dp, navigation.height)
+        assertEquals(8.dp, background.top - circle.top)
+        assertEquals(8.dp, navigation.top - circle.top)
+        val content = compose.onNodeWithTag("navigation-content").getUnclippedBoundsInRoot()
+        assertEquals(12.dp, navigation.top - content.bottom)
+        assertTrue(circle.top >= content.bottom)
+        val centerLabel = compose.onNodeWithTag("navigation-label-Mochi", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(2.dp, centerLabel.top - circle.bottom)
+        listOf("Skills", "Tools", "Planner", "Channels").forEach { label ->
+            val icon = compose.onNodeWithTag("navigation-icon-$label", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val text = compose.onNodeWithTag("navigation-label-$label", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertEquals(4.dp, text.top - icon.bottom)
+            assertEquals(centerLabel.top, text.top)
+        }
+        assertEquals(36.dp, compose.onNodeWithTag("mochi-navigation-mark", useUnmergedTree = true).getUnclippedBoundsInRoot().width)
+        compose.onNodeWithTag("mochi-navigation-circle", useUnmergedTree = true).performTouchInput {
+            click(Offset(center.x, 1f))
+        }
+        assertEquals(2, opened)
+        val host = compose.onNodeWithTag("navigation-host").getUnclippedBoundsInRoot()
+        compose.onNodeWithTag("navigation-host").performTouchInput {
+            click(Offset(24.dp.toPx(), (navigation.top - host.top - 4.dp).toPx()))
+        }
+        assertEquals(listOf(MochiNavigationIntent.ShowToday, MochiNavigationIntent.ShowChannels,
+            MochiNavigationIntent.ShowSkills, MochiNavigationIntent.ShowTools), destinations)
+        listOf(MochiSurface.Today to "Planner", MochiSurface.Skills to "Skills", MochiSurface.Tools to "Tools",
+            MochiSurface.Channels to "Channels").forEach { (target, label) ->
             compose.runOnIdle { surface.value = target }
             compose.onNodeWithText(label).assertIsSelected()
         }
         captureFixture("bottom-navigation", "compact-bottom-navigation.png")
+    }
+
+    @Test fun `centered navigation wraps all labels at double font size on a compact screen`() {
+        compose.setContent { MochiTheme {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    Spacer(Modifier.height(32.dp))
+                    NavigationBar(MochiSurface.Conversation, {}, {}, Modifier.testTag("bottom-navigation"))
+                }
+            }
+        } }
+        val bar = compose.onNodeWithTag("bottom-navigation").getUnclippedBoundsInRoot()
+        captureFixture("bottom-navigation", "centered-navigation-large-text.png")
+        listOf("Planner", "Channels", "Mochi", "Skills", "Tools").forEach { label ->
+            val node = compose.onNodeWithText(label).assertIsDisplayed()
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue(bounds.width >= 48.dp && bounds.height >= 48.dp)
+            assertTrue(bounds.left >= bar.left && bounds.right <= bar.right)
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertTrue(!layout.multiParagraph.didExceedMaxLines)
+            for (line in 0 until layout.lineCount) {
+                assertTrue("$label line $line must not clip: right=${layout.getLineRight(line)}, " +
+                    "bottom=${layout.getLineBottom(line)}, size=${layout.size}", layout.getLineRight(line) <= layout.size.width &&
+                    layout.getLineBottom(line) <= layout.size.height)
+            }
+        }
     }
 
     @Test fun `long Skill action wraps below tabs at large font without hiding controls`() {
@@ -495,16 +948,55 @@ class CompactSurfacesUiTest {
         }
     }
 
-    private fun renderConversation(fontScale: Float = 1f) {
+    @Test fun `image-only sends retain draft until admission and history offers explicit reattachment`() {
+        val reused = mutableListOf<String>()
+        val image = com.example.mochi_pet.platform.images.ChatImage("image", 160, 100, 1200)
+        val actions = ConversationImageActions({}, {}, {
+            state.value = state.value.copy(draftImage = null)
+        }, reused::add, { _, _ -> Bitmap.createBitmap(160, 100, Bitmap.Config.ARGB_8888) })
+        state.value = ConversationUiState(queueEnabled = true, draftImage = image,
+            messages = listOf(ConversationMessage("old", ConversationRole.USER, "[Image]", java.time.Instant.EPOCH,
+                imageId = "old-image")))
+        renderConversation(imageActions = actions)
+        val attachedBounds = compose.onNodeWithTag("conversation-composer").getUnclippedBoundsInRoot()
+        val imageBounds = compose.onNodeWithTag("conversation-draft-image").getUnclippedBoundsInRoot()
+        val inputBounds = compose.onNodeWithTag("conversation-input").getUnclippedBoundsInRoot()
+        assertTrue(imageBounds.top >= attachedBounds.top && imageBounds.bottom <= inputBounds.top)
+        assertTrue(imageBounds.left >= attachedBounds.left && imageBounds.right <= attachedBounds.right)
+        captureFixture("conversation-composer", "conversation-image-composer.png")
+        compose.onNodeWithContentDescription("Send").assertIsEnabled().performClick()
+        assertEquals(listOf(""), sent)
+        assertEquals(image, state.value.draftImage)
+        compose.onNodeWithText("Remove image").performClick()
+        assertTrue(compose.onNodeWithTag("conversation-composer").getUnclippedBoundsInRoot().height < attachedBounds.height)
+        compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
+        compose.onNodeWithTag("image-old-image").performClick()
+        compose.onNodeWithText("Attach again").performClick()
+        assertEquals(listOf("old-image"), reused)
+        assertEquals(listOf(""), sent)
+    }
+
+    @Test fun `image processing disables send without discarding text`() {
+        state.value = ConversationUiState(draft = "Keep this", preparingImage = true)
+        renderConversation()
+        compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
+        compose.onNodeWithText("Keep this").assertIsDisplayed()
+        compose.onNodeWithText("Preparing image").assertIsDisplayed()
+    }
+
+    private fun renderConversation(fontScale: Float = 1f, onCancelTask: (String) -> Unit = {},
+        imageActions: ConversationImageActions? = null) {
         compose.setContent {
-            MochiTheme {
+            MochiTheme(darkTheme = dark.value) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                    Column {
+                    Column(Modifier.background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
                         MochiModeSwitch(false, {}, muted.value, true, { muted.value = it })
                         ConversationSurface(
                             state = state.value, providerReady = ready.value, voiceState = voice.value, onSend = sent::add,
                             onShowHistory = { state.value = state.value.copy(quickEntry = false) },
                             onCancel = { cancelled++ },
+                            onCancelTask = onCancelTask,
+                            imageActions = imageActions,
                             onDraftChange = { state.value = state.value.copy(draft = it) },
                             onStartDictation = { started++; state.value = state.value.copy(dictation = DictationPhase.RECORDING) },
                             onFinishDictation = { stopped++; state.value = state.value.copy(dictation = DictationPhase.TRANSCRIBING) },

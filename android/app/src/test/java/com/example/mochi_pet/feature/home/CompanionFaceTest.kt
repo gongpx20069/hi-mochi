@@ -5,22 +5,35 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.example.mochi_pet.core.wake.WakeCaptureStatus
 import com.example.mochi_pet.core.wake.WakeKeyword
 import com.example.mochi_pet.core.wake.WakeRuntimeState
@@ -46,8 +59,19 @@ class CompanionFaceTest {
     private val wake = mutableStateOf(WakeRuntimeState(WakeCaptureStatus.LISTENING, keyword = WakeKeyword.CHINESE))
     private val pipeline = mutableStateOf(ChatPipelineUiState())
     private val focused = mutableStateOf(false)
+    private val dark = mutableStateOf(true)
+    private val conversation = mutableStateOf(ConversationUiState())
+    private val stopped = mutableListOf<String>()
 
     @After fun restoreLocale() { Locale.setDefault(originalLocale) }
+
+    @Test fun `light appearance preserves companion geometry and every pipeline stage`() {
+        dark.value = false
+        render(Locale.CHINESE)
+        checkGeometry()
+        saveFixture("companion-light-appearance.png")
+        checkStablePosition()
+    }
 
     @Test fun `Chinese invitation overlaps crown not eyes and keeps only the fullscreen action`() {
         render(Locale.CHINESE)
@@ -83,6 +107,20 @@ class CompanionFaceTest {
         compose.onNodeWithText("Say \u201c老莫老莫\u201d").assertDoesNotExist()
     }
 
+    @Test fun `queued submission copy is localized and transitions to waiting without hiding the header`() {
+        render(Locale.CHINESE)
+        compose.runOnIdle { pipeline.value = ChatPipelineUiState(ChatPipelineStage.QUEUED, "Submitting request") }
+        compose.onNodeWithText("排队中").assertIsDisplayed()
+        compose.onNodeWithText("正在提交请求").assertIsDisplayed()
+        compose.onNodeWithTag("companion-bubble").assertDoesNotExist()
+        compose.runOnIdle { pipeline.value = ChatPipelineUiState(ChatPipelineStage.QUEUED) }
+        compose.onNodeWithText("排队中").assertIsDisplayed()
+        compose.onNodeWithText("等待开始或恢复执行。").assertIsDisplayed()
+        compose.onNodeWithTag("chat-pipeline-track").assertIsDisplayed()
+        compose.runOnIdle { pipeline.value = ChatPipelineUiState(ChatPipelineStage.SKILLING) }
+        compose.onNodeWithText("选择技能").assertIsDisplayed()
+    }
+
     @Test fun `wake bubble disappears on detection and all active stages retain original pipeline feedback`() {
         render(Locale.CHINESE)
         saveFixture("companion-stage-idle.png")
@@ -111,6 +149,167 @@ class CompanionFaceTest {
         compose.onNodeWithText("叫我 老莫老莫").assertIsDisplayed()
         compose.onNodeWithTag("chat-pipeline").assertDoesNotExist()
     }
+
+    @Test
+    fun `task overlays preserve mascot position during entry voice handoff and exit`() {
+        render()
+        for (fullscreen in listOf(false, true)) {
+            compose.runOnIdle { focused.value = fullscreen }
+            val initial = compose.onNodeWithTag("companion-character").fetchSemanticsNode().boundsInRoot.center
+            compose.mainClock.autoAdvance = false
+            for (stage in listOf(ChatPipelineStage.TOOL, ChatPipelineStage.LISTENING, ChatPipelineStage.SPEAKING, ChatPipelineStage.IDLE)) {
+                compose.runOnIdle {
+                    pipeline.value = ChatPipelineUiState(stage)
+                    conversation.value = if (stage == ChatPipelineStage.IDLE) ConversationUiState() else ConversationUiState(
+                        tasks = listOf(queueTask("running", "RUNNING"), queueTask("waiting", "QUEUED")),
+                    )
+                }
+                repeat(8) {
+                    compose.mainClock.advanceTimeBy(40)
+                    val center = compose.onNodeWithTag("companion-character").fetchSemanticsNode().boundsInRoot.center
+                    assertEquals("Queue animation moved Mochi vertically", initial.y, center.y, 1f)
+                    assertEquals("Queue animation moved Mochi horizontally", initial.x, center.x, 1f)
+                }
+                if (stage != ChatPipelineStage.IDLE) {
+                    compose.onNodeWithTag("companion-task-queue").assertIsDisplayed()
+                    compose.onNodeWithTag("companion-activity-dot", useUnmergedTree = true).assertIsDisplayed()
+                    compose.onNodeWithTag("chat-pipeline").assertIsDisplayed()
+                    val center = compose.onNodeWithTag("companion-character").fetchSemanticsNode().boundsInRoot.center
+                    assertEquals(initial.y, center.y, 1f)
+                    if (!fullscreen) {
+                        val button = compose.onNodeWithTag("companion-fullscreen").fetchSemanticsNode().boundsInRoot
+                        val queue = compose.onNodeWithTag("companion-task-queue").fetchSemanticsNode().boundsInRoot
+                        assertTrue("Queue must not cover fullscreen control", button.bottom <= queue.top)
+                    }
+                }
+            }
+            compose.mainClock.autoAdvance = true
+            compose.onNodeWithTag("companion-task-queue").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun `queue scrolls in one row with large text and stops only the confirmed selected task`() {
+        conversation.value = ConversationUiState(tasks = listOf(
+            queueTask("active", "RUNNING"), queueTask("local", "QUEUED"), queueTask("paused", "PAUSED"),
+            queueTask("failed", "FAILED"),
+        ))
+        pipeline.value = ChatPipelineUiState(ChatPipelineStage.TOOL)
+        render(fontScale = 2f)
+        compose.onNodeWithText("Tasks 3").assertDoesNotExist()
+        compose.onNodeWithTag("companion-task-failed").assertDoesNotExist()
+        compose.onAllNodesWithTag("companion-activity-dot", useUnmergedTree = true).assertCountEquals(1)
+        val pinned = compose.onNodeWithTag("companion-task-active").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag("companion-queue-items").performScrollToIndex(1)
+        compose.onNodeWithTag("companion-task-active").assertIsDisplayed()
+        assertEquals(pinned, compose.onNodeWithTag("companion-task-active").fetchSemanticsNode().boundsInRoot)
+        compose.onNodeWithTag("companion-task-paused").assertIsDisplayed().performClick()
+        compose.onNode(hasText("Paused request") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        compose.onNodeWithText("Stop").performClick()
+        assertTrue(stopped.isEmpty())
+        compose.onNodeWithText("Cancel").performClick()
+        assertTrue(stopped.isEmpty())
+        compose.onNodeWithText("Stop").performClick()
+        compose.onNodeWithText("Stop").performClick()
+        assertEquals(listOf("paused"), stopped)
+        compose.runOnIdle {
+            conversation.value = ConversationUiState(tasks = listOf(
+                queueTask("local", "RUNNING"), queueTask("paused", "PAUSED"),
+            ))
+        }
+        compose.onNodeWithTag("companion-task-local").assertIsDisplayed()
+        assertEquals(pinned.left, compose.onNodeWithTag("companion-task-local").fetchSemanticsNode().boundsInRoot.left, .1f)
+        compose.onAllNodesWithTag("companion-activity-dot", useUnmergedTree = true).assertCountEquals(1)
+        compose.runOnIdle {
+            conversation.value = ConversationUiState(tasks = listOf(queueTask("paused", "PAUSED")))
+        }
+        compose.onNodeWithTag("companion-queue-items").assertIsDisplayed()
+        compose.onAllNodesWithTag("companion-activity-dot", useUnmergedTree = true).assertCountEquals(0)
+        compose.runOnIdle {
+            conversation.value = ConversationUiState(tasks = listOf(queueTask("failed", "FAILED")))
+        }
+        compose.onNodeWithTag("companion-task-queue").assertDoesNotExist()
+        compose.onNodeWithTag("chat-pipeline").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun `waiting cards snap fully inside pager while current task and mascot stay fixed`() {
+        val current = queueTask("active", "RUNNING")
+        val first = queueTask("first", "QUEUED")
+        val second = queueTask("second", "QUEUED")
+        conversation.value = ConversationUiState(tasks = listOf(current, first, second))
+        pipeline.value = ChatPipelineUiState(ChatPipelineStage.TOOL)
+        render(fontScale = 2f)
+        val pinned = compose.onNodeWithTag("companion-task-active").getUnclippedBoundsInRoot()
+        val face = compose.onNodeWithTag("companion-character").fetchSemanticsNode().boundsInRoot.center
+        val queueBounds = compose.onNodeWithTag("companion-task-queue").getUnclippedBoundsInRoot()
+        val queueHeight = queueBounds.bottom - queueBounds.top
+        fun assertWholeCard(id: String) {
+            val viewport = compose.onNodeWithTag("companion-queue-items").getUnclippedBoundsInRoot()
+            val card = compose.onNodeWithTag("companion-task-$id").getUnclippedBoundsInRoot()
+            assertEquals(viewport.left.value, card.left.value, .5f)
+            assertEquals(viewport.right.value, card.right.value, .5f)
+            assertTrue("Waiting cards must not extend behind the pinned task", card.left > pinned.right)
+            assertEquals(pinned, compose.onNodeWithTag("companion-task-active").getUnclippedBoundsInRoot())
+            val queue = compose.onNodeWithTag("companion-task-queue").getUnclippedBoundsInRoot()
+            assertEquals(queueHeight, queue.bottom - queue.top)
+            assertEquals(face.y, compose.onNodeWithTag("companion-character").fetchSemanticsNode().boundsInRoot.center.y, 1f)
+        }
+        assertWholeCard("first")
+        compose.onNodeWithTag("companion-queue-pages").assertIsDisplayed()
+        compose.onNodeWithTag("companion-queue-items").performTouchInput { swipeLeft(durationMillis = 300) }
+        compose.waitForIdle()
+        assertWholeCard("second")
+        compose.runOnIdle { conversation.value = ConversationUiState(tasks = listOf(current, second)) }
+        assertWholeCard("second")
+        compose.onNodeWithTag("companion-queue-pages").assertDoesNotExist()
+        compose.runOnIdle { conversation.value = ConversationUiState(tasks = listOf(current)) }
+        compose.onNodeWithTag("companion-queue-items").assertDoesNotExist()
+        val queue = compose.onNodeWithTag("companion-task-queue").getUnclippedBoundsInRoot()
+        assertEquals(queueHeight, queue.bottom - queue.top)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun `automatic browser stays above task queue at normal and compact viewport heights`() {
+        val viewportHeight = mutableStateOf(520.dp)
+        conversation.value = ConversationUiState(tasks = listOf(
+            queueTask("browser", "RUNNING"), queueTask("local", "QUEUED"),
+        ))
+        Locale.setDefault(Locale.ENGLISH)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                MochiTheme {
+                    Box(Modifier.fillMaxWidth().height(viewportHeight.value).testTag("browser-frame")) {
+                        CompanionBrowserFrame(conversation.value, stopped::add) {
+                            Box(Modifier.fillMaxSize().testTag("browser-viewport"))
+                        }
+                    }
+                }
+            }
+        }
+        for (height in listOf(520.dp, 280.dp)) {
+            compose.runOnIdle { viewportHeight.value = height }
+            compose.onNodeWithTag("companion-task-browser").assertIsDisplayed()
+            compose.onNodeWithTag("companion-task-local").assertIsDisplayed()
+            val browser = compose.onNodeWithTag("browser-viewport").fetchSemanticsNode().boundsInRoot
+            val queue = compose.onNodeWithTag("companion-task-queue").fetchSemanticsNode().boundsInRoot
+            val frame = compose.onNodeWithTag("browser-frame").fetchSemanticsNode().boundsInRoot
+            assertTrue("Queue cannot cover web content or controls", browser.bottom <= queue.top)
+            assertTrue("Browser must retain usable height", browser.height > 100f)
+            assertTrue("Queue must fit its host", queue.bottom <= frame.bottom)
+        }
+        compose.runOnIdle { conversation.value = ConversationUiState() }
+        compose.onNodeWithTag("companion-task-queue").assertDoesNotExist()
+        compose.onNodeWithTag("browser-viewport").assertIsDisplayed()
+    }
+
+    private fun queueTask(id: String, status: String) = ConversationTaskChip(
+        id, if (id == "local") "Local" else "WeChat", status, "NONE", "",
+        sourceLocal = id == "local", requestPreview = if (id == "paused") "Paused request" else "Request $id",
+    )
 
     @Test
     fun `pipeline appearance and changing details keep mascot anchored in normal and fullscreen modes`() {
@@ -159,14 +358,16 @@ class CompanionFaceTest {
         Locale.setDefault(locale)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
-                MochiTheme {
-                    Box(Modifier.fillMaxSize().background(Color(0xFF1C1B1E))) {
+                MochiTheme(darkTheme = dark.value) {
+                    Box(Modifier.fillMaxSize().background(if (dark.value) Color(0xFF1C1B1E) else Color(0xFFF5EEE7))) {
                         if (focused.value) {
-                            CompanionFocusFrame(pipeline.value, { focused.value = false }) {
+                            CompanionFocusFrame(pipeline.value, { focused.value = false },
+                                taskQueue = { CompanionTaskQueue(conversation.value, stopped::add) }) {
                                 MochiFace(pipeline.value, wake.value, true, {})
                             }
                         } else {
-                            CompanionPipelineOverlay(pipeline.value) {
+                            CompanionPipelineOverlay(pipeline.value,
+                                taskQueue = { CompanionTaskQueue(conversation.value, stopped::add) }) {
                                 MochiFace(pipeline.value, wake.value, false, { focused.value = true })
                             }
                         }

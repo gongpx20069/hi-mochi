@@ -12,11 +12,16 @@ contains the product and engineering source of truth.
 | [`INTERACTION_DESIGN.md`](INTERACTION_DESIGN.md) | Screens, gestures, voice navigation, and accessibility |
 | [`BRAINSTORM.md`](BRAINSTORM.md) | Deferred product ideas; not shipped behavior or delivery commitments |
 
+The [Channels contract](architecture/CHANNELS.md) covers user-named
+Feishu/DingTalk/WeChat connections, shared Main Agent history, source-tagged Chat,
+local-first cooperative scheduling and explicit Android availability limits.
+
 ## Architecture
 
 | Document | Purpose |
 | --- | --- |
 | [`architecture/TECHNICAL.md`](architecture/TECHNICAL.md) | Runtime, providers, Skills, and platform design |
+| [`architecture/CHANNELS.md`](architecture/CHANNELS.md) | Messaging connections, shared queue/history, owner binding and reply delivery |
 | [`architecture/AGENT_CONTEXT_MANAGEMENT.md`](architecture/AGENT_CONTEXT_MANAGEMENT.md) | Automatic capacity discovery, token estimation, trajectory compaction and bounded overflow recovery |
 | [`architecture/APP_ARCHITECTURE.md`](architecture/APP_ARCHITECTURE.md) | Modules, state ownership, persistence, and dependencies |
 | [`architecture/TOOL_DESIGN.md`](architecture/TOOL_DESIGN.md) | Base Tools, progressive disclosure, local tool search, and API workflow |

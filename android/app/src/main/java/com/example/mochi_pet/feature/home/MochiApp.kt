@@ -1,5 +1,7 @@
 package com.example.mochi_pet.feature.home
 
+import com.example.mochi_ui.mochiColor
+
 import androidx.compose.ui.platform.testTag
 
 import androidx.compose.foundation.BorderStroke
@@ -38,6 +40,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -57,9 +60,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -121,6 +126,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -139,7 +145,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -192,7 +200,6 @@ import com.example.mochi_pet.core.agentlink.AgentLinkActivityRequest
 import com.example.mochi_pet.core.agentlink.AgentLinkAuthorizationResult
 import com.example.mochi_pet.core.agentlink.AgentLinkUiAction
 import com.example.mochi_pet.core.tools.ToolShareSelection
-import com.example.mochi_pet.core.voice.VoiceRuntime
 import com.example.mochi_pet.core.settings.connectionTitle
 import com.example.mochi_pet.core.voice.VoiceInputTrigger
 import com.example.mochi_pet.core.voice.VoiceRuntimeState
@@ -225,7 +232,7 @@ private data class AddTodoRequest(
 
 @Composable
 fun MochiApp(
-    voiceRuntime: VoiceRuntime,
+    viewModel: MochiHomeViewModel,
     wakeRuntime: WakeRuntime,
     voiceTriggers: Flow<VoiceInputTrigger>,
     oauthCallbacks: Flow<String>,
@@ -239,10 +246,7 @@ fun MochiApp(
     val context = LocalContext.current
     val application = context.applicationContext as MochiApplication
     val coroutineScope = rememberCoroutineScope()
-    val factory = remember(application, voiceRuntime, wakeRuntime) {
-        MochiHomeViewModel.factory(application, voiceRuntime, wakeRuntime)
-    }
-    val viewModel: MochiHomeViewModel = viewModel(factory = factory)
+    val conversationState by viewModel.conversationState.collectAsStateWithLifecycle()
     LaunchedEffect(conversationRequests) {
         conversationRequests.collect {
             viewModel.navigate(MochiNavigationIntent.ShowConversation)
@@ -475,8 +479,7 @@ private fun MochiAppContent(
             ?: kotlinx.coroutines.flow.flowOf(emptySet<LocalDate>())
     }.collectAsStateWithLifecycle(emptySet())
     val plannerState by viewModel.plannerState.collectAsStateWithLifecycle()
-    val conversationState by
-        viewModel.conversationState.collectAsStateWithLifecycle()
+    val conversationState by viewModel.conversationState.collectAsStateWithLifecycle()
     val providerSettingsState by
         viewModel.providerSettingsState.collectAsStateWithLifecycle()
     val requestedSettingsPart by viewModel.requestedSettingsPart.collectAsStateWithLifecycle()
@@ -514,6 +517,9 @@ private fun MochiAppContent(
     var standbyResetVersion by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
     val application = context.applicationContext as MochiApplication
+    CameraCaptureHost(application.cameraRuntime)
+    val cameraRequest by application.cameraRuntime.request.collectAsStateWithLifecycle()
+    val awaitingCameraPermission by rememberUpdatedState(cameraRequest?.let { it.automatic && it.awaitingPermission } == true)
     val coroutineScope = rememberCoroutineScope()
     val view = LocalView.current
     val activity = context as? Activity
@@ -521,8 +527,8 @@ private fun MochiAppContent(
     val homePresentation = surface.isHomePresentation()
     val taskCenterState by taskCenter.state.collectAsStateWithLifecycle()
     val companionVisible = providerReady && homePresentation && !taskCenterState.visible && assistanceRequest == null &&
-        !browserState.active && !showBrowserManager && availableUpdate == null &&
-        providerShareState.pendingImportLink == null
+        !browserBlocksCompanionCapture(browserState) && !showBrowserManager && availableUpdate == null &&
+        providerShareState.pendingImportLink == null && cameraRequest?.automatic != false
     val quickEntryAllowed by rememberUpdatedState(
         !taskCenterState.visible && assistanceRequest == null && !browserState.active &&
             !showBrowserManager && availableUpdate == null && providerShareState.pendingImportLink == null,
@@ -545,7 +551,7 @@ private fun MochiAppContent(
         }
         onPauseOrDispose {
             startJob.cancel()
-            viewModel.setCompanionVisible(false)
+            viewModel.setCompanionVisible(false, endVoiceSession = !awaitingCameraPermission)
             viewModel.cancelDictation()
         }
     }
@@ -822,7 +828,12 @@ private fun MochiAppContent(
             cameraSnapshot = cameraSnapshot,
             onNavigate = viewModel::navigate,
             onSendMessage = viewModel::sendConversation,
+            imageActions = remember(viewModel) {
+                ConversationImageActions(viewModel::attachImage, viewModel::takePhoto, viewModel::removeImage,
+                    viewModel::reuseImage, viewModel::previewImage)
+            },
             onCancelMessage = viewModel::cancelConversation,
+            onCancelQueuedTask = viewModel::cancelQueuedTask,
             onDraftChange = viewModel::updateConversationDraft,
             onShowHistory = viewModel::showConversationHistory,
             onStartDictation = onStartDictation,
@@ -843,6 +854,7 @@ private fun MochiAppContent(
             onSetRecentConversationTurns =
                 viewModel::setRecentConversationTurns,
             onSetFocusStandby = viewModel::setFocusStandby,
+            onSetAppearance = viewModel::setAppearance,
             onSavePersona = viewModel::savePersona,
             onSearchSkills = viewModel::searchSkills,
             onLoadPopularSkills = viewModel::loadPopularSkills,
@@ -880,6 +892,7 @@ private fun MochiAppContent(
             onSetMijiaToolEnabled = viewModel::setMijiaToolEnabled,
             onTermuxAction = viewModel::onTermuxAction,
             onWebdavAction = viewModel::onWebdavAction,
+            onHomeAssistantAction = viewModel::onHomeAssistantAction,
             onAddMcpServer = viewModel::addManualMcpServer,
             restActions = RestApiActions(viewModel::changeRestApi, viewModel::testRestApi),
             onRemoveMcpServer = viewModel::removeManualMcpServer,
@@ -902,7 +915,7 @@ private fun MochiAppContent(
     }
 
     Surface(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().imePadding(),
         color = MaterialTheme.colorScheme.background,
     ) {
         if (focusMode && homePresentation) {
@@ -922,8 +935,10 @@ private fun MochiAppContent(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                if (companionFaceVisible) Color(0xFF1C1B1E) else Color(0xFF17131D),
-                                if (companionFaceVisible) Color(0xFF1C1B1E) else MaterialTheme.colorScheme.background,
+                                if (companionFaceVisible) mochiColor(Color(0xFF1C1B1E), Color(0xFFF5EEE7))
+                                else mochiColor(Color(0xFF17131D), Color(0xFFFCF8F5)),
+                                if (companionFaceVisible) mochiColor(Color(0xFF1C1B1E), Color(0xFFF5EEE7))
+                                else MaterialTheme.colorScheme.background,
                             ),
                         ),
                     ),
@@ -935,6 +950,7 @@ private fun MochiAppContent(
                 } else if (companionFaceVisible) {
                     CompanionFocusFrame(
                         pipelineState = visiblePipelineState,
+                        taskQueue = { CompanionTaskQueue(conversationState, viewModel::cancelQueuedTask) },
                         onExit = {
                             focusStandby = false
                             viewModel.setFocusMode(false)
@@ -944,13 +960,15 @@ private fun MochiAppContent(
                     }
                 } else {
                     if (browserState.active && !browserState.manual && assistanceRequest?.browser != true) {
-                        BrowserSessionCard(
-                            state = browserState,
-                            hostProvider = viewModel::browserViewHost,
-                            onRelease = viewModel::releaseBrowserViewHost,
-                            onStop = viewModel::cancelConversation,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        CompanionBrowserFrame(conversationState, viewModel::cancelQueuedTask) {
+                            BrowserSessionCard(
+                                state = browserState,
+                                hostProvider = viewModel::browserViewHost,
+                                onRelease = viewModel::releaseBrowserViewHost,
+                                onStop = viewModel::cancelConversation,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     } else {
                         renderSurface(Modifier.fillMaxSize())
                     }
@@ -985,8 +1003,10 @@ private fun MochiAppContent(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                if (companionFaceVisible) Color(0xFF1C1B1E) else Color(0xFF17131D),
-                                if (companionFaceVisible) Color(0xFF1C1B1E) else MaterialTheme.colorScheme.background,
+                                if (companionFaceVisible) mochiColor(Color(0xFF1C1B1E), Color(0xFFF5EEE7))
+                                else mochiColor(Color(0xFF17131D), Color(0xFFFCF8F5)),
+                                if (companionFaceVisible) mochiColor(Color(0xFF1C1B1E), Color(0xFFF5EEE7))
+                                else MaterialTheme.colorScheme.background,
                             ),
                         ),
                     )
@@ -1028,15 +1048,20 @@ private fun MochiAppContent(
                     tonalElevation = if (companionFaceVisible) 0.dp else 6.dp,
                 ) {
                     if (homePresentation && browserState.active && !browserState.manual && assistanceRequest?.browser != true) {
-                        BrowserSessionCard(
-                            state = browserState,
-                            hostProvider = viewModel::browserViewHost,
-                            onRelease = viewModel::releaseBrowserViewHost,
-                            onStop = viewModel::cancelConversation,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        CompanionBrowserFrame(conversationState, viewModel::cancelQueuedTask) {
+                            BrowserSessionCard(
+                                state = browserState,
+                                hostProvider = viewModel::browserViewHost,
+                                onRelease = viewModel::releaseBrowserViewHost,
+                                onStop = viewModel::cancelConversation,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     } else if (companionFaceVisible) {
-                        CompanionPipelineOverlay(visiblePipelineState) {
+                        CompanionPipelineOverlay(
+                            visiblePipelineState,
+                            taskQueue = { CompanionTaskQueue(conversationState, viewModel::cancelQueuedTask) },
+                        ) {
                             renderSurface(Modifier.fillMaxSize())
                         }
                     } else {
@@ -1307,7 +1332,7 @@ private fun PipelineCard(state: ChatPipelineUiState) {
                     "${localizeUiText(state.stage.displayText())}. " +
                     localizeUiText(state.stage.supportingText())
             },
-        color = Color(0xFF211C28),
+        color = mochiColor(Color(0xFF211C28), MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(16.dp),
     ) {
         Column(
@@ -1322,7 +1347,7 @@ private fun PipelineCard(state: ChatPipelineUiState) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = state.stage.displayText(),
-                        color = Color(0xFFF8F2FA),
+                        color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -1332,14 +1357,14 @@ private fun PipelineCard(state: ChatPipelineUiState) {
                     if (detail == null) {
                         Text(
                             text = state.stage.supportingText(),
-                            color = Color(0xFFBDB3C2),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 2,
                         )
                     } else {
                         MaterialText(
-                            text = detail,
-                            color = Color(0xFFBDB3C2),
+                            text = if (state.stage == ChatPipelineStage.QUEUED) localizeUiText(detail) else detail,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 2,
                         )
@@ -1398,6 +1423,7 @@ private fun PipelineTrack(
     val stages = remember {
         listOf(
             ChatPipelineStage.LISTENING,
+            ChatPipelineStage.QUEUED,
             ChatPipelineStage.SKILLING,
             ChatPipelineStage.THINKING,
             ChatPipelineStage.SUBAGENT,
@@ -1424,7 +1450,7 @@ private fun PipelineTrack(
                         when {
                             selected -> accent
                             completed -> accent.copy(alpha = 0.38f)
-                            else -> Color.White.copy(alpha = 0.08f)
+                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
                         },
                     ),
             )
@@ -1436,6 +1462,7 @@ internal fun ChatPipelineStage.displayText(): String =
     when (this) {
         ChatPipelineStage.IDLE -> ""
         ChatPipelineStage.LISTENING -> "Listening"
+        ChatPipelineStage.QUEUED -> "Queued"
         ChatPipelineStage.SKILLING -> "Choosing skills"
         ChatPipelineStage.THINKING -> "Thinking"
         ChatPipelineStage.SUBAGENT -> "Delegating"
@@ -1449,6 +1476,7 @@ private fun ChatPipelineStage.supportingText(): String =
     when (this) {
         ChatPipelineStage.IDLE -> ""
         ChatPipelineStage.LISTENING -> "I'm here. Say what you need."
+        ChatPipelineStage.QUEUED -> "Waiting to start or resume."
         ChatPipelineStage.SKILLING -> "Finding the best way to help."
         ChatPipelineStage.THINKING -> "Making sense of your request."
         ChatPipelineStage.SUBAGENT ->
@@ -1462,17 +1490,19 @@ private fun ChatPipelineStage.supportingText(): String =
 private fun ChatPipelineStage.accessibilityText(): String =
     "${displayText()}. ${supportingText()}"
 
+@Composable
 private fun ChatPipelineStage.accentColor(): Color =
     when (this) {
-        ChatPipelineStage.LISTENING -> Color(0xFF62DFC3)
-        ChatPipelineStage.SKILLING -> Color(0xFFB399FF)
-        ChatPipelineStage.THINKING -> Color(0xFFFFBD70)
-        ChatPipelineStage.SUBAGENT -> Color(0xFF68C7FF)
-        ChatPipelineStage.TOOL -> Color(0xFF8FAEFF)
-        ChatPipelineStage.SUMMARY -> Color(0xFFFFA76C)
-        ChatPipelineStage.COMPACTING -> Color(0xFFB399FF)
-        ChatPipelineStage.SPEAKING -> Color(0xFFFF8FB4)
-        ChatPipelineStage.IDLE -> Color(0xFFFF8F70)
+        ChatPipelineStage.LISTENING -> mochiColor(Color(0xFF62DFC3), Color(0xFF147D68))
+        ChatPipelineStage.QUEUED -> mochiColor(Color(0xFFB8C2CE), Color(0xFF5C6470))
+        ChatPipelineStage.SKILLING -> mochiColor(Color(0xFFB399FF), Color(0xFF70518D))
+        ChatPipelineStage.THINKING -> mochiColor(Color(0xFFFFBD70), Color(0xFF8E551B))
+        ChatPipelineStage.SUBAGENT -> mochiColor(Color(0xFF68C7FF), Color(0xFF23658E))
+        ChatPipelineStage.TOOL -> mochiColor(Color(0xFF8FAEFF), Color(0xFF345FA7))
+        ChatPipelineStage.SUMMARY -> mochiColor(Color(0xFFFFA76C), Color(0xFF9E5025))
+        ChatPipelineStage.COMPACTING -> mochiColor(Color(0xFFB399FF), Color(0xFF70518D))
+        ChatPipelineStage.SPEAKING -> mochiColor(Color(0xFFFF8FB4), Color(0xFFA54269))
+        ChatPipelineStage.IDLE -> MaterialTheme.colorScheme.primary
     }
 
 private fun MochiSurface.displayName(): String =
@@ -1485,6 +1515,7 @@ private fun MochiSurface.displayName(): String =
         MochiSurface.Settings -> "Settings"
         MochiSurface.Skills -> "Skills"
         MochiSurface.Tools -> "Tools"
+        MochiSurface.Channels -> "Channels"
         MochiSurface.Today -> "Today"
         is MochiSurface.CalendarMonth ->
             month.format(uiDateFormatter("MMMM yyyy", "yyyy年M月"))
@@ -1566,6 +1597,7 @@ private fun SurfaceContent(
     onNavigate: (MochiNavigationIntent) -> Unit,
     onSendMessage: (String) -> Unit,
     onCancelMessage: () -> Unit,
+    onCancelQueuedTask: (String) -> Unit,
     onDraftChange: (String) -> Unit,
     onStartDictation: () -> Unit,
     onFinishDictation: () -> Unit,
@@ -1582,6 +1614,7 @@ private fun SurfaceContent(
     onReceiveProviderShareLink: (String) -> Unit,
     onSetRecentConversationTurns: (Int) -> Unit,
     onSetFocusStandby: (Boolean, Int) -> Unit,
+    onSetAppearance: (com.example.mochi_pet.core.settings.AppAppearance) -> Unit,
     onSavePersona: (String, String, String) -> Unit,
     onSearchSkills: (String) -> Unit,
     onLoadPopularSkills: () -> Unit,
@@ -1617,6 +1650,7 @@ private fun SurfaceContent(
     onSetMijiaToolEnabled: (String, Boolean) -> Unit,
     onTermuxAction: (TermuxUiAction) -> Unit,
     onWebdavAction: (WebdavUiAction) -> Unit,
+    onHomeAssistantAction: (HomeAssistantUiAction) -> Unit,
     onAddMcpServer: (ManualMcpServerInput) -> Unit,
     restActions: RestApiActions,
     onRemoveMcpServer: (String) -> Unit,
@@ -1633,6 +1667,7 @@ private fun SurfaceContent(
     onFocus: () -> Unit,
     focusMode: Boolean,
     modifier: Modifier = Modifier,
+    imageActions: ConversationImageActions? = null,
     onSetMediaAppPackages: (Set<String>) -> Unit = {},
 ) {
     var focusJournalSettings by rememberSaveable { mutableStateOf(false) }
@@ -1672,7 +1707,10 @@ private fun SurfaceContent(
                 providerReady = providerSettingsState.summary.isReady,
                 voiceState = voiceState,
                 onSend = onSendMessage,
+                imageActions = imageActions,
                 onCancel = onCancelMessage,
+                onCancelTask = onCancelQueuedTask,
+                onSource = { onNavigate(MochiNavigationIntent.ShowChannels) },
                 onDraftChange = onDraftChange,
                 onStartDictation = onStartDictation,
                 onFinishDictation = onFinishDictation,
@@ -1714,6 +1752,7 @@ private fun SurfaceContent(
                 onSetRecentConversationTurns =
                     onSetRecentConversationTurns,
                 onSetFocusStandby = onSetFocusStandby,
+                onSetAppearance = onSetAppearance,
                 onSavePersona = onSavePersona,
             )
             MochiSurface.Skills -> SkillsSurface(
@@ -1730,6 +1769,7 @@ private fun SurfaceContent(
                 onCheckUpdates = onCheckSkillUpdates,
                 onApplyUpdate = onApplySkillUpdate,
             )
+            MochiSurface.Channels -> ChannelsScreen()
             MochiSurface.Tools -> ToolsSurface(
                 onOpenJournalSettings = openJournalSettings,
                 state = toolsState,
@@ -1759,6 +1799,7 @@ private fun SurfaceContent(
                 onSetMijiaToolEnabled = onSetMijiaToolEnabled,
                 onTermuxAction = onTermuxAction,
                 onWebdavAction = onWebdavAction,
+                onHomeAssistantAction = onHomeAssistantAction,
                 onAddServer = onAddMcpServer,
                 restActions = restActions,
                 onRemoveServer = onRemoveMcpServer,
@@ -2062,7 +2103,7 @@ private fun InlineMochiCard(
     card: CardPresentation,
     onAction: (CardAction) -> Unit,
 ) {
-    val accent = card.type.accentColor()
+    val accent = card.type.accentColor(compact = true)
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = accent.copy(alpha = 0.10f),
@@ -2310,17 +2351,20 @@ private fun CardType.displayName(): String =
         CardType.PROGRESS -> "Progress"
     }
 
-private fun CardType.accentColor(): Color =
-    when (this) {
-        CardType.DAILY_BRIEFING -> Color(0xFFFFA56F)
-        CardType.AGENDA_TIMELINE -> Color(0xFF8FAEFF)
-        CardType.TODO_FOCUS -> Color(0xFF72D8C0)
-        CardType.CONTENT -> Color(0xFF8EA7FF)
-        CardType.RESEARCH_SUMMARY -> Color(0xFFB399FF)
-        CardType.COMPARISON -> Color(0xFFFF8FB4)
-        CardType.INSIGHT -> Color(0xFFFFBD70)
-        CardType.PROGRESS -> Color(0xFF73BFE6)
+@Composable
+private fun CardType.accentColor(compact: Boolean = false): Color {
+    val dark = !compact || com.example.mochi_ui.LocalMochiDarkTheme.current
+    return when (this) {
+        CardType.DAILY_BRIEFING -> if (dark) Color(0xFFFFA56F) else Color(0xFF9E5025)
+        CardType.AGENDA_TIMELINE -> if (dark) Color(0xFF8FAEFF) else Color(0xFF345FA7)
+        CardType.TODO_FOCUS -> if (dark) Color(0xFF72D8C0) else Color(0xFF236C57)
+        CardType.CONTENT -> if (dark) Color(0xFF8EA7FF) else Color(0xFF345FA7)
+        CardType.RESEARCH_SUMMARY -> if (dark) Color(0xFFB399FF) else Color(0xFF70518D)
+        CardType.COMPARISON -> if (dark) Color(0xFFFF8FB4) else Color(0xFFA54269)
+        CardType.INSIGHT -> if (dark) Color(0xFFFFBD70) else Color(0xFF8E551B)
+        CardType.PROGRESS -> if (dark) Color(0xFF73BFE6) else Color(0xFF23658E)
     }
+}
 
 @Composable
 private fun MochiDateTime(onRestoreFace: () -> Unit) {
@@ -3041,6 +3085,7 @@ internal fun SkillsSurface(
 }
 
 private val MOCHI_BUILT_IN_TOOL_NAMES = setOf(
+    "camera_capture",
     "recall_memory",
     "manage_mochi_calendar",
     "manage_mochi_schedule",
@@ -3166,6 +3211,7 @@ internal fun ToolsSurface(
     onSetMijiaToolEnabled: (String, Boolean) -> Unit,
     onTermuxAction: (TermuxUiAction) -> Unit,
     onWebdavAction: (WebdavUiAction) -> Unit,
+    onHomeAssistantAction: (HomeAssistantUiAction) -> Unit,
     onAddServer: (ManualMcpServerInput) -> Unit,
     restActions: RestApiActions,
     onRemoveServer: (String) -> Unit,
@@ -3235,7 +3281,7 @@ internal fun ToolsSurface(
                 item {
                     BuiltInToolGroupCard(
                         title = "Mochi Built-ins",
-                        subtitle = "Memory recall, schedules, weather, navigation, and sandbox",
+                        subtitle = "Memory recall, schedules, camera, weather, navigation, and sandbox",
                         tools = mochiTools,
                         expanded = mochiToolsExpanded,
                         disabled = state.isLoading,
@@ -3563,6 +3609,9 @@ internal fun ToolsSurface(
             }
             item {
                 WebdavProviderCard(state.catalog.webdav, state.isLoading || state.isDownloadingApk, onWebdavAction)
+            }
+            item {
+                HomeAssistantProviderCard(state.catalog.homeAssistant, state.isLoading || state.isDownloadingApk, onHomeAssistantAction)
             }
             item {
                 AgentLinkProviderCard(
@@ -4452,7 +4501,7 @@ private fun PlannerStatus(state: PlannerSurfaceState) {
             modifier = Modifier.fillMaxWidth().padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator(color = Color.White)
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
         }
         state.errorMessage != null -> Text(
             text = state.errorMessage,
@@ -4482,7 +4531,7 @@ private fun TodoRow(
             Column(modifier = Modifier.weight(1f)) {
                 MaterialText(
                     text = todo.content,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
@@ -4492,9 +4541,9 @@ private fun TodoRow(
                         }"
                     } ?: todo.priority.name.lowercase(),
                     color = if (carriedFrom != null) {
-                        Color(0xFFFFBD70)
+                        mochiColor(Color(0xFFFFBD70), Color(0xFF8E551B))
                     } else {
-                        Color.Gray
+                        MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     style = MaterialTheme.typography.labelMedium,
                 )
@@ -4581,7 +4630,14 @@ internal fun ConversationSurface(
     onOpenSpeechSettings: () -> Unit,
     onCardAction: (CardPresentation, CardAction) -> Unit,
     onRemoteTask: (com.example.mochi_pet.core.agentlink.FollowedAgentLinkTask) -> Unit,
+    onCancelTask: (String) -> Unit = {},
+    onSource: (String) -> Unit = {},
+    imageActions: ConversationImageActions? = null,
 ) {
+    var previewImage by rememberSaveable { mutableStateOf<String?>(null) }
+    if (imageActions != null) previewImage?.let { id ->
+        ImagePreviewDialog(id, imageActions) { previewImage = null }
+    }
     val input = state.draft
     val dictating = state.dictation != DictationPhase.IDLE
     val keyboard = LocalSoftwareKeyboardController.current
@@ -4592,15 +4648,18 @@ internal fun ConversationSurface(
             override val longPressTimeoutMillis = Long.MAX_VALUE
         }
     }
-    val canSend = providerReady && input.isNotBlank() && !state.isSending && !dictating
+    val canCompose = state.queueEnabled || !state.isSending
+    val canSend = providerReady && (input.isNotBlank() || state.draftImage != null) &&
+        canCompose && !dictating && !state.preparingImage && !state.submitting
     val send = {
         if (canSend) {
             onShowHistory()
-            onDraftChange("")
+            if (!state.queueEnabled) onDraftChange("")
             onSend(input)
         }
     }
     val listState = rememberLazyListState()
+    val tasksById = remember(state.tasks) { state.tasks.associateBy { it.id } }
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) {
             listState.animateScrollToItem(state.messages.lastIndex)
@@ -4643,6 +4702,19 @@ internal fun ConversationSurface(
                         ConversationBubble(
                             message = message,
                             onCardAction = onCardAction,
+                            onSource = onSource,
+                            imageActions = imageActions,
+                            onImage = { previewImage = it },
+                            task = tasksById[message.taskId]?.takeIf {
+                                message.role == ConversationRole.USER &&
+                                    (it.needsAttention || it.status in unfinishedConversationStatuses)
+                            }?.let { task ->
+                                val waiting = state.taskProgress?.localWaitReason
+                                if (task.sourceLocal && task.status == "QUEUED" && waiting != null) task.copy(step = waiting)
+                                else task
+                            },
+                            onCancelTask = onCancelTask,
+                            progress = state.taskProgress?.takeIf { it.taskId == message.taskId },
                         )
                     }
                     items(state.remoteTasks, key = { "remote:${it.key}" }) { task ->
@@ -4697,13 +4769,13 @@ internal fun ConversationSurface(
                         ) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
-                                color = Color(0xFF72D8C0),
+                                color = mochiColor(Color(0xFF72D8C0), Color(0xFF236C57)),
                                 strokeWidth = 2.dp,
                             )
                             Column {
                                 Text(
                                     text = "Listening",
-                                    color = Color(0xFF72D8C0),
+                                    color = mochiColor(Color(0xFF72D8C0), Color(0xFF236C57)),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -4716,30 +4788,28 @@ internal fun ConversationSurface(
                         }
                     }
                 }
-                Surface(
-                    modifier = Modifier.fillMaxWidth().testTag("conversation-composer"),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                    shape = RoundedCornerShape(28.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (dictating) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                    ),
+                ConversationComposerContainer(
+                    state = state,
+                    actions = imageActions,
+                    onPreview = { previewImage = it },
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (imageActions != null) ImageAttachmentButton(imageActions,
+                            enabled = providerReady && canCompose && !dictating && !state.preparingImage && !state.submitting)
                         Box(
                             Modifier.weight(1f).testTag("dictation-input")
                                 .holdToDictate(
-                                    enabled = !state.isSending,
+                                    enabled = canCompose,
                                     onStart = { keyboard?.hide(); onStartDictation() },
                                     onFinish = onFinishDictation,
                                     onCancel = onCancelDictation,
                                 )
                                 .semantics {
                                     customActions = when (state.dictation) {
-                                        DictationPhase.IDLE -> if (!state.isSending) {
+                                        DictationPhase.IDLE -> if (canCompose) {
                                             listOf(CustomAccessibilityAction(localizeUiText("Start dictation")) { onStartDictation(); true })
                                         } else emptyList()
                                         DictationPhase.RECORDING -> listOf(
@@ -4759,7 +4829,7 @@ internal fun ConversationSurface(
                                     value = input,
                                     onValueChange = onDraftChange,
                                     modifier = Modifier.fillMaxWidth().testTag("conversation-input"),
-                                    enabled = !state.isSending && !voiceState.isListening && !dictating,
+                                    enabled = canCompose && !voiceState.isListening && !dictating,
                                     singleLine = true,
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
                                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -4787,21 +4857,21 @@ internal fun ConversationSurface(
                             }
                         }
                         val sendLabel = localizeUiText(when {
-                            state.isSending -> "Cancel"
+                            state.isSending && !state.queueEnabled -> "Cancel"
                             dictating -> "Cancel dictation"
                             else -> "Send"
                         })
                         FilledIconButton(
                             onClick = when {
-                                state.isSending -> onCancel
+                                state.isSending && !state.queueEnabled -> onCancel
                                 dictating -> onCancelDictation
                                 else -> send
                             },
-                            enabled = state.isSending || dictating || canSend,
+                            enabled = (state.isSending && !state.queueEnabled) || dictating || canSend,
                             modifier = Modifier.size(48.dp).semantics { contentDescription = sendLabel },
                         ) {
                             ToolGlyphIcon(when {
-                                state.isSending -> ToolGlyph.STOP
+                                state.isSending && !state.queueEnabled -> ToolGlyph.STOP
                                 dictating -> ToolGlyph.CLOSE
                                 else -> ToolGlyph.SEND
                             }, Modifier.size(20.dp))
@@ -4856,7 +4926,14 @@ private fun ConversationEmptyState() {
 private fun ConversationBubble(
     message: ConversationMessage,
     onCardAction: (CardPresentation, CardAction) -> Unit,
+    onSource: (String) -> Unit = {},
+    task: ConversationTaskChip? = null,
+    onCancelTask: (String) -> Unit = {},
+    progress: com.example.mochi_pet.platform.channels.ConversationProgress? = null,
+    imageActions: ConversationImageActions? = null,
+    onImage: (String) -> Unit = {},
 ) {
+    var showTask by rememberSaveable(task?.id) { mutableStateOf(false) }
     val isUser = message.role == ConversationRole.USER
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -4914,9 +4991,66 @@ private fun ConversationBubble(
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
+            if (message.taskId != null || message.sourceConnectionId != null || message.sourceRunId != null) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        modifier = Modifier.weight(1f, fill = false).alignByBaseline().testTag("message-source-${message.id}").then(
+                            message.sourceConnectionId?.let { id -> Modifier.clickable { onSource(id) } } ?: Modifier,
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                    ) {
+                        Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            ToolGlyphIcon(
+                                if (message.sourceConnectionId == null && message.sourceRunId != null) ToolGlyph.CALENDAR
+                                else ToolGlyph.CHANNELS,
+                                Modifier.size(12.dp),
+                            )
+                            MaterialText(
+                                text = when {
+                                    message.sourceConnectionId != null ->
+                                        "${channelPlatformLabel(message.sourcePlatform.orEmpty())} · ${message.sourceName.orEmpty()}"
+                                    message.sourceRunId != null -> localizeUiText("Local · Scheduled task")
+                                    else -> localizeUiText("Local")
+                                },
+                                style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (task != null) {
+                        val accent = when {
+                            task.needsAttention -> MaterialTheme.colorScheme.error
+                            task.status == "RUNNING" -> MaterialTheme.colorScheme.secondary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Surface(
+                            modifier = Modifier.alignByBaseline().testTag("message-task-${task.id}")
+                                .clickable(role = Role.Button) { showTask = !showTask },
+                            shape = RoundedCornerShape(8.dp),
+                            color = accent.copy(alpha = 0.12f),
+                        ) {
+                            Text(if (task.delivery in setOf("UNKNOWN", "FAILED")) "Reply unconfirmed" else task.status,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = accent)
+                        }
+                    }
+                }
+            }
             val card = message.card
-            if (isUser || card == null) {
+            if (imageActions != null) message.imageId?.let { id ->
+                ChatImageView(id, imageActions, Modifier.size(180.dp).clickable { onImage(id) })
+            }
+            if ((isUser || card == null) && !(message.imageId != null && message.text == "[Image]")) {
                 Surface(
+                    modifier = Modifier.testTag("message-body-${message.id}"),
                     color = if (isUser) {
                         MaterialTheme.colorScheme.primary
                     } else {
@@ -4943,7 +5077,7 @@ private fun ConversationBubble(
                     }
                 }
 
-            } else {
+            } else if (card != null) {
                 InlineMochiCard(
                     card = card,
                     onAction = { action ->
@@ -4951,6 +5085,7 @@ private fun ConversationBubble(
                     },
                 )
             }
+            if (task != null && showTask) ConversationTaskRow(task, onCancelTask, progress = progress)
         }
     }
 }
@@ -5057,6 +5192,7 @@ internal fun ProviderSettingsSurface(
     onJournalSettingsFocused: () -> Unit = {},
     requestedPart: SettingsPart? = null,
     onPartFocused: () -> Unit = {},
+    onSetAppearance: (com.example.mochi_pet.core.settings.AppAppearance) -> Unit = {},
 ) {
     val settingsListState = rememberLazyListState()
     var expandedPart by rememberSaveable { mutableStateOf<SettingsPart?>(null) }
@@ -5101,8 +5237,8 @@ internal fun ProviderSettingsSurface(
     var showReceiveProviders by remember { mutableStateOf(false) }
     var receivedProviderLink by remember { mutableStateOf("") }
     val context = LocalContext.current
-    LocalConfiguration.current
-    val appLanguage = AppLanguage.current()
+    val configuration = LocalConfiguration.current
+    var appLanguage by remember(configuration) { mutableStateOf(AppLanguage.current()) }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -5114,43 +5250,9 @@ internal fun ProviderSettingsSurface(
         )
         val appLanguageSection: LazyListScope.() -> Unit = {
             item {
-                Text(
-                    text = "App language",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Chinese system languages use Chinese; " +
-                            "all other system languages use English.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AppLanguage.entries.forEach { language ->
-                            if (language == appLanguage) {
-                                Button(
-                                    onClick = { language.apply(context) },
-                                ) {
-                                    Text(language.displayName())
-                                }
-                            } else {
-                                OutlinedButton(
-                                    onClick = { language.apply(context) },
-                                ) {
-                                    Text(language.displayName())
-                                }
-                            }
-                        }
-                    }
+                AppLanguageSettings(appLanguage) {
+                    it.apply(context)
+                    appLanguage = it
                 }
             }
         }
@@ -5532,7 +5634,11 @@ internal fun ProviderSettingsSurface(
                     }
                     SettingsPart.SPEECH -> { speechSection(); wakeSection() }
                     SettingsPart.CONVERSATION -> { conversationSection(); personaSection() }
-                    SettingsPart.DISPLAY -> { appLanguageSection(); focusStandbySection() }
+                    SettingsPart.DISPLAY -> {
+                        item { AppearanceSettings(agentSettingsState, onSetAppearance) }
+                        appLanguageSection()
+                        focusStandbySection()
+                    }
                 }
             }
         }
@@ -5757,13 +5863,6 @@ private fun ShareConnectionOption(
     }
 }
 
-private fun AppLanguage.displayName(): String =
-    when (this) {
-        AppLanguage.SYSTEM -> "Follow system"
-        AppLanguage.CHINESE -> "Chinese"
-        AppLanguage.ENGLISH -> "English"
-    }
-
 private fun SpeechProvider.displayName(): String =
     when (this) {
         SpeechProvider.SYSTEM -> "Android SpeechRecognizer"
@@ -5774,6 +5873,9 @@ private fun SpeechProvider.displayName(): String =
 private const val FOCUS_STANDBY_BRIGHTNESS = 0.03f
 private val FOCUS_STANDBY_DELAY_OPTIONS_SECONDS =
     ALLOWED_FOCUS_STANDBY_DELAYS_SECONDS.sorted()
+
+internal fun browserBlocksCompanionCapture(state: com.example.mochi_pet.platform.browser.AgentBrowserUiState): Boolean =
+    state.active && (state.manual || state.userControl)
 
 private fun focusStandbyDelayLabel(delaySeconds: Int): String =
     if (delaySeconds < 60) {
@@ -5887,16 +5989,38 @@ internal fun NavigationBar(
     onOpenMochi: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f),
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-    ) {
+    Box(modifier.layout { measurable, constraints ->
+        val rise = 8.dp.roundToPx()
+        val bar = measurable.measure(constraints.offset(vertical = rise))
+        // Draw into the existing canvas gap without increasing the bar's layout height.
+        layout(bar.width, bar.height - rise) { bar.placeRelative(0, -rise) }
+    }) {
+        Box(
+            Modifier.matchParentSize().padding(top = 8.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f), RoundedCornerShape(20.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(20.dp))
+                .testTag("navigation-bar-background"),
+        )
         Row(
-            modifier = Modifier.padding(4.dp),
+            modifier = Modifier.padding(horizontal = 4.dp)
+                .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            MochiNavigationItem(
+                label = "Planner",
+                glyph = ToolGlyph.CALENDAR,
+                selected = surface == MochiSurface.Today || surface is MochiSurface.CalendarMonth ||
+                    surface is MochiSurface.CalendarDay || surface is MochiSurface.Todo,
+                onClick = { onNavigate(MochiNavigationIntent.ShowToday) },
+                modifier = Modifier.weight(1f),
+            )
+            MochiNavigationItem(
+                label = "Channels",
+                glyph = ToolGlyph.CHANNELS,
+                selected = surface == MochiSurface.Channels,
+                onClick = { onNavigate(MochiNavigationIntent.ShowChannels) },
+                modifier = Modifier.weight(1f),
+            )
             MochiNavigationItem(
                 label = "Mochi",
                 glyph = ToolGlyph.MOCHI,
@@ -5907,17 +6031,6 @@ internal fun NavigationBar(
                         surface == MochiSurface.Card ||
                         surface == MochiSurface.Conversation,
                 onClick = onOpenMochi,
-                modifier = Modifier.weight(1f),
-            )
-            MochiNavigationItem(
-                label = "Planner",
-                glyph = ToolGlyph.CALENDAR,
-                selected =
-                    surface == MochiSurface.Today ||
-                    surface is MochiSurface.CalendarMonth ||
-                        surface is MochiSurface.CalendarDay ||
-                        surface is MochiSurface.Todo,
-                onClick = { onNavigate(MochiNavigationIntent.ShowToday) },
                 modifier = Modifier.weight(1f),
             )
             MochiNavigationItem(
@@ -5948,30 +6061,39 @@ private fun MochiNavigationItem(
 ) {
     Box(
         modifier = modifier
+            .padding(top = if (glyph == ToolGlyph.MOCHI) 0.dp else 8.dp)
             .heightIn(min = 48.dp)
+            .fillMaxHeight()
             .clip(RoundedCornerShape(16.dp))
-            .background(
-                if (selected) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                } else {
-                    Color.Transparent
-                },
-            )
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+        contentAlignment = Alignment.BottomCenter,
     ) {
+        if (selected && glyph != ToolGlyph.MOCHI) {
+            Box(Modifier.matchParentSize().background(
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), RoundedCornerShape(16.dp),
+            ))
+        }
         Column(
+            modifier = Modifier.padding(bottom = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(if (glyph == ToolGlyph.MOCHI) 2.dp else 4.dp),
         ) {
-            ToolGlyphIcon(
+            if (glyph == ToolGlyph.MOCHI) Box(
+                Modifier.size(44.dp)
+                    .background(if (selected) Color(0xFFFFC7B3) else Color(0xFFF2B9A9), CircleShape)
+                    .border(2.dp, MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                    .testTag("mochi-navigation-circle"), contentAlignment = Alignment.Center,
+            ) {
+                MochiNavigationMark(Modifier.size(36.dp))
+            }
+            else ToolGlyphIcon(
                 glyph,
-                Modifier.size(18.dp),
+                Modifier.size(18.dp).testTag("navigation-icon-$label"),
                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 text = label,
+                modifier = Modifier.fillMaxWidth().testTag("navigation-label-$label"),
                 color = if (selected) {
                     MaterialTheme.colorScheme.primary
                 } else {
@@ -5979,7 +6101,8 @@ private fun MochiNavigationItem(
                 },
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
+                textAlign = TextAlign.Center,
+                letterSpacing = 0.sp,
             )
         }
     }

@@ -9,8 +9,9 @@ loaded DEX/JAR files.
 
 The extensions are **Mochi Mi Home Extension**, an optional unofficial
 connector for selected Mi Home devices, **Mochi Termux Extension**, an
-optional local shell connector, and **Mochi WebDAV Files Extension**, a scoped
-remote-file connector. The host accepts only explicit
+optional local shell connector, **Mochi WebDAV Files Extension**, a scoped
+remote-file connector, and **Mochi Home Assistant Extension**, a client for an
+existing HA MCP Server. The host accepts only explicit
 official package IDs signed by the same release certificate as Mochi. A future
 third-party extension ecosystem requires a separate trust and review design;
 it is not implied by this contract.
@@ -24,7 +25,8 @@ android/
 └── extensions/
     ├── mijia/
     ├── termux/
-    └── webdav/
+    ├── webdav/
+    └── homeassistant/
 ```
 
 | Module | Application ID / namespace | Responsibility |
@@ -34,6 +36,7 @@ android/
 | `:extensions:mijia` | `com.example.mochi_pet.extension.mijia` | QR login, Xiaomi cloud/MIoT, device Tools, images |
 | `:extensions:termux` | `com.example.mochi_pet.extension.termux` | Termux setup, background shell submission, task state and termination |
 | `:extensions:webdav` | `com.example.mochi_pet.extension.webdav` / `com.example.mochi_webdav` | HTTPS WebDAV, encrypted connection, scoped file operations, private binary staging and native file pickers |
+| `:extensions:homeassistant` | `com.example.mochi_pet.extension.homeassistant` / `com.example.mochi_ha` | HA MCP client, local OAuth/PKCE, encrypted multi-instance connections and explicitly selected remote tools |
 
 All Mochi applications use `minSdk 26`, the same release version, and the same
 signing key. Each extension is one universal APK, bundling its dependencies'
@@ -41,7 +44,7 @@ supported ABIs together rather than producing ABI splits. The host both defines 
 bind permission; defining the permission alone does not authorize the host to
 start the protected extension Service or configuration Activity.
 
-First-party model-facing Tool descriptors live in
+Static first-party model-facing Tool descriptors live in
 `agent_resource/tools/extensions/<id>/definitions.json`, not inline Kotlin.
 The shared API build copies these small descriptors into generated
 `extension_tools/` APK assets; `BundledExtensionTools` loads and caches typed,
@@ -50,12 +53,16 @@ literals. Executors, permissions, connection state and execution-context rules
 remain native Kotlin. WebDAV still injects its live connection revision after
 loading the static descriptor. Editing a resource cannot install or enable an
 extension or grant permission.
+Home Assistant is deliberately different: its remote MCP schemas are discovered,
+bounded, selected by the user and persisted inside the extension. It has no
+bundled inventory pretending to describe every HA installation. The host's
+existing model-schema preparation/disclosure path still applies.
 
 ## 3. Installation and discovery
 
 The Tools surface contains a stable Mi Home card even when the package is
 absent. **Install extension** resolves the corresponding universal Mi Home,
-Termux or WebDAV APK in Mochi's latest stable GitHub Release and opens that
+Termux, WebDAV or Home Assistant APK in Mochi's latest stable GitHub Release and opens that
 asset directly. It validates the exact package filename, repository/tag URL,
 uploaded state and nonzero size; it never substitutes another extension or the
 base app. Missing assets or lookup failures show retry feedback, not a Release
@@ -138,8 +145,62 @@ bounded typed envelopes as native Tools. Extensions cannot directly navigate,
 render UI, call the model, register Skills, invoke native Tools, or see other
 extension results.
 
-Mi Home and WebDAV Tools remain excluded from Scheduled Agents and Subagents. Termux
+Mi Home, WebDAV and Home Assistant Tools remain excluded from Scheduled Agents and Subagents. Termux
 is available to both only through the explicit background authorization below.
+
+### Home Assistant MCP client
+
+`:extensions:homeassistant` is an optional MCP **client**, never an embedded HA
+server, another Agent, or a parallel REST device-control implementation.
+It reuses the signature-protected Binder/configuration protocol and shared
+extension UI. `HaApplication` owns one encrypted, no-backup DataStore.
+Up to four independently user-named instances are supported. Credentials,
+refresh tokens and configured addresses remain inside this APK.
+
+Onboarding uses HA's `/auth/authorize` and `/auth/token` with S256 PKCE, a random
+state, and a temporary `127.0.0.1` listener. The loopback URL is also the client
+ID, accepted by HA's same-origin IndieAuth redirect validation; no published
+website or externally accessible callback is required. The listener is bounded
+to three minutes and closes on completion/cancellation. The exact client ID is
+retained with the encrypted refresh token. Long-lived HA access tokens are an
+alternative. Refresh happens before expiry, never by replaying a tool call.
+Removal deletes local credentials; remote revocation remains explicit in HA
+Profile > Security, as stated by both removal dialogs.
+
+Only configured `/api/mcp` or individual tool-set endpoints are contacted.
+Prefer Device control (`/api/mcp/assist`) where supported by the installed HA
+version; the main endpoint may include administrator tools. A main-endpoint
+read-only option does not apply to individual tool-set URLs. OAuth scopes and
+read-only tool annotations are not substitutes for server-side permissions.
+
+HTTPS uses normal certificate/hostname verification and allows a configured
+custom port. Private IPv4, carrier-grade NAT, loopback and IPv6 ULA access
+requires explicit LAN consent plus this APK's Android 17 LAN permission.
+Plain HTTP additionally requires separate consent and resolves only to private
+addresses. Unspecified, multicast and link-local targets are rejected.
+Literal IPs and every DNS lookup are checked; redirects, proxy inheritance
+and connection-failure retries are disabled. No general web/MCP policy is relaxed.
+
+The transport supports Streamable HTTP JSON and bounded SSE responses,
+initialization, session/protocol headers and paginated `tools/list`. It does
+not subscribe to events, execute server-initiated requests, fetch resource
+links or expose binary attachments. Remote errors, mismatched IDs, oversized
+responses and uncertain actions remain errors, not success-shaped fallbacks.
+Credential values are redacted from remote metadata/results before Binder.
+
+At most 128 tools/512 KiB of metadata can be discovered per connection.
+At most 32 tools/384 KiB of schemas and descriptions may be selected in total.
+Every tool is initially unselected. Stable `ha_` aliases include connection
+identity and a fingerprint of the remote name, description, schema and risk
+hint; changes cannot inherit approval. Before dispatch, the extension
+reinitializes/discovers and checks that the selected fingerprint is unchanged.
+The host strips the opaque connection revision from model schemas and injects
+it into the IPC request. Both host enablement revisions and extension
+connection revisions reject stale calls/results; host disablement and
+extension connection changes cancel in-flight work. Cancellation cannot undo
+already dispatched device actions; query state before any explicit retry.
+The extension remains foreground-Main-Agent-only, including source-tagged
+Channel turns in that Main Agent, not Scheduled Agents or Subagents.
 
 ### Mi Home control and verification
 
@@ -395,8 +456,8 @@ The extension decrypts into its private cache and returns:
 
 On demand, the host opens a read-only `ParcelFileDescriptor`, enforces a 5 MiB
 encoded limit and bounded decoded dimensions, decodes one JPEG/PNG locally,
-normalizes it to JPEG with at most a 2048-pixel edge, 4,194,304 pixels, and
-2 MiB, closes the descriptor, and causes the extension cache entry to be
+uses the [shared image normalizer](TECHNICAL.md#shared-image-input) with at most
+a 2048-pixel edge, 4,194,304 pixels, and 2 MiB, closes the descriptor, and causes the extension cache entry to be
 deleted.
 Expiry, disconnect, cancellation, package removal, and process death also
 delete pending images.
@@ -469,13 +530,15 @@ The standard Android release builds and signs:
 - one universal Mi Home extension APK, not split by native ABI;
 - one universal Termux extension APK, not split by native ABI;
 - one universal WebDAV extension APK, not split by native ABI;
+- one universal Home Assistant MCP client APK;
 - one shared SHA-256 manifest and release metadata file.
 
 The publisher verifies application ID, embedded version, signature, absence of
 a launcher entry, protocol version metadata, and hashes. The extension APK is
 named `Mochi-Mijia-Extension-v<version>.apk`,
-`Mochi-Termux-Extension-v<version>.apk`, and
-`Mochi-WebDAV-Extension-v<version>.apk`, respectively. Eight APKs plus the
+`Mochi-Termux-Extension-v<version>.apk`,
+`Mochi-WebDAV-Extension-v<version>.apk`, and
+`Mochi-HomeAssistant-Extension-v<version>.apk`, respectively. Nine APKs plus the
 checksum manifest are uploaded; `release.json` remains local/workflow metadata.
 
 The protocol uses an integer major version plus additive capability flags.

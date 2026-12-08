@@ -48,6 +48,18 @@ foreach ($bad in @('', 'https://cnb.cool/example/mochi', 'example/../mochi', 'ex
 $plan = @(Get-MirrorAssetPlan $source $tag)
 Assert-Equal $plan.Count 9
 Assert-Equal $plan[0].name "Mochi-$tag-arm64-v8a.apk"
+$haName = "Mochi-HomeAssistant-Extension-$tag.apk"
+$source.assets += @{
+    name = $haName
+    state = 'uploaded'
+    size = 4
+    digest = 'sha256:' + ('b' * 64)
+    browser_download_url = "https://github.com/gongpx20069/hi-mochi/releases/download/$tag/$haName"
+}
+Assert-Equal @(Get-MirrorAssetPlan $source $tag).Count 10
+$source.assets[-1].browser_download_url = 'https://example.invalid/ha.apk'
+Assert-Fails { Get-MirrorAssetPlan $source $tag } 'Invalid GitHub release asset'
+$source.assets = @($source.assets | Where-Object { $_.name -cne $haName })
 $source.assets[0].browser_download_url = 'https://example.invalid/application.apk'
 Assert-Fails { Get-MirrorAssetPlan $source $tag } 'Invalid GitHub release asset'
 $source.assets[0].browser_download_url = "https://github.com/gongpx20069/hi-mochi/releases/download/$tag/$($names[0])"

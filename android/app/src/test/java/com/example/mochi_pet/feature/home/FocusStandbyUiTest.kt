@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Canvas
@@ -43,6 +45,14 @@ import org.robolectric.annotation.GraphicsMode
 class FocusStandbyUiTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun `changing app appearance leaves standby monochrome and sparse`() {
+        val dark = mutableStateOf(true)
+        render("13:18", "12月8日\n星期二", dark = dark)
+        checkFixture("standby-dark-theme.png")
+        compose.runOnIdle { dark.value = false }
+        checkFixture("standby-light-theme.png")
+    }
+
     @Test fun `portrait keeps time date and cute monochrome mascot with sparse pixels`() {
         render("23:48", "9月27日\n星期日")
         checkFixture("standby-portrait.png")
@@ -74,10 +84,10 @@ class FocusStandbyUiTest {
         checkFixture("standby-tablet.png")
     }
 
-    private fun render(time: String, date: String, fontScale: Float = 1f) {
+    private fun render(time: String, date: String, fontScale: Float = 1f, dark: State<Boolean> = mutableStateOf(true)) {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
-                MochiTheme {
+                MochiTheme(darkTheme = dark.value) {
                     Box(Modifier.fillMaxSize().background(Color.Black)) { StandbyClock(time, date) }
                 }
             }

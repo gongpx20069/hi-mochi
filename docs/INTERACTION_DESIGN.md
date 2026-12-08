@@ -19,17 +19,29 @@ cancel Agent work. A result notification does not retain execution protection.
 | Settings | BYOK, voice, permissions, backup, and tools |
 | Skills | Bottom-navigation destination for built-ins and skills.sh |
 | Tools | Provider connections and individual Tool controls |
+| Channels | User-named messaging connections and their task/delivery status |
 
-Bottom navigation is **Mochi / Planner / Skills / Tools**. The Mochi header
+Bottom navigation is **Planner / Channels / Mochi / Skills / Tools**. The Mochi header
 uses a **Browse** shortcut in both Chat and Companion, opening the existing
 secure website/search dialog without changing modes or clearing the draft.
 It is absent in Companion full screen and on other destinations; Tools retains
 its Websites and logins entry. Closing the dialog returns to its originating
 surface and still ends manual browsing. Chat instructions do not gain a new
 browser-opening action.
-Bottom destinations pair short labels with consistent outline icons: Mochi face,
-calendar, puzzle and toolbox. Their 18 dp glyphs, small labels and restrained
-selection weight keep the bar compact; minimum 48 dp touch targets remain.
+Bottom destinations retain short labels. The center Mochi tab uses the HTML
+prototype's softly tinted, outlined earless face with oval eyes at 36 dp,
+on a 44 dp peach circle. It rises 8 dp outside the navigation layout into the
+existing 12 dp canvas gap above it, without pushing content upward or covering
+the composer. The entire raised circle remains clickable; the blank area above
+the other tabs is not a navigation target. The other four retain 18 dp outline glyphs.
+Icons and labels are bottom-aligned without a shared oversized icon area:
+ordinary glyphs sit 4 dp above their labels, and the center circle sits 2 dp
+above its label. At normal text size both the measured bar and its background
+are 56 dp tall; the raised center does not add layout height. There is no notch or floating action
+button. The bar grows for wrapped labels at larger font sizes;
+minimum 48 dp touch targets remain. Tapping Mochi restores the last Chat or
+Companion mode without starting speech, submitting text, or cancelling work.
+Selection is not an execution-status indicator.
 Browse, Tasks and Settings share the same 18 dp outline-icon-over-label treatment.
 Settings uses a checkmark and Done while that page is open. Header actions retain
 their labels at larger font sizes, moving below the brand when necessary.
@@ -42,6 +54,152 @@ Companion opens its usual home view. First installation defaults to Companion.
 
 Mochi remains visible as a compact companion where space permits, but planner
 content takes priority when the selected surface requires reading or editing.
+
+### Channels
+
+Channels lists independently enabled WeChat, Feishu and DingTalk connections.
+The connection list and Channel Messages fill the available content area and start at
+the top, like Skills and Tools; short lists must not float in the middle.
+WeChat connections are listed first; the Add sheet also defaults to WeChat.
+Platform marks use distinct offline line art and tinted rounded-square backgrounds,
+shared by connection cards, the empty state and the three Add-sheet selection tiles.
+The header uses a history icon and an accented plus action; the list ends with a
+quiet dashed Add action. Each card keeps its platform identity above a divider,
+with transport status and receipt switch below; its ellipsis opens a management
+sheet rather than expanding extra controls into the list.
+Names default to the localized platform name plus the smallest unused positive
+number. Add shows the generated name first; Edit reveals its field.
+Switching platforms updates an untouched default, not a custom name; editing
+an existing connection preserves its name. No work/personal grouping is imposed.
+Add first collects platform, optional name and explicit shared-history/capability
+consent. Next opens either real WeChat QR authorization or the platform's credential
+and owner-binding form. Back from QR cancels login; switching platforms clears
+entered credentials. Successful persistence closes the editor, while failure stays
+in the affected step. Existing WeChat names can still be saved without reauthorizing.
+Secrets stay
+out of saved UI state. Receive can be paused independently; removal confirms
+unfinished-task cancellation and credential deletion while retaining history.
+Transport phase and actionable failure text are visible per connection. The
+receive switch stays visible; Manage reveals identity, Edit, per-connection Messages
+and Remove. The history icon opens all-channel Messages, including removed connections.
+The empty state explains what Channels are, example uses, shared capabilities,
+original-chat replies and retained history, with an Add channel action.
+
+All accepted requests and final replies appear in Chat. Channel messages carry
+a small platform/name tag that opens Channels. Tags sit above their own message
+bubble: user tags align to its trailing edge, and Mochi reply tags to its leading
+edge, including local replies. Scheduled requests and replies with persisted
+run provenance use the same tag placement with a calendar icon and
+**Local · Scheduled task** (**本机 · 定时任务**); these tags do not open Channels.
+Existing tagged scheduled history is included without rewriting messages.
+Legacy messages without source metadata remain unclassified.
+The Channels homepage contains
+connections only. Channel Messages filters saved requests by channel and optional
+inclusive start/end dates in the device's timezone. It shows 20 request previews
+per page, newest first, with source and timestamp; previous/next use stable cursors.
+Tapping a preview opens the full saved request and reply, not another status card.
+Removed connections remain selectable while their messages exist and are labeled
+as removed, so a new connection reusing the same name is distinguishable. The view uses
+shared conversation history, so expiring a delivery receipt does not remove messages.
+Execution and delivery metadata is collapsed inside the detail sheet. Active tasks
+retain a pinned exact-task Stop; Close stays visible above scrolling content.
+Reply retry is offered only for confirmed
+pre-send failure, never an uncertain send.
+Long replies are delivered in bounded parts; details show confirmed/total parts.
+Partial or uncertain delivery never offers whole-reply retry. The full answer
+remains in Mochi even when remote delivery cannot be confirmed.
+Chat never appends standalone task-status or failure cards below the conversation.
+The source tag on each request has an adjacent colored status badge with the
+same small-label typography, baseline, padding and natural height. Source tags
+are neutral; running is accented, queued/paused is muted and failures are red.
+Status changes do not increase collapsed message spacing. Tapping the badge expands
+details and exact-task Stop for unfinished requests. Failure details stay attached
+to the originating message while its receipt is in the Chat attention window
+(the latest 12 terminal receipts); Channel Messages retains the saved conversation.
+Collapsing details does not change receipts or retry work.
+Task failures do not also become sticky global runtime errors.
+The conversation header maps the active task's typed Agent stage and detail,
+including Tool, Subagent and Compaction, rather than treating every stage as Thinking.
+Local Listening/Speaking temporarily takes priority without discarding task progress.
+When local input/playback ends, the header immediately restores the current task's
+stage; it must not show Idle while another task is still executing.
+Submitting a request shows Queued with "Submitting request" until admission;
+accepted work waiting to start or resume shows Queued, not Choosing skills.
+There is no Idle gap between submission and execution, nor an artificial minimum
+queue-display duration. Active execution and local Listening/Speaking retain
+priority: sending another request does not replace the running task's stage,
+and each waiting request keeps its message-local queue status. The header hides
+only when no local voice activity, submission or unfinished task remains.
+Queue position and estimated wait time are not displayed.
+In foreground Companion, wake acknowledgement and Listening appear immediately,
+including during automatic channel/subagent browsing. Remote work yields at a
+safe point while local input is pending; silence or cancelled input releases it.
+Recognized input queues ahead of remote work without cancelling or replaying it.
+Companion retains the existing top pipeline banner and adds a bottom task banner:
+one row of source and request-preview chips. Both banners
+overlay the face viewport; their appearance, dismissal, text wrapping and queue
+updates never change Mochi's layout position. The face always keeps a fixed lower
+safe inset for the queue, including when empty, so the full-screen control remains
+reachable. Normal and full-screen Companion use the same overlay behavior.
+Only unfinished conversation requests appear: current execution first, local FIFO,
+paused remote work, then queued remote work. A child Agent is not a second chip.
+The running/pausing chip stays pinned at the left of the row and has a subtle
+breathing dot. The waiting area shows one full-width card at a time, with native
+horizontal paging that snaps to a whole card after release. It clips its contents
+inside its own viewport and keeps a fixed gap from the pinned task; waiting cards
+never slide underneath it. Long titles ellipsize and open their preview on tap.
+Multiple waiting requests show a small, at-most-five-dot page indicator; one
+waiting request has no dots. The indicator's space is always reserved, so changing
+page/count does not grow the queue or move Mochi. Waiting cards have no continuous
+animation.
+There is no task-count label, numbering or collapse control. When execution
+changes, the newly running request replaces the pinned chip. With no executing
+request, all unfinished requests use that pager and none has the execution marker.
+Listening and Speaking retain the top-banner priority without hiding the task row
+or changing its execution marker. Input reservation is not an admitted task.
+Automatic Agent browsing retains this queue in normal and full-screen Companion.
+The browser occupies the area above the bottom queue, not its overlay layer:
+the queue cannot hide browser controls or web content. Opening or closing that
+browser does not cancel requests or change task ordering. Manual browsing and
+explicit user-assistance browser handoffs retain their existing separate surfaces.
+Tapping a chip opens its request preview, live task status and exact-task Stop
+with confirmation; external actions already performed are not rolled back.
+Failed, interrupted, expired, cancelled and completed tasks disappear from this
+Companion row, without deleting their history or adding failure notices there.
+Failure details remain in their existing conversation/channel history surfaces.
+Task summaries include at most 160 characters of the saved request for the chip,
+independent of the current Chat history window; the saved full request is unchanged.
+Queue animation only changes overlay opacity/translation and the active dot's
+draw-layer alpha, respects the system animation duration scale, and does not
+recompose the face or re-project queue items on each animation frame.
+Remote tasks do not speak replies or navigate the local UI. The page explains
+that Mochi must remain online and Android can interrupt background connections.
+See [Channels](architecture/CHANNELS.md) for the scheduling and delivery contract.
+
+### Chat images and phone camera
+
+The composer's plus action offers the Android photo picker and front/rear
+manual capture. A single draft thumbnail shows processed dimensions/size and
+supports preview/removal. The input's rounded background and border expand
+upward to contain the thumbnail, details and removal control above the text
+row; the attachment is not a separate chat-panel card. Removing it restores
+the compact input height. Text is optional. Processing disables Send; queue
+admission failure preserves the draft. Successful admission clears only the
+submitted draft, not subsequent edits. Historical thumbnails open a preview
+with explicit **Attach again**, which prepares a new draft rather than sending.
+
+Automatic `camera_capture` does not place anything in the composer or ask for
+a shutter confirmation. Its **Phone Camera** switch lives inside the collapsed
+**Mochi Built-ins** group in Tools, not a standalone provider card, and defaults
+off. Automatic capture uses the existing task progress/Stop rather than a modal
+overlay, so it does not end Companion's continuous voice interaction. Android
+owns initial permission; its temporary authorization dialog also preserves the
+voice turn, while actually leaving the app still ends follow-up listening.
+Its short camera foreground service has a
+system notification and Stop action. Authorized channel requests can trigger the
+same Tool; history images retain that channel's source. Background/lock-screen
+attempts use normal Android admission and report actual rejection without
+waking the screen. Manual capture still requires its visible preview.
 
 ### App updates
 
@@ -56,11 +214,27 @@ handles downloading and Android owns installation confirmation; Mochi neither
 silently installs packages nor requests installation permission for this flow.
 
 Extension download actions also open the matching APK directly. Mi Home,
-Termux and WebDAV use Mochi's latest stable release; AgentLink uses its newest
+Termux, WebDAV and Home Assistant use Mochi's latest stable release; AgentLink uses its newest
 public release, including its existing pre-release channel, and identifies a
 pre-release in download feedback. Lookup progress and retryable failures are
 visible; missing assets do not silently open a release page. Leaving the surface
 cancels pending download navigation. AgentLink's setup-guide link remains a guide.
+
+### Home Assistant extension
+
+Tools contains an optional Home Assistant card; it is not a Channel or a sixth
+bottom destination. Install the separately signed APK, then add up to four
+user-named HA MCP connections. The protected shared setup shell accepts the
+exact MCP endpoint, separate local-network/unencrypted-HTTP consent, and either
+browser OAuth/PKCE or a long-lived access token. The browser returns to an
+ephemeral loopback listener on the phone; no cloud callback service is required.
+Discovery performs only MCP initialization and tool listing, never device actions.
+Select remote tools explicitly, save, then enable the provider in Mochi.
+Tools are unselected by default, including tools labelled read-only by the server.
+Connection cards describe saved configuration, not continuous online monitoring.
+Management permits tool reselection and confirmed connection removal; removal
+clears local credentials and explains how to revoke the session/token in HA.
+See [extension architecture](architecture/EXTENSIONS.md#home-assistant-mcp-client).
 
 ## 2. Voice navigation
 
@@ -115,7 +289,9 @@ cancellation, navigation or backgrounding. A new permission grant requires
 another hold. Accessibility actions expose start, finish and cancel.
 The muted empty hint is **点击输入，长按说话**; active hints are
 **松开转文字，移出取消** and **正在识别…**. Recording has a subtle accent outline.
-The single adjacent icon sends, cancels recognition, or cancels active Agent work.
+The adjacent icon sends or cancels recognition. In queued conversation mode,
+the composer remains available while a task runs; Stop is attached to the
+individual task card instead of replacing Send. Hold-to-dictate remains available.
 Icon actions retain localized accessibility labels and at least 48 dp touch
 targets. Keyboard Send uses the same explicit submission path.
 Restored history and Scheduled Agent
@@ -178,7 +354,7 @@ acknowledge results. If that second wake contains no command, listening continue
 without requiring a third wake. Background/locked wake restrictions are unchanged.
 
 An app-wide compact pipeline card appears above the active surface, including
-Companion Face, during Listening, Skilling, Thinking, Delegating, Tool,
+Companion Face, during Listening, Queued, Skilling, Thinking, Delegating, Tool,
 Summarizing, Context Compaction, and Speaking stages. Context compaction says
 "Organizing task context"; children show the equivalent localized specialist
 detail. Stop retains the same cancellation behavior. There is no token-limit
@@ -186,12 +362,13 @@ form or routine confirmation. It uses
 a breathing activity pulse, concise status copy, and a stage progress
 track so stage changes remain legible without relying on color alone.
 
-The Companion Face uses a quiet warm-dark canvas without an inset panel.
+The Companion Face uses a quiet warm-dark canvas, or warm ivory in Light
+appearance, without an inset panel.
 Mochi is a round, earless cream-colored character with tucked paws, glossy eyes,
 short whiskers, restrained highlights and blush, gentle breathing and animated
 expressions. A single comic speech bubble sits above/right, slightly overlapping
-the crown without covering the eyes. It uses a flat dark-gray fill, a thin muted
-outline and light text; no bubble gradient or shadow.
+the crown without covering the eyes. Its flat fill, thin muted outline and text
+follow the active palette; no bubble gradient or shadow.
 
 Expressions use larger eyes and mouths with stage-specific features: wide-eyed
 listening, a curious head tilt and raised paw for skill selection, an asymmetric
@@ -337,6 +514,9 @@ The overview summarizes active, attention-needed and finished records.
 Only scheduled Agent work, remote work and independent Shell tasks contribute
 cards and counters. Ordinary chat, immediate device commands and their foreground
 Subagents stay in the conversation, regardless of duration or success/failure.
+This also applies to local and channel conversation-queue receipts: they never
+enter dashboard cards or counters, including Needs attention. Their status and
+failure details remain in Chat and Channel Messages without deleting receipts.
 Tapping a metric filters the same list. One horizontally scrollable filter
 strip offers All, In progress, Needs attention, Schedules and Finished; task
 sources are badges, not four long repeated sections. Active work sorts first,
@@ -431,7 +611,7 @@ its update check remains a secondary action alongside the tabs, wrapping below
 when space or font scale requires it. Navigation, ordering
 and enablement behavior are unchanged. The shared top bar, pipeline status,
 conversation empty state and Settings header use restrained spacing and
-typography. Bottom navigation uses the four destinations above and selected-state
+typography. Bottom navigation uses the five destinations above and selected-state
 semantics, with a muted accent fill and at least 48 dp touch targets.
 Every main destination keeps the same compact Mochi wordmark in the global
 header. Chat/Companion selection sits below that header in a compact, thinly
@@ -473,6 +653,10 @@ a draft hides the placeholder.
 Sending also restores normal Chat. Switching from Companion or another in-app
 page opens normal Chat, not quick entry. A keyboard, a pause-only permission
 dialog, or configuration recreation does not count as an external return.
+The activity uses resize-mode soft input and the root consumes IME insets.
+Opening the keyboard shrinks the conversation viewport instead of panning the
+whole screen: Browse, Tasks and Settings retain their top positions, and the
+same composer remains above the keyboard without resetting its draft or focus.
 Returning during Agent work, listening, dictation, reply playback or a covering
 workflow keeps the normal view; finishing that work does not later recenter it.
 
@@ -650,6 +834,26 @@ connections do not receive the ready color. Speech has a separate **Recommended*
 badge; the built-in Android default is named explicitly and retains a neutral
 surface. Loading does not advertise a selection, and storage failure shows an
 error rather than a successful/default connection.
+
+**Display/language** places Appearance before App language and Fullscreen standby.
+Appearance is a vertical, whole-row radio group: Dark, Light, Follow system.
+Dark is the default for new and upgraded installations, with a small Default
+label and the note "Dark backgrounds can reduce display power use on OLED
+screens." Light uses warm ivory backgrounds, white cards and dark text with
+peach/lavender accents. Follow system reacts to Android night-mode changes.
+The selected row has a subtle tint and thin accent outline. Selection applies
+immediately and persists; rows are temporarily disabled during the write.
+A failed write restores the previous choice and shows an explicit error.
+Native conversation, companion, pipeline, settings, task panels, dialogs and
+system-bar icons use the resolved palette. Mascot artwork and photo/web content
+are not recolored. Pure-black fullscreen standby and its timer remain independent;
+returning from standby uses the latest resolved appearance. Theme changes do not
+recreate the host Activity, restart Agents or audio, or clear drafts.
+App language has a compact card with a system-language explanation and Follow
+system, Chinese and English buttons. Selection is filled; other buttons are
+outlined. Buttons stay in one horizontally scrollable row. Selecting the
+current language does nothing; changes persist and refresh text in place while
+preserving the Activity, screen state and drafts. Fullscreen standby uses a switch.
 
 **Conversation/persona** includes a rounded **Daily journal / 每日小记** card.
 The switch defaults off; enabling first explains use of saved records, the

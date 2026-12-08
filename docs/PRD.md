@@ -37,12 +37,32 @@ ordinary commands run in the background without switching away from Mochi.
 
 ## 3. Core experiences
 
+### Messaging channels
+
+Channels are message routes, not Skills or Tools/MCP. Feishu, DingTalk and
+personal WeChat support multiple independently configured connections with
+automatically generated, editable names. WeChat is offered first. The connection
+page explains Channels when empty; task/delivery records are behind Activity,
+not repeated in the default connection list. The initial scope is owner-bound private chats only.
+Local/channel requests use the same Main Agent, enabled capabilities and
+source-tagged history, but retain separate task trajectories and reply routes.
+Local requests queue ahead of channel work; a channel task can pause at a safe
+round boundary and resume in the same process after local work. Wake acknowledgement
+and speech recognition do not wait for the queue. Local voice input reserves
+priority until its request is queued or listening ends without a request.
+Automatic Agent browsing does not disable foreground Companion wake capture.
+New sends do not implicitly cancel accepted tasks. Process death is reported as interruption,
+not replayed execution. See [Channels](architecture/CHANNELS.md) for connection,
+consent, delivery and Android availability boundaries.
+
 ### 3.1 Mochi face
 
 - Full-screen animated Mochi face.
 - Listening, thinking, speaking, and emotional states.
 - Touch and gesture navigation remain available alongside voice navigation.
-- Bottom navigation has **Mochi / Planner / Skills / Tools**. Mochi contains
+- Bottom navigation has **Planner / Channels / Mochi / Skills / Tools**, with a
+  compact earless Mochi face on a warm circular background at the center. This is a navigation tab, not a voice
+  trigger or new-task action. Mochi contains
   **Chat / Companion** (Chinese: **对话 / 陪伴**), selected in the compact header.
   Both modes share conversation history and tasks. Returning to Mochi restores
   the last selected mode, including after the app process is killed.
@@ -55,6 +75,18 @@ ordinary commands run in the background without switching away from Mochi.
   font size, and hollow, thick-outlined bubble-style 24-hour local time. It restores the prior Home presentation on
   touch or voice activity. Settings may disable standby or select a longer
   idle delay.
+
+### Chat images
+
+Chat also accepts one image per message from Android's photo picker or a manual
+front/rear camera capture, with optional text, draft removal, history preview
+and explicit reattachment. Images are not automatically resent from history.
+Phone camera access is a default-off native Tool: enabled local or authorized
+channel Main Agent requests may automatically capture using the specified lens,
+without an extra shutter confirmation. Android permission and camera-service
+restrictions still apply, including background/locked-device rejection. There
+is no resident camera access or automatic retry; scheduled and child Agents
+cannot capture. Mi Home images share processing but retain ephemeral storage.
 
 ### 3.2 Voice interaction
 
@@ -293,6 +325,11 @@ contract are defined in [Memory design](architecture/MEMORY_DESIGN.md#17-daily-j
 - API keys are never displayed again after saving.
 - Settings groups are ordered: Share/import, AI connections, Speech/wake,
   Conversation/persona, Display/language.
+- Display/language offers Dark (default for new and existing users), Light,
+  and Follow system appearance. Selection persists locally and updates native
+  screens without interrupting voice, tasks, drafts or standby timing. The
+  OLED power-saving note is qualified, not a battery-life guarantee. Pure-black
+  fullscreen standby is independent of appearance.
 - Speech also uses named connection cards and a secure editor, including multiple
   iFlytek/Azure accounts with independent credentials, voice and synthesis opt-in.
   Android is the built-in, nondeletable zero-configuration connection. Adding

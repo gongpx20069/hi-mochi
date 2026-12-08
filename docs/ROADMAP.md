@@ -110,6 +110,25 @@ or verification in earlier phases.
 Deferred reliability, scenario-template and memory/backup
 ideas are recorded in [`BRAINSTORM.md`](BRAINSTORM.md), not promised as shipped.
 
+## Message channels
+
+See the [Channels contract](architecture/CHANNELS.md) for implemented scope,
+ownership, UI and explicit availability limits.
+
+- [ ] Validate official Feishu, DingTalk and WeChat owner-only messaging and
+  multiple independent connections per platform on Android.
+- [x] Add official Feishu WebSocket, DingTalk Stream and WeChat iLink adapters
+  with owner filtering, encrypted credentials and independent connection state.
+- [x] Add user-named connection management in a fifth Channels destination.
+- [x] Persist accepted requests in shared Main Agent history and render
+  source-tagged messages/results in Mochi Chat.
+- [x] Introduce one interactive queue with local priority, safe same-process
+  pause/resume and resource/permission revalidation.
+- [x] Establish deduplicated admission, independent result delivery and honest
+  interruption/unknown-outcome reporting without replaying side effects.
+- [ ] Complete the design's real-account, multi-connection, accessibility and
+  Android lifecycle acceptance gates before advertising channel support.
+
 ## P2 - Agent Browser
 
 - [x] Add one grouped Agent Browser provider card with five Tool switches.
@@ -171,3 +190,9 @@ ideas are recorded in [`BRAINSTORM.md`](BRAINSTORM.md), not promised as shipped.
 - [ ] Validate user-owned Nutstore/Nextcloud/NAS compatibility and the WebDAV
   real-device SAF, certificate, LAN-permission, large-text and cancellation matrix.
   Local fixture coverage does not establish real-service compatibility.
+- [x] Add the optional Home Assistant MCP-client APK, user-named instances,
+  OAuth/PKCE and token authentication, explicit LAN/HTTP consent and selected
+  remote tools with live revocation. Center the branded Mochi navigation tab.
+- [ ] Validate Home Assistant OAuth/browser return, LAN permissions and
+  read/control behavior against user-owned HA deployments on physical Android.
+  Fake MCP servers and desktop UI fixtures are not real-device acceptance.

@@ -13,6 +13,7 @@ import com.example.mochi_pet.core.apps.AppToolRuntime
 import com.example.mochi_pet.core.browser.RequestUserAssistanceTool
 import com.example.mochi_pet.core.browser.agentBrowserTools
 import com.example.mochi_pet.core.extensions.ExtensionToolScope
+import com.example.mochi_pet.core.images.CameraCaptureTool
 import com.example.mochi_pet.core.location.CurrentLocationTool
 import com.example.mochi_pet.core.media.MediaToolRuntime
 import com.example.mochi_pet.core.memory.RecallMemoryTool
@@ -60,11 +61,12 @@ class BaseToolSchemasTest {
         ) + agentBrowserTools(browser)
         val apps = AppToolRuntime(unusedDependency()).tools(ExtensionToolScope.FOREGROUND_MAIN) { true }
         val media = MediaToolRuntime(unusedDependency()).tools(ExtensionToolScope.FOREGROUND_MAIN) { true }
-        val all = previousBase + apps + media
+        val camera = CameraCaptureTool({ error("Unexpected camera capture") }) { error("Unexpected permission check") }
+        val all = previousBase + apps + media + camera
         assertEquals(15, previousBase.size)
         assertEquals(5, apps.size)
         assertEquals(4, media.size)
-        assertEquals(24, all.map(AgentTool::name).distinct().size)
+        assertEquals(25, all.map(AgentTool::name).distinct().size)
         val search = ToolDisclosurePolicy.searchSchema
         assertEquals(ToolDisclosurePolicy.baseNames, all.map(AgentTool::name).toSet() + ToolDisclosurePolicy.SEARCH_NAME)
         val chatSchemas = all.map(AgentTool::schema) + search
@@ -77,6 +79,7 @@ class BaseToolSchemasTest {
                 put("group", when (tool) {
                     in apps -> "app"
                     in media -> "media"
+                    camera -> "camera"
                     else -> "previous_base"
                 })
                 put("chat_bytes", bytes(tool.schema))
@@ -85,13 +88,13 @@ class BaseToolSchemasTest {
         }
         val totals = buildJsonObject {
             put("existing_15_chat_array", bytes(previousBase.map(AgentTool::schema)))
-            put("existing_24_chat_array", bytes(all.map(AgentTool::schema)))
+            put("existing_25_chat_array", bytes(all.map(AgentTool::schema)))
             put("existing_15_responses_array", bytes(responses(previousBase.map(AgentTool::schema))))
-            put("existing_24_responses_array", bytes(responses(all.map(AgentTool::schema))))
+            put("existing_25_responses_array", bytes(responses(all.map(AgentTool::schema))))
             put("base_16_chat_array", bytes(previousBase.map(AgentTool::schema) + search))
-            put("base_25_chat_array", bytes(chatSchemas))
+            put("base_26_chat_array", bytes(chatSchemas))
             put("base_16_responses_array", bytes(responses(previousBase.map(AgentTool::schema) + search)))
-            put("base_25_responses_array", bytes(responses(chatSchemas)))
+            put("base_26_responses_array", bytes(responses(chatSchemas)))
             put("app_chat_array", bytes(apps.map(AgentTool::schema)))
             put("media_chat_array", bytes(media.map(AgentTool::schema)))
             put("search_chat_item", bytes(search))

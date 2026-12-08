@@ -11,6 +11,10 @@ import androidx.room.PrimaryKey
         Index(value = ["turn_id"]),
         Index(value = ["type"]),
         Index(value = ["created_at_epoch_millis"]),
+        Index(value = ["task_id"]),
+        Index(value = ["image_id"]),
+        Index(value = ["role", "created_at_epoch_millis", "id"]),
+        Index(value = ["source_connection_id", "role", "created_at_epoch_millis", "id"]),
     ],
 )
 data class AgentMemoryEntity(
@@ -27,4 +31,18 @@ data class AgentMemoryEntity(
     val createdAtEpochMillis: Long,
     @ColumnInfo(name = "source_run_id")
     val sourceRunId: String? = null,
+    @ColumnInfo(name = "task_id")
+    val taskId: String? = null,
+    @ColumnInfo(name = "source_connection_id")
+    val sourceConnectionId: String? = null,
+    @ColumnInfo(name = "source_name")
+    val sourceName: String? = null,
+    @ColumnInfo(name = "source_platform")
+    val sourcePlatform: String? = null,
+    @ColumnInfo(name = "source_provenance")
+    val sourceProvenance: String? = null,
+    @ColumnInfo(name = "task_status")
+    val taskStatus: String? = null,
+    @ColumnInfo(name = "image_id")
+    val imageId: String? = null,
 )

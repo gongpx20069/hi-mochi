@@ -22,7 +22,8 @@ android/
 ├── extension-ui/        shared Mochi theme, cards, and setup shell
 ├── extensions/mijia/    optional universal Mi Home extension APK
 ├── extensions/termux/   optional universal Termux extension APK
-└── extensions/webdav/   optional universal WebDAV Files extension APK
+├── extensions/webdav/   optional universal WebDAV Files extension APK
+└── extensions/homeassistant/ optional universal Home Assistant MCP client APK
 ```
 
 ## Prerequisites
@@ -38,7 +39,7 @@ and serialization 1.13.0 across the host and extensions. The root buildscript
 pins KGP because AGP's default compiler is older; do not reapply
 `org.jetbrains.kotlin.android` in modules. The serialization runtime requires
 a compatible Kotlin compiler.
-The host and all three extensions compile against and target Android 17 (API 37);
+The host and all four extensions compile against and target Android 17 (API 37);
 the shared libraries also compile against API 37. Android 8.0 (API 26) remains
 the minimum supported version. Keep Lint warnings fatal, including target-SDK
 checks; do not suppress `OldTargetApi` to pass CI.
@@ -90,13 +91,25 @@ Set-Location android
 `verifyNative` checks architecture rules, formatting, Android Lint, JVM tests,
 the debug APK, and extension contract/provider tests. `verifyRelease` runs the
 release checks and assembles the five base APKs plus the universal signed Mi
-Home, Termux and WebDAV extension APKs. `verifyNative` also runs `verifyTermuxRunner`
+Home, Termux, WebDAV and Home Assistant extension APKs. `verifyNative` also runs `verifyTermuxRunner`
 on Linux: Python standard-library acceptance tests exercise the exact bundled
 Bash supervisor, deadlines, output caps, exit status and process-group stop.
 That Linux-only task is skipped on Windows; CI must pass it before delivery.
 
 CI also runs `:app:connectedDebugAndroidTest` on fresh x86_64 Google APIs
-emulators for API 29 (Android 10) and API 35 (Android 15). The explicit
+emulators for API 29 (Android 10) and API 35 (Android 15).
+AVDs use 2 GiB RAM and a 256 MiB application heap. RAM size and AVD
+`vm.heapSize` alone do not override the system image's separate ART growth
+limit. Before installing Mochi, `configure-smoke-heap.sh` verifies an emulator
+and root access, sets both `dalvik.vm.heapsize` and `dalvik.vm.heapgrowthlimit`,
+and restarts the Android framework so Zygote reads the new limits. Readiness
+and property verification are bounded and fail explicitly. Shell fixtures
+cover the real-device/root guards and failed or ineffective property writes.
+The smoke suite also logs and verifies its actual maximum heap before loading
+the packaged tokenizer. This changes only the disposable emulator, not the
+application's heap policy; it prevents a 16 MiB image default from surfacing
+as unrelated out-of-memory test failures.
+The explicit
 [`CiSmokeTestSuite`](../android/app/src/androidTest/java/com/example/mochi_pet/CiSmokeTestSuite.kt)
 allowlist covers connection/settings screens, REST/MCP editors, task-center
 navigation, local WebView semantic snapshots, and bundled synthetic wake-word
@@ -132,6 +145,31 @@ separate acceptance work. The workflow and its emulator setup are in
 
 For a narrow iteration, run the smallest affected Gradle test or compile task
 before returning to the full gates.
+Appearance regressions use `*AgentSettingsRepositoryTest`, `*MochiHomeViewModelTest`,
+`*AppearanceSettingsUiTest`, `*ProviderProfilesUiTest`, `*CompactSurfacesUiTest`,
+`*CompanionFaceTest`, `*FocusStandbyUiTest` and `*TaskCenterUiTest`.
+They cover default-dark persistence, storage failure, live system resolution,
+palette contrast, large fonts, draft/task/voice continuity and pure-black standby.
+Language regressions use `*AppLanguage*Test` and
+`ProviderProfilesSmokeTest#languageChangesKeepActivityAndDraft`.
+They cover single-row scrolling, no-op selection, translation and Activity/state continuity.
+Image/camera regressions include `*core.images.*`, `*platform.images.*`,
+`*AgentOrchestratorTest`, `*AgentMemoryRepositoryTest`,
+`*MochiDatabaseMigrationTest`, `*MochiExtensionClientTest` and
+`*CompactSurfacesUiTest`. `CameraCaptureAcceptanceTest` is separate opt-in
+hardware acceptance: run only with explicit device-owner consent, camera
+permission and instrumentation argument `allowCameraCapture=true`. It captures
+front/back and attempts background capture, never calls a model or publishes
+history, deletes its returned photos, and logs only dimensions/size or typed
+failure. Instrumentation may receive OS background exemptions, so its result
+does not promise unattended channel capture on every Android/OEM version.
+Channel regressions use `:app:testDebugUnitTest --tests "*core.channels.*"
+--tests "*LocalFirstQueueTest" --tests "*MochiDatabaseMigrationTest"
+--tests "*AgentOrchestratorTest" --tests "*AgentTaskRuntimeTest"
+--tests "*CompactSurfacesUiTest" --tests "*ChannelHistory*Test"`. Also run memory/journal and Home ViewModel
+regressions when changing shared-history projection. Official-account and
+Android background acceptance remain separate from these deterministic fixtures;
+see [Channels](architecture/CHANNELS.md).
 Verify that new cases appear in the runner's JUnit XML reports: Kotlin local
 functions annotated `@Test` are not discovered as class-level tests.
 
@@ -853,7 +891,7 @@ The build script calculates the next remote version and embeds it in five
 signed base APKs: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`, and `universal`,
 plus one signed universal `Mochi-Mijia-Extension` APK. It writes them to one
 versioned directory together with `Mochi-Termux-Extension` and
-`Mochi-WebDAV-Extension`. All three extension APKs
+`Mochi-WebDAV-Extension` and `Mochi-HomeAssistant-Extension`. All four extension APKs
 must match the base application's signing certificate and version. It writes a
 release metadata file and shared SHA-256 manifest. Use
 the exact directory printed by that script in the publish command. Local builds

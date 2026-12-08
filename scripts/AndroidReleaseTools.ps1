@@ -314,6 +314,8 @@ function New-MochiReleaseAssets {
         [Parameter(Mandatory)]
         [string] $WebdavSourceOutputDirectory,
         [Parameter(Mandatory)]
+        [string] $HomeAssistantSourceOutputDirectory,
+        [Parameter(Mandatory)]
         [string] $DestinationDirectory
     )
 
@@ -454,6 +456,30 @@ function New-MochiReleaseAssets {
             abi = 'universal'
             file = $webdavName
             sha256 = (Get-FileHash -Algorithm SHA256 $webdavDestination).Hash.ToLowerInvariant()
+        }
+
+        $haPath = Get-MochiReleaseApkOutputsSingle $HomeAssistantSourceOutputDirectory
+        if ((Get-AndroidApkVersion $haPath) -ne $Version) {
+            throw 'Home Assistant extension version does not match the release.'
+        }
+        Assert-AndroidApkSignature $haPath
+        Assert-AndroidApkIdentity `
+            -ApkPath $haPath `
+            -ExpectedApplicationId 'com.example.mochi_pet.extension.homeassistant' `
+            -ShouldHaveLauncher $false
+        $haSigners = @(Get-AndroidApkSignerSha256 $haPath)
+        if (Compare-Object $baseSignerDigests $haSigners) {
+            throw 'The Home Assistant extension APK must use the base APK signer.'
+        }
+        $haName = "Mochi-HomeAssistant-Extension-$tag.apk"
+        $haDestination = Join-Path $DestinationDirectory $haName
+        Copy-Item $haPath $haDestination
+        $artifacts += [ordered]@{
+            kind = 'extension'
+            extension = 'homeassistant'
+            abi = 'universal'
+            file = $haName
+            sha256 = (Get-FileHash -Algorithm SHA256 $haDestination).Hash.ToLowerInvariant()
         }
 
         $checksumName = "Mochi-$tag-SHA256SUMS.txt"

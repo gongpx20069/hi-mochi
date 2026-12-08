@@ -6,14 +6,86 @@ import androidx.room.Query
 import androidx.room.Transaction
 import com.example.mochi_pet.core.database.entity.AgentMemoryFtsEntity
 import com.example.mochi_pet.core.database.entity.AgentMemoryEntity
+import kotlinx.coroutines.flow.Flow
+import com.example.mochi_pet.core.channels.ChannelHistorySource
+import com.example.mochi_pet.core.channels.ChannelMessageSummary
+import com.example.mochi_pet.core.channels.ChannelMessageContent
+
+private const val CHANNEL_MESSAGE_COLUMNS = "id, task_id AS taskId, source_connection_id AS connectionId, " +
+    "COALESCE(source_name, '') AS sourceName, COALESCE(source_platform, '') AS platform, " +
+    "created_at_epoch_millis AS createdAt, substr(content, 1, 180) AS preview, task_status AS status"
+private const val CHANNEL_MESSAGE_WINDOW = """
+    AND role = 'user' AND type IN ('user_msg', 'pending_user_msg') AND task_id IS NOT NULL
+    AND created_at_epoch_millis >= :start AND created_at_epoch_millis < :end
+    AND created_at_epoch_millis <= :before
+    AND (created_at_epoch_millis < :before OR id < :beforeId)
+    ORDER BY created_at_epoch_millis DESC, id DESC LIMIT 21
+"""
 
 @Dao
 interface AgentMemoryDao {
+    @Query("SELECT * FROM agent_memories WHERE task_id = :taskId AND role = 'user' LIMIT 1")
+    suspend fun taskInput(taskId: String): AgentMemoryEntity?
+
+    @Query("SELECT image_id FROM agent_memories WHERE task_id = :taskId AND role = 'user' LIMIT 1")
+    suspend fun inputImageId(taskId: String): String?
+
+    @Query("SELECT DISTINCT image_id FROM agent_memories WHERE image_id IN (:ids)")
+    suspend fun referencedImageIds(ids: List<String>): List<String>
+
+    @Query("SELECT " + CHANNEL_MESSAGE_COLUMNS + " FROM agent_memories WHERE source_connection_id IS NOT NULL " +
+        CHANNEL_MESSAGE_WINDOW)
+    fun observeChannelMessages(start: Long, end: Long, before: Long, beforeId: String): Flow<List<ChannelMessageSummary>>
+
+    @Query("SELECT " + CHANNEL_MESSAGE_COLUMNS + " FROM agent_memories WHERE source_connection_id = :connectionId " +
+        CHANNEL_MESSAGE_WINDOW)
+    fun observeConnectionMessages(connectionId: String, start: Long, end: Long, before: Long, beforeId: String): Flow<List<ChannelMessageSummary>>
+
+    @Query("""
+        WITH sources AS (
+            SELECT DISTINCT source_connection_id FROM agent_memories WHERE source_connection_id IS NOT NULL
+        )
+        SELECT source_connection_id AS id, COALESCE(source_name, '') AS name,
+            COALESCE(source_platform, '') AS platform FROM agent_memories
+        WHERE id IN (
+            SELECT (SELECT id FROM agent_memories
+                WHERE source_connection_id = sources.source_connection_id AND role = 'user' AND task_id IS NOT NULL
+                ORDER BY created_at_epoch_millis DESC, id DESC LIMIT 1)
+            FROM sources
+        )
+        ORDER BY name, id
+    """)
+    fun observeChannelSources(): Flow<List<ChannelHistorySource>>
+
+    @Query("""
+        SELECT role, content, created_at_epoch_millis AS createdAt FROM agent_memories
+        WHERE task_id = :taskId AND source_connection_id = :connectionId
+            AND role IN ('user', 'assistant') AND type IN ('user_msg', 'pending_user_msg', 'assistant_msg')
+        ORDER BY CASE role WHEN 'user' THEN 0 ELSE 1 END LIMIT 2
+    """)
+    fun observeChannelConversation(taskId: String, connectionId: String): Flow<List<ChannelMessageContent>>
+
+    @Query("""
+        SELECT * FROM agent_memories
+        WHERE type IN ('user_msg', 'assistant_msg', 'pending_user_msg', 'image_msg')
+        ORDER BY created_at_epoch_millis DESC, id DESC LIMIT :limit
+    """)
+    fun observeHistory(limit: Int): Flow<List<AgentMemoryEntity>>
+
+    @Query("UPDATE agent_memories SET task_status = :status WHERE task_id = :taskId")
+    suspend fun updateTaskStatus(taskId: String, status: String)
+
+    @Query("""
+        UPDATE agent_memories SET type = 'user_msg', search_text = :searchText,
+        task_status = 'COMPLETED' WHERE id = :id AND type = 'pending_user_msg'
+    """)
+    suspend fun promoteTaskInput(id: String, searchText: String): Int
+
     @Query(
         """
         SELECT * FROM agent_memories
         WHERE type IN ('user_msg', 'assistant_msg')
-        ORDER BY created_at_epoch_millis DESC
+        ORDER BY created_at_epoch_millis DESC, id DESC
         LIMIT :messageLimit
         """,
     )
@@ -29,6 +101,7 @@ interface AgentMemoryDao {
             ON agent_memory_fts.memory_id = memories.id
         WHERE agent_memory_fts.search_text MATCH :matchQuery
             AND memories.id NOT IN (:excludedIds)
+            AND memories.type IN ('user_msg', 'assistant_msg')
         ORDER BY memories.created_at_epoch_millis DESC
         LIMIT :limit
         """,
@@ -46,6 +119,7 @@ interface AgentMemoryDao {
             SELECT (
                 SELECT neighbor.id FROM agent_memories AS neighbor
                 WHERE neighbor.created_at_epoch_millis < hit.created_at_epoch_millis
+                    AND neighbor.type IN ('user_msg', 'assistant_msg')
                 ORDER BY neighbor.created_at_epoch_millis DESC
                 LIMIT 1
             )
@@ -54,6 +128,7 @@ interface AgentMemoryDao {
             SELECT (
                 SELECT neighbor.id FROM agent_memories AS neighbor
                 WHERE neighbor.created_at_epoch_millis > hit.created_at_epoch_millis
+                    AND neighbor.type IN ('user_msg', 'assistant_msg')
                 ORDER BY neighbor.created_at_epoch_millis ASC
                 LIMIT 1
             )
@@ -72,7 +147,7 @@ interface AgentMemoryDao {
     suspend fun insertAll(memories: List<AgentMemoryEntity>) {
         insertMemoryRows(memories)
         insertSearchRows(
-            memories.map { memory ->
+            memories.filter { it.type in setOf("user_msg", "assistant_msg") }.map { memory ->
                 AgentMemoryFtsEntity(
                     memoryId = memory.id,
                     searchText = memory.searchText,

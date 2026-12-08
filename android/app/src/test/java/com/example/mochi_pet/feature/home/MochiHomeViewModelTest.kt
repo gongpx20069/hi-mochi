@@ -63,6 +63,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.buildJsonObject
@@ -73,6 +74,276 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MochiHomeViewModelTest {
+    @Test fun `automatic browser keeps wake capture open but manual browsing and takeover close it`() {
+        val browser = com.example.mochi_pet.platform.browser.AgentBrowserUiState(active = true)
+        val wake = WakeRuntimeFake()
+        val model = dictationViewModel(HoldingVoiceRuntimeFake(), wake)
+        model.setCompanionVisible(!browserBlocksCompanionCapture(browser))
+        assertTrue(wake.allowed)
+        for (interactive in listOf(browser.copy(manual = true), browser.copy(userControl = true))) {
+            model.setCompanionVisible(!browserBlocksCompanionCapture(interactive))
+            assertFalse(wake.allowed)
+        }
+        model.setCompanionVisible(!browserBlocksCompanionCapture(browser))
+        model.onAppVisibilityChanged(false)
+        assertFalse(wake.allowed)
+    }
+
+    @Test fun `wake listening reserves local priority immediately and releases on silence or exit`() {
+        for (exit in listOf("silence", "stop", "background", "blank", "permission")) {
+            var reservations = 0
+            val voice = HoldingVoiceRuntimeFake()
+            val model = MochiHomeViewModel(
+                plannerStore = PlannerStoreFake(), voiceRuntime = voice, wakeRuntime = WakeRuntimeFake(),
+                reserveLocalInput = { reservations++; AutoCloseable { reservations-- } },
+                ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+            )
+            model.setCompanionVisible(true)
+            model.startVoiceInput(acknowledgeWake = true)
+            assertEquals(1, reservations)
+            assertTrue(voice.state.value.isListening)
+            assertEquals(ChatPipelineStage.LISTENING, model.pipelineState.value.stage)
+            when (exit) {
+                "silence" -> voice.noResult!!.invoke()
+                "stop" -> model.stopVoiceInput()
+                "background" -> model.onAppVisibilityChanged(false)
+                "blank" -> voice.transcript!!.invoke(" ")
+                "permission" -> model.reportMicrophonePermissionDenied()
+            }
+            assertEquals(exit, 0, reservations)
+            if (exit == "blank") assertEquals(ChatPipelineStage.IDLE, model.pipelineState.value.stage)
+        }
+    }
+
+    @Test fun `follow up listening owns its reservation independently of the completed transcript`() {
+        var reservations = 0
+        val voice = HoldingVoiceRuntimeFake()
+        val model = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(), voiceRuntime = voice, wakeRuntime = WakeRuntimeFake(),
+            providerSettingsRepository = ProviderSettingsRepositoryFake(),
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { AgentReply("Done", "neutral") } },
+            reserveLocalInput = { reservations++; AutoCloseable { reservations-- } },
+            ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+        )
+        model.startVoiceInput()
+        val oldSilence = checkNotNull(voice.noResult)
+        voice.transcript!!.invoke("Question")
+        oldSilence()
+        assertEquals(1, reservations)
+        assertEquals(ChatPipelineStage.LISTENING, model.pipelineState.value.stage)
+        voice.noResult!!.invoke()
+        assertEquals(0, reservations)
+    }
+
+    @Test fun `late callbacks cannot release the newer voice reservation`() {
+        var reservations = 0
+        val voice = HoldingVoiceRuntimeFake()
+        val wake = WakeRuntimeFake()
+        val model = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(), voiceRuntime = voice, wakeRuntime = wake,
+            reserveLocalInput = { reservations++; AutoCloseable { reservations-- } },
+            ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+        )
+        model.startVoiceInput()
+        val oldSilence = checkNotNull(voice.noResult)
+        val oldTranscript = checkNotNull(voice.transcript)
+        model.startVoiceInput()
+        oldSilence()
+        oldTranscript("Stale request")
+        assertEquals(1, reservations)
+        assertEquals(ChatPipelineStage.LISTENING, model.pipelineState.value.stage)
+        model.stopVoiceInput()
+        assertEquals(0, reservations)
+
+        wake.holdPause = true
+        model.startVoiceInput(acknowledgeWake = true)
+        val paused = checkNotNull(wake.paused)
+        assertEquals(1, reservations)
+        model.setCompanionVisible(false)
+        paused()
+        assertEquals(0, reservations)
+        assertEquals(ChatPipelineStage.IDLE, model.pipelineState.value.stage)
+    }
+
+    @Test fun `appearance changes preserve voice playback task ownership and the composer draft`() = kotlinx.coroutines.runBlocking {
+        val settings = com.example.mochi_pet.core.settings.DataStoreAgentSettingsRepository(
+            com.example.mochi_pet.core.settings.SpeechPreferencesDataStore())
+        val reply = CompletableDeferred<AgentReply>()
+        val voice = VoiceRuntimeFake("Question", autoCompleteSpeech = false)
+        val model = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(), agentSettingsRepository = settings,
+            providerSettingsRepository = ProviderSettingsRepositoryFake(),
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { reply.await() } },
+            voiceRuntime = voice, wakeRuntime = WakeRuntimeFake(),
+            ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+        )
+        model.startVoiceInput()
+        model.updateConversationDraft("Keep my draft")
+        val stage = model.pipelineState.value
+        val surface = model.surface.value
+        model.setAppearance(com.example.mochi_pet.core.settings.AppAppearance.LIGHT)
+        assertEquals(stage, model.pipelineState.value)
+        assertEquals(surface, model.surface.value)
+        assertTrue(model.conversationState.value.isSending)
+        assertEquals("Keep my draft", model.conversationState.value.draft)
+        assertEquals(com.example.mochi_pet.core.settings.AppAppearance.LIGHT, settings.load().appearance)
+        reply.complete(AgentReply("Answer", "neutral"))
+        model.setAppearance(com.example.mochi_pet.core.settings.AppAppearance.SYSTEM)
+        assertEquals(ChatPipelineStage.SPEAKING, model.pipelineState.value.stage)
+        voice.speechCallbacks.single()(SpeechPlaybackResult.COMPLETED)
+        assertEquals(2, voice.listenCount)
+    }
+
+    @Test fun `appearance saves serialize clicks and restore previous choice on storage failure`() = kotlinx.coroutines.runBlocking {
+        val base = com.example.mochi_pet.core.settings.DataStoreAgentSettingsRepository(
+            com.example.mochi_pet.core.settings.SpeechPreferencesDataStore())
+        val saving = CompletableDeferred<Unit>()
+        val settings = object : com.example.mochi_pet.core.settings.AgentSettingsRepository by base {
+            override suspend fun setAppearance(appearance: com.example.mochi_pet.core.settings.AppAppearance):
+                com.example.mochi_pet.core.settings.AgentSettings {
+                saving.await()
+                throw java.io.IOException("Synthetic write failure")
+            }
+        }
+        val model = MochiHomeViewModel(plannerStore = PlannerStoreFake(), agentSettingsRepository = settings,
+            ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined)
+        model.setAppearance(com.example.mochi_pet.core.settings.AppAppearance.LIGHT)
+        assertTrue(model.agentSettingsState.value.isSavingAppearance)
+        model.setAppearance(com.example.mochi_pet.core.settings.AppAppearance.SYSTEM)
+        assertEquals(com.example.mochi_pet.core.settings.AppAppearance.LIGHT, model.agentSettingsState.value.settings.appearance)
+        saving.complete(Unit)
+        assertFalse(model.agentSettingsState.value.isSavingAppearance)
+        assertEquals(com.example.mochi_pet.core.settings.AppAppearance.DARK, model.agentSettingsState.value.settings.appearance)
+        assertEquals("Could not save appearance. The previous choice was restored.", model.agentSettingsState.value.feedback)
+    }
+
+    @Test fun `submission bridges listening and execution through queued without an idle gap`() =
+        kotlinx.coroutines.runBlocking {
+            val pipeline = ChatPipelinePresentation()
+            val displayed = mutableListOf<ChatPipelineUiState>()
+            val collector = launch(Dispatchers.Unconfined) { pipeline.state.collect { displayed += it } }
+            pipeline.updateExecution(null, null)
+            pipeline.updateLocal(ChatPipelineUiState(ChatPipelineStage.LISTENING))
+            pipeline.submissionStarted()
+            assertEquals(ChatPipelineUiState(ChatPipelineStage.QUEUED, "Submitting request"), pipeline.state.value)
+            pipeline.submissionAccepted("next")
+            pipeline.updateExecution(null, null)
+            pipeline.updateLocal(ChatPipelineUiState())
+            pipeline.updateExecution(null, null, pending = true, taskIds = setOf("next"))
+            assertEquals(ChatPipelineUiState(ChatPipelineStage.QUEUED), pipeline.state.value)
+            pipeline.updateExecution("next", null, pending = true, taskIds = setOf("next"))
+            assertEquals(ChatPipelineStage.SKILLING, pipeline.state.value.stage)
+            pipeline.updateExecution(null, null, taskIds = setOf("next"))
+            assertEquals(listOf(ChatPipelineStage.IDLE, ChatPipelineStage.LISTENING, ChatPipelineStage.QUEUED,
+                ChatPipelineStage.QUEUED, ChatPipelineStage.SKILLING, ChatPipelineStage.IDLE),
+                displayed.map { it.stage })
+            collector.cancel()
+        }
+
+    @Test fun `another submission does not replace active tool progress even when admission fails`() {
+        val pipeline = ChatPipelinePresentation()
+        val progress = com.example.mochi_pet.platform.channels.ConversationProgress(
+            "running", com.example.mochi_pet.core.agent.AgentPipelineStage.TOOL, "Current tool")
+        val tool = ChatPipelineUiState(ChatPipelineStage.TOOL, "Current tool")
+        pipeline.updateExecution("running", progress)
+        pipeline.submissionStarted()
+        assertEquals(tool, pipeline.state.value)
+        pipeline.submissionAccepted("waiting")
+        assertEquals(tool, pipeline.state.value)
+        pipeline.updateExecution("running", progress, pending = true, taskIds = setOf("running", "waiting"))
+        pipeline.submissionStarted()
+        pipeline.submissionFailed()
+        assertEquals(tool, pipeline.state.value)
+        pipeline.updateExecution(null, null, pending = true, taskIds = setOf("running", "waiting"))
+        assertEquals(ChatPipelineStage.QUEUED, pipeline.state.value.stage)
+    }
+
+    @Test fun `voice takes priority over queued work and restores it until the last task terminates`() {
+        for (voiceStage in listOf(ChatPipelineStage.LISTENING, ChatPipelineStage.SPEAKING)) {
+            val pipeline = ChatPipelinePresentation()
+            pipeline.updateLocal(ChatPipelineUiState(voiceStage))
+            pipeline.updateExecution(null, null, pending = true, taskIds = setOf("waiting"))
+            assertEquals(voiceStage, pipeline.state.value.stage)
+            pipeline.updateLocal(ChatPipelineUiState())
+            assertEquals(ChatPipelineStage.QUEUED, pipeline.state.value.stage)
+            pipeline.updateExecution(null, null, taskIds = setOf("waiting"))
+            assertEquals(ChatPipelineStage.IDLE, pipeline.state.value.stage)
+        }
+    }
+
+    @Test fun `failed admission clears the submitting indicator without waiting for a receipt`() {
+        val pipeline = ChatPipelinePresentation()
+        pipeline.submissionStarted()
+        pipeline.submissionFailed()
+        assertEquals(ChatPipelineStage.IDLE, pipeline.state.value.stage)
+        pipeline.submissionStarted()
+        pipeline.submissionAccepted("retry")
+        pipeline.updateExecution("retry", null, pending = true, taskIds = setOf("retry"))
+        assertEquals(ChatPipelineStage.SKILLING, pipeline.state.value.stage)
+    }
+
+    @Test fun `local speech and listening restore the latest remote tool without another progress event`() =
+        kotlinx.coroutines.runBlocking {
+            for (voiceStage in listOf(ChatPipelineStage.SPEAKING, ChatPipelineStage.LISTENING)) {
+                val pipeline = ChatPipelinePresentation()
+                val displayed = mutableListOf<ChatPipelineUiState>()
+                val collector = launch(Dispatchers.Unconfined) { pipeline.state.collect { displayed += it } }
+                val voice = ChatPipelineUiState(voiceStage)
+                pipeline.updateLocal(voice)
+                pipeline.updateExecution("local-a", null)
+                pipeline.updateExecution("remote-b", com.example.mochi_pet.platform.channels.ConversationProgress(
+                    "remote-b", com.example.mochi_pet.core.agent.AgentPipelineStage.TOOL, "Long tool call"))
+                assertEquals(voice, pipeline.state.value)
+                assertEquals(listOf(ChatPipelineUiState(), voice), displayed)
+
+                pipeline.updateLocal(ChatPipelineUiState())
+
+                val tool = ChatPipelineUiState(ChatPipelineStage.TOOL, "Long tool call")
+                assertEquals(tool, pipeline.state.value)
+                assertEquals(listOf(ChatPipelineUiState(), voice, tool), displayed)
+                collector.cancel()
+            }
+        }
+
+    @Test fun `execution finishing during local speech returns to idle and ignores stale task progress`() {
+        val pipeline = ChatPipelinePresentation()
+        val progress = com.example.mochi_pet.platform.channels.ConversationProgress(
+            "remote", com.example.mochi_pet.core.agent.AgentPipelineStage.TOOL, "Old tool")
+        pipeline.updateExecution("remote", progress)
+        pipeline.updateLocal(ChatPipelineUiState(ChatPipelineStage.SPEAKING))
+        pipeline.updateExecution(null, progress)
+        assertEquals(ChatPipelineStage.SPEAKING, pipeline.state.value.stage)
+        pipeline.updateLocal(ChatPipelineUiState())
+        assertEquals(ChatPipelineUiState(), pipeline.state.value)
+        pipeline.updateExecution("next", progress)
+        assertEquals(ChatPipelineUiState(ChatPipelineStage.SKILLING), pipeline.state.value)
+    }
+
+    @Test fun `channel runtime preserves typed pipeline stages and rejects progress from another task`() {
+        com.example.mochi_pet.core.agent.AgentPipelineStage.entries.forEach { stage ->
+            val progress = com.example.mochi_pet.platform.channels.ConversationProgress("current", stage, "Step detail")
+            val state = conversationPipelineState("current", progress)
+            assertEquals(ChatPipelineStage.valueOf(stage.name), state.stage)
+            assertEquals("Step detail", state.detail)
+            assertEquals(ChatPipelineUiState(ChatPipelineStage.SKILLING), conversationPipelineState("next", progress))
+        }
+        assertEquals(ChatPipelineUiState(ChatPipelineStage.SKILLING), conversationPipelineState("current", null))
+    }
+
+    @Test fun `automatic channel names reuse the first available number without classifying custom names`() {
+        val locale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            val base = com.example.mochi_pet.core.channels.ChannelConnection("wx", "WeChat 1",
+                com.example.mochi_pet.core.channels.ChannelKind.WECHAT, "fixture-bot", "fixture-owner")
+            val connections = listOf(base, base.copy(id = "wx3", name = "WeChat 3"), base.copy(id = "custom", name = "Personal"))
+            assertEquals("WeChat 2", defaultChannelName(base.kind, connections))
+            assertEquals("WeChat 1", defaultChannelName(base.kind, connections.drop(1)))
+            Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+            assertEquals("微信 2", defaultChannelName(base.kind, listOf(base.copy(name = "微信 1"))))
+        } finally { Locale.setDefault(locale) }
+    }
+
     @Test fun `DingTalk failure opens a dismissible alert and retry clears the card error`() = kotlinx.coroutines.runBlocking {
         var connect: suspend () -> com.example.mochi_pet.core.tools.ToolCatalogSummary = {
             throw com.example.mochi_pet.core.mcp.McpAuthenticationException(com.example.mochi_pet.core.tools.DINGTALK_ORG_ACCESS)
@@ -517,6 +788,8 @@ class MochiHomeViewModelTest {
         assertEquals("https://example.com/TERMUX.apk", viewModel.toolsState.value.authorizationUrl)
         viewModel.onWebdavAction(WebdavUiAction.Install)
         assertEquals("https://example.com/WEBDAV.apk", viewModel.toolsState.value.authorizationUrl)
+        viewModel.onHomeAssistantAction(HomeAssistantUiAction.Install)
+        assertEquals("https://example.com/HOMEASSISTANT.apk", viewModel.toolsState.value.authorizationUrl)
         viewModel.onAgentLinkAction(AgentLinkUiAction.Install)
         assertEquals("https://example.com/AGENTLINK.apk", viewModel.toolsState.value.authorizationUrl)
         assertTrue(viewModel.toolsState.value.feedback.orEmpty().contains("pre-release"))
@@ -1412,6 +1685,30 @@ class MochiHomeViewModelTest {
         assertEquals(listOf("Answer"), voice.spokenTexts)
         assertEquals("Answer", viewModel.conversationState.value.messages.last().text)
         assertEquals(ChatPipelineStage.IDLE, viewModel.pipelineState.value.stage)
+    }
+
+    @Test
+    fun `camera permission pause preserves follow up unless the app actually leaves the foreground`() {
+        for (background in listOf(false, true)) {
+            val reply = CompletableDeferred<AgentReply>()
+            val voice = VoiceRuntimeFake("Take a photo", autoCompleteSpeech = false)
+            val viewModel = MochiHomeViewModel(
+                plannerStore = PlannerStoreFake(),
+                providerSettingsRepository = ProviderSettingsRepositoryFake(),
+                agentRunnerBuilder = { _, _, _ -> AgentRunner { reply.await() } },
+                voiceRuntime = voice, wakeRuntime = WakeRuntimeFake(),
+                ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+            )
+            viewModel.setCompanionVisible(true)
+            viewModel.startVoiceInput()
+            viewModel.setCompanionVisible(false, endVoiceSession = false)
+            if (background) viewModel.onAppVisibilityChanged(false)
+            viewModel.setCompanionVisible(true)
+            reply.complete(AgentReply("Photo captured", "neutral"))
+            assertEquals(listOf("Photo captured"), voice.spokenTexts)
+            voice.speechCallbacks.single()(SpeechPlaybackResult.COMPLETED)
+            assertEquals(if (background) 1 else 2, voice.listenCount)
+        }
     }
 
     @Test

@@ -50,7 +50,33 @@ internal fun ToolSettingsRow(
     }
 }
 
-internal enum class ToolGlyph { APPS, PLAYER, ASSIST, RETURN, CHEVRON, CLOSE, SEARCH, WEBSITES, SEND, STOP, SPEAKER, MUTED, MOCHI, CALENDAR, SKILLS, TOOLS, TASKS, SETTINGS, CHECK, HELP, LOCK }
+internal enum class ToolGlyph { APPS, PLAYER, ASSIST, RETURN, CHEVRON, CLOSE, SEARCH, WEBSITES, SEND, STOP, SPEAKER, MUTED, MOCHI, CALENDAR, SKILLS, TOOLS, CHANNELS, TASKS, SETTINGS, CHECK, HELP, LOCK }
+
+@Composable
+internal fun MochiNavigationMark(modifier: Modifier = Modifier) {
+    val ink = Color(0xFF492924)
+    Canvas(modifier.testTag("mochi-navigation-mark")) {
+        scale(size.width / 40f, size.height / 40f, pivot = Offset.Zero) {
+            val outline = Path().apply {
+                moveTo(5f, 23f)
+                cubicTo(5f, 12f, 11f, 6f, 20f, 6f)
+                cubicTo(29f, 6f, 35f, 12f, 35f, 23f)
+                cubicTo(35f, 32f, 28f, 35f, 20f, 35f)
+                cubicTo(12f, 35f, 5f, 32f, 5f, 23f)
+                close()
+            }
+            drawPath(outline, ink.copy(alpha = .17f))
+            drawPath(outline, ink, style = Stroke(1.9f))
+            drawOval(ink, Offset(12.3f, 18.4f), Size(3.4f, 5.2f))
+            drawOval(ink, Offset(24.3f, 18.4f), Size(3.4f, 5.2f))
+            val smile = Path().apply {
+                moveTo(17f, 27f)
+                quadraticTo(20f, 30f, 23f, 27f)
+            }
+            drawPath(smile, ink, style = Stroke(1.7f, cap = StrokeCap.Round))
+        }
+    }
+}
 
 @Composable
 internal fun ToolGlyphIcon(glyph: ToolGlyph, modifier: Modifier = Modifier, color: Color = LocalContentColor.current) {
@@ -59,6 +85,11 @@ internal fun ToolGlyphIcon(glyph: ToolGlyph, modifier: Modifier = Modifier, colo
             val stroke = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
             val path = Path()
             when (glyph) {
+                ToolGlyph.CHANNELS -> {
+                    drawRoundRect(color, Offset(3f, 3f), Size(18f, 14f), CornerRadius(3f), style = stroke)
+                    path.moveTo(7f, 17f); path.lineTo(7f, 22f); path.lineTo(13f, 17f)
+                    for (x in listOf(7f, 12f, 17f)) drawCircle(color, 1f, Offset(x, 10f))
+                }
                 ToolGlyph.HELP -> {
                     drawCircle(color, 9f, Offset(12f, 12f), style = stroke)
                     path.moveTo(9f, 8f); path.cubicTo(9f, 4f, 17f, 5f, 15f, 10f)

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mochi Home Assistant</string>
+    <string name="connection">连接</string>
+    <string name="tools">工具</string>
+    <string name="enable">在 Mochi 启用</string>
+    <string name="back">返回</string>
+    <string name="cancel">取消</string>
+    <string name="add_connection">添加连接</string>
+    <string name="connect">连接并获取工具</string>
+    <string name="save">保存所选工具</string>
+    <string name="manage">管理</string>
+    <string name="remove">移除连接</string>
+    <string name="help">连接到已有的 Home Assistant MCP Server。此扩展是客户端，不运行 Home Assistant 服务端。</string>
+    <string name="consent">在 Mochi 启用后，所选工具可查询或控制设备，结果可能发送给模型服务商。连接成功不会自动启用。仅主 Agent 对话可用，不监听后台事件。</string>
+    <string name="no_connections">尚无连接。每个实例的名称由你自行定义。</string>
+    <plurals name="selected_count">
+        <item quantity="other">已配置 · 已选 %1$d 项工具 · 非实时在线检测</item>
+    </plurals>
+    <string name="name">连接名称</string>
+    <string name="endpoint">完整 MCP 地址</string>
+    <string name="endpoint_help">优先使用设备控制端点，例如 /api/mcp/assist，以 HA 集成显示的地址为准。/api/mcp 可能开放管理员工具。主端点的只读设置不适用于独立工具集地址。</string>
+    <string name="lan">允许此连接访问局域网</string>
+    <string name="http">允许此本地连接使用未加密的 HTTP。同一网络中的其他人可能读取凭证和设备数据。</string>
+    <string name="use_token">使用长期访问令牌，而非浏览器登录</string>
+    <string name="token">访问令牌</string>
+    <string name="token_help">在 HA 个人资料 → 安全中创建。仅在保留同一已存地址的令牌时可留空。不要粘贴到聊天中。</string>
+    <string name="oauth_help">通过浏览器进行 OAuth 和 PKCE 授权，回调仅留在本机。授权后返回此处，配置会自动继续。</string>
+    <string name="tools_help">只选择信任的工具，默认不选中任何工具。服务端的只读提示不是安全保证。最多四个连接，总计选择 32 项工具。</string>
+    <string name="no_tools">服务端未提供工具，请检查 HA MCP 集成和已公开的实体。</string>
+    <string name="read_hint">服务端声明此工具为只读，启用前仍需确认其行为。</string>
+    <string name="action_hint">可能改变设备或配置。</string>
+    <string name="remove_help">删除本机保存的凭证和权限，已发出的操作无法撤回。如不再使用，请同时在 HA 个人资料 → 安全中撤销应用会话或长期令牌。</string>
+    <string name="error_input">请检查名称、访问令牌和完整的 /api/mcp 端点地址。</string>
+    <string name="error_network">局域网访问需要明确同意及 Android 权限。HTTP 仅允许访问已授权的私有网络；链路本地和组播地址被禁止。</string>
+    <string name="error_auth">授权失败或已过期。请重新登录，或检查令牌及 HA 权限。浏览器登录需要可用的浏览器。</string>
+    <string name="error_connection">无法连接 HA，请检查地址、网络和受信任的 HTTPS 证书。不允许重定向或自动重试。</string>
+    <string name="error_protocol">服务端没有返回支持的 MCP 响应，请检查 HA 集成和工具定义。</string>
+    <string name="error_limit">工具过多或定义过大。最多四个连接，总计 32 项工具，且需满足共享的定义大小限制。</string>
+    <string name="error_changed">连接或工具已更改，请重新打开设置并检查选择。</string>
+    <string name="error_storage">无法读取或保存加密配置。存储恢复前不会开放工具。</string>
+    <string name="error_timeout">连接尝试超时，请检查 HA 后手动重试。</string>
+</resources>

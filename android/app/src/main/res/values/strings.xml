@@ -2,6 +2,9 @@
 <resources>
     <string name="markdown_code_speech_cue">View code on screen.</string>
     <string name="app_name">Mochi</string>
+    <string name="camera_notification_channel">Mochi camera</string>
+    <string name="camera_notification_title">Mochi is taking a photo</string>
+    <string name="camera_notification_text">Camera access ends after this capture.</string>
     <string name="media_control_access">Mochi media control</string>
     <string name="app_assistance">Mochi app assistance</string>
     <string name="app_assistance_description">For your requests, Mochi reads filtered controls in apps you select and lets your model choose actions. Related interface text may be sent to your model Provider and conversation history. Music apps are selected by default. Login, payments and other sensitive operations require your intervention. You can remove apps or disable this access at any time.</string>

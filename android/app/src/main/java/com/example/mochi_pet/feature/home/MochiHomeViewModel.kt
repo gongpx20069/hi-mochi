@@ -192,6 +192,7 @@ data class AgentSettingsUiState(
     val settings: AgentSettings = AgentSettings(),
     val isLoading: Boolean = true,
     val isSavingChatMute: Boolean = false,
+    val isSavingAppearance: Boolean = false,
     val feedback: String? = null,
 )
 
@@ -211,7 +212,32 @@ data class ConversationMessage(
     val text: String,
     val sentAt: Instant,
     val card: CardPresentation? = null,
+    val sourceName: String? = null,
+    val sourcePlatform: String? = null,
+    val sourceConnectionId: String? = null,
+    val taskId: String? = null,
+    val sourceRunId: String? = null,
+    val imageId: String? = null,
 )
+
+data class ConversationTaskChip(
+    val id: String,
+    val source: String,
+    val status: String,
+    val delivery: String,
+    val step: String,
+    val sourceLocal: Boolean = false,
+    val connectionId: String? = null,
+    val deliveryPartsSent: Int = 0,
+    val deliveryPartsTotal: Int = 0,
+    val requestPreview: String = "",
+)
+
+internal val unfinishedConversationStatuses = setOf("QUEUED", "RUNNING", "PAUSING", "PAUSED")
+
+internal val ConversationTaskChip.needsAttention: Boolean
+    get() = status == "FAILED" || status == "INTERRUPTED" || status == "EXPIRED" ||
+        delivery == "UNKNOWN" || delivery == "FAILED"
 
 data class ConversationUiState(
     val messages: List<ConversationMessage> = emptyList(),
@@ -220,8 +246,14 @@ data class ConversationUiState(
     val emotion: String = "neutral",
     val remoteTasks: List<FollowedAgentLinkTask> = emptyList(),
     val draft: String = "",
+    val draftImage: com.example.mochi_pet.platform.images.ChatImage? = null,
+    val preparingImage: Boolean = false,
+    val submitting: Boolean = false,
     val dictation: DictationPhase = DictationPhase.IDLE,
     val quickEntry: Boolean = false,
+    val queueEnabled: Boolean = false,
+    val tasks: List<ConversationTaskChip> = emptyList(),
+    val taskProgress: com.example.mochi_pet.platform.channels.ConversationProgress? = null,
 )
 
 enum class DictationPhase { IDLE, RECORDING, TRANSCRIBING }
@@ -229,6 +261,7 @@ enum class DictationPhase { IDLE, RECORDING, TRANSCRIBING }
 enum class ChatPipelineStage {
     IDLE,
     LISTENING,
+    QUEUED,
     SKILLING,
     THINKING,
     SUBAGENT,
@@ -357,6 +390,10 @@ class MochiHomeViewModel(
     private val voiceRuntime: VoiceRuntime? = null,
     private val wakeRuntime: WakeRuntime? = null,
     private val executionHost: com.example.mochi_pet.core.tasks.ExecutionLeaseHost? = null,
+    private val conversationRuntime: com.example.mochi_pet.platform.channels.ConversationRuntime? = null,
+    private val reserveLocalInput: () -> AutoCloseable? = { conversationRuntime?.reserveLocalInput() },
+    private val chatImages: com.example.mochi_pet.platform.images.ChatImageStore? = null,
+    private val cameraRuntime: com.example.mochi_pet.platform.images.CameraRuntime? = null,
     private val providerConnectionCheck: (suspend (ProviderSettingsInput) -> Unit)? = null,
     private val skillRepository: SkillRepository? = null,
     private val skillMarketClient: SkillMarketClient? = null,
@@ -397,7 +434,7 @@ class MochiHomeViewModel(
     private val unavailableVoiceState = MutableStateFlow(VoiceRuntimeState())
     private val unavailableWakeState = MutableStateFlow(WakeRuntimeState())
     private val mutableWakeFeedback = MutableStateFlow<String?>(null)
-    private val mutablePipelineState = MutableStateFlow(ChatPipelineUiState())
+    private val pipelinePresentation = ChatPipelinePresentation()
     private val mutableSkillsState = MutableStateFlow(SkillsUiState())
     private val mutableToolsState = MutableStateFlow(ToolsUiState())
     private val mutableWeatherState = MutableStateFlow(WeatherUiState())
@@ -412,6 +449,7 @@ class MochiHomeViewModel(
     private var interactionVersion = 0L
     private var endedVoiceInteractionVersion: Long? = null
     private var voiceInteraction = false
+    private var localInputReservation: AutoCloseable? = null
     private var replyPlaybackVersion = 0L
     private var appWasAway = true
     private var navigationVersion = 0L
@@ -456,7 +494,7 @@ class MochiHomeViewModel(
         wakeRuntime?.state ?: unavailableWakeState.asStateFlow()
     val wakeFeedback: StateFlow<String?> = mutableWakeFeedback.asStateFlow()
     val pipelineState: StateFlow<ChatPipelineUiState> =
-        mutablePipelineState.asStateFlow()
+        pipelinePresentation.state
     val skillsState: StateFlow<SkillsUiState> = mutableSkillsState.asStateFlow()
     val toolsState: StateFlow<ToolsUiState> = mutableToolsState.asStateFlow()
     val weatherState: StateFlow<WeatherUiState> =
@@ -511,7 +549,10 @@ class MochiHomeViewModel(
         locationPermissionGate?.request
             ?: unavailableLocationPermissionRequest.asStateFlow()
 
+    private val sharedCards = java.util.concurrent.ConcurrentHashMap<String, CardPresentation>()
+
     init {
+        observeSharedConversation()
         agentSettingsRepository?.let { repository ->
             viewModelScope.launch(ioDispatcher) {
                 for (companion in companionModeChanges) {
@@ -522,6 +563,7 @@ class MochiHomeViewModel(
                         mutableAgentSettingsState.update { it.copy(feedback = message) }
                         mutableConversationState.update { it.copy(errorMessage = message) }
                     }
+
                 }
             }
         }
@@ -552,6 +594,115 @@ class MochiHomeViewModel(
                         voiceRuntime?.stopSpeaking()
                     }
                 }
+            }
+        }
+    }
+
+    private suspend fun applyAgentNavigation(decision: NavigationDecision, current: () -> Boolean = { true }) {
+        val selection = withContext(ioDispatcher) {
+            decision.directive.scheduleId?.let { scheduleId ->
+                val store = requireNotNull(agentScheduleStore) { "Scheduled tasks unavailable" }
+                val run = decision.directive.runId?.let { requireNotNull(store.run(it)) { "Execution not found" } }
+                require(run == null || run.scheduleId == scheduleId) { "Execution does not belong to this task" }
+                val name = store.get(scheduleId)?.name ?: run?.name
+                    ?: store.runs(scheduleId, 1).firstOrNull()?.name
+                    ?: throw IllegalArgumentException("Scheduled task not found")
+                PlannerResultSelection(scheduleId, name, run?.id)
+            }
+        }
+        withContext(mainDispatcher) {
+            if (current()) {
+                plannerHighlights = decision.directive.highlightIds
+                navigate(decision.intent)
+                if (selection != null) mutablePlannerResults.value = selection
+            }
+        }
+    }
+
+    private fun observeSharedConversation() {
+        val runtime = conversationRuntime ?: return
+        mutableConversationState.update { it.copy(queueEnabled = true) }
+        val memory = agentMemoryRepository ?: return
+        viewModelScope.launch(ioDispatcher) {
+            kotlinx.coroutines.flow.combine(memory.observeHistory(), runtime.connections.connections) { messages, connections ->
+                messages.map { message ->
+                    ConversationMessage(
+                        id = message.id,
+                        role = if (message.role == "assistant") ConversationRole.ASSISTANT else ConversationRole.USER,
+                        text = message.content, sentAt = message.createdAt,
+                        card = if (message.role == "assistant") message.taskId?.let { sharedCards[it] } else null,
+                        sourceName = connections.firstOrNull { it.id == message.sourceConnectionId }?.name ?: message.sourceName,
+                        sourcePlatform = message.sourcePlatform, sourceConnectionId = message.sourceConnectionId,
+                        taskId = message.taskId,
+                        sourceRunId = message.sourceRunId,
+                        imageId = message.imageId,
+                    )
+                }
+            }.catch { error ->
+                if (error is CancellationException) throw error
+                mutableConversationState.update { it.copy(errorMessage = "Could not load persisted conversation history") }
+            }.collect { messages ->
+                mutableConversationState.update { state ->
+                    val existing = state.messages.associateBy { it.id }
+                    state.copy(messages = messages.map { message ->
+                        existing[message.id]?.let { message.copy(card = it.card) } ?: message
+                    })
+                }
+            }
+        }
+        viewModelScope.launch(ioDispatcher) {
+            conversationTaskUpdates(runtime.tasks, runtime.active, runtime.progress).collect { (tasks, active, progress) ->
+                mutableConversationState.update { state ->
+                    state.copy(isSending = tasks.isSending,
+                        tasks = tasks.cards, taskProgress = progress?.takeIf { it.taskId == active })
+                }
+                pipelinePresentation.updateExecution(active, progress, tasks.isSending, tasks.taskIds)
+            }
+        }
+        viewModelScope.launch(mainDispatcher) {
+            runtime.events.collect { event ->
+                when (event) {
+                    is com.example.mochi_pet.platform.channels.ConversationRuntimeEvent.Navigation -> {
+                        try { applyAgentNavigation(event.decision) } catch (failure: Exception) {
+                            if (failure is CancellationException) throw failure
+                            showError(failure)
+                        }
+                    }
+                    is com.example.mochi_pet.platform.channels.ConversationRuntimeEvent.Weather -> showWeather(event.weather)
+                    is com.example.mochi_pet.platform.channels.ConversationRuntimeEvent.Completed -> {
+                        event.reply.card?.let { card ->
+                            sharedCards[event.taskId] = card
+                            if (sharedCards.size > 64) sharedCards.keys.firstOrNull { it != event.taskId }?.let(sharedCards::remove)
+                            mutableConversationState.update { state ->
+                                state.copy(messages = state.messages.map { message ->
+                                    if (message.taskId == event.taskId && message.role == ConversationRole.ASSISTANT)
+                                        message.copy(card = card) else message
+                                })
+                            }
+                        }
+                        if (voiceState.value.isListening || mutableConversationState.value.dictation != DictationPhase.IDLE) {
+                            mutableConversationState.update { it.copy(emotion = event.reply.emotion) }
+                        } else {
+                            deliverAssistantReply(interactionVersion, mutableSurface.value == MochiSurface.Conversation,
+                                event.reply.reply, event.reply.emotion, event.reply.card, event.followUp, persisted = true)
+                        }
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            runtime.error.collect { message ->
+                if (message != null) mutableConversationState.update { it.copy(errorMessage = message) }
+            }
+        }
+    }
+
+    fun cancelQueuedTask(id: String) {
+        val runtime = conversationRuntime ?: return
+        viewModelScope.launch(ioDispatcher) {
+            try { runtime.cancel(id) } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                mutableConversationState.update { it.copy(errorMessage = "Could not cancel this task. Check its status.") }
             }
         }
     }
@@ -802,12 +953,13 @@ class MochiHomeViewModel(
 
     internal fun consumeSettingsPart() { mutableSettingsPart.value = null }
 
-    fun setCompanionVisible(visible: Boolean) {
+    fun setCompanionVisible(visible: Boolean, endVoiceSession: Boolean = true) {
         val allowed = visible && providerAvailable
         wakeRuntime?.setCaptureAllowed(allowed)
-        if (!allowed) {
+        if (!allowed && endVoiceSession) {
             endedVoiceInteractionVersion = interactionVersion
-            if (voiceInteraction && mutablePipelineState.value.stage == ChatPipelineStage.LISTENING) stopVoiceInput()
+            releaseLocalInput()
+            if (voiceInteraction && pipelineState.value.stage == ChatPipelineStage.LISTENING) stopVoiceInput()
         }
     }
 
@@ -817,11 +969,12 @@ class MochiHomeViewModel(
 
     fun onAppVisibilityChanged(visible: Boolean, allowQuickEntry: Boolean = true) {
         if (!visible) {
+            setCompanionVisible(false)
             appWasAway = true
             return
         }
         if (appWasAway) {
-            val idle = !mutablePipelineState.value.isActive && !voiceState.value.isListening
+            val idle = !pipelineState.value.isActive && !voiceState.value.isListening
             mutableConversationState.update {
                 it.copy(quickEntry = allowQuickEntry && mutableSurface.value == MochiSurface.Conversation &&
                     idle && !it.isSending && it.dictation == DictationPhase.IDLE)
@@ -836,7 +989,7 @@ class MochiHomeViewModel(
 
     fun startDictation() {
         if (mutableSurface.value != MochiSurface.Conversation ||
-            mutableConversationState.value.isSending ||
+            (mutableConversationState.value.isSending && !mutableConversationState.value.queueEnabled) ||
             mutableConversationState.value.dictation != DictationPhase.IDLE
         ) return
         val runtime = voiceRuntime ?: run {
@@ -850,6 +1003,7 @@ class MochiHomeViewModel(
         dictationStarted = false
         pendingDictation = null
         mutableConversationState.update { it.copy(dictation = DictationPhase.RECORDING, errorMessage = null) }
+        pipelinePresentation.updateLocal(ChatPipelineUiState(ChatPipelineStage.LISTENING))
         val begin = {
             if (version == dictationVersion && mutableConversationState.value.dictation == DictationPhase.RECORDING) {
                 dictationStarted = true
@@ -872,6 +1026,7 @@ class MochiHomeViewModel(
                                     errorMessage = runtime.state.value.errorMessage ?: "No speech was detected",
                                 )
                             }
+                            pipelinePresentation.updateLocal(ChatPipelineUiState())
                         }
                     },
                     manualEndpoint = true,
@@ -906,6 +1061,7 @@ class MochiHomeViewModel(
             )
         }
         dictationVersion++
+        pipelinePresentation.updateLocal(ChatPipelineUiState())
     }
 
     fun cancelDictation() {
@@ -915,6 +1071,7 @@ class MochiHomeViewModel(
         dictationStarted = false
         voiceRuntime?.stopListening()
         mutableConversationState.update { it.copy(dictation = DictationPhase.IDLE) }
+        pipelinePresentation.updateLocal(ChatPipelineUiState())
     }
 
     fun setFocusMode(enabled: Boolean) {
@@ -1125,21 +1282,96 @@ class MochiHomeViewModel(
         sendConversation(query, continueListeningAfterReply = false)
     }
 
+    private var imageJob: Job? = null
+
+    fun attachImage(uri: android.net.Uri) = prepareImage { requireNotNull(chatImages).import(uri) }
+
+    fun takePhoto(facing: com.example.mochi_pet.core.images.CameraFacing) = prepareImage {
+        requireNotNull(cameraRuntime).capture(facing, automatic = false)
+    }
+
+    fun reuseImage(id: String) = prepareImage {
+        requireNotNull(chatImages).retain(id) { requireNotNull(chatImages).describe(id) }
+    }
+
+    fun removeImage() {
+        imageJob?.cancel()
+        mutableConversationState.update { it.copy(draftImage = null, preparingImage = false) }
+    }
+
+    suspend fun previewImage(id: String, dimension: Int): android.graphics.Bitmap =
+        requireNotNull(chatImages).preview(id, dimension)
+
+    private fun prepareImage(load: suspend () -> com.example.mochi_pet.platform.images.ChatImage) {
+        imageJob?.cancel()
+        mutableConversationState.update { it.copy(preparingImage = true, errorMessage = null) }
+        imageJob = viewModelScope.launch(ioDispatcher) {
+            try {
+                check(providerSettingsRepository?.loadRuntimeConfig()?.imageInputEnabled == true) {
+                    "Enable image input in the active AI connection first."
+                }
+                val image = load()
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                mutableConversationState.update { it.copy(draftImage = image, preparingImage = false) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mutableConversationState.update { it.copy(preparingImage = false,
+                    errorMessage = error.message ?: "Image could not be attached.") }
+            }
+        }
+    }
+
     private fun sendConversation(
         query: String,
         continueListeningAfterReply: Boolean,
     ) {
+        if (mutableConversationState.value.submitting) return
         if (!providerAvailable) {
             mutableConversationState.update { it.copy(errorMessage = "Connect an AI service on the Mochi page first.") }
             return
         }
         closeManualBrowser()
-        val trimmed = query.trim()
+        val image = if (continueListeningAfterReply) null else mutableConversationState.value.draftImage
+        if (!continueListeningAfterReply && mutableConversationState.value.preparingImage) return
+        val trimmed = query.trim().ifEmpty { if (image != null) "[Image]" else "" }
         if (trimmed.isEmpty()) {
             return
         }
         showConversationHistory()
+        conversationRuntime?.let { runtime ->
+            replyPlaybackVersion++
+            voiceRuntime?.stopSpeaking()
+            pipelinePresentation.submissionStarted()
+            mutableConversationState.update { it.copy(errorMessage = null, submitting = true) }
+            val reservation = if (continueListeningAfterReply) takeLocalInputReservation() else null
+            viewModelScope.launch(ioDispatcher) {
+                try {
+                    val taskId = runtime.submitLocal(trimmed, mutableSurface.value, mutableConversationState.value.emotion,
+                        continueListeningAfterReply, imageId = image?.id)
+                    pipelinePresentation.submissionAccepted(taskId)
+                    mutableConversationState.update {
+                        it.copy(
+                            draft = if (it.draft == query) "" else it.draft,
+                            draftImage = if (it.draftImage?.id == image?.id) null else it.draftImage,
+                            submitting = false,
+                        )
+                    }
+                } catch (error: Exception) {
+                    pipelinePresentation.submissionFailed()
+                    if (error is CancellationException) throw error
+                    mutableConversationState.update { it.copy(submitting = false, errorMessage =
+                        if (image != null) "Image message could not be queued. Check image input, storage and queue capacity."
+                        else "Message could not be queued. Check storage and queue capacity.") }
+                }
+            }.invokeOnCompletion { reservation?.close() }
+            return
+        }
         val settingsRepository = providerSettingsRepository
+        if (image != null) {
+            mutableConversationState.update { it.copy(errorMessage = "Image conversation runtime is unavailable.") }
+            return
+        }
         val runnerBuilder = agentRunnerBuilder
         if (settingsRepository == null || runnerBuilder == null) {
             mutableConversationState.update {
@@ -1166,9 +1398,9 @@ class MochiHomeViewModel(
                 errorMessage = null,
             )
         }
-        mutablePipelineState.value = ChatPipelineUiState(
+        pipelinePresentation.updateLocal(ChatPipelineUiState(
             stage = ChatPipelineStage.SKILLING,
-        )
+        ))
         agentJob = viewModelScope.launch(ioDispatcher) {
             var interactionWeather: CurrentWeather? = null
             var executionLease: com.example.mochi_pet.core.tasks.ExecutionLease? = null
@@ -1185,32 +1417,17 @@ class MochiHomeViewModel(
                     recentTurns = agentSettings.recentConversationTurns,
                 )
                 val sink = UiDirectiveSink { decision ->
-                    val selection = decision.directive.scheduleId?.let { scheduleId ->
-                        val store = requireNotNull(agentScheduleStore) { "Scheduled tasks unavailable" }
-                        val run = decision.directive.runId?.let { requireNotNull(store.run(it)) { "Execution not found" } }
-                        require(run == null || run.scheduleId == scheduleId) { "Execution does not belong to this task" }
-                        val name = store.get(scheduleId)?.name ?: run?.name
-                            ?: store.runs(scheduleId, 1).firstOrNull()?.name
-                            ?: throw IllegalArgumentException("Scheduled task not found")
-                        PlannerResultSelection(scheduleId, name, run?.id)
-                    }
-                    withContext(mainDispatcher) {
-                        if (version == interactionVersion) {
-                            plannerHighlights = decision.directive.highlightIds
-                            navigate(decision.intent)
-                            if (selection != null) mutablePlannerResults.value = selection
-                        }
-                    }
+                    applyAgentNavigation(decision) { version == interactionVersion }
                 }
                 val observer = AgentPipelineObserver { stage, detail ->
                     executionLease?.progress(localizeUiText(
                         detail?.takeIf(String::isNotBlank)?.take(120) ?: stage.toUiStage().displayText(),
                     ))
                     if (version == interactionVersion) {
-                        mutablePipelineState.value = ChatPipelineUiState(
+                        pipelinePresentation.updateLocal(ChatPipelineUiState(
                             stage = stage.toUiStage(),
                             detail = detail,
-                        )
+                        ))
                     }
                 }
                 agentBrowserRuntime?.beginTurn()
@@ -1278,7 +1495,7 @@ class MochiHomeViewModel(
                         isSending = false,
                         errorMessage = if (error is com.example.mochi_pet.core.tasks.ExecutionInterrupted) error.message else it.errorMessage,
                     ) }
-                    mutablePipelineState.value = ChatPipelineUiState()
+                    pipelinePresentation.updateLocal(ChatPipelineUiState())
                     wakeRuntime?.resume()
                 }
                 throw error
@@ -1291,7 +1508,7 @@ class MochiHomeViewModel(
                             errorMessage = error.message,
                         )
                     }
-                    mutablePipelineState.value = ChatPipelineUiState()
+                    pipelinePresentation.updateLocal(ChatPipelineUiState())
                     wakeRuntime?.resume()
                 }
             } catch (error: Exception) {
@@ -1333,7 +1550,7 @@ class MochiHomeViewModel(
                                 errorMessage = conversationErrorMessage(error),
                             )
                         }
-                        mutablePipelineState.value = ChatPipelineUiState()
+                        pipelinePresentation.updateLocal(ChatPipelineUiState())
                         wakeRuntime?.resume()
                     }
                 }
@@ -1350,6 +1567,7 @@ class MochiHomeViewModel(
         emotion: String,
         card: CardPresentation?,
         continueListeningAfterReply: Boolean,
+        persisted: Boolean = false,
     ) {
         when (card?.placement) {
             CardPlacement.HOME -> {
@@ -1364,14 +1582,14 @@ class MochiHomeViewModel(
         }
         mutableConversationState.update {
             it.copy(
-                messages = it.messages + ConversationMessage(
+                messages = if (persisted) it.messages else it.messages + ConversationMessage(
                     id = UUID.randomUUID().toString(),
                     role = ConversationRole.ASSISTANT,
                     text = text,
                     sentAt = clock.instant(),
                     card = card,
                 ),
-                isSending = false,
+                isSending = if (persisted) it.isSending else false,
                 errorMessage = null,
                 emotion = emotion,
             )
@@ -1381,13 +1599,13 @@ class MochiHomeViewModel(
         if (runtime == null || ((chatReply || mutableSurface.value == MochiSurface.Conversation) &&
                 (speechSettings.isLoading || speechSettings.settings.chatMuted))
         ) {
-            mutablePipelineState.value = ChatPipelineUiState()
+            pipelinePresentation.updateLocal(ChatPipelineUiState())
             wakeRuntime?.resume()
             return
         }
-        mutablePipelineState.value = ChatPipelineUiState(
+        pipelinePresentation.updateLocal(ChatPipelineUiState(
             stage = ChatPipelineStage.SPEAKING,
-        )
+        ))
         val playbackVersion = ++replyPlaybackVersion
         runtime.speak(text) { result ->
             if (version != interactionVersion || playbackVersion != replyPlaybackVersion) {
@@ -1400,7 +1618,7 @@ class MochiHomeViewModel(
             ) {
                 startFollowUpListening(version)
             } else {
-                mutablePipelineState.value = ChatPipelineUiState()
+                pipelinePresentation.updateLocal(ChatPipelineUiState())
                 wakeRuntime?.resume()
             }
         }
@@ -1410,6 +1628,7 @@ class MochiHomeViewModel(
         cancelDictation()
         stopVoicePreview()
         cancelAgentInteraction()
+        conversationRuntime?.active?.value?.let(::cancelQueuedTask)
         voiceRuntime?.stopListening()
         voiceRuntime?.stopSpeaking()
         wakeRuntime?.resume()
@@ -1426,7 +1645,9 @@ class MochiHomeViewModel(
         val interruptedBriefing = activeBriefing.takeIf { acknowledgeWake }
         if (interruptedBriefing != null) acknowledgeBriefing(interruptedBriefing, dismissed = true)
         activeBriefing = null
+        val reservation = reserveLocalInput()
         cancelAgentInteraction()
+        localInputReservation = reservation
         voiceInteraction = true
         val version = interactionVersion
         val candidate = if (acknowledgeWake && interruptedBriefing == null) {
@@ -1438,23 +1659,20 @@ class MochiHomeViewModel(
             if (!canContinueVoiceInteraction(version)) {
                 return@startListening
             }
-            mutablePipelineState.value = ChatPipelineUiState(
+            pipelinePresentation.updateLocal(ChatPipelineUiState(
                 stage = ChatPipelineStage.LISTENING,
-            )
+            ))
             val onTranscript: (String) -> Unit = { transcript ->
                     if (version == interactionVersion) {
-                        wakeRuntime?.resume()
-                        sendConversation(
-                            transcript,
-                            continueListeningAfterReply = true,
-                        )
+                        submitVoiceTranscript(transcript)
                     }
                 }
             val onNoResult: () -> Unit = {
                     if (version == interactionVersion) {
                         if (briefingDismissed) startFollowUpListening(version)
                         else {
-                            mutablePipelineState.value = ChatPipelineUiState()
+                            releaseLocalInput()
+                            pipelinePresentation.updateLocal(ChatPipelineUiState())
                             wakeRuntime?.resume()
                         }
                     }
@@ -1478,9 +1696,9 @@ class MochiHomeViewModel(
                 return@beginVoiceInput
             }
             if (acknowledgeWake && candidate == null && interruptedBriefing == null) {
-                mutablePipelineState.value = ChatPipelineUiState(
+                pipelinePresentation.updateLocal(ChatPipelineUiState(
                     stage = ChatPipelineStage.SPEAKING,
-                )
+                ))
                 runtime.speak(
                     "嗯？",
                     purpose = SpeechPurpose.WAKE_ACKNOWLEDGEMENT,
@@ -1518,30 +1736,31 @@ class MochiHomeViewModel(
         if (!canContinueVoiceInteraction(version)) return
         val runtime = voiceRuntime
         if (runtime == null) {
-            mutablePipelineState.value = ChatPipelineUiState()
+            releaseLocalInput()
+            pipelinePresentation.updateLocal(ChatPipelineUiState())
             wakeRuntime?.resume()
             return
         }
+        val reservation = reserveLocalInput()
+        releaseLocalInput()
+        localInputReservation = reservation
         val startListening = startListening@ {
             if (!canContinueVoiceInteraction(version)) {
                 return@startListening
             }
-            mutablePipelineState.value = ChatPipelineUiState(
+            pipelinePresentation.updateLocal(ChatPipelineUiState(
                 stage = ChatPipelineStage.LISTENING,
-            )
+            ))
             runtime.startListening(
                 onFinalTranscript = { transcript ->
                     if (version == interactionVersion) {
-                        wakeRuntime?.resume()
-                        sendConversation(
-                            transcript,
-                            continueListeningAfterReply = true,
-                        )
+                        submitVoiceTranscript(transcript)
                     }
                 },
                 onNoResult = {
                     if (version == interactionVersion) {
-                        mutablePipelineState.value = ChatPipelineUiState()
+                        releaseLocalInput()
+                        pipelinePresentation.updateLocal(ChatPipelineUiState())
                         wakeRuntime?.resume()
                     }
                 },
@@ -1558,7 +1777,8 @@ class MochiHomeViewModel(
     private fun canContinueVoiceInteraction(version: Long): Boolean {
         if (version != interactionVersion) return false
         if (endedVoiceInteractionVersion == version) {
-            mutablePipelineState.value = ChatPipelineUiState()
+            releaseLocalInput()
+            pipelinePresentation.updateLocal(ChatPipelineUiState())
             wakeRuntime?.resume()
             return false
         }
@@ -1566,13 +1786,33 @@ class MochiHomeViewModel(
     }
 
     private fun cancelAgentInteraction() {
+        releaseLocalInput()
         voiceInteraction = false
         activeBriefing = null
         interactionVersion += 1
         agentJob?.cancel()
         agentJob = null
-        mutableConversationState.update { it.copy(isSending = false) }
-        mutablePipelineState.value = ChatPipelineUiState()
+        if (conversationRuntime == null) mutableConversationState.update { it.copy(isSending = false) }
+        pipelinePresentation.updateLocal(ChatPipelineUiState())
+    }
+
+    private fun takeLocalInputReservation(): AutoCloseable? =
+        localInputReservation.also { localInputReservation = null }
+
+    private fun releaseLocalInput() {
+        takeLocalInputReservation()?.close()
+    }
+
+    private fun submitVoiceTranscript(transcript: String) {
+        val reservation = localInputReservation
+        try {
+            wakeRuntime?.resume()
+            if (transcript.isBlank()) pipelinePresentation.updateLocal(ChatPipelineUiState())
+            else sendConversation(transcript, continueListeningAfterReply = true)
+        } finally {
+            // Successful queue admission owns cleanup; early rejection must release the input slot.
+            if (localInputReservation === reservation) releaseLocalInput()
+        }
     }
 
     fun stopVoiceInput() {
@@ -1582,6 +1822,7 @@ class MochiHomeViewModel(
     }
 
     fun reportMicrophonePermissionDenied() {
+        releaseLocalInput()
         mutableConversationState.update {
             it.copy(errorMessage = "Microphone permission is required")
         }
@@ -1810,7 +2051,7 @@ class MochiHomeViewModel(
             mutableSpeechSettingsState.value.profiles.profiles.firstOrNull { it.id == profileId }?.settings
         val error = when {
             runtime == null -> "Voice preview is unavailable"
-            mutablePipelineState.value.isActive || mutableConversationState.value.isSending ->
+            pipelineState.value.isActive || mutableConversationState.value.isSending ->
                 "Finish the current voice interaction before previewing"
             summary?.provider != provider || !summary.isReady -> "Save the connection settings first"
             voiceId.length > 256 || voiceId.any(Char::isISOControl) ||
@@ -2047,8 +2288,8 @@ class MochiHomeViewModel(
         if (muted && mutableSurface.value == MochiSurface.Conversation) {
             replyPlaybackVersion++
             voiceRuntime?.stopSpeaking()
-            if (mutablePipelineState.value.stage == ChatPipelineStage.SPEAKING) {
-                mutablePipelineState.value = ChatPipelineUiState()
+            if (pipelineState.value.stage == ChatPipelineStage.SPEAKING) {
+                pipelinePresentation.updateLocal(ChatPipelineUiState())
             }
         }
         viewModelScope.launch(ioDispatcher) {
@@ -2130,6 +2371,31 @@ class MochiHomeViewModel(
                         feedback = "Could not save fullscreen standby settings",
                     )
                 }
+            }
+        }
+    }
+
+    fun setAppearance(appearance: com.example.mochi_pet.core.settings.AppAppearance) {
+        val state = mutableAgentSettingsState.value
+        if (state.isLoading || state.isSavingAppearance || state.settings.appearance == appearance) return
+        val repository = agentSettingsRepository ?: run {
+            mutableAgentSettingsState.update { it.copy(feedback = "Appearance settings are unavailable") }
+            return
+        }
+        val previous = state.settings.appearance
+        mutableAgentSettingsState.update {
+            it.copy(settings = it.settings.copy(appearance = appearance), isSavingAppearance = true, feedback = null)
+        }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                repository.setAppearance(appearance)
+            } catch (_: IOException) {
+                mutableAgentSettingsState.update {
+                    it.copy(settings = it.settings.copy(appearance = previous),
+                        feedback = "Could not save appearance. The previous choice was restored.")
+                }
+            } finally {
+                mutableAgentSettingsState.update { it.copy(isSavingAppearance = false) }
             }
         }
     }
@@ -2673,6 +2939,29 @@ class MochiHomeViewModel(
         }
     }
 
+    fun onHomeAssistantAction(action: HomeAssistantUiAction) {
+        when (action) {
+            HomeAssistantUiAction.Install -> downloadExtension(ExtensionApk.HOMEASSISTANT)
+            HomeAssistantUiAction.Configure -> {
+                val summary = mutableToolsState.value.catalog.homeAssistant
+                val pkg = summary.configurationPackage
+                val activity = summary.configurationActivity
+                mutableToolsState.update {
+                    if (pkg == null || activity == null) it.copy(feedback = "Home Assistant extension is unavailable")
+                    else it.copy(extensionActivityTarget = ExtensionActivityTarget(pkg, activity))
+                }
+            }
+            else -> updateTools {
+                val repository = requireRepository()
+                when (action) {
+                    HomeAssistantUiAction.Disconnect -> repository.disconnectHomeAssistant()
+                    is HomeAssistantUiAction.Enable -> repository.setHomeAssistantEnabled(action.enabled)
+                    is HomeAssistantUiAction.EnableTool -> repository.setHomeAssistantToolEnabled(action.name, action.enabled)
+                }
+            }
+        }
+    }
+
     fun onWebdavAction(action: WebdavUiAction) {
         when (action) {
             WebdavUiAction.Install -> downloadExtension(ExtensionApk.WEBDAV)
@@ -3006,7 +3295,7 @@ class MochiHomeViewModel(
                     mutableSurface.value = if (companion) MochiSurface.Face else MochiSurface.Conversation
                     mutableConversationState.update {
                         it.copy(quickEntry = !companion && !it.isSending &&
-                            !mutablePipelineState.value.isActive && it.dictation == DictationPhase.IDLE)
+                            !pipelineState.value.isActive && it.dictation == DictationPhase.IDLE)
                     }
                 }
                 mutableAgentSettingsState.value = AgentSettingsUiState(
@@ -3026,6 +3315,7 @@ class MochiHomeViewModel(
     }
 
     private suspend fun loadPersistedConversation(turns: Int) {
+        if (conversationRuntime != null) return
         val memoryRepository = agentMemoryRepository ?: return
         val context = try {
             memoryRepository.loadContext(
@@ -3051,6 +3341,8 @@ class MochiHomeViewModel(
                 },
                 text = message.content,
                 sentAt = message.createdAt,
+                sourceRunId = message.sourceRunId,
+                imageId = message.imageId,
             )
         }
         mutableConversationState.update {
@@ -3276,6 +3568,7 @@ class MochiHomeViewModel(
             MochiSurface.Settings,
             MochiSurface.Skills,
             MochiSurface.Tools,
+            MochiSurface.Channels,
             -> {
                 mutablePlannerState.value = PlannerSurfaceState()
                 return
@@ -3559,6 +3852,7 @@ class MochiHomeViewModel(
         }
 
     override fun onCleared() {
+        releaseLocalInput()
         cancelDictation()
         wakeRuntime?.setCaptureAllowed(false)
         cancelExtensionDownload()
@@ -3617,6 +3911,9 @@ class MochiHomeViewModel(
                         voiceRuntime = voiceRuntime,
                         wakeRuntime = wakeRuntime,
                         executionHost = application.executionHost,
+                        conversationRuntime = application.conversationRuntime,
+                        chatImages = application.chatImages,
+                        cameraRuntime = application.cameraRuntime,
                         providerConnectionCheck = { checkProviderConnection(it, connectionCheckClient) },
                         skillRepository = application.skillRepository,
                         skillMarketClient = application.skillMarketClient,
@@ -3639,6 +3936,13 @@ class MochiHomeViewModel(
 
     }
 }
+
+internal fun conversationPipelineState(
+    active: String,
+    progress: com.example.mochi_pet.platform.channels.ConversationProgress?,
+): ChatPipelineUiState = progress?.takeIf { it.taskId == active }?.let {
+    ChatPipelineUiState(it.stage.toUiStage(), it.detail)
+} ?: ChatPipelineUiState(ChatPipelineStage.SKILLING)
 
 private fun AgentPipelineStage.toUiStage(): ChatPipelineStage =
     when (this) {

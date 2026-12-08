@@ -94,7 +94,7 @@ class MediaToolsUiTest {
                     onSetMediaEnabled = {}, onManageBrowser = {}, onAgentLinkAction = {},
                     onInstallMijia = {}, onConfigureMijia = {}, onDisconnectMijia = {},
                     onSetMijiaEnabled = {}, onSetMijiaToolEnabled = { _, _ -> },
-                    onTermuxAction = {}, onWebdavAction = {}, onAddServer = {},
+                    onTermuxAction = {}, onWebdavAction = {}, onHomeAssistantAction = {}, onAddServer = {},
                     restActions = RestApiActions({}, { _, _, _ -> error("Not used") }),
                     onRemoveServer = {}, onSetServerEnabled = { _, _ -> }, onSetToolEnabled = { _, _, _ -> },
                 )
@@ -114,7 +114,7 @@ class MediaToolsUiTest {
             "Tencent Docs", "Feishu", "Notion", "Custom MCP", "Fixture REST",
             "Mi Home", "Termux", "WebDAV Files", "AgentLink").forEach { check(it, titleStyle) }
         listOf(
-            "Memory recall, schedules, weather, navigation, and sandbox · 1 tools",
+            "Memory recall, schedules, camera, weather, navigation, and sandbox · 1 tools",
             "Private per-turn WebView · 0 tools", "Read and operate the apps you explicitly allow.",
             "Control playback, request songs and adjust media volume.", "Web Service Key required",
             "Foreground conversations only. Not included in sharing or scheduled Agents.",
@@ -149,12 +149,14 @@ class MediaToolsUiTest {
         compose.onNodeWithText("Open Mochi while another app is in the foreground").assertIsDisplayed()
     }
 
-    @Test fun `media appears between Browser and Amap and outside Mochi builtins`() {
+    @Test fun `phone camera stays inside Mochi builtins while media keeps its own group`() {
         var managedBrowser = false
         compose.setContent {
             MochiTheme {
                 ToolsSurface(
-                    state = ToolsUiState(catalog = ToolCatalogSummary(media = summary, appControl = appSummary), isLoading = false),
+                    state = ToolsUiState(catalog = ToolCatalogSummary(media = summary, appControl = appSummary,
+                        builtInTools = listOf(BuiltInToolSummary("camera_capture", "Phone Camera", "Take a photo", false)),
+                    ), isLoading = false),
                     onSetBuiltInEnabled = { _, _ -> }, onConnectNotion = {}, onDisconnectNotion = {},
                     onFeishuAction = {}, onDingTalkAction = {}, onOpenTencentDocsTokenPage = {}, onConfigureTencentDocs = {},
                     onDisconnectTencentDocs = {}, onOpenAmapConsole = {}, onConfigureAmap = { _, _ -> },
@@ -162,23 +164,30 @@ class MediaToolsUiTest {
                     onSetMediaEnabled = {}, onManageBrowser = { managedBrowser = true }, onAgentLinkAction = {},
                     onInstallMijia = {}, onConfigureMijia = {}, onDisconnectMijia = {},
                     onSetMijiaEnabled = {}, onSetMijiaToolEnabled = { _, _ -> },
-                    onTermuxAction = {}, onWebdavAction = {}, onAddServer = {},
+                    onTermuxAction = {}, onWebdavAction = {}, onHomeAssistantAction = {}, onAddServer = {},
                     restActions = RestApiActions({}, { _, _, _ -> error("Not used") }),
                     onRemoveServer = {}, onSetServerEnabled = { _, _ -> }, onSetToolEnabled = { _, _, _ -> },
                 )
             }
         }
         compose.onNodeWithTag("tools-list").performScrollToIndex(1)
+        compose.onNodeWithText("Mochi Built-ins").assertIsDisplayed()
+        compose.onNodeWithText("Phone Camera").assertDoesNotExist()
+        compose.onNodeWithText("Show tools (1)").performClick()
+        compose.onNodeWithText("Phone Camera").assertIsDisplayed()
+        compose.onNodeWithText("camera_capture").assertIsDisplayed()
+        compose.onNodeWithText("Hide tools (1)").performClick()
+        compose.onNodeWithText("Phone Camera").assertDoesNotExist()
+        compose.onNodeWithTag("tools-list").performScrollToIndex(2)
         compose.onNodeWithText("Agent Browser").assertIsDisplayed()
         compose.onNodeWithTag("browser-websites-settings").performClick()
         assertTrue(managedBrowser)
-        compose.onNodeWithTag("tools-list").performScrollToIndex(2)
-        compose.onNodeWithText("App Control").assertIsDisplayed()
         compose.onNodeWithTag("tools-list").performScrollToIndex(3)
-        compose.onNodeWithText("Media Control").assertIsDisplayed()
+        compose.onNodeWithText("App Control").assertIsDisplayed()
         compose.onNodeWithTag("tools-list").performScrollToIndex(4)
+        compose.onNodeWithText("Media Control").assertIsDisplayed()
+        compose.onNodeWithTag("tools-list").performScrollToIndex(5)
         compose.onNodeWithText("Amap Maps").assertIsDisplayed()
-        compose.onNodeWithText("Mochi Built-ins").assertDoesNotExist()
     }
 
     @Test fun `disabled group preserves child choices and exposes authorization disclosure`() {
