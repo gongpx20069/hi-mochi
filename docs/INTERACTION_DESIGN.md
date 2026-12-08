@@ -86,12 +86,15 @@ The empty state explains what Channels are, example uses, shared capabilities,
 original-chat replies and retained history, with an Add channel action.
 
 All accepted requests and final replies appear in Chat. Channel messages carry
-a small platform/name tag that opens Channels. The Channels homepage contains
+a small platform/name tag that opens Channels. Tags sit above their own message
+bubble: user tags align to its trailing edge, and Mochi reply tags to its leading
+edge, including local replies. The Channels homepage contains
 connections only. Channel Messages filters saved requests by channel and optional
 inclusive start/end dates in the device's timezone. It shows 20 request previews
 per page, newest first, with source and timestamp; previous/next use stable cursors.
 Tapping a preview opens the full saved request and reply, not another status card.
-Removed connections remain selectable while their messages exist. The view uses
+Removed connections remain selectable while their messages exist and are labeled
+as removed, so a new connection reusing the same name is distinguishable. The view uses
 shared conversation history, so expiring a delivery receipt does not remove messages.
 Execution and delivery metadata is collapsed inside the detail sheet. Active tasks
 retain a pinned exact-task Stop; Close stays visible above scrolling content.

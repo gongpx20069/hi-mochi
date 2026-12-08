@@ -4950,10 +4950,11 @@ private fun ConversationBubble(
                 )
             }
             if (message.taskId != null || message.sourceConnectionId != null) {
-                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.End,
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically) {
                     Surface(
-                        modifier = Modifier.weight(1f, fill = false).then(
+                        modifier = Modifier.weight(1f, fill = false).testTag("message-source-${message.id}").then(
                             message.sourceConnectionId?.let { id -> Modifier.clickable { onSource(id) } } ?: Modifier,
                         ),
                         shape = RoundedCornerShape(8.dp),
@@ -4984,6 +4985,7 @@ private fun ConversationBubble(
             val card = message.card
             if (isUser || card == null) {
                 Surface(
+                    modifier = Modifier.testTag("message-body-${message.id}"),
                     color = if (isUser) {
                         MaterialTheme.colorScheme.primary
                     } else {

@@ -100,6 +100,10 @@ internal fun ChannelHistorySurface(
         (state.sources + connections.map { ChannelHistorySource(it.id, it.name, it.kind.name) })
             .associateBy { it.id }.values.sortedBy { it.name }
     }
+    val sourceNames = remember(sources, connections) {
+        val current = connections.mapTo(hashSetOf()) { it.id }
+        sources.associate { it.id to if (it.id in current) it.name else "${it.name} · ${localizeUiText("Removed channel")}" }
+    }
     val list = rememberLazyListState()
     LaunchedEffect(state.filter, state.loading) { if (state.loading) list.scrollToItem(0) }
     var choosing by remember { mutableStateOf(false) }
@@ -112,7 +116,7 @@ internal fun ChannelHistorySurface(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Box {
                 TextButton({ choosing = true }, Modifier.testTag("channel-history-filter")) {
-                    MaterialText(sources.firstOrNull { it.id == state.filter.connectionId }?.name
+                    MaterialText(sourceNames[state.filter.connectionId]
                         ?: localizeUiText(if (state.filter.connectionId == null) "All channels" else "Removed channel"),
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -121,7 +125,7 @@ internal fun ChannelHistorySurface(
                         choosing = false; onFilter(state.filter.copy(connectionId = null))
                     })
                     sources.forEach { source ->
-                        DropdownMenuItem(text = { MaterialText("${channelPlatformLabel(source.platform)} · ${source.name}") },
+                        DropdownMenuItem(text = { MaterialText("${channelPlatformLabel(source.platform)} · ${sourceNames.getValue(source.id)}") },
                             modifier = Modifier.testTag("channel-history-source-${source.id}"),
                             onClick = { choosing = false; onFilter(state.filter.copy(connectionId = source.id)) })
                     }
@@ -152,7 +156,7 @@ internal fun ChannelHistorySurface(
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             MaterialText(message.preview, maxLines = 3, overflow = TextOverflow.Ellipsis)
                             MaterialText("${channelPlatformLabel(message.platform)} · " +
-                                (sources.firstOrNull { it.id == message.connectionId }?.name ?: message.sourceName),
+                                (sourceNames[message.connectionId] ?: message.sourceName),
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                             MaterialText(channelMessageTime(message.createdAt), style = MaterialTheme.typography.labelSmall)

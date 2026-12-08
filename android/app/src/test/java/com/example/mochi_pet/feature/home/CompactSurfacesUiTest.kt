@@ -332,6 +332,31 @@ class CompactSurfacesUiTest {
         assertEquals(0, cancelled)
     }
 
+    @Test fun `local and channel source tags align with their own user and assistant bubbles`() {
+        renderConversation()
+        for (connection in listOf(null, "channel")) {
+            compose.runOnIdle {
+                state.value = state.value.copy(messages = listOf(
+                    ConversationMessage("user", ConversationRole.USER, "Request", java.time.Instant.EPOCH,
+                        taskId = "task", sourceConnectionId = connection, sourceName = "Bot", sourcePlatform = "WECHAT"),
+                    ConversationMessage("assistant", ConversationRole.ASSISTANT, "Reply", java.time.Instant.EPOCH,
+                        taskId = "task", sourceConnectionId = connection, sourceName = "Bot", sourcePlatform = "WECHAT"),
+                ))
+            }
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("Reply").fetchSemanticsNodes().isNotEmpty()
+            }
+            val userTag = compose.onNodeWithTag("message-source-user").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val userBody = compose.onNodeWithTag("message-body-user").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val replyTag = compose.onNodeWithTag("message-source-assistant").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val replyBody = compose.onNodeWithTag("message-body-assistant").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertEquals(userBody.right, userTag.right)
+            assertEquals(replyBody.left, replyTag.left)
+            assertTrue(userTag.bottom <= userBody.top)
+            assertTrue(replyTag.bottom <= replyBody.top)
+        }
+    }
+
     @Test fun `assistant bubbles render Markdown while user text stays literal`() {
         state.value = state.value.copy(messages = listOf(
             ConversationMessage("user", ConversationRole.USER, "**Literal user**", java.time.Instant.EPOCH),

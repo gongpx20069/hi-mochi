@@ -4,12 +4,16 @@ import android.app.Application
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.example.mochi_pet.core.channels.ChannelHistorySource
+import com.example.mochi_pet.core.channels.ChannelConnection
+import com.example.mochi_pet.core.channels.ChannelKind
 import com.example.mochi_pet.core.channels.ChannelMessageContent
 import com.example.mochi_pet.core.channels.ChannelMessageDetail
 import com.example.mochi_pet.core.channels.ChannelMessageFilter
@@ -50,9 +54,11 @@ class ChannelHistoryUiTest {
         val date = LocalDate.of(2026, 12, 7)
         state.value = state.value.copy(filter = ChannelMessageFilter(from = date, through = date))
         var changed: ChannelMessageFilter? = null
-        render(onFilter = { changed = it; state.value = state.value.copy(filter = it) })
+        render(onFilter = { changed = it; state.value = state.value.copy(filter = it) },
+            connections = listOf(ChannelConnection("live", "Original name", ChannelKind.WECHAT, "fixture-bot", "fixture-owner")))
         compose.onNodeWithTag("channel-history-filter").performClick()
-        compose.onNodeWithTag("channel-history-source-wx").performClick()
+        compose.onNodeWithTag("channel-history-source-live").assertTextEquals("WeChat · Original name")
+        compose.onNodeWithTag("channel-history-source-wx").assertTextContains("Removed channel", substring = true).performClick()
         assertEquals(ChannelMessageFilter("wx", date, date), changed)
         compose.onNodeWithText("All dates").performClick()
         assertEquals(ChannelMessageFilter("wx"), changed)
@@ -103,9 +109,10 @@ class ChannelHistoryUiTest {
         onFilter: (ChannelMessageFilter) -> Unit = {},
         onSelect: (ChannelMessageSummary) -> Unit = {},
         onCancel: (String) -> Unit = {},
+        connections: List<ChannelConnection> = emptyList(),
     ) {
         compose.setContent { MochiTheme {
-            ChannelHistorySurface(state.value, emptyList(), {}, onFilter, onSelect,
+            ChannelHistorySurface(state.value, connections, {}, onFilter, onSelect,
                 { state.value = state.value.copy(selected = null) }, {}, {}, {}, onCancel, {})
         } }
     }
