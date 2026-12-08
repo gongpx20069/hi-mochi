@@ -19,7 +19,7 @@
     <a class="github-star" href="https://github.com/gongpx20069/hi-mochi" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 上给 Mochi 点 Star（新标签页打开）" title="在 GitHub 上给 Mochi 点 Star"><img src="../../../assets/github.svg" width="20" height="20" alt=""><span>Star</span></a>
   </div></header>
   <main class="shell wiki-frame" id="main">
-    <aside class="wiki-sidebar"><nav aria-label="Wiki"><a href="../">指南首页</a><a href="./" aria-current="page">快速开始</a><a href="../models/">模型连接</a><a href="../speech/">语音连接</a><a href="../capabilities/">技能与扩展</a></nav></aside>
+    <aside class="wiki-sidebar"><nav aria-label="Wiki"><a href="../">指南首页</a><a href="./" aria-current="page">快速开始</a><a href="../models/">模型连接</a><a href="../speech/">语音连接</a><a href="../channels/">渠道连接</a><a href="../capabilities/">技能与扩展</a></nav></aside>
     <article class="wiki-article">
       <header><a class="text-link" href="../">Mochi Wiki</a><h1>开始第一次对话。</h1><p class="wiki-lede">准备一台 Android 8.0+ 手机、网络和模型 API 凭据。无需注册 Mochi 账号，也不必先装扩展。</p></header>
       <nav class="wiki-tabs" aria-label="本页内容"><a href="#install">安装</a><a href="#model">LLM 模型</a><a href="#speech">语音模型（可选）</a><a href="#chat">开始交流</a><a href="#troubleshooting">遇到问题</a></nav>
@@ -56,7 +56,7 @@
           <figcaption><strong>先认识这三个位置</strong><ol><li>右上角<strong>设置</strong>进入配置。填写方法见<a href="../models/#connection-example">AI 连接界面图解</a>。</li><li><strong>对话／陪伴</strong>切换文字与免手持语音。只有陪伴页面前台可见、屏幕解锁时，才监听所选唤醒词。</li><li>输入草稿后，点击右侧<strong>发送箭头</strong>。长按输入框是听写，不会自动发送；在入口区域下滑可展开历史。</li></ol><small>Mochi v1.0.28 · HTML/CSS 界面示意，非真实截图。展示发送前的入口，“你好”是示例草稿；省略系统栏、键盘与附件按钮。</small></figcaption>
         </figure>
       </section>
-      <section class="wiki-section" id="next"><h2>接下来，只开你需要的能力。</h2><p>底部依次是<strong>日程 · 渠道 · Mochi · 技能 · 工具</strong>。中间的 Mochi 返回对话或陪伴；<a href="../capabilities/#appearance">外观与语言在设置中调整</a>。</p><p>按需尝试<a href="../capabilities/#images">图片提问</a>、<a href="../capabilities/#channels">消息渠道</a>或可选的 <a href="../capabilities/#homeassistant-extension">Home Assistant 扩展</a>。渠道共享历史和已启用能力，并非相互隔离的助手；不需要自动拍照时，保持相机工具关闭。</p><p>试试创建提醒或阅读网页。技能页会提示缺少的工具；每日小记与回忆检索默认关闭，需要时开启。连接文档、应用或扩展前，可先看<a href="../capabilities/">能力与权限指南</a>。</p></section>
+      <section class="wiki-section" id="next"><h2>接下来，只开你需要的能力。</h2><p>底部依次是<strong>日程 · 渠道 · Mochi · 技能 · 工具</strong>。中间的 Mochi 返回对话或陪伴；<a href="../capabilities/#appearance">外观与语言在设置中调整</a>。</p><p>按需尝试<a href="../capabilities/#images">图片提问</a>、<a href="../channels/">消息渠道</a>或可选的 <a href="../capabilities/#homeassistant-extension">Home Assistant 扩展</a>。渠道共享历史和已启用能力，并非相互隔离的助手；不需要自动拍照时，保持相机工具关闭。</p><p>试试创建提醒或阅读网页。技能页会提示缺少的工具；每日小记与回忆检索默认关闭，需要时开启。连接文档、应用或扩展前，可先看<a href="../capabilities/">能力与权限指南</a>。</p></section>
       <section class="wiki-section" id="troubleshooting"><h2>遇到问题</h2>
         <details class="wiki-disclosure"><summary>模型没有回复</summary><p>检查当前选中的连接、密钥、完整模型 ID 与网络。模型需要支持工具调用；聊天产品订阅不一定包含 API 权限。</p><p><strong>设置 → 配置自检</strong>会检查模型、语音、扩展与技能依赖。它会发送简短模型请求，可能消耗额度，但不会修改配置或录音。</p></details>
         <details class="wiki-disclosure"><summary>能打字，但不能语音交流</summary><p>检查麦克风权限和手机已安装的语音识别服务。唤醒只在屏幕解锁、陪伴页面前台可见时工作。查看<a href="../speech/#troubleshooting">语音排查清单</a>。</p></details>

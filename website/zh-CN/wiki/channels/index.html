@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="为 Mochi 配置飞书、钉钉和个人微信渠道：连接步骤、主人绑定、首次收发验证与问题排查。">
+  <title>渠道连接 · Mochi Wiki</title>
+  <link rel="canonical" href="https://gongpx20069.github.io/hi-mochi/zh-CN/wiki/channels/">
+  <link rel="alternate" hreflang="en" href="https://gongpx20069.github.io/hi-mochi/wiki/channels/">
+  <link rel="alternate" hreflang="zh-CN" href="https://gongpx20069.github.io/hi-mochi/zh-CN/wiki/channels/">
+  <link rel="alternate" hreflang="x-default" href="https://gongpx20069.github.io/hi-mochi/wiki/channels/">
+  <link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../../styles.css"><script src="../../../scripts.js" defer></script>
+</head>
+<body class="wiki-page">
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header" data-header><div class="nav-shell">
+    <a class="brand" href="../../"><span class="brand-mark" aria-hidden="true"><span></span></span>Mochi</a>
+    <nav class="mochi-nav" aria-label="主导航" data-nav><a href="../../">首页</a><a href="../" aria-current="true">Wiki</a><a href="../../../wiki/channels/" lang="en">EN</a></nav>
+    <a class="github-star" href="https://github.com/gongpx20069/hi-mochi" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 上给 Mochi 点 Star（新标签页打开）" title="在 GitHub 上给 Mochi 点 Star"><img src="../../../assets/github.svg" width="20" height="20" alt=""><span>Star</span></a>
+  </div></header>
+  <main class="shell wiki-frame" id="main">
+    <aside class="wiki-sidebar"><nav aria-label="Wiki"><a href="../">指南首页</a><a href="../quick-start/">快速开始</a><a href="../models/">模型连接</a><a href="../speech/">语音连接</a><a href="./" aria-current="page">渠道连接</a><a href="../capabilities/">技能与扩展</a></nav></aside>
+    <article class="wiki-article" data-channel-guide>
+      <header><a class="text-link" href="../">Mochi Wiki</a><h1>不同入口，同一个老莫。</h1><p class="wiki-lede">连接自己的飞书、钉钉或个人微信私聊。在熟悉的聊天里提问，让 Mochi 把答案发回原会话。</p></header>
+      <nav class="wiki-tabs" aria-label="本页内容"><a href="#before">开始之前</a><a href="#feishu">飞书</a><a href="#dingtalk">钉钉</a><a href="#wechat">微信</a><a href="#first-message">首次收发</a><a href="#manage">日常管理</a><a href="#troubleshooting">问题排查</a></nav>
+      <section class="wiki-section" id="before"><h2>先准备好这三件事</h2>
+        <ol><li>安装 <strong>Mochi v1.0.28 或更新版本</strong>，配置好<a href="../models/">模型连接</a>，先确认本地文字聊天能正常回答。不需要渠道扩展 APK，也不需要语音账号。</li><li>打开底部第二项<strong>渠道</strong>，它在中间的 Mochi 左侧。点击右上角 <strong>+／添加渠道</strong>，选择平台，保留自动名称或改成容易辨认的名字。</li><li>阅读并同意<strong>共享历史</strong>提示。所有绑定渠道共用一个主 Agent、模型、对话历史和已开启工具；只绑定自己的私聊，不要接入他人的账号。</li></ol>
+        <p>每个平台都支持多个命名连接。连接名只是展示标签，不代表独立记忆或权限隔离；添加渠道也不会自动开启工具或授予 Android 权限。</p>
+        <p class="wiki-note">请保持 Mochi 运行，首次验证时让应用位于前台、屏幕解锁。Android 和手机厂商的后台限制可能停止接收或阻止执行；这不是云端托管机器人，也不是全天在线网关。</p>
+      </section>
+      <section class="wiki-section" id="setup"><h2>选择你的平台</h2>
+        <details class="wiki-disclosure" id="feishu" data-channel-platform="feishu"><summary>飞书 · 自建机器人与长连接</summary>
+          <ol><li>在<a href="https://open.feishu.cn/app">飞书开发者后台</a>创建或配置企业自建应用，启用机器人能力，并让自己的账号可以访问该机器人。</li><li>授予机器人所需的私聊消息接收与回复权限；事件接收方式选择<strong>长连接</strong>，订阅 <code>im.message.receive_v1</code>，发布包含这些配置的应用版本。Mochi 通过长连接接收，无需自行部署公网回调服务器。</li><li>通过平台已授权的用户身份查询工具／API，或可信的事件调试信息，取得本人在该应用下的 <code>open_id</code>。它不是昵称、手机号、<code>user_id</code>，也不能拿其他应用下的标识替代。</li><li>在 Mochi 点<strong>下一步 · 配置连接</strong>，将应用的 App ID 填入 <strong>App ID</strong>、App Secret 填入 <strong>App secret</strong>，自己的 <code>open_id</code> 填入 <strong>Owner ID</strong>，然后<strong>保存</strong>。</li><li>返回连接卡片，开启<strong>接收消息</strong>。从与机器人的私聊继续完成<a href="#first-message">首次收发验证</a>。</li></ol>
+          <p>工具页中的飞书文档授权与此消息渠道是两套配置，不能相互代替。连接成功也不代表事件订阅、权限和主人标识一定正确。</p>
+        </details>
+        <details class="wiki-disclosure" id="dingtalk" data-channel-platform="dingtalk"><summary>钉钉 · Stream 机器人</summary>
+          <ol><li>在<a href="https://open-dev.dingtalk.com/">钉钉开发者后台</a>配置机器人应用，采用 <strong>Stream 模式</strong>，启用机器人消息接收，并让自己的账号可使用该机器人。</li><li>取得应用的 <strong>Client ID</strong>、<strong>Client Secret</strong>，以及本人对应的 <code>senderStaffId</code>。主人标识应从已授权的平台身份／事件调试信息取得，不要填写手机号或昵称。</li><li>在 Mochi 选择钉钉并点击<strong>下一步 · 配置连接</strong>。共用表单的 <strong>App ID</strong> 填 Client ID，<strong>App secret</strong> 填 Client Secret，<strong>Owner ID</strong> 填 <code>senderStaffId</code>，然后<strong>保存</strong>。</li><li>开启<strong>接收消息</strong>，从与机器人的私聊发送一条简短文字。当前不接收群消息。</li></ol>
+          <p>回复使用原消息事件附带的 session webhook，不需要自行在 Mochi 填写 webhook。旧回复地址过期后，改密钥不会让它恢复有效；需要新的入站会话。重新发起动作前，先核对旧任务是否已执行。</p>
+        </details>
+        <details class="wiki-disclosure" id="wechat" data-channel-platform="wechat"><summary>个人微信 · 扫码连接</summary>
+          <ol><li>选择<strong>微信</strong>，保留或修改连接名，勾选共享历史提示。</li><li>点击<strong>下一步 · 扫码连接</strong>，用符合资格的个人微信账号扫描二维码并确认登录，无需手工填写 App ID 或密钥。</li><li>如平台要求验证，按提示完成，仅在 Mochi 的登录界面填写所需验证码。等待登录结束；关闭或取消流程会停止此次登录。</li><li>连接保存后，开启<strong>接收消息</strong>，由已绑定账号在平台建立的对应私聊中发一条简短文字。</li></ol>
+          <p>这里使用官方生产 <strong>iLink</strong> 接口，不是企业微信、网页版会话接管或自定义 webhook。账号资格和服务可用性由微信决定，当前不支持区域登录重定向；账号无法完成此流程时，Mochi 不能绕过平台限制。</p>
+        </details>
+      </section>
+      <section class="wiki-section" id="first-message"><h2>确认一条消息完整走通</h2>
+        <ol><li>保持 Mochi 前台可见，确认连接的接收开关已开启。由绑定主人发送“你好，请用一句话回复我”之类的无副作用文字，先不要用附件或群聊。</li><li>在 Mochi 对话中找到带平台／连接来源标签的请求，展开状态，查看它是否排队、执行、暂停或结束。也可以从<strong>渠道 → 渠道消息</strong>查找。</li><li>同时确认 Mochi 本地和原平台私聊都出现最终回复。<strong>已连接</strong>只是通信就绪；Agent 执行结束也不等于回复已送达。</li></ol>
+        <p>本地请求优先。渠道任务在模型／工具轮次的安全边界让出执行；正在进行的调用或浏览器人工协助可能延迟让出。远端回复不会启动本地语音识别或朗读，手机没有声音是正常的。</p>
+        <p>长回复会顺序分段发送。请把执行状态、投递状态和已确认分段数分开看；“结果未知”不能当作“一条也没发出去”。</p>
+      </section>
+      <section class="wiki-section" id="manage"><h2>查历史、暂停与停止</h2>
+        <ul><li><strong>查看历史：</strong>渠道页顶部的历史图标查看所有连接，单个卡片的<strong>管理 → 渠道消息</strong>查看该连接。可按连接和日期筛选，再打开请求查看原文、最终回复及可用操作。</li><li><strong>暂停接收：</strong>关闭“接收消息”会保留授权，不取消已接收任务，也不阻止它们回复。</li><li><strong>停止任务：</strong>使用任务的停止操作；绑定主人也可在渠道里发送 <code>/status</code> 或 <code>/cancel &lt;taskId&gt;</code>，仅作用于当前连接。停止不能撤销已提交的外部操作。</li><li><strong>改名或移除：</strong>从卡片管理菜单进入。移除会取消未完成工作并删除凭据，但保留对话历史，不会把旧回复转发到别处。</li></ul>
+        <p>本地和渠道共用历史，不是多个独立助手。开放渠道前，请检查已启用的 <a href="../capabilities/#homeassistant-extension">HA 工具</a>、<a href="../capabilities/#images">相机权限</a>及其他能力。消息和回复经过对应通信平台，相关共享上下文也会发送给你选择的模型服务。</p>
+      </section>
+      <section class="wiki-section" id="troubleshooting"><h2>没有收到回复，怎么查？</h2>
+        <details class="wiki-disclosure"><summary>显示已连接，但消息没有出现在 Mochi</summary><p>先确认“接收消息”已开，用绑定主人发送私聊文字。核对 Owner ID、机器人可用范围、已发布配置，以及飞书事件订阅／钉钉 Stream 配置。连接成功不是完整收发成功。可查看平台诊断，但不要公开凭据或原始回复路由。</p></details>
+        <details class="wiki-disclosure"><summary>请求一直排队或暂停</summary><p>本地任务和正在进行的语音输入优先；查看任务详情，是否有尚未完成的工具调用或浏览器协助阻止让出。排队任务 30 分钟后过期，待处理上限为全局 64 条、每个连接 16 条。等待或停止不需要的任务，不要反复发送相同请求。</p></details>
+        <details class="wiki-disclosure"><summary>执行结束了，但投递失败或结果未知</summary><p>先在 Mochi 查看已保存的最终回复。只有完全未发出分段的失败投递，界面才允许重试；这只重发已保存回复，不会重新执行 Agent。结果未知或只确认部分分段时，先核对原聊天，系统不会盲目重发。钉钉地址可能已过期，新会话也不会恢复旧任务的路由。</p></details>
+        <details class="wiki-disclosure"><summary>锁屏或关闭 App 后不再工作</summary><p>重新打开 Mochi，检查连接与任务状态。Android 的进程、网络和前台服务限制仍然生效。进程被杀后，已开始的工作标为中断，不会自动重放；未开始的排队任务只在原有效期内可能继续开始。手动再次执行前，先检查外部系统是否已有结果。</p></details>
+        <details class="wiki-disclosure"><summary>微信扫码一直没有完成</summary><p>必要时取消后重新开始，完成平台验证并确认账号资格。当前不支持区域重定向，重复尝试不能解除账号或平台限制。不要把二维码登录数据、验证码或令牌发到公开反馈中。</p></details>
+      </section>
+      <p class="wiki-note">本指南基于 Mochi v1.0.28。真实账号收发和手机后台行为仍需在自己的环境验证。实现细节见<a href="https://github.com/gongpx20069/hi-mochi/blob/main/docs/architecture/CHANNELS.md">渠道架构说明</a>。</p>
+      <nav class="wiki-next" aria-label="下一篇"><a href="../quick-start/">← 快速开始</a><a href="../capabilities/">技能与扩展 →</a></nav>
+    </article>
+  </main>
+  <footer class="site-footer"><div class="shell footer-bottom"><a href="../">← Wiki</a><a href="https://github.com/gongpx20069/hi-mochi/issues">反馈问题</a></div></footer>
+</body>
+</html>

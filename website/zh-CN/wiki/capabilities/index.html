@@ -19,7 +19,7 @@
     <a class="github-star" href="https://github.com/gongpx20069/hi-mochi" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 上给 Mochi 点 Star（新标签页打开）" title="在 GitHub 上给 Mochi 点 Star"><img src="../../../assets/github.svg" width="20" height="20" alt=""><span>Star</span></a>
   </div></header>
   <main class="shell wiki-frame" id="main">
-    <aside class="wiki-sidebar"><nav aria-label="Wiki"><a href="../">指南首页</a><a href="../quick-start/">快速开始</a><a href="../models/">模型连接</a><a href="../speech/">语音连接</a><a href="./" aria-current="page">技能与扩展</a></nav></aside>
+    <aside class="wiki-sidebar"><nav aria-label="Wiki"><a href="../">指南首页</a><a href="../quick-start/">快速开始</a><a href="../models/">模型连接</a><a href="../speech/">语音连接</a><a href="../channels/">渠道连接</a><a href="./" aria-current="page">技能与扩展</a></nav></aside>
     <article class="wiki-article">
       <header><a class="text-link" href="../">Mochi Wiki</a><h1>技能、工具与扩展</h1><p class="wiki-lede">找到需要的能力，展开查看配置和权限。基础使用不需要安装扩展。</p></header>
       <nav class="wiki-tabs" aria-label="本页内容"><a href="#features">内置能力</a><a href="#extensions">可选扩展</a><a href="#privacy">隐私与控制</a></nav>
@@ -29,11 +29,8 @@
           <p>唤醒聆听仅在已解锁、前台可见的陪伴模式下工作。使用 Android 系统语音，或保存多个讯飞、Azure Speech 账号；自主切换连接、试听音色，并单独选择是否使用云端语音播报。详见<a href="../speech/">语音连接指南</a>。</p>
         </details>
         <details class="wiki-disclosure" id="channels" data-channels-feature><summary>渠道 · 飞书、钉钉与微信</summary>
-          <p>从已绑定的私聊向同一个 Mochi 主 Agent 发消息。本地和渠道请求共享历史与已启用能力，每轮带有来源标签。渠道是消息入口，不是工具，也不是另一套 Agent。</p>
-          <ol><li>打开底部<strong>渠道</strong>页，添加并命名连接；每个平台都支持多个连接。</li><li>飞书需创建并发布带机器人的企业自建应用，用长连接订阅 <code>im.message.receive_v1</code>，授予消息权限，填写 App ID、App Secret 和自己的 <code>open_id</code>。钉钉需配置 Stream 机器人，填写 Client ID、Client Secret 和自己的 <code>senderStaffId</code>。这些配置与文档／工作区授权相互独立。</li><li>个人微信通过获取二维码、扫码确认连接，使用 iLink 而非企业微信；账号资格和平台可用性无法保证。阅读共享历史与能力的提示后，再开启接收。当前只接受已绑定主人发来的私聊消息。</li></ol>
-          <p>本地请求优先，渠道任务在安全边界让出执行，不会强行中断正在执行的外部操作。渠道回复发回原会话，不使用本地语音识别，也不会自动朗读。请保持 Mochi 运行：没有云端常驻网关，也不保证 Android 后台全天在线。</p>
-          <p>从<strong>渠道 → 渠道消息</strong>按连接和日期查看历史，或展开对话中的来源／状态，查看进展与可用操作。执行完成不等于回复已送达。长回复会按顺序分段；<strong>结果未知（Unknown）</strong>时先检查原聊天，不要盲目重发。仅完全未发出分段的失败投递可手动重试，重试投递不会重新执行 Agent。</p>
-          <p>暂停接收不会取消已接受的任务，停止任务也不能撤销已提交的外部操作。进程被杀后，已开始的工作标为中断，不会重放执行；排队任务仅在原有效期内可能继续开始。钉钉回复地址过期时，需要新的入站会话。</p>
+          <p>从已绑定主人的飞书、钉钉或个人微信私聊访问同一个 Mochi 主 Agent，共享历史与已启用能力；渠道不是工具，也不是独立助手。本地请求优先，回复返回原会话，不自动朗读。</p>
+          <p>从<a href="../channels/">渠道连接指南</a>开始：逐平台配置、首次收发验证、历史与任务管理，以及未收到回复时的排查。保持 Mochi 运行，Android 后台可用性和微信账号资格不能保证。</p>
         </details>
         <details class="wiki-disclosure" id="images" data-images-feature><summary>图片与手机拍照</summary>
           <ol><li>选择支持图片的模型，在对话输入区点击<strong>添加图片</strong>，选择一张图片或拍照。拍照需要 Android 相机权限，手动拍照使用可见预览，要求应用位于前台且屏幕解锁。</li><li>检查附件，输入问题后发送；发送前可以移除。Mochi 会校正方向、移除元数据并限制尺寸与文件大小，无法处理或过大的图片会明确拒绝，而不是原样发送。</li><li>历史中保留本地图片预览。图片只用于当前请求，不会在每次后续对话里自动重发；需要再次提问时，可明确复用该图片。</li></ol>

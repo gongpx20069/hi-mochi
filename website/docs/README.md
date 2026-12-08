@@ -64,8 +64,8 @@ it is a static preview, not live microphone activity.
 English quick start recommends Groq's free API tier; Chinese recommends
 ModelScope's free API allowance, without promising unlimited service.
 
-The bilingual Wiki has five destinations: its index, `quick-start/`, `models/`,
-`speech/` and `capabilities/`. Keep matched language-switch destinations,
+The bilingual Wiki has six destinations: its index, `quick-start/`, `models/`,
+`speech/`, `channels/` and `capabilities/`. Keep matched language-switch destinations,
 canonical/hreflang metadata and sitemap entries for every page. Use static
 HTML, shared styles, native disclosures, side navigation and short steps; no
 new runtime, build dependency, account or API key is needed to read a guide.
@@ -91,7 +91,7 @@ The quick start separates LLM setup from an explicit optional speech-model step,
 with an on-page navigation link. Recommend iFlytek, retain Android speech without
 extra credentials, and link directly to provider setup and cloud voice selection.
 It also contains permission, update and configuration-check recovery.
-All four guides share the same `wiki-frame`, `wiki-sidebar`, `wiki-article`,
+All five guides share the same `wiki-frame`, `wiki-sidebar`, `wiki-article`,
 `wiki-section` and `wiki-disclosure` layout. Skills and extensions use a
 single-column reference with collapsed capability/setup entries, not homepage
 feature cards or reveal animations. Browser, task-center and Skill/Tool
@@ -187,8 +187,14 @@ Explain local priority, safe-point yielding, separate execution/delivery status,
 uncertain-send handling, process-death behavior and Android availability limits.
 WeChat means personal iLink, not WeCom; never promise account eligibility.
 Channel work neither invokes local STT nor speaks its reply through local TTS.
-Keep setup in native capability disclosures, linked from the homepages, Wiki
-index and quick start, without adding a separate history or account model.
+Keep platform setup in native disclosures in the dedicated `channels/` guide,
+linked from both homepages, Wiki index, all guide sidebars and quick start.
+Preserve `capabilities/#channels` as a short overview linking to the guide.
+Document the shared App ID / App secret / Owner ID form, including DingTalk's
+Client ID / Client Secret / senderStaffId mapping. Include a text-only
+first-reply check, history and cancellation controls, and actionable failure
+guidance. Do not invent a separate history/account model or guarantee platform
+console menu locations or WeChat eligibility.
 
 Image guidance must distinguish one user attachment from the default-off
 `camera_capture` Tool. The latter can serve authorized channel turns after
@@ -362,7 +368,7 @@ python website\tests\browser_smoke.py
 
 Alternatively, use `--channel msedge` or `--channel chrome` with an installed
 browser instead of downloading Chromium. The check serves only `website/` at
-the project path, checks all fourteen content pages at 320/390/768/1024/1280/1440 pixels, exercises
+the project path, checks all sixteen content pages at 320/390/768/1024/1280/1440 pixels, exercises
 mobile/cross-page navigation and expanded setup disclosures, and mocks GitHub
 responses to verify matching architecture/extension updates, API-outage fallback,
 missing extension assets, and rejection of untrusted download URLs.

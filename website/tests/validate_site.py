@@ -258,7 +258,7 @@ def main() -> None:
         errors.append("Homepages and quick-start guides must share one release fallback in both languages.")
 
     for locale in ("", "zh-CN/"):
-        for guide in ("", "quick-start/", "models/", "speech/", "capabilities/"):
+        for guide in ("", "quick-start/", "models/", "speech/", "channels/", "capabilities/"):
             path = SITE_ROOT / locale / "wiki" / guide / "index.html"
             if not path.is_file():
                 errors.append(f"Missing Wiki guide: {locale}wiki/{guide}")
@@ -279,6 +279,12 @@ def main() -> None:
                         source,
                     ):
                         errors.append(f"{path.relative_to(SITE_ROOT)}: missing {extension} setup disclosure")
+            if guide == "channels/":
+                if set(re.findall(r'data-channel-platform="([^"]+)"', source)) != {"feishu", "dingtalk", "wechat"}:
+                    errors.append(f"{path.relative_to(SITE_ROOT)}: incomplete channel setup guidance")
+                for anchor in ("before", "first-message", "manage", "troubleshooting"):
+                    if f'id="{anchor}"' not in source:
+                        errors.append(f"{path.relative_to(SITE_ROOT)}: missing channel section {anchor}")
             if guide != "quick-start/" and ("data-release-download" in source or "data-extension-download" in source):
                 errors.append(f"{path.relative_to(SITE_ROOT)}: unexpected release download outside quick start")
             if guide == "models/":

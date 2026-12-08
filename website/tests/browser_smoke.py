@@ -356,7 +356,7 @@ def main() -> None:
                 context.close()
             check_wiki(browser, server.server_port, options.screenshots)
             browser.close()
-        print("Browser checks passed: 14 content pages, 6 widths, localized downloads, release fallbacks, Wiki navigation and no-JavaScript guides.")
+        print("Browser checks passed: 16 content pages, 6 widths, localized downloads, release fallbacks, Wiki navigation and no-JavaScript guides.")
     finally:
         server.shutdown()
         server.server_close()
@@ -463,7 +463,7 @@ def capture_illustrations(page, directory: Path, label: str, width: int) -> None
 def check_wiki(browser, port: int, screenshots: Path | None) -> None:
     base = f"http://127.0.0.1:{port}/hi-mochi/"
     for locale in ("", "zh-CN/"):
-        for guide in ("", "quick-start/", "models/", "speech/", "capabilities/"):
+        for guide in ("", "quick-start/", "models/", "speech/", "channels/", "capabilities/"):
             for javascript in (True, False):
                 context = browser.new_context(java_script_enabled=javascript, reduced_motion="reduce")
                 failures = []
@@ -481,6 +481,18 @@ def check_wiki(browser, port: int, screenshots: Path | None) -> None:
                     assert page.locator("main.wiki-frame > .wiki-sidebar").count() == 1
                     assert page.locator("main.wiki-frame > .wiki-article").count() == 1
                     assert page.locator(".wiki-sidebar [aria-current='page']").get_attribute("href") == "./"
+                    if guide != "channels/":
+                        assert page.locator('.wiki-sidebar a[href="../channels/"]').count() == 1
+                else:
+                    page.locator('.guide-grid a[href="channels/"]').click()
+                    assert page.url == base + locale + "wiki/channels/"
+                    assert page.locator("[data-channel-guide]").is_visible()
+                    page.go_back()
+                if guide == "channels/":
+                    assert page.locator("[data-channel-guide]").count() == 1
+                    assert page.locator("[data-channel-platform]").count() == 3
+                    for platform in ("feishu", "dingtalk", "wechat"):
+                        assert page.locator(f"details#{platform} > ol > li").count() >= 3
                 if screenshots and javascript and guide == "capabilities/":
                     for width in (390, 1280):
                         page.set_viewport_size({"width": width, "height": 900})
@@ -560,6 +572,12 @@ def check_wiki(browser, port: int, screenshots: Path | None) -> None:
                 if javascript and guide == "models/":
                     page.goto(base + route + "#azure")
                     assert page.locator("#azure").evaluate("item => item.open")
+                if javascript and guide == "channels/":
+                    for platform in ("feishu", "dingtalk", "wechat"):
+                        page.locator("details").evaluate_all("items => items.forEach(item => item.open = false)")
+                        page.goto(base + route + "#" + platform)
+                        assert page.locator(f"#{platform}").evaluate("item => item.open")
+                        assert page.locator(f"#{platform} > ol").is_visible()
                 if javascript and not guide:
                     page.locator("#llm-and-agent").evaluate("item => item.open = false")
                     page.locator('.wiki-link-list a[href="#llm-and-agent"]').click()
