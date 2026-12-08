@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
@@ -262,7 +263,7 @@ class ProviderProfilesSmokeTest {
         compose.waitForIdle()
         headerTags.forEachIndexed { index, tag ->
             compose.onNodeWithTag(tag).assertIsDisplayed()
-            assertEquals(headerTops[index], compose.onNodeWithTag(tag).getUnclippedBoundsInRoot().top)
+                .assertTopPositionInRootIsEqualTo(headerTops[index])
         }
         assertEquals(height, composer.getUnclippedBoundsInRoot().height)
         val send = compose.onNodeWithContentDescription(localizeUiText("Send"))
