@@ -30,7 +30,7 @@
 }
 
 .home-extensions {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .guide-grid {
@@ -496,6 +496,15 @@
   padding: 4px;
   border-radius: 16px;
   background: #27242e;
+}
+
+.app-shot-nav .app-shot-mochi-tab {
+  background: none;
+}
+
+.app-shot-mochi-tab img {
+  width: 30px;
+  height: 30px;
 }
 
 .home-app-preview {

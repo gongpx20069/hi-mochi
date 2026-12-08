@@ -54,6 +54,7 @@ def main() -> None:
                 modes = (
                     "latest", "unavailable", "untrusted", "missing-extension",
                     "untrusted-extension", "missing-webdav", "untrusted-webdav",
+                    "missing-homeassistant", "untrusted-homeassistant",
                     "missing-architecture", "untrusted-architecture",
                 ) if expects_api else ("latest", "unavailable") if is_download else ("standalone",)
                 for mode in modes:
@@ -85,10 +86,12 @@ def main() -> None:
                                 else f"{RELEASE_ROOT}download/{TEST_VERSION}/{filename}"
                             ),
                         })
-                    for extension in ("Mijia", "Termux", "WebDAV"):
+                    for extension in ("Mijia", "Termux", "WebDAV", "HomeAssistant"):
                         if mode == "missing-extension" and extension == "Termux":
                             continue
                         if mode == "missing-webdav" and extension == "WebDAV":
+                            continue
+                        if mode == "missing-homeassistant" and extension == "HomeAssistant":
                             continue
                         filename = f"Mochi-{extension}-Extension-{TEST_VERSION}.apk"
                         payload["assets"].append({
@@ -96,6 +99,7 @@ def main() -> None:
                             "browser_download_url": (
                                 "https://example.invalid/extension.apk"
                                 if mode == "untrusted-extension" or (mode == "untrusted-webdav" and extension == "WebDAV")
+                                or (mode == "untrusted-homeassistant" and extension == "HomeAssistant")
                                 else f"{RELEASE_ROOT}download/{TEST_VERSION}/{filename}"
                             ),
                         })
@@ -125,7 +129,7 @@ def main() -> None:
                         )
                     for link in page.locator("[data-release-page]").all():
                         assert link.get_attribute("href") == f"{release_root}tag/{expected}"
-                    for extension, name in (("mijia", "Mijia"), ("termux", "Termux"), ("webdav", "WebDAV")):
+                    for extension, name in (("mijia", "Mijia"), ("termux", "Termux"), ("webdav", "WebDAV"), ("homeassistant", "HomeAssistant")):
                         if is_home:
                             assert page.locator(f"[data-extension-download='{extension}']").get_attribute("href") == (
                                 f"{release_root}download/{expected}/Mochi-{name}-Extension-{expected}.apk"
@@ -136,7 +140,7 @@ def main() -> None:
                     if is_home:
                         check_app_illustrations(page, ["companion"])
                         assert page.locator("#install, #wiki, #download-options").count() == 0
-                        assert page.locator(".home-cards > a").count() == 6
+                        assert page.locator(".home-cards > a").count() == 8
                         preview = page.locator("[data-extension-card='webdav']")
                         assert preview.get_attribute("data-release-status") == "released-preview"
                         assert preview.locator("[data-extension-download='webdav']").count() == 1
@@ -412,6 +416,13 @@ def check_app_illustrations(page, expected: list[str]) -> None:
         )
         caption = figure.locator("figcaption")
         is_companion = figure.get_attribute("data-app-illustration") == "companion"
+        if figure.get_attribute("data-app-illustration") in ("chat", "companion"):
+            tabs = panel.locator(".app-shot-nav > span")
+            assert tabs.all_text_contents() == (
+                ["日程", "渠道", "Mochi", "技能", "工具"] if chinese
+                else ["Planner", "Channels", "Mochi", "Skills", "Tools"]
+            )
+            assert tabs.nth(2).locator("img").get_attribute("src").endswith("mochi-navigation.svg")
         assert panel.locator(".app-shot-pin").all_text_contents() == (
             [] if is_companion else ["1", "2", "3"]
         )
@@ -476,6 +487,8 @@ def check_wiki(browser, port: int, screenshots: Path | None) -> None:
                         label = (locale + "wiki-capabilities").replace("/", "-")
                         page.screenshot(path=str(screenshots / f"{label}-overview-{width}.png"), full_page=True)
                 if guide == "capabilities/":
+                    for section in ("channels", "images", "appearance", "homeassistant-extension"):
+                        assert page.locator(f"details#{section}").count() == 1
                     figures = page.locator("[data-app-illustration]")
                     assert figures.count() == 3
                     assert all(not figure.is_visible() for figure in figures.all())
@@ -554,6 +567,7 @@ def check_wiki(browser, port: int, screenshots: Path | None) -> None:
                     assert page.locator("#llm-and-agent p").first.is_visible()
                 if javascript and guide == "capabilities/":
                     for anchor in ("planner", "browser", "memory", "documents", "app-control",
+                                   "channels", "images", "appearance", "homeassistant-extension",
                                    "mijia-extension", "termux-extension", "agentlink-extension", "webdav-extension"):
                         page.locator("details").evaluate_all("items => items.forEach(item => item.open = false)")
                         page.goto(base + route + "#" + anchor)

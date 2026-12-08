@@ -28,6 +28,22 @@
           <p>本地唤醒默认跟随系统：中文使用“老莫老莫”，英文及其他语言使用“Hi Mochi”。在“设置 → 语音与唤醒”中可手动选择，一次只启用一个词；回答后自动继续聆听。</p>
           <p>唤醒聆听仅在已解锁、前台可见的陪伴模式下工作。使用 Android 系统语音，或保存多个讯飞、Azure Speech 账号；自主切换连接、试听音色，并单独选择是否使用云端语音播报。详见<a href="../speech/">语音连接指南</a>。</p>
         </details>
+        <details class="wiki-disclosure" id="channels" data-channels-feature><summary>渠道 · 飞书、钉钉与微信</summary>
+          <p>从已绑定的私聊向同一个 Mochi 主 Agent 发消息。本地和渠道请求共享历史与已启用能力，每轮带有来源标签。渠道是消息入口，不是工具，也不是另一套 Agent。</p>
+          <ol><li>打开底部<strong>渠道</strong>页，添加并命名连接；每个平台都支持多个连接。</li><li>飞书需创建并发布带机器人的企业自建应用，用长连接订阅 <code>im.message.receive_v1</code>，授予消息权限，填写 App ID、App Secret 和自己的 <code>open_id</code>。钉钉需配置 Stream 机器人，填写 Client ID、Client Secret 和自己的 <code>senderStaffId</code>。这些配置与文档／工作区授权相互独立。</li><li>个人微信通过获取二维码、扫码确认连接，使用 iLink 而非企业微信；账号资格和平台可用性无法保证。阅读共享历史与能力的提示后，再开启接收。当前只接受已绑定主人发来的私聊消息。</li></ol>
+          <p>本地请求优先，渠道任务在安全边界让出执行，不会强行中断正在执行的外部操作。渠道回复发回原会话，不使用本地语音识别，也不会自动朗读。请保持 Mochi 运行：没有云端常驻网关，也不保证 Android 后台全天在线。</p>
+          <p>从<strong>渠道 → 渠道消息</strong>按连接和日期查看历史，或展开对话中的来源／状态，查看进展与可用操作。执行完成不等于回复已送达。长回复会按顺序分段；<strong>结果未知（Unknown）</strong>时先检查原聊天，不要盲目重发。仅完全未发出分段的失败投递可手动重试，重试投递不会重新执行 Agent。</p>
+          <p>暂停接收不会取消已接受的任务，停止任务也不能撤销已提交的外部操作。进程被杀后，已开始的工作标为中断，不会重放执行；排队任务仅在原有效期内可能继续开始。钉钉回复地址过期时，需要新的入站会话。</p>
+        </details>
+        <details class="wiki-disclosure" id="images" data-images-feature><summary>图片与手机拍照</summary>
+          <ol><li>选择支持图片的模型，在对话输入区点击<strong>添加图片</strong>，选择一张图片或拍照。拍照需要 Android 相机权限，手动拍照使用可见预览，要求应用位于前台且屏幕解锁。</li><li>检查附件，输入问题后发送；发送前可以移除。Mochi 会校正方向、移除元数据并限制尺寸与文件大小，无法处理或过大的图片会明确拒绝，而不是原样发送。</li><li>历史中保留本地图片预览。图片只用于当前请求，不会在每次后续对话里自动重发；需要再次提问时，可明确复用该图片。</li></ol>
+          <p>独立的 <strong>camera_capture</strong> 工具默认关闭。主动启用并授予相机权限后，主 Agent（包括已授权的渠道请求）可请求拍照，不会每次另行确认。定时 Agent 和子 Agent 不提供此工具；Android 可能拒绝后台或锁屏拍摄，Mochi 不绕过系统限制。</p>
+          <p>用于分析的图片会发送给你选择的模型服务。可能拍到他人或私密环境时，请先取得同意，不要随意开启自动拍照。</p>
+        </details>
+        <details class="wiki-disclosure" id="appearance" data-appearance-feature><summary>导航、外观与语言</summary>
+          <p>底部依次是<strong>日程 · 渠道 · Mochi · 技能 · 工具</strong>，Mochi 位于中间。对话与陪伴是 Mochi 内的两种模式，不是两个 Agent。</p>
+          <p>设置支持深色、浅色和跟随系统外观，也可选择英文、简体中文或系统语言。界面外观与语言不替你配置模型或语音服务，唤醒词仍在“语音与唤醒”中单独选择。</p>
+        </details>
         <details class="wiki-disclosure" id="planner"><summary>日历、待办与提醒</summary>
           <p>谈到某天或待办时，Mochi 能在恰当时机打开自己的原生日历与计划页面，在应用中管理日程、带日期的待办和提醒。</p>
           <p>提醒需要通知权限。Android 后台限制可能延迟定时任务，不要完全依赖老莫发送关键提醒。</p>
@@ -109,7 +125,14 @@
           <p>REST 连接器面向公网 HTTPS 443 的 JSON 服务，不包含 OAuth 或局域网接入。写入需确认，结果会提供给你配置的模型；连接和工具都需明确启用。</p>
         </details>
       </section>
-      <section class="wiki-section" id="extensions"><h2>可选扩展</h2><p>米家、Termux 和 WebDAV 使用同版本、同签名的扩展 APK，从 Mochi 工具页进入配置，不增加独立桌面图标。AgentLink 是独立应用。</p>
+      <section class="wiki-section" id="extensions"><h2>可选扩展</h2><p>米家、Termux、WebDAV 和 Home Assistant 使用同版本、同签名的扩展 APK，从 Mochi 工具页进入配置，不增加独立桌面图标。AgentLink 是独立应用。</p>
+        <details class="wiki-disclosure" id="homeassistant-extension" data-extension-card="homeassistant"><summary>Home Assistant · MCP 客户端</summary>
+          <p>连接已有的 Home Assistant MCP 服务端。扩展是客户端，不内置 HA 服务端；最多保存四个命名实例，只暴露你明确勾选的服务端工具。</p>
+          <p><a href="../../#homeassistant-extension">获取 Home Assistant 扩展</a></p>
+          <ol><li>安装同版本、同签名的扩展，从<strong>工具 → 扩展 → Home Assistant</strong>填写服务端 MCP 地址。HA 版本支持时优先使用 <code>/api/mcp/assist</code>；<code>/api/mcp</code> 可能包含管理员工具。</li><li>通过 HA 登录授权，或在配置页填写长期访问令牌，不要发到聊天中。局域网访问需明确同意；私网明文 HTTP 还需另行开启，HTTPS 仍必须使用有效证书。</li><li>发现工具后，只勾选所需项，再在 Mochi 启用相应访问。初始不勾选任何工具；定义变化后需重新选择。只读提示不能替代 HA 服务端的实际权限限制。</li></ol>
+          <p>仅供前台主 Agent 使用，包括已授权的渠道任务，不供定时 Agent 或子 Agent 使用。设备操作结果不确定时不会自动重试，应先查询实际状态。移除连接只删除本机凭据，远端令牌需到 HA“个人资料 → 安全”另行撤销。</p>
+          <p>供 Mochi 分析的工具结果会发送给所选模型。你的真实服务端与设备仍需验收；API 返回成功，不一定证明物理效果已发生。</p>
+        </details>
         <details class="wiki-disclosure" id="mijia-extension" data-smart-home-feature data-extension-card="mijia"><summary>智能家居 · 米家</summary>
           <p>控制支持的家电和电视、查看设备状态、触发手动场景，也能在前台对话中查看和分析摄像头最新可用的事件图片。</p>
           <p><a href="../../#mijia-extension">获取米家扩展</a></p>
@@ -138,7 +161,7 @@
       <section class="wiki-section" id="privacy"><h2>隐私与控制</h2>
         <p>Persona 文件、设置、对话、记忆、日历和待办默认保存在设备本地，Provider 凭据使用 Android Keystore 支持的安全存储。</p>
         <ul><li>独立保存 AI 与语音账号，由你明确选择当前连接。</li><li>只启用你信任的工具与技能。</li><li>仅在定位工具执行时请求当前位置。</li><li>整个应用开源，可直接审查实现。</li></ul>
-        <p>本地优先不等于完全离线：模型请求、可选云端语音和已启用的外部工具会将必要内容发送给对应服务。</p>
+        <p>本地优先不等于完全离线：模型请求、可选云端语音和已启用的外部工具会将必要内容发送给对应服务。渠道消息及最终回复也经过对应通信平台；已授权渠道共享本地历史和已启用能力，不是相互隔离的账号。图片分析会将所选图片发送给模型服务。</p>
         <p class="wiki-note">设置 → 分享/导入支持勾选多个连接，导入时新增账号而非覆盖。持有完整分享链接的人可以使用其中的凭据并消耗额度，请只分享给可信的人。</p>
       </section>
       <nav class="wiki-next" aria-label="下一篇"><a href="../speech/">← 语音连接</a><a href="../quick-start/">快速开始 →</a></nav>

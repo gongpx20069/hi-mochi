@@ -169,6 +169,7 @@ def main() -> None:
             for feature in (
                 "smart-home", "speech", "documents", "connections", "tasks",
                 "browser", "app-control", "skills", "api", "memory",
+                "channels", "images", "appearance",
             ):
                 if source.count(f"data-{feature}-feature") != 1:
                     errors.append(
@@ -192,11 +193,11 @@ def main() -> None:
                     errors.append(f"{relative_page}: missing Wiki entry {guide}")
             cards = re.search(r'<div class="home-cards">(.*?)</div>', source, re.S)
             card_links = re.findall(r'<a href="([^"]+)"', cards.group(1)) if cards else []
-            if len(card_links) != 6 or not all(link.startswith("wiki/") for link in card_links):
+            if len(card_links) != 8 or not all(link.startswith("wiki/") for link in card_links):
                 errors.append(f"{relative_page}: every capability card must link to a Wiki guide")
             if {"install", "wiki", "download-options"} & parser.ids:
                 errors.append(f"{relative_page}: setup and guide directories belong in Wiki, not homepage sections")
-            for extension in ("mijia", "termux", "agentlink", "webdav"):
+            for extension in ("mijia", "termux", "agentlink", "webdav", "homeassistant"):
                 if source.count(f'data-extension-card="{extension}"') != 1:
                     errors.append(f"{relative_page}: missing or duplicate {extension} card")
             if "extensions" not in parser.ids:
@@ -231,7 +232,7 @@ def main() -> None:
                 )
                 if len(abi_versions) != 1 or set(abi_versions) != versions:
                     errors.append(f"{relative_page}: missing or inconsistent {abi} download")
-            for extension, name in (("mijia", "Mijia"), ("termux", "Termux"), ("webdav", "WebDAV")):
+            for extension, name in (("mijia", "Mijia"), ("termux", "Termux"), ("webdav", "WebDAV"), ("homeassistant", "HomeAssistant")):
                 extension_versions = re.findall(
                     rf'data-extension-download="{extension}" href="{trusted_root}'
                     rf'download/(v1\.0\.[1-9][0-9]*)/'
@@ -272,7 +273,7 @@ def main() -> None:
                 if re.search(r'class="[^"]*\b(?:feature-card|feature-grid|reference-page|reveal)\b', source):
                     errors.append(f"{path.relative_to(SITE_ROOT)}: guides must not use homepage presentation")
             if guide == "capabilities/":
-                for extension in ("mijia", "termux", "agentlink", "webdav"):
+                for extension in ("mijia", "termux", "agentlink", "webdav", "homeassistant"):
                     if not re.search(
                         rf'<details class="wiki-disclosure" id="{extension}-extension"[^>]*data-extension-card="{extension}"',
                         source,

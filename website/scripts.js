@@ -107,7 +107,7 @@ const updateLatestRelease = async () => {
     return { abi, url };
   });
 
-  const extensionNames = { mijia: "Mijia", termux: "Termux", webdav: "WebDAV" };
+  const extensionNames = { mijia: "Mijia", termux: "Termux", webdav: "WebDAV", homeassistant: "HomeAssistant" };
   const extensionDownloads = Object.entries(extensionNames).map(([extensionId, name]) => {
     const filename = `Mochi-${name}-Extension-${version}.apk`;
     const extension = release.assets.find((item) => item.name === filename);

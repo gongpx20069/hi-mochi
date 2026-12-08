@@ -53,8 +53,8 @@ primary navigation. It opens the repository in a new tab, with a localized
 accessible label; narrow screens show only the logo. Bundle the Octicons logo
 locally with its MIT notice, without third-party widgets or star-count requests.
 Quick start, model setup and speech setup belong under Wiki, not in the primary navigation.
-Both homepages are concise product introductions: a hero, six linked capability
-cards, four optional extension cards and a brief privacy note. Cards lead to
+Both homepages are concise product introductions: a hero, eight linked capability
+cards, five optional integration cards and a brief privacy note. Cards lead to
 the relevant Wiki page or section. Do not duplicate setup steps or the Wiki
 directory on the homepage. They do not contain the operating manual or release history. The
 hero shows a versioned Companion interface illustration, using the released
@@ -112,7 +112,13 @@ entries, and Skill dependencies versus Tool permissions. English uses Groq;
 Chinese uses ModelScope. Each homepage also has a `figure.home-app-preview`
 showing Companion, without a numbered setup tutorial.
 
-The source baseline is **v1.0.25**, commit `3b26af0`. Each figure has
+The homepage and quick-start figures follow **v1.0.28**, commit `1d6583d`,
+including Planner / Channels / centered Mochi / Skills / Tools navigation.
+The centered mark is a local SVG translated from `MochiNavigationMark` in
+`ToolSettingsRow.kt`. The quick-start figure intentionally omits attachment
+controls, with the omission stated in its caption. Other figures retain their
+explicit **v1.0.25** baseline, commit `3b26af0`; do not relabel an older figure
+as a new release without comparing its source. Each figure has
 `data-app-illustration` and `data-app-version`; its visible caption identifies
 the version, the image as an illustration rather than a screenshot, and any
 omitted content. Wiki numbered highlights correspond to three real instructions.
@@ -174,6 +180,27 @@ event images. It must not imply support for camera live view, playback, PTZ,
 two-way audio, locks, alarms, body-composition measurements, or sharing Xiaomi
 session credentials.
 
+Channels, images, appearance and Home Assistant guidance follows `1d6583d`.
+Keep Channels separate from document/workspace authorization and from Tools:
+owner-bound private messages share Main Agent history and enabled capabilities.
+Explain local priority, safe-point yielding, separate execution/delivery status,
+uncertain-send handling, process-death behavior and Android availability limits.
+WeChat means personal iLink, not WeCom; never promise account eligibility.
+Channel work neither invokes local STT nor speaks its reply through local TTS.
+Keep setup in native capability disclosures, linked from the homepages, Wiki
+index and quick start, without adding a separate history or account model.
+
+Image guidance must distinguish one user attachment from the default-off
+`camera_capture` Tool. The latter can serve authorized channel turns after
+opt-in, without per-capture confirmation, but cannot bypass Android camera
+restrictions or run in scheduled/child Agents. Explain local previews and
+model-provider access; do not imply all future turns resend the image.
+Home Assistant is an optional same-signed MCP client APK for an existing server,
+not an embedded server. Explain server permissions, explicit tool selection,
+separate LAN/HTTP consent, foreground Main Agent scope, uncertain actions and
+remote token revocation. Real-account/device acceptance remains separate from
+fixture coverage.
+
 Wake copy follows the shipped language setting: Chinese systems select
 “老莫老莫”; English and other systems select “Hi Mochi”. Users may override
 the choice, with one active keyword at a time. Browser copy describes visible
@@ -197,10 +224,10 @@ setup disclosure that remains usable without JavaScript.
 
 ## Capabilities and AgentLink
 
-The homepage groups optional capabilities under `#extensions`: Mi Home and
-Termux are released same-signer extension APKs; WebDAV Files is a downloadable
-extension preview; AgentLink is an independent Android app with a computer-side
-Bridge. Keep all four discoverable through compact homepage cards and Wiki
+The homepage groups optional capabilities under `#extensions`: Mi Home, Termux
+and Home Assistant are released same-signer extension APKs; WebDAV Files is a
+downloadable extension preview; AgentLink is an independent Android app with a
+computer-side Bridge. Keep all five discoverable through compact homepage cards and Wiki
 disclosures, using installation links only for released packages. Show benefits first,
 then setup and permissions; basic Mochi use does not require any of them.
 Mi Home setup and Termux setup use native HTML disclosures, not JavaScript.
@@ -212,7 +239,7 @@ links to its matching release APK and Wiki setup guide. In that guide, disclose 
 read-only defaults, Skill readiness gating, foreground-only access, valid HTTPS
 and explicit LAN authorization. It is not Obsidian synchronization or vault
 decryption. File text analyzed by the Agent goes to the configured model.
-Homepage extension cards use four desktop columns, two tablet columns and one
+Homepage extension cards use three desktop columns, two tablet columns and one
 mobile column. Wiki extensions use the same single-column disclosures as other
 guides; retain readable expanded instructions in both languages.
 
@@ -275,7 +302,7 @@ link to the user guide for cache and compatibility details.
 
 ## Release links
 
-Both homepages provide a direct ARM64 APK link and three official extension
+Both homepages provide a direct ARM64 APK link and four official extension
 downloads. The quick-start pages recommend ARM64 and offer `arm64-v8a`,
 `armeabi-v7a`, `x86`, `x86_64`, and `universal` in a native disclosure, including
 without JavaScript.
@@ -290,15 +317,15 @@ the independent AgentLink downloads retain their original GitHub destinations.
 The English homepage and quick start keep GitHub downloads and a checked-in fallback. On page
 load, `scripts.js` reads GitHub's public `releases/latest` API, validates the
 returned repository URLs, and updates the displayed version, all architecture
-downloads, release page links, and all three extension APK links. All assets and repository
+downloads, release page links, and all four extension APK links. All assets and repository
 URLs are validated even when some downloads are not displayed on that page.
 Validation completes before any link changes, so missing/untrusted extensions
 preserve the matching bundled release as a whole. If the API is unavailable or
 rate-limited, the fallback remains usable. AgentLink pages do not request the
 Mochi release API.
 
-The bundled release is **v1.0.25**. After publishing a new release and completing
-full anonymous download and SHA-256 verification of all nine CNB mirror files,
+The bundled release is **v1.0.28**. After publishing a new release and completing
+full anonymous download and SHA-256 verification of all ten CNB mirror files,
 update both homepages and quick-start guides' architecture/extension URLs,
 release-page URLs, and version labels together. Retain the last verified Chinese version if mirroring fails;
 do not switch to GitHub or advertise a CNB APK that has not been mirrored.
@@ -308,7 +335,8 @@ visitors back to an obsolete installation guide.
 
 WebDAV remains an experimental capability even though its APK is published.
 Its download participates in the same all-or-nothing release update as the
-base app, Mi Home and Termux. A missing or untrusted WebDAV asset retains the
+base app, Mi Home, Termux and Home Assistant. A missing or untrusted WebDAV or
+Home Assistant asset retains the
 entire known-good fallback set instead of mixing versions.
 
 ## Validation
@@ -338,7 +366,7 @@ the project path, checks all fourteen content pages at 320/390/768/1024/1280/144
 mobile/cross-page navigation and expanded setup disclosures, and mocks GitHub
 responses to verify matching architecture/extension updates, API-outage fallback,
 missing extension assets, and rejection of untrusted download URLs.
-It also verifies the complete fallback on missing/untrusted WebDAV assets,
+It also verifies the complete fallback on missing/untrusted WebDAV and Home Assistant assets,
 missing/untrusted non-ARM64 assets, all five direct links without JavaScript,
 Chinese CNB links staying unchanged with no GitHub API request,
 the downloadable preview's setup entry, and that setup disclosures
