@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -76,6 +77,9 @@ class ChannelHistoryUiTest {
         compose.onNodeWithTag("conversation-task-task").assertDoesNotExist()
         compose.onNodeWithTag("channel-message-request").performClick()
         compose.onNodeWithText("Complete original request").assertIsDisplayed()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Complete answer").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Complete answer").assertIsDisplayed()
         compose.onNodeWithTag("conversation-task-task").assertDoesNotExist()
         compose.onNodeWithText("Execution and delivery details").performScrollTo().performClick()
