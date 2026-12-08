@@ -19,12 +19,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,11 +43,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.mochi_ui.mochiColor
@@ -64,7 +68,7 @@ internal fun CompanionTaskQueue(state: ConversationUiState, onCancel: (String) -
         exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 4 },
     ) {
         Surface(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp).testTag("companion-task-queue"),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).testTag("companion-task-queue"),
             shape = RoundedCornerShape(16.dp),
             color = mochiColor(Color(0xFF211C28), MaterialTheme.colorScheme.surface),
         ) {
@@ -72,26 +76,16 @@ internal fun CompanionTaskQueue(state: ConversationUiState, onCancel: (String) -
                 val pinnedWidth = if (waiting.isEmpty()) 220.dp else maxWidth * .55f
                 Row(
                     Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (current != null) {
-                        CompanionTaskChip(current, Modifier.widthIn(max = pinnedWidth), active = true) {
+                        CompanionTaskChip(current, Modifier.padding(bottom = 8.dp).widthIn(max = pinnedWidth), active = true) {
                             selectedId = current.id
                         }
                     }
                     if (waiting.isNotEmpty()) {
-                        LazyRow(
-                            Modifier.weight(1f).testTag("companion-queue-items"),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            items(waiting, key = { it.id }) { task ->
-                                CompanionTaskChip(task, Modifier.widthIn(max = 220.dp)) {
-                                    selectedId = task.id
-                                }
-                            }
-                        }
+                        WaitingTaskPager(waiting, Modifier.weight(1f)) { selectedId = it }
                     }
                 }
             }
@@ -126,6 +120,45 @@ internal fun CompanionTaskQueue(state: ConversationUiState, onCancel: (String) -
                 if (confirmStop) TextButton(onClick = { confirmStop = false }) { Text("Cancel") }
             },
         )
+    }
+}
+
+@Composable
+private fun WaitingTaskPager(tasks: List<ConversationTaskChip>, modifier: Modifier, onSelect: (String) -> Unit) {
+    val pager = rememberPagerState(pageCount = { tasks.size })
+    Column(modifier.clipToBounds()) {
+        HorizontalPager(
+            state = pager,
+            modifier = Modifier.fillMaxWidth().testTag("companion-queue-items"),
+            pageSpacing = 6.dp,
+            key = { tasks[it].id },
+            userScrollEnabled = tasks.size > 1,
+        ) { index ->
+            val task = tasks[index]
+            CompanionTaskChip(task, Modifier.fillMaxWidth()) { onSelect(task.id) }
+        }
+        Box(Modifier.fillMaxWidth().height(8.dp)) {
+            if (tasks.size > 1) {
+                val selected = pager.settledPage.coerceIn(tasks.indices)
+                val start = (selected - 2).coerceIn(0, (tasks.size - 5).coerceAtLeast(0))
+                Row(
+                    Modifier.align(Alignment.Center).testTag("companion-queue-pages").semantics {
+                        stateDescription = "${localizeUiText("Queued")}: ${selected + 1}/${tasks.size}"
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    repeat(minOf(tasks.size, 5)) { offset ->
+                        Box(
+                            Modifier.size(3.dp).background(
+                                if (start + offset == selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .35f),
+                                CircleShape,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -174,7 +207,8 @@ private fun CompanionTaskChip(
                     style = MaterialTheme.typography.labelSmall)
             }
             if (task.status == "PAUSED") {
-                Text("Paused", maxLines = 1, style = MaterialTheme.typography.labelSmall,
+                MaterialText("\u2161", Modifier.clearAndSetSemantics {}, maxLines = 1,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

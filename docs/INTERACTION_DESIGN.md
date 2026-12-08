@@ -144,10 +144,17 @@ reachable. Normal and full-screen Companion use the same overlay behavior.
 Only unfinished conversation requests appear: current execution first, local FIFO,
 paused remote work, then queued remote work. A child Agent is not a second chip.
 The running/pausing chip stays pinned at the left of the row and has a subtle
-breathing dot; only the waiting chips scroll horizontally, and they are static.
+breathing dot. The waiting area shows one full-width card at a time, with native
+horizontal paging that snaps to a whole card after release. It clips its contents
+inside its own viewport and keeps a fixed gap from the pinned task; waiting cards
+never slide underneath it. Long titles ellipsize and open their preview on tap.
+Multiple waiting requests show a small, at-most-five-dot page indicator; one
+waiting request has no dots. The indicator's space is always reserved, so changing
+page/count does not grow the queue or move Mochi. Waiting cards have no continuous
+animation.
 There is no task-count label, numbering or collapse control. When execution
 changes, the newly running request replaces the pinned chip. With no executing
-request, all unfinished chips are scrollable and none has the execution marker.
+request, all unfinished requests use that pager and none has the execution marker.
 Listening and Speaking retain the top-banner priority without hiding the task row
 or changing its execution marker. Input reservation is not an admitted task.
 Automatic Agent browsing retains this queue in normal and full-screen Companion.

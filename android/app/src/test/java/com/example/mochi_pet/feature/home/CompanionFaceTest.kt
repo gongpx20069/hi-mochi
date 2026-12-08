@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,6 +29,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -228,6 +231,44 @@ class CompanionFaceTest {
         }
         compose.onNodeWithTag("companion-task-queue").assertDoesNotExist()
         compose.onNodeWithTag("chat-pipeline").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun `waiting cards snap fully inside pager while current task and mascot stay fixed`() {
+        val current = queueTask("active", "RUNNING")
+        val first = queueTask("first", "QUEUED")
+        val second = queueTask("second", "QUEUED")
+        conversation.value = ConversationUiState(tasks = listOf(current, first, second))
+        pipeline.value = ChatPipelineUiState(ChatPipelineStage.TOOL)
+        render(fontScale = 2f)
+        val pinned = compose.onNodeWithTag("companion-task-active").getUnclippedBoundsInRoot()
+        val face = compose.onNodeWithTag("companion-character").fetchSemanticsNode().boundsInRoot.center
+        val queueBounds = compose.onNodeWithTag("companion-task-queue").getUnclippedBoundsInRoot()
+        val queueHeight = queueBounds.bottom - queueBounds.top
+        fun assertWholeCard(id: String) {
+            val viewport = compose.onNodeWithTag("companion-queue-items").getUnclippedBoundsInRoot()
+            val card = compose.onNodeWithTag("companion-task-$id").getUnclippedBoundsInRoot()
+            assertEquals(viewport.left.value, card.left.value, .5f)
+            assertEquals(viewport.right.value, card.right.value, .5f)
+            assertTrue("Waiting cards must not extend behind the pinned task", card.left > pinned.right)
+            assertEquals(pinned, compose.onNodeWithTag("companion-task-active").getUnclippedBoundsInRoot())
+            val queue = compose.onNodeWithTag("companion-task-queue").getUnclippedBoundsInRoot()
+            assertEquals(queueHeight, queue.bottom - queue.top)
+            assertEquals(face.y, compose.onNodeWithTag("companion-character").fetchSemanticsNode().boundsInRoot.center.y, 1f)
+        }
+        assertWholeCard("first")
+        compose.onNodeWithTag("companion-queue-pages").assertIsDisplayed()
+        compose.onNodeWithTag("companion-queue-items").performTouchInput { swipeLeft(durationMillis = 300) }
+        compose.waitForIdle()
+        assertWholeCard("second")
+        compose.runOnIdle { conversation.value = ConversationUiState(tasks = listOf(current, second)) }
+        assertWholeCard("second")
+        compose.onNodeWithTag("companion-queue-pages").assertDoesNotExist()
+        compose.runOnIdle { conversation.value = ConversationUiState(tasks = listOf(current)) }
+        compose.onNodeWithTag("companion-queue-items").assertDoesNotExist()
+        val queue = compose.onNodeWithTag("companion-task-queue").getUnclippedBoundsInRoot()
+        assertEquals(queueHeight, queue.bottom - queue.top)
     }
 
     @Test
