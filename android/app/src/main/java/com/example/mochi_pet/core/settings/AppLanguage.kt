@@ -17,6 +17,7 @@ enum class AppLanguage(
     ;
 
     fun apply(context: Context) {
+        if (this == current()) return
         AppCompatDelegate.setApplicationLocales(
             languageTag?.let(LocaleListCompat::forLanguageTags)
                 ?: LocaleListCompat.getEmptyLocaleList(),

@@ -33,6 +33,22 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.example.mochi_pet.core.settings.AppLanguage
 import androidx.activity.compose.setContent
 import com.example.mochi_pet.core.voice.VoiceRuntimeState
 import com.example.mochi_ui.MochiTheme
@@ -46,6 +62,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.After
 import org.junit.Test
@@ -56,6 +73,82 @@ class ProviderProfilesSmokeTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private var originalOrientation: Int? = null
     private var syntheticConnectionId: String? = null
+
+    @Test fun languageChangesKeepActivityAndDraft() {
+        val originalActivity = compose.activity
+        val originalLanguage = compose.runOnUiThread { AppLanguage.current() }
+        var remembered: Any? = null
+        var effectStarts = 0
+        var pauses = 0
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_PAUSE) pauses++ }
+        compose.runOnUiThread {
+            originalActivity.lifecycle.addObserver(observer)
+            originalActivity.setContent {
+                MochiLocalization {
+                    MochiTheme {
+                        val marker = remember { Any() }
+                        var draft by remember { mutableStateOf("") }
+                        val configuration = LocalConfiguration.current
+                        var language by remember(configuration) { mutableStateOf(AppLanguage.current()) }
+                        SideEffect { remembered = marker }
+                        LaunchedEffect(Unit) { effectStarts++ }
+                        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                            Text("Mochi settings")
+                            OutlinedTextField(draft, { draft = it }, Modifier.testTag("locale-draft"))
+                            AppLanguageSettings(language) {
+                                it.apply(originalActivity)
+                                language = it
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        try {
+            compose.onNodeWithTag("locale-draft").performTextInput("Retained draft")
+            hideKeyboard()
+            val before = remembered
+            for (choice in listOf(AppLanguage.CHINESE, AppLanguage.ENGLISH, AppLanguage.SYSTEM)) {
+                val expected = when (choice) {
+                    AppLanguage.CHINESE -> "zh"
+                    AppLanguage.ENGLISH -> "en"
+                    AppLanguage.SYSTEM -> AppLanguage.resolveContentLocale(
+                        if (android.os.Build.VERSION.SDK_INT >= 33) {
+                            originalActivity.getSystemService(android.app.LocaleManager::class.java).systemLocales[0]
+                        } else android.content.res.Resources.getSystem().configuration.locales[0],
+                    ).language
+                }
+                compose.onNodeWithTag("language-${choice.name}").performScrollTo().performClick()
+                try {
+                    compose.waitUntil(10_000) {
+                        compose.runOnUiThread {
+                            AppLanguage.current() == choice && AppLanguage.resolveContentLocale(
+                                compose.activity.resources.configuration.locales[0],
+                            ).language == expected
+                        }
+                    }
+                } catch (error: androidx.compose.ui.test.ComposeTimeoutException) {
+                    throw AssertionError("Locale $choice expected $expected; selected=${AppLanguage.current()}, " +
+                        "resources=${compose.activity.resources.configuration.locales.toLanguageTags()}", error)
+                }
+                compose.waitForIdle()
+                assertSame("Language change must not recreate MainActivity; changingConfigurations=0x" +
+                    originalActivity.changingConfigurations.toString(16), originalActivity, compose.activity)
+                assertSame("Language change must not replace remembered state", before, remembered)
+                assertEquals("Language change must not restart screen effects", 1, effectStarts)
+                assertEquals("Language change must not trigger voice pause gates", 0, pauses)
+                compose.onNodeWithTag("language-${choice.name}").assertIsSelected()
+                compose.onNodeWithText(localizeUiText("Mochi settings", expected)).performScrollTo().assertIsDisplayed()
+                compose.onNodeWithTag("locale-draft").assertTextContains("Retained draft")
+            }
+        } finally {
+            compose.runOnUiThread {
+                originalActivity.lifecycle.removeObserver(observer)
+                originalLanguage.apply(compose.activity)
+            }
+            compose.waitForIdle()
+        }
+    }
 
     private fun useConnectedLayout() {
         val app = compose.activity.application as MochiApplication

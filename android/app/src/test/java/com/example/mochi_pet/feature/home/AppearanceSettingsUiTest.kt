@@ -11,6 +11,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
@@ -31,8 +36,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import com.example.mochi_pet.core.settings.AgentSettings
 import com.example.mochi_pet.core.settings.AppAppearance
 import com.example.mochi_pet.core.settings.AppLanguage
@@ -41,6 +49,7 @@ import java.util.Locale
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,15 +67,17 @@ class AppearanceSettingsUiTest {
 
     @After fun restoreLocale() { Locale.setDefault(locale) }
 
-    @Test fun `language rows remain selectable at large font in both themes`() {
+    @Test fun `compact language buttons scroll in one row and ignore repeated selection`() {
         Locale.setDefault(Locale.ENGLISH)
         val language = mutableStateOf(AppLanguage.SYSTEM)
+        val fontScale = mutableStateOf(1f)
+        var changes = 0
         compose.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale.value)) {
                 MochiTheme(darkTheme = appearance.value.isDark(false)) {
                     Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                            AppLanguageSettings(language.value) { language.value = it }
+                            AppLanguageSettings(language.value) { language.value = it; changes++ }
                         }
                     }
                 }
@@ -74,18 +85,69 @@ class AppearanceSettingsUiTest {
         }
         for (mode in listOf(AppAppearance.DARK, AppAppearance.LIGHT)) {
             compose.runOnIdle { appearance.value = mode }
-            compose.onNodeWithTag("language-SYSTEM").performScrollTo().assertTextContains(
+            compose.onNodeWithText(
                 "Chinese system languages use Chinese; all other system languages use English.",
-            )
-            for (choice in listOf(AppLanguage.CHINESE, AppLanguage.ENGLISH, AppLanguage.SYSTEM)) {
-                compose.onNodeWithTag("language-${choice.name}").performScrollTo().assertIsDisplayed()
-                    .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
-                    .performClick().assertIsSelected()
-                assertEquals(choice, language.value)
-                AppLanguage.entries.filter { it != choice }.forEach {
-                    compose.onNodeWithTag("language-${it.name}").assertIsNotSelected()
+            ).performScrollTo().assertIsDisplayed()
+            for (scale in listOf(1f, 2f)) {
+                compose.runOnIdle { fontScale.value = scale }
+                var rowTop: androidx.compose.ui.unit.Dp? = null
+                for (choice in listOf(AppLanguage.CHINESE, AppLanguage.ENGLISH, AppLanguage.SYSTEM)) {
+                    val button = compose.onNodeWithTag("language-${choice.name}")
+                    button.performScrollTo().assertIsDisplayed()
+                        .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+                        .performClick().assertIsSelected()
+                    val top = button.getUnclippedBoundsInRoot().top
+                    rowTop?.let { assertEquals("Language buttons must stay in one row", it, top) }
+                    rowTop = top
+                    assertEquals(choice, language.value)
+                    val before = changes
+                    button.performClick()
+                    assertEquals("Selected language must not dispatch another change", before, changes)
+                    if (scale == 1f) {
+                        assertTrue("Language choices must stay compact", button.getUnclippedBoundsInRoot().height <= 56.dp)
+                    }
+                    AppLanguage.entries.filter { it != choice }.forEach {
+                        compose.onNodeWithTag("language-${it.name}").assertIsNotSelected()
+                    }
                 }
             }
+        }
+    }
+
+    @Test fun `locale updates translated labels without discarding drafts or restarting effects`() {
+        Locale.setDefault(Locale.ENGLISH)
+        configuration.value = Configuration(configuration.value).apply { setLocale(Locale.ENGLISH) }
+        var retained: Any? = null
+        var starts = 0
+        compose.setContent {
+            CompositionLocalProvider(LocalConfiguration provides configuration.value) {
+                MochiLocalization {
+                    MochiTheme {
+                        val marker = remember { Any() }
+                        val draft = remember { mutableStateOf("") }
+                        SideEffect { retained = marker }
+                        LaunchedEffect(Unit) { starts++ }
+                        Column {
+                            Text("App language")
+                            PlainLocalizedLabel()
+                            OutlinedTextField(draft.value, { draft.value = it }, Modifier.testTag("locale-draft"))
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("locale-draft").performTextInput("Retained draft")
+        val before = retained
+        for (locale in listOf(Locale.SIMPLIFIED_CHINESE, Locale.ENGLISH)) {
+            compose.runOnIdle {
+                Locale.setDefault(locale)
+                configuration.value = Configuration(configuration.value).apply { setLocale(locale) }
+            }
+            compose.onNodeWithText(localizeUiText("App language", locale.language)).assertIsDisplayed()
+            compose.onNodeWithText(localizeUiText("Appearance", locale.language)).assertIsDisplayed()
+            compose.onNodeWithTag("locale-draft").assertTextContains("Retained draft")
+            assertSame(before, retained)
+            assertEquals(1, starts)
         }
     }
 
@@ -105,6 +167,11 @@ class AppearanceSettingsUiTest {
         assertEquals(AppAppearance.SYSTEM, appearance.value)
         compose.onNodeWithTag("appearance-DARK").performScrollTo().performClick().assertIsSelected()
         assertTrue("Explicit dark must ignore system light", colors.background.luminance() < .1f)
+    }
+
+    @Composable
+    private fun PlainLocalizedLabel() {
+        androidx.compose.material3.Text(localizeUiText("Appearance"))
     }
 
     @Test fun `both palettes keep body labels controls and error text readable`() {

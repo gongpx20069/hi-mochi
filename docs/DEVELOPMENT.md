@@ -150,6 +150,9 @@ Appearance regressions use `*AgentSettingsRepositoryTest`, `*MochiHomeViewModelT
 `*CompanionFaceTest`, `*FocusStandbyUiTest` and `*TaskCenterUiTest`.
 They cover default-dark persistence, storage failure, live system resolution,
 palette contrast, large fonts, draft/task/voice continuity and pure-black standby.
+Language regressions use `*AppLanguage*Test` and
+`ProviderProfilesSmokeTest#languageChangesKeepActivityAndDraft`.
+They cover single-row scrolling, no-op selection, translation and Activity/state continuity.
 Image/camera regressions include `*core.images.*`, `*platform.images.*`,
 `*AgentOrchestratorTest`, `*AgentMemoryRepositoryTest`,
 `*MochiDatabaseMigrationTest`, `*MochiExtensionClientTest` and

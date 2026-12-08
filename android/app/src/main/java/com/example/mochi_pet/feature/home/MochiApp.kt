@@ -5214,8 +5214,8 @@ internal fun ProviderSettingsSurface(
     var showReceiveProviders by remember { mutableStateOf(false) }
     var receivedProviderLink by remember { mutableStateOf("") }
     val context = LocalContext.current
-    LocalConfiguration.current
-    val appLanguage = AppLanguage.current()
+    val configuration = LocalConfiguration.current
+    var appLanguage by remember(configuration) { mutableStateOf(AppLanguage.current()) }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -5227,7 +5227,10 @@ internal fun ProviderSettingsSurface(
         )
         val appLanguageSection: LazyListScope.() -> Unit = {
             item {
-                AppLanguageSettings(appLanguage) { it.apply(context) }
+                AppLanguageSettings(appLanguage) {
+                    it.apply(context)
+                    appLanguage = it
+                }
             }
         }
         val providerShareSection: LazyListScope.() -> Unit = {

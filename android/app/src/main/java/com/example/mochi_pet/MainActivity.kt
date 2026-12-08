@@ -26,6 +26,7 @@ import androidx.core.content.ContextCompat
 import com.example.mochi_pet.core.voice.VoiceInputTrigger
 import com.example.mochi_pet.core.agentlink.AgentLinkAuthorizationResult
 import com.example.mochi_pet.feature.home.MochiApp
+import com.example.mochi_pet.feature.home.MochiLocalization
 import com.example.mochi_pet.platform.execution.MochiForegroundService
 import com.example.mochi_pet.ui.theme.MochiTheme
 import kotlinx.coroutines.channels.Channel
@@ -87,27 +88,29 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             MochiTheme(darkTheme = darkTheme) {
-                MochiApp(
-                    viewModel = home,
-                    wakeRuntime = application.wakeRuntime,
-                    voiceTriggers = remember { voiceTriggers.receiveAsFlow() },
-                    appVisibility = remember { appVisibility.receiveAsFlow() },
-                    conversationRequests = remember { conversationRequests.receiveAsFlow() },
-                    oauthCallbacks = remember { oauthCallbacks.receiveAsFlow() },
-                    providerShareCallbacks =
-                        remember { providerShareCallbacks.receiveAsFlow() },
-                    agentLinkResults = remember { agentLinkResults.receiveAsFlow() },
-                    plannerDates = remember { plannerDates.receiveAsFlow() },
-                    launchAgentLink = { request ->
-                        lifecycleScope.launch {
-                            try {
-                                agentLinkLauncher.launch(application.agentLinkClient.activityIntent(request))
-                            } catch (_: Exception) {
-                                agentLinkResults.trySend(AgentLinkAuthorizationResult(null, 0, false))
+                MochiLocalization {
+                    MochiApp(
+                        viewModel = home,
+                        wakeRuntime = application.wakeRuntime,
+                        voiceTriggers = remember { voiceTriggers.receiveAsFlow() },
+                        appVisibility = remember { appVisibility.receiveAsFlow() },
+                        conversationRequests = remember { conversationRequests.receiveAsFlow() },
+                        oauthCallbacks = remember { oauthCallbacks.receiveAsFlow() },
+                        providerShareCallbacks =
+                            remember { providerShareCallbacks.receiveAsFlow() },
+                        agentLinkResults = remember { agentLinkResults.receiveAsFlow() },
+                        plannerDates = remember { plannerDates.receiveAsFlow() },
+                        launchAgentLink = { request ->
+                            lifecycleScope.launch {
+                                try {
+                                    agentLinkLauncher.launch(application.agentLinkClient.activityIntent(request))
+                                } catch (_: Exception) {
+                                    agentLinkResults.trySend(AgentLinkAuthorizationResult(null, 0, false))
+                                }
                             }
-                        }
-                    },
-                )
+                        },
+                    )
+                }
             }
         }
     }

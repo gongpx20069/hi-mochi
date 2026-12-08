@@ -3,6 +3,9 @@ package com.example.mochi_pet.feature.home
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text as MaterialText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -18,6 +21,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import com.example.mochi_pet.core.settings.AppLanguage
 import java.util.Locale
+
+private val LocalUiLanguage = staticCompositionLocalOf<String?> { null }
+
+@Composable
+internal fun MochiLocalization(content: @Composable () -> Unit) {
+    val language = AppLanguage.resolveContentLocale(LocalConfiguration.current.locales[0]).language
+    // Static propagation also refreshes labels localized outside Text, without resetting remembered state.
+    CompositionLocalProvider(LocalUiLanguage provides language, content = content)
+}
 
 @Composable
 internal fun Text(
@@ -40,7 +52,7 @@ internal fun Text(
     style: TextStyle = LocalTextStyle.current,
 ) {
     MaterialText(
-        text = localizeUiText(text),
+        text = localizeUiText(text, LocalUiLanguage.current ?: AppLanguage.resolveContentLocale().language),
         modifier = modifier,
         color = color,
         fontSize = fontSize,

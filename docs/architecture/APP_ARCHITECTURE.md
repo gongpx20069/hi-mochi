@@ -462,8 +462,12 @@ it never reads host preferences. `AgentSettingsRepository` persists the host's
 `AppAppearance` in the existing DataStore. The Home ViewModel owns selection,
 serialized saves and visible rollback on failure. MainActivity resolves System
 against Compose's current Android configuration and applies the palette above
-all host dialogs plus matching system-bar icons. It handles `uiMode` changes
-without recreation so voice lifecycle gates and active tasks remain undisturbed.
+all host dialogs plus matching system-bar icons. It handles
+`uiMode|locale|layoutDirection|screenLayout` without recreation, including OEM
+screen-layout notifications during locale changes. AppCompat owns app-locale
+persistence; a static Compose localization scope refreshes translated labels
+while retaining state and effects.
+Same-language selection skips writes and notification-refresh broadcasts.
 Optional extension APKs keep their own presentation lifecycle; changing the
 host preference does not silently change settings in another application.
 

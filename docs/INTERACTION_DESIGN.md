@@ -806,10 +806,11 @@ system-bar icons use the resolved palette. Mascot artwork and photo/web content
 are not recolored. Pure-black fullscreen standby and its timer remain independent;
 returning from standby uses the latest resolved appearance. Theme changes do not
 recreate the host Activity, restart Agents or audio, or clear drafts.
-App language uses the same rounded card and whole-row radio styling for Follow
-system, Chinese and English. The system-language explanation belongs to the
-Follow system row; no horizontal scrolling is needed. Language switching keeps
-the existing Android app-locale behavior. Fullscreen standby remains a switch.
+App language has a compact card with a system-language explanation and Follow
+system, Chinese and English buttons. Selection is filled; other buttons are
+outlined. Buttons stay in one horizontally scrollable row. Selecting the
+current language does nothing; changes persist and refresh text in place while
+preserving the Activity, screen state and drafts. Fullscreen standby uses a switch.
 
 **Conversation/persona** includes a rounded **Daily journal / 每日小记** card.
 The switch defaults off; enabling first explains use of saved records, the
