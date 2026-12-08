@@ -108,11 +108,19 @@ model/tool-round boundary, retaining its live coroutine, trajectory, Tool
 results and serial-child state. It releases the browser turn and execution lease,
 runs queued local work, reacquires resources, then continues. Diagnostics show
 the paused root and children as Paused, not a second running Main Agent.
+Foreground voice entry reserves local priority before acknowledgement and STT;
+neither waits for a scheduling checkpoint. At a safe point, channel work pauses
+while input is pending. Admission transfers priority to the queued local request.
+No speech, cancellation, leaving Companion or an input failure releases the
+reservation. Stale callbacks cannot release a newer interaction's reservation.
+Reservations are process-local, event-driven and do not replay work.
 
 This is not an OS snapshot and not immediate interruption of an in-flight
 network or Tool call. A browser page or pending user-assistance operation blocks
-yielding and exposes a waiting reason. Tool calls in one batch finish before the
-next scheduling checkpoint. Authorization is additionally rechecked before
+yielding; queued local task details show why they are waiting. Root and serial
+child rounds inherit the same checkpoint. Ordinary Tool calls in one batch finish
+before the next scheduling checkpoint; a delegated child can yield between its own
+rounds. Authorization is additionally rechecked before
 each Tool dispatch, and at resume/final delivery.
 
 On resume, the root trajectory receives bounded source-separated information

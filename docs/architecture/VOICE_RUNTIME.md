@@ -80,7 +80,9 @@ conversion would invalidate its verified byte length.
 `MochiForegroundService` also owns the active MediaSession and persistent
 notification. Notification actions and headset media keys enter the same voice
 path. Wake capture requires visible foreground Companion and an interactive,
-unlocked screen. Chat, other destinations, covering full-screen surfaces,
+unlocked screen. Automatic Agent browser cards, including channel subagent
+browsing, remain part of Companion and do not close this gate. Manual browsing,
+user browser takeover, Chat, other destinations, covering full-screen surfaces,
 Activity pause and screen-off close the runtime capture gate. Service startup,
 worker initialization, delayed resumes and wake delivery recheck it. The service
 is non-sticky; no background/lock-screen wake detection or silent keep-alive
@@ -117,6 +119,10 @@ outside the audio thread.
 - Background thread; never block the main thread.
 - Bounded chunk cadence and two-second duplicate suppression.
 - Stop wake capture before STT obtains the microphone.
+- Wake acknowledgement and STT do not wait for Agent scheduling. Local voice
+  input reserves queue priority until request admission or input termination;
+  root/channel children yield only at safe round boundaries. Waking does not
+  cancel a remote task. Active browser operations still expose a waiting reason.
 - Without new task results, after a confirmed selected-keyword detection, speak a fixed one-syllable
   acknowledgement (the same bundled "嗯？" cue in every language) before STT starts. This
   acknowledgement is transient audio only and never enters conversation

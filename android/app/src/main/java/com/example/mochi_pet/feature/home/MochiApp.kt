@@ -527,7 +527,7 @@ private fun MochiAppContent(
     val homePresentation = surface.isHomePresentation()
     val taskCenterState by taskCenter.state.collectAsStateWithLifecycle()
     val companionVisible = providerReady && homePresentation && !taskCenterState.visible && assistanceRequest == null &&
-        !browserState.active && !showBrowserManager && availableUpdate == null &&
+        !browserBlocksCompanionCapture(browserState) && !showBrowserManager && availableUpdate == null &&
         providerShareState.pendingImportLink == null && cameraRequest?.automatic != false
     val quickEntryAllowed by rememberUpdatedState(
         !taskCenterState.visible && assistanceRequest == null && !browserState.active &&
@@ -4700,6 +4700,10 @@ internal fun ConversationSurface(
                             task = tasksById[message.taskId]?.takeIf {
                                 message.role == ConversationRole.USER &&
                                     (it.needsAttention || it.status in unfinishedConversationStatuses)
+                            }?.let { task ->
+                                val waiting = state.taskProgress?.localWaitReason
+                                if (task.sourceLocal && task.status == "QUEUED" && waiting != null) task.copy(step = waiting)
+                                else task
                             },
                             onCancelTask = onCancelTask,
                             progress = state.taskProgress?.takeIf { it.taskId == message.taskId },
@@ -4988,7 +4992,7 @@ private fun ConversationBubble(
                             message.sourceConnectionId?.let { id -> Modifier.clickable { onSource(id) } } ?: Modifier,
                         ),
                         shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                     ) {
                         Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -5011,12 +5015,23 @@ private fun ConversationBubble(
                         }
                     }
                     if (task != null) {
-                        TextButton(onClick = { showTask = !showTask },
-                            modifier = Modifier.alignByBaseline().testTag("message-task-${task.id}")) {
+                        val accent = when {
+                            task.needsAttention -> MaterialTheme.colorScheme.error
+                            task.status == "RUNNING" -> MaterialTheme.colorScheme.secondary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Surface(
+                            modifier = Modifier.alignByBaseline().testTag("message-task-${task.id}")
+                                .clickable(role = Role.Button) { showTask = !showTask },
+                            shape = RoundedCornerShape(8.dp),
+                            color = accent.copy(alpha = 0.12f),
+                        ) {
                             Text(if (task.delivery in setOf("UNKNOWN", "FAILED")) "Reply unconfirmed" else task.status,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                color = if (task.needsAttention) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
+                                color = accent)
                         }
                     }
                 }
@@ -5850,6 +5865,9 @@ private fun SpeechProvider.displayName(): String =
 private const val FOCUS_STANDBY_BRIGHTNESS = 0.03f
 private val FOCUS_STANDBY_DELAY_OPTIONS_SECONDS =
     ALLOWED_FOCUS_STANDBY_DELAYS_SECONDS.sorted()
+
+internal fun browserBlocksCompanionCapture(state: com.example.mochi_pet.platform.browser.AgentBrowserUiState): Boolean =
+    state.active && (state.manual || state.userControl)
 
 private fun focusStandbyDelayLabel(delaySeconds: Int): String =
     if (delaySeconds < 60) {

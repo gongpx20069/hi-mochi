@@ -109,8 +109,10 @@ Long replies are delivered in bounded parts; details show confirmed/total parts.
 Partial or uncertain delivery never offers whole-reply retry. The full answer
 remains in Mochi even when remote delivery cannot be confirmed.
 Chat never appends standalone task-status or failure cards below the conversation.
-The source tag on each request has an adjacent compact status using the same
-small-label typography and text baseline; tapping the status expands
+The source tag on each request has an adjacent colored status badge with the
+same small-label typography, baseline, padding and natural height. Source tags
+are neutral; running is accented, queued/paused is muted and failures are red.
+Status changes do not increase collapsed message spacing. Tapping the badge expands
 details and exact-task Stop for unfinished requests. Failure details stay attached
 to the originating message while its receipt is in the Chat attention window
 (the latest 12 terminal receipts); Channel Messages retains the saved conversation.
@@ -129,6 +131,10 @@ priority: sending another request does not replace the running task's stage,
 and each waiting request keeps its message-local queue status. The header hides
 only when no local voice activity, submission or unfinished task remains.
 Queue position and estimated wait time are not displayed.
+In foreground Companion, wake acknowledgement and Listening appear immediately,
+including during automatic channel/subagent browsing. Remote work yields at a
+safe point while local input is pending; silence or cancelled input releases it.
+Recognized input queues ahead of remote work without cancelling or replaying it.
 Remote tasks do not speak replies or navigate the local UI. The page explains
 that Mochi must remain online and Android can interrupt background connections.
 See [Channels](architecture/CHANNELS.md) for the scheduling and delivery contract.

@@ -11,6 +11,79 @@ import org.junit.Test
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class LocalFirstQueueTest {
     @Test
+    fun voiceInputPausesAtSafePointUntilAdmissionOrSilence() = runTest {
+        for (transcript in listOf(false, true)) {
+            val events = mutableListOf<String>()
+            val finishTool = CompletableDeferred<Unit>()
+            val queue = LocalFirstQueue(backgroundScope) { throw AssertionError(it) }
+            queue.submit("remote", false) {
+                events += "tool"
+                finishTool.await()
+                queue.yieldToLocal({ events += "pause" }, { events += "resume" })
+                events += "reply"
+            }
+            runCurrent()
+            val input = queue.reserveLocalInput()
+            queue.submit("remote-2", false) { events += "remote-2" }
+            assertTrue(queue.hasLocalWaiting())
+            assertEquals(listOf("tool"), events)
+            finishTool.complete(Unit)
+            runCurrent()
+            assertEquals(listOf("tool", "pause"), events)
+            if (transcript) queue.submit("local", true) { events += "local" }
+            runCurrent()
+            assertEquals(listOf("tool", "pause"), events)
+            input.close()
+            runCurrent()
+            assertEquals(listOf("tool", "pause") + (if (transcript) listOf("local") else emptyList()) +
+                listOf("resume", "reply", "remote-2"), events)
+        }
+    }
+
+    @Test
+    fun staleInputReleaseCannotAdmitWorkDuringNewListening() = runTest {
+        val events = mutableListOf<String>()
+        val queue = LocalFirstQueue(backgroundScope) { throw AssertionError(it) }
+        val oldInput = queue.reserveLocalInput()
+        val input = queue.reserveLocalInput()
+        queue.submit("remote", false) { events += "remote" }
+        queue.submit("local", true) { events += "local" }
+        oldInput.close()
+        oldInput.close()
+        runCurrent()
+        assertTrue(events.isEmpty())
+        input.close()
+        runCurrent()
+        assertEquals(listOf("local", "remote"), events)
+    }
+
+    @Test
+    fun cancellingRemoteWhileWaitingForSpeechDoesNotWaitForMicrophone() = runTest {
+        val events = mutableListOf<String>()
+        val finishTool = CompletableDeferred<Unit>()
+        val queue = LocalFirstQueue(backgroundScope) { throw AssertionError(it) }
+        queue.submit("remote", false) {
+            try {
+                finishTool.await()
+                queue.yieldToLocal({ events += "pause" }, { events += "unexpected-resume" })
+            } finally {
+                events += "cancelled"
+            }
+        }
+        runCurrent()
+        val input = queue.reserveLocalInput()
+        finishTool.complete(Unit)
+        runCurrent()
+        queue.cancel("remote")
+        runCurrent()
+        assertEquals(listOf("pause", "cancelled"), events)
+        queue.submit("local", true) { events += "local" }
+        input.close()
+        runCurrent()
+        assertEquals(listOf("pause", "cancelled", "local"), events)
+    }
+
+    @Test
     fun localRequestRunsBetweenSafePointsWithoutReplayingChannelWork() = runTest {
         val events = mutableListOf<String>()
         val wrote = CompletableDeferred<Unit>()

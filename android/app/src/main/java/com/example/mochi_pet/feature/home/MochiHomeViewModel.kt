@@ -390,6 +390,7 @@ class MochiHomeViewModel(
     private val wakeRuntime: WakeRuntime? = null,
     private val executionHost: com.example.mochi_pet.core.tasks.ExecutionLeaseHost? = null,
     private val conversationRuntime: com.example.mochi_pet.platform.channels.ConversationRuntime? = null,
+    private val reserveLocalInput: () -> AutoCloseable? = { conversationRuntime?.reserveLocalInput() },
     private val chatImages: com.example.mochi_pet.platform.images.ChatImageStore? = null,
     private val cameraRuntime: com.example.mochi_pet.platform.images.CameraRuntime? = null,
     private val providerConnectionCheck: (suspend (ProviderSettingsInput) -> Unit)? = null,
@@ -447,6 +448,7 @@ class MochiHomeViewModel(
     private var interactionVersion = 0L
     private var endedVoiceInteractionVersion: Long? = null
     private var voiceInteraction = false
+    private var localInputReservation: AutoCloseable? = null
     private var replyPlaybackVersion = 0L
     private var appWasAway = true
     private var navigationVersion = 0L
@@ -955,6 +957,7 @@ class MochiHomeViewModel(
         wakeRuntime?.setCaptureAllowed(allowed)
         if (!allowed && endVoiceSession) {
             endedVoiceInteractionVersion = interactionVersion
+            releaseLocalInput()
             if (voiceInteraction && pipelineState.value.stage == ChatPipelineStage.LISTENING) stopVoiceInput()
         }
     }
@@ -1340,6 +1343,7 @@ class MochiHomeViewModel(
             voiceRuntime?.stopSpeaking()
             pipelinePresentation.submissionStarted()
             mutableConversationState.update { it.copy(errorMessage = null, submitting = true) }
+            val reservation = if (continueListeningAfterReply) takeLocalInputReservation() else null
             viewModelScope.launch(ioDispatcher) {
                 try {
                     val taskId = runtime.submitLocal(trimmed, mutableSurface.value, mutableConversationState.value.emotion,
@@ -1359,7 +1363,7 @@ class MochiHomeViewModel(
                         if (image != null) "Image message could not be queued. Check image input, storage and queue capacity."
                         else "Message could not be queued. Check storage and queue capacity.") }
                 }
-            }
+            }.invokeOnCompletion { reservation?.close() }
             return
         }
         val settingsRepository = providerSettingsRepository
@@ -1640,7 +1644,9 @@ class MochiHomeViewModel(
         val interruptedBriefing = activeBriefing.takeIf { acknowledgeWake }
         if (interruptedBriefing != null) acknowledgeBriefing(interruptedBriefing, dismissed = true)
         activeBriefing = null
+        val reservation = reserveLocalInput()
         cancelAgentInteraction()
+        localInputReservation = reservation
         voiceInteraction = true
         val version = interactionVersion
         val candidate = if (acknowledgeWake && interruptedBriefing == null) {
@@ -1657,17 +1663,14 @@ class MochiHomeViewModel(
             ))
             val onTranscript: (String) -> Unit = { transcript ->
                     if (version == interactionVersion) {
-                        wakeRuntime?.resume()
-                        sendConversation(
-                            transcript,
-                            continueListeningAfterReply = true,
-                        )
+                        submitVoiceTranscript(transcript)
                     }
                 }
             val onNoResult: () -> Unit = {
                     if (version == interactionVersion) {
                         if (briefingDismissed) startFollowUpListening(version)
                         else {
+                            releaseLocalInput()
                             pipelinePresentation.updateLocal(ChatPipelineUiState())
                             wakeRuntime?.resume()
                         }
@@ -1732,10 +1735,14 @@ class MochiHomeViewModel(
         if (!canContinueVoiceInteraction(version)) return
         val runtime = voiceRuntime
         if (runtime == null) {
+            releaseLocalInput()
             pipelinePresentation.updateLocal(ChatPipelineUiState())
             wakeRuntime?.resume()
             return
         }
+        val reservation = reserveLocalInput()
+        releaseLocalInput()
+        localInputReservation = reservation
         val startListening = startListening@ {
             if (!canContinueVoiceInteraction(version)) {
                 return@startListening
@@ -1746,15 +1753,12 @@ class MochiHomeViewModel(
             runtime.startListening(
                 onFinalTranscript = { transcript ->
                     if (version == interactionVersion) {
-                        wakeRuntime?.resume()
-                        sendConversation(
-                            transcript,
-                            continueListeningAfterReply = true,
-                        )
+                        submitVoiceTranscript(transcript)
                     }
                 },
                 onNoResult = {
                     if (version == interactionVersion) {
+                        releaseLocalInput()
                         pipelinePresentation.updateLocal(ChatPipelineUiState())
                         wakeRuntime?.resume()
                     }
@@ -1772,6 +1776,7 @@ class MochiHomeViewModel(
     private fun canContinueVoiceInteraction(version: Long): Boolean {
         if (version != interactionVersion) return false
         if (endedVoiceInteractionVersion == version) {
+            releaseLocalInput()
             pipelinePresentation.updateLocal(ChatPipelineUiState())
             wakeRuntime?.resume()
             return false
@@ -1780,6 +1785,7 @@ class MochiHomeViewModel(
     }
 
     private fun cancelAgentInteraction() {
+        releaseLocalInput()
         voiceInteraction = false
         activeBriefing = null
         interactionVersion += 1
@@ -1789,6 +1795,25 @@ class MochiHomeViewModel(
         pipelinePresentation.updateLocal(ChatPipelineUiState())
     }
 
+    private fun takeLocalInputReservation(): AutoCloseable? =
+        localInputReservation.also { localInputReservation = null }
+
+    private fun releaseLocalInput() {
+        takeLocalInputReservation()?.close()
+    }
+
+    private fun submitVoiceTranscript(transcript: String) {
+        val reservation = localInputReservation
+        try {
+            wakeRuntime?.resume()
+            if (transcript.isBlank()) pipelinePresentation.updateLocal(ChatPipelineUiState())
+            else sendConversation(transcript, continueListeningAfterReply = true)
+        } finally {
+            // Successful queue admission owns cleanup; early rejection must release the input slot.
+            if (localInputReservation === reservation) releaseLocalInput()
+        }
+    }
+
     fun stopVoiceInput() {
         cancelAgentInteraction()
         voiceRuntime?.stopListening()
@@ -1796,6 +1821,7 @@ class MochiHomeViewModel(
     }
 
     fun reportMicrophonePermissionDenied() {
+        releaseLocalInput()
         mutableConversationState.update {
             it.copy(errorMessage = "Microphone permission is required")
         }
@@ -3825,6 +3851,7 @@ class MochiHomeViewModel(
         }
 
     override fun onCleared() {
+        releaseLocalInput()
         cancelDictation()
         wakeRuntime?.setCaptureAllowed(false)
         cancelExtensionDownload()

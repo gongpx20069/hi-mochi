@@ -74,6 +74,97 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MochiHomeViewModelTest {
+    @Test fun `automatic browser keeps wake capture open but manual browsing and takeover close it`() {
+        val browser = com.example.mochi_pet.platform.browser.AgentBrowserUiState(active = true)
+        val wake = WakeRuntimeFake()
+        val model = dictationViewModel(HoldingVoiceRuntimeFake(), wake)
+        model.setCompanionVisible(!browserBlocksCompanionCapture(browser))
+        assertTrue(wake.allowed)
+        for (interactive in listOf(browser.copy(manual = true), browser.copy(userControl = true))) {
+            model.setCompanionVisible(!browserBlocksCompanionCapture(interactive))
+            assertFalse(wake.allowed)
+        }
+        model.setCompanionVisible(!browserBlocksCompanionCapture(browser))
+        model.onAppVisibilityChanged(false)
+        assertFalse(wake.allowed)
+    }
+
+    @Test fun `wake listening reserves local priority immediately and releases on silence or exit`() {
+        for (exit in listOf("silence", "stop", "background", "blank", "permission")) {
+            var reservations = 0
+            val voice = HoldingVoiceRuntimeFake()
+            val model = MochiHomeViewModel(
+                plannerStore = PlannerStoreFake(), voiceRuntime = voice, wakeRuntime = WakeRuntimeFake(),
+                reserveLocalInput = { reservations++; AutoCloseable { reservations-- } },
+                ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+            )
+            model.setCompanionVisible(true)
+            model.startVoiceInput(acknowledgeWake = true)
+            assertEquals(1, reservations)
+            assertTrue(voice.state.value.isListening)
+            assertEquals(ChatPipelineStage.LISTENING, model.pipelineState.value.stage)
+            when (exit) {
+                "silence" -> voice.noResult!!.invoke()
+                "stop" -> model.stopVoiceInput()
+                "background" -> model.onAppVisibilityChanged(false)
+                "blank" -> voice.transcript!!.invoke(" ")
+                "permission" -> model.reportMicrophonePermissionDenied()
+            }
+            assertEquals(exit, 0, reservations)
+            if (exit == "blank") assertEquals(ChatPipelineStage.IDLE, model.pipelineState.value.stage)
+        }
+    }
+
+    @Test fun `follow up listening owns its reservation independently of the completed transcript`() {
+        var reservations = 0
+        val voice = HoldingVoiceRuntimeFake()
+        val model = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(), voiceRuntime = voice, wakeRuntime = WakeRuntimeFake(),
+            providerSettingsRepository = ProviderSettingsRepositoryFake(),
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { AgentReply("Done", "neutral") } },
+            reserveLocalInput = { reservations++; AutoCloseable { reservations-- } },
+            ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+        )
+        model.startVoiceInput()
+        val oldSilence = checkNotNull(voice.noResult)
+        voice.transcript!!.invoke("Question")
+        oldSilence()
+        assertEquals(1, reservations)
+        assertEquals(ChatPipelineStage.LISTENING, model.pipelineState.value.stage)
+        voice.noResult!!.invoke()
+        assertEquals(0, reservations)
+    }
+
+    @Test fun `late callbacks cannot release the newer voice reservation`() {
+        var reservations = 0
+        val voice = HoldingVoiceRuntimeFake()
+        val wake = WakeRuntimeFake()
+        val model = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(), voiceRuntime = voice, wakeRuntime = wake,
+            reserveLocalInput = { reservations++; AutoCloseable { reservations-- } },
+            ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+        )
+        model.startVoiceInput()
+        val oldSilence = checkNotNull(voice.noResult)
+        val oldTranscript = checkNotNull(voice.transcript)
+        model.startVoiceInput()
+        oldSilence()
+        oldTranscript("Stale request")
+        assertEquals(1, reservations)
+        assertEquals(ChatPipelineStage.LISTENING, model.pipelineState.value.stage)
+        model.stopVoiceInput()
+        assertEquals(0, reservations)
+
+        wake.holdPause = true
+        model.startVoiceInput(acknowledgeWake = true)
+        val paused = checkNotNull(wake.paused)
+        assertEquals(1, reservations)
+        model.setCompanionVisible(false)
+        paused()
+        assertEquals(0, reservations)
+        assertEquals(ChatPipelineStage.IDLE, model.pipelineState.value.stage)
+    }
+
     @Test fun `appearance changes preserve voice playback task ownership and the composer draft`() = kotlinx.coroutines.runBlocking {
         val settings = com.example.mochi_pet.core.settings.DataStoreAgentSettingsRepository(
             com.example.mochi_pet.core.settings.SpeechPreferencesDataStore())

@@ -47,8 +47,11 @@ not repeated in the default connection list. The initial scope is owner-bound pr
 Local/channel requests use the same Main Agent, enabled capabilities and
 source-tagged history, but retain separate task trajectories and reply routes.
 Local requests queue ahead of channel work; a channel task can pause at a safe
-round boundary and resume in the same process after local work. New sends do not
-implicitly cancel accepted tasks. Process death is reported as interruption,
+round boundary and resume in the same process after local work. Wake acknowledgement
+and speech recognition do not wait for the queue. Local voice input reserves
+priority until its request is queued or listening ends without a request.
+Automatic Agent browsing does not disable foreground Companion wake capture.
+New sends do not implicitly cancel accepted tasks. Process death is reported as interruption,
 not replayed execution. See [Channels](architecture/CHANNELS.md) for connection,
 consent, delivery and Android availability boundaries.
 

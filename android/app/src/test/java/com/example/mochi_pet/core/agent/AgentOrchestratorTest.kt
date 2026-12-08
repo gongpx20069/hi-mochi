@@ -44,6 +44,52 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentOrchestratorTest {
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun `delegated rounds yield to voice without replaying completed child tools`() = kotlinx.coroutines.test.runTest {
+        val events = mutableListOf<String>()
+        val finishTool = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val queue = com.example.mochi_pet.core.channels.LocalFirstQueue(backgroundScope) { throw AssertionError(it) }
+        val echo = object : AgentTool by EchoTool() {
+            override suspend fun execute(arguments: JsonObject, context: ToolExecutionContext): ToolResultEnvelope {
+                events += "write"
+                finishTool.await()
+                return ToolResultEnvelope.success(arguments)
+            }
+        }
+        val child = QueueChatClient(toolResponse("child-write", "echo", """{"value":"written"}"""),
+            finalResponse("""{"reply":"Found","emotion":"neutral"}"""))
+        val delegate = DelegateAgentTool(SerialSubagentCoordinator(SubagentExecutor { _, _, _, _ ->
+            orchestrator(child, ToolRegistry(listOf(echo))).run(request()).reply
+        }))
+        val parent = QueueChatClient(
+            toolResponse("delegate", "delegate_agent", """{"agent":"researcher","task":"Investigate"}"""),
+            finalResponse("""{"reply":"Done","emotion":"neutral"}"""),
+        )
+        queue.submit("remote", false) {
+            kotlinx.coroutines.withContext(AgentExecutionCheckpoint {
+                queue.yieldToLocal({ events += "pause" }, { events += "resume" })
+            }) {
+                orchestrator(parent, ToolRegistry(listOf(delegate))).run(request())
+                events += "reply"
+            }
+        }
+        testScheduler.runCurrent()
+        val input = queue.reserveLocalInput()
+        queue.submit("local", true) { events += "local" }
+        testScheduler.runCurrent()
+        assertEquals(listOf("write"), events)
+        finishTool.complete(Unit)
+        testScheduler.runCurrent()
+        assertEquals(listOf("write", "pause"), events)
+        assertEquals(1, child.requests.size)
+        input.close()
+        testScheduler.runCurrent()
+        assertEquals(listOf("write", "pause", "local", "resume", "reply"), events)
+        assertEquals(2, parent.requests.size)
+        assertEquals(2, child.requests.size)
+        assertEquals(1, child.requests.last().messages.count { it.toolCallId == "child-write" })
+    }
+
     @Test fun `revoking a task between calls blocks the remaining tool batch`() {
         var executions = 0
         val tool = object : AgentTool {

@@ -385,9 +385,13 @@ class CompactSurfacesUiTest {
         }
     }
 
-    @Test fun `message status shares source label font size and baseline while retaining task details`() {
+    @Test fun `message status stays compact and opens details at normal font size`() = assertCompactMessageStatus(1f)
+
+    @Test fun `message status stays compact and opens details at large font size`() = assertCompactMessageStatus(2f)
+
+    private fun assertCompactMessageStatus(fontScale: Float) {
         Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
-        renderConversation(fontScale = 2f)
+        renderConversation(fontScale = fontScale)
         for (connection in listOf(null, "channel")) {
             compose.runOnIdle {
                 state.value = state.value.copy(
@@ -411,11 +415,33 @@ class CompactSurfacesUiTest {
             assertEquals(sourceLayout.layoutInput.style.fontSize, statusLayout.layoutInput.style.fontSize)
             assertEquals(source.fetchSemanticsNode().boundsInRoot.top + sourceLayout.firstBaseline,
                 status.fetchSemanticsNode().boundsInRoot.top + statusLayout.firstBaseline, 1f)
+            val sourceBounds = compose.onNodeWithTag("message-source-user").getUnclippedBoundsInRoot()
+            val statusBounds = compose.onNodeWithTag("message-task-task").getUnclippedBoundsInRoot()
+            assertEquals(sourceBounds.top, statusBounds.top)
+            assertEquals(sourceBounds.height, statusBounds.height)
+            assertTrue(sourceLayout.layoutInput.style.color != statusLayout.layoutInput.style.color)
             compose.onNodeWithTag("message-task-task").performClick()
             compose.onNodeWithTag("conversation-task-task").assertIsDisplayed()
             compose.onNodeWithTag("message-task-task").performClick()
             compose.onNodeWithTag("conversation-task-task").assertDoesNotExist()
+            val bodyTop = compose.onNodeWithTag("message-body-user").getUnclippedBoundsInRoot().top
+            compose.runOnIdle { state.value = state.value.copy(tasks = emptyList()) }
+            assertEquals(bodyTop, compose.onNodeWithTag("message-body-user").getUnclippedBoundsInRoot().top)
         }
+    }
+
+    @Test fun `queued local request explains browser ownership without changing remote progress`() {
+        state.value = state.value.copy(
+            messages = listOf(ConversationMessage("user", ConversationRole.USER, "Request",
+                java.time.Instant.EPOCH, taskId = "local")),
+            tasks = listOf(ConversationTaskChip("local", "Local", "QUEUED", "NONE", "", sourceLocal = true)),
+            taskProgress = com.example.mochi_pet.platform.channels.ConversationProgress(
+                "remote", com.example.mochi_pet.core.agent.AgentPipelineStage.SUBAGENT, "Researching",
+                "Waiting for the browser operation before yielding."),
+        )
+        renderConversation()
+        compose.onNodeWithTag("message-task-local").performClick()
+        compose.onNodeWithText("Waiting for the browser operation before yielding.").assertIsDisplayed()
     }
 
     @Test fun `scheduled source tags are localized and legacy messages remain untagged`() {

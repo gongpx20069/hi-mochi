@@ -51,7 +51,12 @@ import kotlinx.coroutines.withContext
 
 data class ChannelLinkState(val phase: String, val error: String? = null)
 
-data class ConversationProgress(val taskId: String, val stage: AgentPipelineStage, val detail: String?)
+data class ConversationProgress(
+    val taskId: String,
+    val stage: AgentPipelineStage,
+    val detail: String?,
+    val localWaitReason: String? = null,
+)
 
 sealed interface ConversationRuntimeEvent {
     data class Navigation(val decision: NavigationDecision) : ConversationRuntimeEvent
@@ -119,6 +124,8 @@ class ConversationRuntime(
             }
         }
     }
+
+    fun reserveLocalInput(): AutoCloseable = queue.reserveLocalInput()
 
     suspend fun submitLocal(query: String, surface: MochiSurface, emotion: String, followUp: Boolean,
         imageId: String? = null): String {
@@ -255,6 +262,7 @@ class ConversationRuntime(
         var lease: ExecutionLease? = null
         var browserOwned = false
         var resumed = false
+        var localWaitReason: String? = null
         var completedLocalIds = if (task.source.local) emptySet() else store.recentLocalReplies().map { it.id }.toSet()
         suspend fun acquire() {
             currentCoroutineContext().ensureActive()
@@ -279,9 +287,12 @@ class ConversationRuntime(
         }
         val checkpoint = AgentExecutionCheckpoint(authorize = { validateSource(task.source) }) {
             validateSource(task.source)
+            localWaitReason = null
             if (!task.source.local && queue.hasLocalWaiting()) {
                 if (app.agentBrowserRuntime.state.value.active || app.agentBrowserRuntime.assistance.request.value != null) {
-                    store.updateStatus(id, ConversationTaskStatus.RUNNING, "Waiting for the browser operation before yielding.")
+                    val reason = "Waiting for the browser operation before yielding."
+                    localWaitReason = reason
+                    store.updateStatus(id, ConversationTaskStatus.RUNNING, reason)
                 } else {
                     resumed = queue.yieldToLocal(
                         before = {
@@ -313,7 +324,7 @@ class ConversationRuntime(
                     observer = AgentPipelineObserver { stage, detail ->
                         val step = detail?.take(120) ?: stage.name
                         lease?.progress(step)
-                        mutableProgress.value = ConversationProgress(id, stage, detail)
+                        mutableProgress.value = ConversationProgress(id, stage, detail, localWaitReason)
                     },
                     onWeatherLoaded = { if (task.source.local) mutableEvents.tryEmit(ConversationRuntimeEvent.Weather(it)) },
                     includeBrowser = true,

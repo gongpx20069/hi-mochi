@@ -9,6 +9,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -26,6 +29,7 @@ class LocalFirstQueue(
     private val admitted = mutableSetOf<String>()
     private val executing = mutableMapOf<String, Deferred<Unit>>()
     private val signal = Channel<Unit>(Channel.CONFLATED)
+    private val localInputs = MutableStateFlow<Set<Any>>(emptySet())
 
     init {
         scope.launch {
@@ -53,17 +57,31 @@ class LocalFirstQueue(
         }
     }
 
-    suspend fun hasLocalWaiting(): Boolean = mutex.withLock { pending.any { it.local } }
+    fun reserveLocalInput(): AutoCloseable {
+        val token = Any()
+        localInputs.update { it + token }
+        return AutoCloseable {
+            localInputs.update { it - token }
+            signal.trySend(Unit)
+        }
+    }
+
+    suspend fun hasLocalWaiting(): Boolean = mutex.withLock {
+        localInputs.value.isNotEmpty() || pending.any { it.local }
+    }
 
     suspend fun yieldToLocal(before: suspend () -> Unit, after: suspend () -> Unit): Boolean {
         if (!hasLocalWaiting()) return false
         before()
-        // Cancelling paused work must not abandon or cancel the local task using its slot.
-        withContext(NonCancellable) {
-            while (true) {
-                val local = takeNext(localOnly = true) ?: break
-                execute(local)
+        while (true) {
+            localInputs.first { it.isEmpty() }
+            val local = takeNext(localOnly = true)
+            if (local == null) {
+                if (localInputs.value.isNotEmpty()) continue
+                break
             }
+            // Cancellation must not abandon local work, but idle voice waits stay cancellable.
+            withContext(NonCancellable) { execute(local) }
         }
         currentCoroutineContext().ensureActive()
         after()
@@ -71,7 +89,7 @@ class LocalFirstQueue(
     }
 
     private suspend fun takeNext(localOnly: Boolean): Pair<Entry, Deferred<Unit>>? = mutex.withLock {
-        if (pending.isEmpty()) return@withLock null
+        if (pending.isEmpty() || localInputs.value.isNotEmpty()) return@withLock null
         val local = pending.indexOfFirst { it.local }
         if (localOnly && local < 0) return@withLock null
         val entry = pending.removeAt(if (local < 0) 0 else local)
