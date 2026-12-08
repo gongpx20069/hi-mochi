@@ -88,6 +88,9 @@ run in local JVM tests.
 | `ConversationRuntime` / `LocalFirstQueue` | Application-owned local/channel tasks, one interactive slot, cooperative pause and original-route Outbox |
 | `ChannelConnections` / `ChannelTransport` | Keystore-encrypted per-connection credentials and official owner-bound messaging adapters |
 | `ConversationTaskStore` | Room admission/deduplication, immutable source receipts, terminal fencing and restart recovery |
+| `ImageNormalizer` | Shared bounded image decoding, orientation, metadata removal and transport limits; no source authorization or persistence |
+| `ChatImageStore` | Backup-excluded immutable image files, opaque message references, bounded previews and orphan cleanup |
+| `CameraRuntime` / `CameraCaptureService` | One cancellable CameraX session, optional manual preview, automatic capture-scoped camera service and OS admission failures; no draft or Agent ownership |
 
 No Composable may call the LLM, database DAO, SpeechRecognizer, TextToSpeech,
 or Android content provider directly.

@@ -145,6 +145,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        (application as MochiApplication).cameraRuntime.stopped()
         if (!isChangingConfigurations) appVisibility.trySend(false)
         unregisterReceiver(wakeTriggerReceiver)
         super.onStop()
@@ -152,10 +153,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        (application as MochiApplication).cameraRuntime.resumed()
         (application as MochiApplication).mediaPlatform.onActivityResumed(this)
     }
 
     override fun onPause() {
+        (application as MochiApplication).cameraRuntime.paused()
         (application as MochiApplication).wakeRuntime.setCaptureAllowed(false)
         (application as MochiApplication).mediaPlatform.onActivityPaused(this)
         super.onPause()

@@ -24,6 +24,15 @@ private const val CHANNEL_MESSAGE_WINDOW = """
 
 @Dao
 interface AgentMemoryDao {
+    @Query("SELECT * FROM agent_memories WHERE task_id = :taskId AND role = 'user' LIMIT 1")
+    suspend fun taskInput(taskId: String): AgentMemoryEntity?
+
+    @Query("SELECT image_id FROM agent_memories WHERE task_id = :taskId AND role = 'user' LIMIT 1")
+    suspend fun inputImageId(taskId: String): String?
+
+    @Query("SELECT DISTINCT image_id FROM agent_memories WHERE image_id IN (:ids)")
+    suspend fun referencedImageIds(ids: List<String>): List<String>
+
     @Query("SELECT " + CHANNEL_MESSAGE_COLUMNS + " FROM agent_memories WHERE source_connection_id IS NOT NULL " +
         CHANNEL_MESSAGE_WINDOW)
     fun observeChannelMessages(start: Long, end: Long, before: Long, beforeId: String): Flow<List<ChannelMessageSummary>>
@@ -58,7 +67,7 @@ interface AgentMemoryDao {
 
     @Query("""
         SELECT * FROM agent_memories
-        WHERE type IN ('user_msg', 'assistant_msg', 'pending_user_msg')
+        WHERE type IN ('user_msg', 'assistant_msg', 'pending_user_msg', 'image_msg')
         ORDER BY created_at_epoch_millis DESC, id DESC LIMIT :limit
     """)
     fun observeHistory(limit: Int): Flow<List<AgentMemoryEntity>>

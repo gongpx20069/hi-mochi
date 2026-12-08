@@ -17,6 +17,30 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationTaskPresentationTest {
+    @Test fun `fast completed tasks clear queue handoff even when omitted from attention cards`() = runTest {
+        for (completeBeforeAcceptance in listOf(true, false)) {
+            val receipt = ConversationTaskSummary("fast", null, "", 0, ConversationTaskStatus.COMPLETED,
+                ConversationDeliveryStatus.NONE, null, "", 0, 0)
+            val tasks = MutableStateFlow(emptyList<ConversationTaskSummary>())
+            val pipeline = ChatPipelinePresentation()
+            val collector = backgroundScope.launch {
+                conversationTaskUpdates(tasks, MutableStateFlow(null), MutableStateFlow(null))
+                    .collect { (cards, active, progress) ->
+                        pipeline.updateExecution(active, progress, cards.isSending, cards.taskIds)
+                        assertEquals(emptyList<ConversationTaskChip>(), cards.cards)
+                    }
+            }
+            runCurrent()
+            pipeline.submissionStarted()
+            if (!completeBeforeAcceptance) pipeline.submissionAccepted(receipt.id)
+            tasks.value = listOf(receipt)
+            runCurrent()
+            if (completeBeforeAcceptance) pipeline.submissionAccepted(receipt.id)
+            assertEquals(ChatPipelineStage.IDLE, pipeline.state.value.stage)
+            collector.cancel()
+        }
+    }
+
     @Test fun `progress and active changes reuse history cards until receipts change`() = runTest {
         val receipt = ConversationTaskSummary("active", null, "", 0, ConversationTaskStatus.RUNNING,
             ConversationDeliveryStatus.NONE, null, "", 0, 0)

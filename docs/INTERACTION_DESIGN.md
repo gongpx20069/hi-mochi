@@ -120,9 +120,42 @@ including Tool, Subagent and Compaction, rather than treating every stage as Thi
 Local Listening/Speaking temporarily takes priority without discarding task progress.
 When local input/playback ends, the header immediately restores the current task's
 stage; it must not show Idle while another task is still executing.
+Submitting a request shows Queued with "Submitting request" until admission;
+accepted work waiting to start or resume shows Queued, not Choosing skills.
+There is no Idle gap between submission and execution, nor an artificial minimum
+queue-display duration. Active execution and local Listening/Speaking retain
+priority: sending another request does not replace the running task's stage,
+and each waiting request keeps its message-local queue status. The header hides
+only when no local voice activity, submission or unfinished task remains.
+Queue position and estimated wait time are not displayed.
 Remote tasks do not speak replies or navigate the local UI. The page explains
 that Mochi must remain online and Android can interrupt background connections.
 See [Channels](architecture/CHANNELS.md) for the scheduling and delivery contract.
+
+### Chat images and phone camera
+
+The composer's plus action offers the Android photo picker and front/rear
+manual capture. A single draft thumbnail shows processed dimensions/size and
+supports preview/removal. The input's rounded background and border expand
+upward to contain the thumbnail, details and removal control above the text
+row; the attachment is not a separate chat-panel card. Removing it restores
+the compact input height. Text is optional. Processing disables Send; queue
+admission failure preserves the draft. Successful admission clears only the
+submitted draft, not subsequent edits. Historical thumbnails open a preview
+with explicit **Attach again**, which prepares a new draft rather than sending.
+
+Automatic `camera_capture` does not place anything in the composer or ask for
+a shutter confirmation. Its **Phone Camera** switch lives inside the collapsed
+**Mochi Built-ins** group in Tools, not a standalone provider card, and defaults
+off. Automatic capture uses the existing task progress/Stop rather than a modal
+overlay, so it does not end Companion's continuous voice interaction. Android
+owns initial permission; its temporary authorization dialog also preserves the
+voice turn, while actually leaving the app still ends follow-up listening.
+Its short camera foreground service has a
+system notification and Stop action. Authorized channel requests can trigger the
+same Tool; history images retain that channel's source. Background/lock-screen
+attempts use normal Android admission and report actual rejection without
+waking the screen. Manual capture still requires its visible preview.
 
 ### App updates
 
@@ -277,7 +310,7 @@ acknowledge results. If that second wake contains no command, listening continue
 without requiring a third wake. Background/locked wake restrictions are unchanged.
 
 An app-wide compact pipeline card appears above the active surface, including
-Companion Face, during Listening, Skilling, Thinking, Delegating, Tool,
+Companion Face, during Listening, Queued, Skilling, Thinking, Delegating, Tool,
 Summarizing, Context Compaction, and Speaking stages. Context compaction says
 "Organizing task context"; children show the equivalent localized specialist
 detail. Stop retains the same cancellation behavior. There is no token-limit

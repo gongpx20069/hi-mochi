@@ -34,6 +34,45 @@ It additionally allows explicitly opted-in HTTP only on private addresses;
 ordinary HTTPS certificate checks remain mandatory. Its loopback OAuth/PKCE
 callback and encrypted refresh credentials stay in that extension, not the host.
 
+## Shared image input
+
+Gallery selection, phone CameraX capture and Mi Home event attachments share
+`ImageNormalizer`, then the existing typed `ModelImageAttachment` transport.
+Source adapters retain their own authorization and retention rules. Channel
+image reception/download and image replies are not implemented; adding them
+must reuse this processing path rather than duplicate image codecs.
+
+The normalizer accepts bounded JPEG/PNG/WebP input (20 MiB, 100 million source
+pixels), samples decoding to a 2048-pixel edge, applies EXIF orientation, and
+removes EXIF/location and text metadata. It preserves color profiles. Valid
+JPEG/PNG images at or below 1 MiB and the pixel limit keep compressed pixels
+without re-encoding. Above 1 MiB it optimizes encoding; this is a trigger, not
+a promise to fit below 1 MiB. PNG/alpha images keep lossless encoding rather
+than guessing whether content is text; photos use bounded JPEG quality.
+The final model payload is at most 2 MiB. Oversized results fail explicitly
+rather than repeatedly degrading text. Byte reduction is not a promise of
+lower vision-token charges. Decoding and private-file I/O run off Main.
+
+A user attachment enters only the first model completion of its request, not
+stored model history or each subsequent Tool round. The existing one-Tool-image
+slot remains separate; its next completion consumes that transient image once.
+The explicit, single-use Subagent image relay is unchanged. Transport/context
+recovery may retry a request; it cannot guarantee a Provider will not bill it.
+Image-input-disabled connections reject image sends rather than dropping the
+attachment. Model capability errors remain visible task failures.
+
+`CameraRuntime` owns one cancellable capture at a time. Manual input uses a
+visible CameraX preview and shutter. Automatic Tool capture uses ImageCapture
+without a preview, a capture-scoped LifecycleOwner, and a short, non-sticky
+`CameraCaptureService` with the camera foreground-service type, notification
+and exact-request Stop. It does not depend on Activity visibility and does not
+hold the camera between calls. Android controls background/locked camera and
+foreground-service admission; rejection, missing permissions/lens, timeouts
+and unavailable cameras are explicit failures, not retries or lens fallback.
+First-time permission must be granted through Android in the visible app.
+No boot receiver, screen wake, permission bypass or persistent camera service
+is added. Scheduled Agents and Subagents do not receive the camera Tool.
+
 ## Releases and Provider sharing
 
 Native releases use monotonic `1.0.x` versions and derive Android

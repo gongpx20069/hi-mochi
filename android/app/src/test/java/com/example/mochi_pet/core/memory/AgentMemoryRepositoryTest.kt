@@ -38,6 +38,22 @@ class AgentMemoryRepositoryTest {
     }
 
     @Test
+    fun `history exposes image references but model history and recall never load image bytes`() = runBlocking {
+        val dao = database.agentMemoryDao()
+        dao.insertAll(listOf(memory("image-user", "user", "A test image", 1).copy(imageId = "private-image-id")))
+        dao.insertMemoryRows(listOf(memory("camera-photo", "assistant", "[Image]", 2).copy(
+            type = "image_msg", imageId = "camera-image-id",
+        )))
+        val repository = RoomAgentMemoryRepository(dao)
+        assertEquals(listOf("private-image-id", "camera-image-id"), repository.observeHistory().first().map { it.imageId })
+        val context = repository.loadContext("test image", 1)
+        assertEquals(1, context.recentMessages.size)
+        assertTrue(context.recentMessages.single().content.orEmpty().contains("Historical image omitted"))
+        assertTrue(context.recentMessages.all { it.contentParts == null })
+        assertTrue(context.recentMessages.none { it.content.orEmpty().contains("private-image-id") })
+    }
+
+    @Test
     fun `history preserves scheduled origin on both messages without tagging ordinary turns`() = runBlocking {
         val repository = RoomAgentMemoryRepository(database.agentMemoryDao())
         repository.saveScheduledTurn("scheduled-run", "Scheduled request", "Scheduled reply")

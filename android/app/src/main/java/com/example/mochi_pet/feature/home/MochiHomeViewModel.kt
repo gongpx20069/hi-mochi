@@ -216,6 +216,7 @@ data class ConversationMessage(
     val sourceConnectionId: String? = null,
     val taskId: String? = null,
     val sourceRunId: String? = null,
+    val imageId: String? = null,
 )
 
 data class ConversationTaskChip(
@@ -243,6 +244,9 @@ data class ConversationUiState(
     val emotion: String = "neutral",
     val remoteTasks: List<FollowedAgentLinkTask> = emptyList(),
     val draft: String = "",
+    val draftImage: com.example.mochi_pet.platform.images.ChatImage? = null,
+    val preparingImage: Boolean = false,
+    val submitting: Boolean = false,
     val dictation: DictationPhase = DictationPhase.IDLE,
     val quickEntry: Boolean = false,
     val queueEnabled: Boolean = false,
@@ -255,6 +259,7 @@ enum class DictationPhase { IDLE, RECORDING, TRANSCRIBING }
 enum class ChatPipelineStage {
     IDLE,
     LISTENING,
+    QUEUED,
     SKILLING,
     THINKING,
     SUBAGENT,
@@ -384,6 +389,8 @@ class MochiHomeViewModel(
     private val wakeRuntime: WakeRuntime? = null,
     private val executionHost: com.example.mochi_pet.core.tasks.ExecutionLeaseHost? = null,
     private val conversationRuntime: com.example.mochi_pet.platform.channels.ConversationRuntime? = null,
+    private val chatImages: com.example.mochi_pet.platform.images.ChatImageStore? = null,
+    private val cameraRuntime: com.example.mochi_pet.platform.images.CameraRuntime? = null,
     private val providerConnectionCheck: (suspend (ProviderSettingsInput) -> Unit)? = null,
     private val skillRepository: SkillRepository? = null,
     private val skillMarketClient: SkillMarketClient? = null,
@@ -624,6 +631,7 @@ class MochiHomeViewModel(
                         sourcePlatform = message.sourcePlatform, sourceConnectionId = message.sourceConnectionId,
                         taskId = message.taskId,
                         sourceRunId = message.sourceRunId,
+                        imageId = message.imageId,
                     )
                 }
             }.catch { error ->
@@ -644,7 +652,7 @@ class MochiHomeViewModel(
                     state.copy(isSending = tasks.isSending,
                         tasks = tasks.cards, taskProgress = progress?.takeIf { it.taskId == active })
                 }
-                pipelinePresentation.updateExecution(active, progress)
+                pipelinePresentation.updateExecution(active, progress, tasks.isSending, tasks.taskIds)
             }
         }
         viewModelScope.launch(mainDispatcher) {
@@ -941,10 +949,10 @@ class MochiHomeViewModel(
 
     internal fun consumeSettingsPart() { mutableSettingsPart.value = null }
 
-    fun setCompanionVisible(visible: Boolean) {
+    fun setCompanionVisible(visible: Boolean, endVoiceSession: Boolean = true) {
         val allowed = visible && providerAvailable
         wakeRuntime?.setCaptureAllowed(allowed)
-        if (!allowed) {
+        if (!allowed && endVoiceSession) {
             endedVoiceInteractionVersion = interactionVersion
             if (voiceInteraction && pipelineState.value.stage == ChatPipelineStage.LISTENING) stopVoiceInput()
         }
@@ -956,6 +964,7 @@ class MochiHomeViewModel(
 
     fun onAppVisibilityChanged(visible: Boolean, allowQuickEntry: Boolean = true) {
         if (!visible) {
+            setCompanionVisible(false)
             appWasAway = true
             return
         }
@@ -1268,16 +1277,59 @@ class MochiHomeViewModel(
         sendConversation(query, continueListeningAfterReply = false)
     }
 
+    private var imageJob: Job? = null
+
+    fun attachImage(uri: android.net.Uri) = prepareImage { requireNotNull(chatImages).import(uri) }
+
+    fun takePhoto(facing: com.example.mochi_pet.core.images.CameraFacing) = prepareImage {
+        requireNotNull(cameraRuntime).capture(facing, automatic = false)
+    }
+
+    fun reuseImage(id: String) = prepareImage {
+        requireNotNull(chatImages).retain(id) { requireNotNull(chatImages).describe(id) }
+    }
+
+    fun removeImage() {
+        imageJob?.cancel()
+        mutableConversationState.update { it.copy(draftImage = null, preparingImage = false) }
+    }
+
+    suspend fun previewImage(id: String, dimension: Int): android.graphics.Bitmap =
+        requireNotNull(chatImages).preview(id, dimension)
+
+    private fun prepareImage(load: suspend () -> com.example.mochi_pet.platform.images.ChatImage) {
+        imageJob?.cancel()
+        mutableConversationState.update { it.copy(preparingImage = true, errorMessage = null) }
+        imageJob = viewModelScope.launch(ioDispatcher) {
+            try {
+                check(providerSettingsRepository?.loadRuntimeConfig()?.imageInputEnabled == true) {
+                    "Enable image input in the active AI connection first."
+                }
+                val image = load()
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                mutableConversationState.update { it.copy(draftImage = image, preparingImage = false) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mutableConversationState.update { it.copy(preparingImage = false,
+                    errorMessage = error.message ?: "Image could not be attached.") }
+            }
+        }
+    }
+
     private fun sendConversation(
         query: String,
         continueListeningAfterReply: Boolean,
     ) {
+        if (mutableConversationState.value.submitting) return
         if (!providerAvailable) {
             mutableConversationState.update { it.copy(errorMessage = "Connect an AI service on the Mochi page first.") }
             return
         }
         closeManualBrowser()
-        val trimmed = query.trim()
+        val image = if (continueListeningAfterReply) null else mutableConversationState.value.draftImage
+        if (!continueListeningAfterReply && mutableConversationState.value.preparingImage) return
+        val trimmed = query.trim().ifEmpty { if (image != null) "[Image]" else "" }
         if (trimmed.isEmpty()) {
             return
         }
@@ -1285,20 +1337,35 @@ class MochiHomeViewModel(
         conversationRuntime?.let { runtime ->
             replyPlaybackVersion++
             voiceRuntime?.stopSpeaking()
-            pipelinePresentation.updateLocal(ChatPipelineUiState())
-            mutableConversationState.update { it.copy(errorMessage = null) }
+            pipelinePresentation.submissionStarted()
+            mutableConversationState.update { it.copy(errorMessage = null, submitting = true) }
             viewModelScope.launch(ioDispatcher) {
                 try {
-                    runtime.submitLocal(trimmed, mutableSurface.value, mutableConversationState.value.emotion,
-                        continueListeningAfterReply)
+                    val taskId = runtime.submitLocal(trimmed, mutableSurface.value, mutableConversationState.value.emotion,
+                        continueListeningAfterReply, imageId = image?.id)
+                    pipelinePresentation.submissionAccepted(taskId)
+                    mutableConversationState.update {
+                        it.copy(
+                            draft = if (it.draft == query) "" else it.draft,
+                            draftImage = if (it.draftImage?.id == image?.id) null else it.draftImage,
+                            submitting = false,
+                        )
+                    }
                 } catch (error: Exception) {
+                    pipelinePresentation.submissionFailed()
                     if (error is CancellationException) throw error
-                    mutableConversationState.update { it.copy(errorMessage = "Message could not be queued. Check storage and queue capacity.") }
+                    mutableConversationState.update { it.copy(submitting = false, errorMessage =
+                        if (image != null) "Image message could not be queued. Check image input, storage and queue capacity."
+                        else "Message could not be queued. Check storage and queue capacity.") }
                 }
             }
             return
         }
         val settingsRepository = providerSettingsRepository
+        if (image != null) {
+            mutableConversationState.update { it.copy(errorMessage = "Image conversation runtime is unavailable.") }
+            return
+        }
         val runnerBuilder = agentRunnerBuilder
         if (settingsRepository == null || runnerBuilder == null) {
             mutableConversationState.update {
@@ -3222,6 +3289,7 @@ class MochiHomeViewModel(
                 text = message.content,
                 sentAt = message.createdAt,
                 sourceRunId = message.sourceRunId,
+                imageId = message.imageId,
             )
         }
         mutableConversationState.update {
@@ -3790,6 +3858,8 @@ class MochiHomeViewModel(
                         wakeRuntime = wakeRuntime,
                         executionHost = application.executionHost,
                         conversationRuntime = application.conversationRuntime,
+                        chatImages = application.chatImages,
+                        cameraRuntime = application.cameraRuntime,
                         providerConnectionCheck = { checkProviderConnection(it, connectionCheckClient) },
                         skillRepository = application.skillRepository,
                         skillMarketClient = application.skillMarketClient,

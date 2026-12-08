@@ -6,7 +6,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
-internal data class ConversationTaskCards(val cards: List<ConversationTaskChip>, val isSending: Boolean)
+internal data class ConversationTaskCards(
+    val cards: List<ConversationTaskChip>,
+    val isSending: Boolean,
+    val taskIds: Set<String>,
+)
 
 internal fun conversationTaskUpdates(
     tasks: Flow<List<ConversationTaskSummary>>,
@@ -22,7 +26,7 @@ internal fun conversationTaskUpdates(
         val unfinished = cards.filter { it.status in unfinishedConversationStatuses }
         ConversationTaskCards(unfinished +
             cards.filter { it.status !in unfinishedConversationStatuses && it.needsAttention }.takeLast(12),
-            unfinished.isNotEmpty())
+            unfinished.isNotEmpty(), summaries.mapTo(mutableSetOf()) { it.id })
     },
     active,
     progress,

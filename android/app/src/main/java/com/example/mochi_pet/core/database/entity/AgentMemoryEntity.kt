@@ -12,6 +12,7 @@ import androidx.room.PrimaryKey
         Index(value = ["type"]),
         Index(value = ["created_at_epoch_millis"]),
         Index(value = ["task_id"]),
+        Index(value = ["image_id"]),
         Index(value = ["role", "created_at_epoch_millis", "id"]),
         Index(value = ["source_connection_id", "role", "created_at_epoch_millis", "id"]),
     ],
@@ -42,4 +43,6 @@ data class AgentMemoryEntity(
     val sourceProvenance: String? = null,
     @ColumnInfo(name = "task_status")
     val taskStatus: String? = null,
+    @ColumnInfo(name = "image_id")
+    val imageId: String? = null,
 )

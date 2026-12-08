@@ -74,6 +74,71 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MochiHomeViewModelTest {
+    @Test fun `submission bridges listening and execution through queued without an idle gap`() =
+        kotlinx.coroutines.runBlocking {
+            val pipeline = ChatPipelinePresentation()
+            val displayed = mutableListOf<ChatPipelineUiState>()
+            val collector = launch(Dispatchers.Unconfined) { pipeline.state.collect { displayed += it } }
+            pipeline.updateExecution(null, null)
+            pipeline.updateLocal(ChatPipelineUiState(ChatPipelineStage.LISTENING))
+            pipeline.submissionStarted()
+            assertEquals(ChatPipelineUiState(ChatPipelineStage.QUEUED, "Submitting request"), pipeline.state.value)
+            pipeline.submissionAccepted("next")
+            pipeline.updateExecution(null, null)
+            pipeline.updateLocal(ChatPipelineUiState())
+            pipeline.updateExecution(null, null, pending = true, taskIds = setOf("next"))
+            assertEquals(ChatPipelineUiState(ChatPipelineStage.QUEUED), pipeline.state.value)
+            pipeline.updateExecution("next", null, pending = true, taskIds = setOf("next"))
+            assertEquals(ChatPipelineStage.SKILLING, pipeline.state.value.stage)
+            pipeline.updateExecution(null, null, taskIds = setOf("next"))
+            assertEquals(listOf(ChatPipelineStage.IDLE, ChatPipelineStage.LISTENING, ChatPipelineStage.QUEUED,
+                ChatPipelineStage.QUEUED, ChatPipelineStage.SKILLING, ChatPipelineStage.IDLE),
+                displayed.map { it.stage })
+            collector.cancel()
+        }
+
+    @Test fun `another submission does not replace active tool progress even when admission fails`() {
+        val pipeline = ChatPipelinePresentation()
+        val progress = com.example.mochi_pet.platform.channels.ConversationProgress(
+            "running", com.example.mochi_pet.core.agent.AgentPipelineStage.TOOL, "Current tool")
+        val tool = ChatPipelineUiState(ChatPipelineStage.TOOL, "Current tool")
+        pipeline.updateExecution("running", progress)
+        pipeline.submissionStarted()
+        assertEquals(tool, pipeline.state.value)
+        pipeline.submissionAccepted("waiting")
+        assertEquals(tool, pipeline.state.value)
+        pipeline.updateExecution("running", progress, pending = true, taskIds = setOf("running", "waiting"))
+        pipeline.submissionStarted()
+        pipeline.submissionFailed()
+        assertEquals(tool, pipeline.state.value)
+        pipeline.updateExecution(null, null, pending = true, taskIds = setOf("running", "waiting"))
+        assertEquals(ChatPipelineStage.QUEUED, pipeline.state.value.stage)
+    }
+
+    @Test fun `voice takes priority over queued work and restores it until the last task terminates`() {
+        for (voiceStage in listOf(ChatPipelineStage.LISTENING, ChatPipelineStage.SPEAKING)) {
+            val pipeline = ChatPipelinePresentation()
+            pipeline.updateLocal(ChatPipelineUiState(voiceStage))
+            pipeline.updateExecution(null, null, pending = true, taskIds = setOf("waiting"))
+            assertEquals(voiceStage, pipeline.state.value.stage)
+            pipeline.updateLocal(ChatPipelineUiState())
+            assertEquals(ChatPipelineStage.QUEUED, pipeline.state.value.stage)
+            pipeline.updateExecution(null, null, taskIds = setOf("waiting"))
+            assertEquals(ChatPipelineStage.IDLE, pipeline.state.value.stage)
+        }
+    }
+
+    @Test fun `failed admission clears the submitting indicator without waiting for a receipt`() {
+        val pipeline = ChatPipelinePresentation()
+        pipeline.submissionStarted()
+        pipeline.submissionFailed()
+        assertEquals(ChatPipelineStage.IDLE, pipeline.state.value.stage)
+        pipeline.submissionStarted()
+        pipeline.submissionAccepted("retry")
+        pipeline.updateExecution("retry", null, pending = true, taskIds = setOf("retry"))
+        assertEquals(ChatPipelineStage.SKILLING, pipeline.state.value.stage)
+    }
+
     @Test fun `local speech and listening restore the latest remote tool without another progress event`() =
         kotlinx.coroutines.runBlocking {
             for (voiceStage in listOf(ChatPipelineStage.SPEAKING, ChatPipelineStage.LISTENING)) {
@@ -1477,6 +1542,30 @@ class MochiHomeViewModelTest {
         assertEquals(listOf("Answer"), voice.spokenTexts)
         assertEquals("Answer", viewModel.conversationState.value.messages.last().text)
         assertEquals(ChatPipelineStage.IDLE, viewModel.pipelineState.value.stage)
+    }
+
+    @Test
+    fun `camera permission pause preserves follow up unless the app actually leaves the foreground`() {
+        for (background in listOf(false, true)) {
+            val reply = CompletableDeferred<AgentReply>()
+            val voice = VoiceRuntimeFake("Take a photo", autoCompleteSpeech = false)
+            val viewModel = MochiHomeViewModel(
+                plannerStore = PlannerStoreFake(),
+                providerSettingsRepository = ProviderSettingsRepositoryFake(),
+                agentRunnerBuilder = { _, _, _ -> AgentRunner { reply.await() } },
+                voiceRuntime = voice, wakeRuntime = WakeRuntimeFake(),
+                ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+            )
+            viewModel.setCompanionVisible(true)
+            viewModel.startVoiceInput()
+            viewModel.setCompanionVisible(false, endVoiceSession = false)
+            if (background) viewModel.onAppVisibilityChanged(false)
+            viewModel.setCompanionVisible(true)
+            reply.complete(AgentReply("Photo captured", "neutral"))
+            assertEquals(listOf("Photo captured"), voice.spokenTexts)
+            voice.speechCallbacks.single()(SpeechPlaybackResult.COMPLETED)
+            assertEquals(if (background) 1 else 2, voice.listenCount)
+        }
     }
 
     @Test

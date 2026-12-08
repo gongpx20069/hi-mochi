@@ -80,7 +80,7 @@ interface ConversationTaskStore {
     suspend fun queued(): List<ConversationTaskSummary>
     suspend fun pendingDeliveryIds(afterId: String = ""): List<String>
     suspend fun recentLocalReplies(): List<CompletedLocalReply>
-    suspend fun admit(query: String, source: ConversationSource): ConversationTask
+    suspend fun admit(query: String, source: ConversationSource, imageId: String? = null): ConversationTask
     suspend fun get(id: String): ConversationTask?
     suspend fun updateStatus(id: String, status: ConversationTaskStatus, step: String = "", error: String? = null)
     suspend fun complete(id: String, reply: String)
@@ -110,11 +110,15 @@ class RoomConversationTaskStore(
         return database.withTransaction { dao.get(id)?.toDomain() }
     }
 
-    override suspend fun admit(query: String, source: ConversationSource): ConversationTask {
+    override suspend fun admit(query: String, source: ConversationSource, imageId: String?): ConversationTask {
         require(query.isNotBlank() && query.length <= MAX_TEXT_CHARS) {
             "Request must contain between 1 and $MAX_TEXT_CHARS characters"
         }
         validateSource(source)
+        require(imageId == null || (source.local &&
+            imageId.matches(Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")))) {
+            "Only local requests can attach a valid private image reference"
+        }
         return database.withTransaction {
             val now = clock.millis()
             expireQueued(now)
@@ -150,7 +154,7 @@ class RoomConversationTaskStore(
                 delivery = ConversationDeliveryStatus.NONE.name, deliveryError = null, step = "",
             )
             dao.insert(task)
-            memories.insertMemoryRows(listOf(task.memory("user", query, now, source)))
+            memories.insertMemoryRows(listOf(task.memory("user", query, now, source).copy(imageId = imageId)))
             task.toDomain()
         }
     }

@@ -34,7 +34,7 @@ or automatic copying of journal paragraphs into conversation history.
 | `MochiAgentFactory` | Foreground-only registration before Skill readiness/discovery |
 | `JournalViewModel` / journal UI | Shared settings and disclosure; Planner and Settings controls |
 
-Room schema 12 stores `agent_memories`, `agent_memory_fts`,
+Room schema 13 stores `agent_memories`, `agent_memory_fts`,
 `conversation_tasks`, `daily_journals`, `journal_search`, and
 `journal_settings` alongside other application data. Migration 9-to-10 adds
 the task table and nullable memory metadata without rewriting existing
@@ -48,6 +48,20 @@ from this same history and loads full request/reply content only on selection;
 receipt expiry does not remove that history. See [Channels](CHANNELS.md).
 Earlier migrations rebuild the journal index from retained content.
 Upgrades do not enable Daily journal.
+
+Migration 12-to-13 adds a nullable indexed `image_id` to existing message rows,
+without an attachment database or image bytes/Base64 in Room. Normalized user
+and phone-camera images live in backup-excluded app-private files under opaque
+UUID references; image headers retain dimensions/MIME without duplicate metadata
+tables. Admission saves the user image reference with the pending input.
+Tool captures are `image_msg` history artifacts retaining the originating
+local/channel provenance, not successful textual evidence or FTS entries.
+History can preview and explicitly reattach these files. Automatic context
+only carries a historical-image-omitted marker, never reloads their bytes.
+Source Mi Home attachments remain ephemeral and never enter this store.
+Startup removes unreferenced private images and abandoned capture files older
+than 24 hours; accepted-message references survive receipt expiry. Drafts are
+process-local, not execution checkpoints or automatic Tool recovery.
 
 Messages retain ID, `turn_id`, role/type, content, tokenized `search_text`,
 original timestamp and optional `source_run_id`. Task-linked messages also

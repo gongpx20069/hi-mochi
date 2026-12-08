@@ -97,6 +97,11 @@ class ConversationRuntime(
                 connections.load()
                 store.queued().forEach { queue.submit(it.id, it.local) { execute(it.id) } }
                 ready.complete(Unit)
+                try {
+                    app.chatImages.cleanOrphans()
+                } catch (error: java.io.IOException) {
+                    reportFailure("Unused images could not be cleaned. Check local storage.", error)
+                }
                 var afterId = ""
                 while (true) {
                     val pending = store.pendingDeliveryIds(afterId)
@@ -115,9 +120,15 @@ class ConversationRuntime(
         }
     }
 
-    suspend fun submitLocal(query: String, surface: MochiSurface, emotion: String, followUp: Boolean): String {
+    suspend fun submitLocal(query: String, surface: MochiSurface, emotion: String, followUp: Boolean,
+        imageId: String? = null): String {
         ready.await()
-        val task = store.admit(query, ConversationSource(messageId = UUID.randomUUID().toString()))
+        if (imageId != null) check(app.providerSettingsRepository.loadRuntimeConfig().imageInputEnabled) {
+            "Enable image input in the active AI connection first."
+        }
+        val task = app.chatImages.retain(imageId) {
+            store.admit(query, ConversationSource(messageId = UUID.randomUUID().toString()), imageId)
+        }
         localInputs[task.id] = LocalInput(surface, emotion, followUp)
         enqueue(task)
         return task.id
@@ -308,8 +319,10 @@ class ConversationRuntime(
                     includeBrowser = true,
                     taskTitle = if (task.source.local) "Conversation" else task.source.connectionName,
                     taskOwner = owner,
+                    cameraTaskId = task.id,
                 ).run(AgentRunRequest(
                     provider = provider, query = task.query, currentEmotion = input.emotion,
+                    inputImage = if (task.source.local) app.chatImages.inputImage(id) else null,
                     context = ToolExecutionContext(LocalDate.now(), input.surface, provider.imageInputEnabled),
                     history = history.recentMessages, personaSections = persona.sections,
                     recalledMemories = history.recalledLines,

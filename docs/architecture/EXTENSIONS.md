@@ -456,8 +456,8 @@ The extension decrypts into its private cache and returns:
 
 On demand, the host opens a read-only `ParcelFileDescriptor`, enforces a 5 MiB
 encoded limit and bounded decoded dimensions, decodes one JPEG/PNG locally,
-normalizes it to JPEG with at most a 2048-pixel edge, 4,194,304 pixels, and
-2 MiB, closes the descriptor, and causes the extension cache entry to be
+uses the [shared image normalizer](TECHNICAL.md#shared-image-input) with at most
+a 2048-pixel edge, 4,194,304 pixels, and 2 MiB, closes the descriptor, and causes the extension cache entry to be
 deleted.
 Expiry, disconnect, cancellation, package removal, and process death also
 delete pending images.

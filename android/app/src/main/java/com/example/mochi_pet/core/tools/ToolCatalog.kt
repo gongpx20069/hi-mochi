@@ -2851,6 +2851,12 @@ val BUILT_IN_TOOLS = listOf(
         defaultEnabled = true,
     ),
     BuiltInToolDescriptor(
+        name = "camera_capture",
+        displayName = "Phone Camera",
+        description = "Automatically take a photo with Android permission and a camera service notification.",
+        defaultEnabled = false,
+    ),
+    BuiltInToolDescriptor(
         name = "get_current_weather",
         displayName = "Current Weather",
         description = "Read current local weather with device permission.",

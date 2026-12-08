@@ -145,6 +145,16 @@ separate acceptance work. The workflow and its emulator setup are in
 
 For a narrow iteration, run the smallest affected Gradle test or compile task
 before returning to the full gates.
+Image/camera regressions include `*core.images.*`, `*platform.images.*`,
+`*AgentOrchestratorTest`, `*AgentMemoryRepositoryTest`,
+`*MochiDatabaseMigrationTest`, `*MochiExtensionClientTest` and
+`*CompactSurfacesUiTest`. `CameraCaptureAcceptanceTest` is separate opt-in
+hardware acceptance: run only with explicit device-owner consent, camera
+permission and instrumentation argument `allowCameraCapture=true`. It captures
+front/back and attempts background capture, never calls a model or publishes
+history, deletes its returned photos, and logs only dimensions/size or typed
+failure. Instrumentation may receive OS background exemptions, so its result
+does not promise unattended channel capture on every Android/OEM version.
 Channel regressions use `:app:testDebugUnitTest --tests "*core.channels.*"
 --tests "*LocalFirstQueueTest" --tests "*MochiDatabaseMigrationTest"
 --tests "*AgentOrchestratorTest" --tests "*AgentTaskRuntimeTest"

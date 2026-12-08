@@ -166,6 +166,11 @@ class MochiApplication : Application() {
         MochiDatabase.create(this)
     }
 
+    val chatImages by lazy {
+        com.example.mochi_pet.platform.images.ChatImageStore(this, database.agentMemoryDao())
+    }
+    val cameraRuntime by lazy { com.example.mochi_pet.platform.images.CameraRuntime(this, chatImages) }
+
     val plannerStore: PlannerStore by lazy {
         PlannerRepository(
             calendarEventDao = database.calendarEventDao(),

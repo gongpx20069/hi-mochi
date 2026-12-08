@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.IBinder
@@ -519,53 +518,22 @@ class AndroidMochiExtensionClient(
                 "Extension image dimensions did not match its descriptor.",
             )
         }
-        var sampleSize = 1
-        while (
-            bounds.outWidth / sampleSize > MODEL_IMAGE_MAX_DIMENSION ||
-            bounds.outHeight / sampleSize > MODEL_IMAGE_MAX_DIMENSION ||
-            bounds.outWidth.toLong() / sampleSize *
-            (bounds.outHeight.toLong() / sampleSize) >
-            MODEL_IMAGE_MAX_PIXELS
-        ) {
-            sampleSize *= 2
+        val normalized = try {
+            com.example.mochi_pet.core.images.ImageNormalizer.normalize(bytes)
+        } catch (_: IllegalArgumentException) {
+            throw ExtensionBindingException("Extension image is invalid or unsupported.")
+        } catch (_: java.io.IOException) {
+            throw ExtensionBindingException("Extension image could not fit the model input limit.")
         }
-        val bitmap = BitmapFactory.decodeByteArray(
-            bytes,
-            0,
-            bytes.size,
-            BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-            },
-        ) ?: throw ExtensionBindingException(
-            "Extension image could not be decoded.",
+        return ConsumedExtensionImage(
+            descriptor = descriptor.copy(
+                mimeType = normalized.image.mimeType,
+                byteCount = normalized.image.bytes.size.toLong(),
+                widthPixels = normalized.width,
+                heightPixels = normalized.height,
+            ),
+            modelImage = normalized.image,
         )
-        return try {
-            val normalized = listOf(85, 70, 55).firstNotNullOfOrNull {
-                quality ->
-                ByteArrayOutputStream().use { output ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
-                    output.toByteArray().takeIf {
-                        it.size <= MODEL_IMAGE_MAX_BYTES
-                    }
-                }
-            } ?: throw ExtensionBindingException(
-                "Extension image could not fit the model input limit.",
-            )
-            ConsumedExtensionImage(
-                descriptor = descriptor.copy(
-                    mimeType = "image/jpeg",
-                    byteCount = normalized.size.toLong(),
-                    widthPixels = bitmap.width,
-                    heightPixels = bitmap.height,
-                ),
-                modelImage = ModelImageAttachment(
-                    mimeType = "image/jpeg",
-                    bytes = normalized,
-                ),
-            )
-        } finally {
-            bitmap.recycle()
-        }
     }
 
     private fun ExtensionToolResult.toEnvelope(
@@ -812,9 +780,6 @@ class AndroidMochiExtensionClient(
         const val MOCHI_EXTENSION_ACTION =
             "com.example.mochi_extension.BIND_EXTENSION"
         const val EXTENSION_OPERATION_TIMEOUT_MILLIS = 15_000L
-        const val MODEL_IMAGE_MAX_DIMENSION = 2_048
-        const val MODEL_IMAGE_MAX_PIXELS = 4_194_304L
-        const val MODEL_IMAGE_MAX_BYTES = 2 * 1_024 * 1_024
     }
 }
 

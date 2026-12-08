@@ -869,7 +869,44 @@ class CompactSurfacesUiTest {
         }
     }
 
-    private fun renderConversation(fontScale: Float = 1f, onCancelTask: (String) -> Unit = {}) {
+    @Test fun `image-only sends retain draft until admission and history offers explicit reattachment`() {
+        val reused = mutableListOf<String>()
+        val image = com.example.mochi_pet.platform.images.ChatImage("image", 160, 100, 1200)
+        val actions = ConversationImageActions({}, {}, {
+            state.value = state.value.copy(draftImage = null)
+        }, reused::add, { _, _ -> Bitmap.createBitmap(160, 100, Bitmap.Config.ARGB_8888) })
+        state.value = ConversationUiState(queueEnabled = true, draftImage = image,
+            messages = listOf(ConversationMessage("old", ConversationRole.USER, "[Image]", java.time.Instant.EPOCH,
+                imageId = "old-image")))
+        renderConversation(imageActions = actions)
+        val attachedBounds = compose.onNodeWithTag("conversation-composer").getUnclippedBoundsInRoot()
+        val imageBounds = compose.onNodeWithTag("conversation-draft-image").getUnclippedBoundsInRoot()
+        val inputBounds = compose.onNodeWithTag("conversation-input").getUnclippedBoundsInRoot()
+        assertTrue(imageBounds.top >= attachedBounds.top && imageBounds.bottom <= inputBounds.top)
+        assertTrue(imageBounds.left >= attachedBounds.left && imageBounds.right <= attachedBounds.right)
+        captureFixture("conversation-composer", "conversation-image-composer.png")
+        compose.onNodeWithContentDescription("Send").assertIsEnabled().performClick()
+        assertEquals(listOf(""), sent)
+        assertEquals(image, state.value.draftImage)
+        compose.onNodeWithText("Remove image").performClick()
+        assertTrue(compose.onNodeWithTag("conversation-composer").getUnclippedBoundsInRoot().height < attachedBounds.height)
+        compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
+        compose.onNodeWithTag("image-old-image").performClick()
+        compose.onNodeWithText("Attach again").performClick()
+        assertEquals(listOf("old-image"), reused)
+        assertEquals(listOf(""), sent)
+    }
+
+    @Test fun `image processing disables send without discarding text`() {
+        state.value = ConversationUiState(draft = "Keep this", preparingImage = true)
+        renderConversation()
+        compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
+        compose.onNodeWithText("Keep this").assertIsDisplayed()
+        compose.onNodeWithText("Preparing image").assertIsDisplayed()
+    }
+
+    private fun renderConversation(fontScale: Float = 1f, onCancelTask: (String) -> Unit = {},
+        imageActions: ConversationImageActions? = null) {
         compose.setContent {
             MochiTheme {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
@@ -880,6 +917,7 @@ class CompactSurfacesUiTest {
                             onShowHistory = { state.value = state.value.copy(quickEntry = false) },
                             onCancel = { cancelled++ },
                             onCancelTask = onCancelTask,
+                            imageActions = imageActions,
                             onDraftChange = { state.value = state.value.copy(draft = it) },
                             onStartDictation = { started++; state.value = state.value.copy(dictation = DictationPhase.RECORDING) },
                             onFinishDictation = { stopped++; state.value = state.value.copy(dictation = DictationPhase.TRANSCRIBING) },

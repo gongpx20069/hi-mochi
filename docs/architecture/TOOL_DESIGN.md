@@ -39,7 +39,7 @@ foreground model-request deadline is required.
 
 ## 2. Base Tools
 
-The foreground base allowlist has **25 entries including `tool_search`**.
+The Main Agent base allowlist has **26 entries including `tool_search`**.
 Only entries actually available in the calling registry are disclosed.
 
 | Purpose | Base Tools |
@@ -49,6 +49,7 @@ Only entries actually available in the calling registry are disclosed.
 | Memory and Mochi navigation | `recall_memory`, `navigate_mochi_ui` |
 | Personal planning | `manage_mochi_calendar`, `manage_mochi_schedule` |
 | Local context | `get_current_location`, `get_current_weather` |
+| Phone camera | `camera_capture` (default off; local and authorized channel Main Agent requests) |
 | Browser | `browser_read`, `browser_navigate`, `browser_click`, `browser_input`, `browser_scroll` |
 | App Control | `app_read`, `app_navigate`, `app_click`, `app_input`, `app_scroll` |
 | Media Control | `media_read`, `media_play_from_search`, `media_control`, `media_volume` |
@@ -57,7 +58,7 @@ Only entries actually available in the calling registry are disclosed.
 This list does **not** enable disabled groups, grant Android permissions, install
 extensions, create logins, or change actor scope. In particular, memory still
 requires Daily journal and children never gain delegation, App Control, or
-Media Control merely because these names are in the foreground base list.
+Media Control or phone camera merely because these names are in the Main Agent base list.
 Scheduled/child runs use the intersection with their existing scoped registry.
 `load_skill` exists only when that registry has usable Skills.
 

@@ -258,7 +258,7 @@ internal fun CompanionCharacter(stage: ChatPipelineStage, modifier: Modifier) {
             ChatPipelineStage.TOOL -> .75f
             ChatPipelineStage.SUMMARY, ChatPipelineStage.COMPACTING -> .3f
             ChatPipelineStage.SPEAKING -> .9f
-            ChatPipelineStage.IDLE -> 1f
+            ChatPipelineStage.IDLE, ChatPipelineStage.QUEUED -> 1f
         },
         tween(280), label = "companion-eyes",
     )
@@ -395,7 +395,7 @@ internal fun CompanionCharacter(stage: ChatPipelineStage, modifier: Modifier) {
                                 drawPath(thoughtfulMouth, Color(0xFF7A5145), style = Stroke(3.5f, cap = StrokeCap.Round))
                             ChatPipelineStage.SKILLING ->
                                 drawPath(curiousMouth, Color(0xFF7A5145), style = Stroke(3.5f, cap = StrokeCap.Round))
-                            ChatPipelineStage.IDLE, ChatPipelineStage.TOOL -> {
+                            ChatPipelineStage.IDLE, ChatPipelineStage.QUEUED, ChatPipelineStage.TOOL -> {
                                 drawPath(smile, Color(0xFF7A5145), style = Stroke(3.5f, cap = StrokeCap.Round))
                                 if (stage == ChatPipelineStage.TOOL) {
                                     drawOval(Color(0xFFE5A092), Offset(144f, 161f), Size(10f, 9f))

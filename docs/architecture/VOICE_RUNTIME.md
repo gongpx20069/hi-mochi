@@ -102,6 +102,11 @@ cancelling Agent work or suppressing its final history entry or reply playback
 completion and follow-up wake-pause callbacks recheck the interaction version and
 its ended marker before starting audio. Returning to Companion does not revive
 those callbacks; only a new voice interaction can start listening again.
+Automatic camera capture does not cover Companion or end this interaction.
+Its initial Android permission dialog temporarily closes capture but preserves
+the voice turn, allowing follow-up listening after the reply when Companion
+is visible again. Actual app backgrounding still ends follow-up listening,
+including while camera authorization is pending.
 
 The wake service emits a typed wake event only. UI and agent work remain
 outside the audio thread.

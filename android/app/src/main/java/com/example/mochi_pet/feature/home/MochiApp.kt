@@ -520,6 +520,9 @@ private fun MochiAppContent(
     var standbyResetVersion by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
     val application = context.applicationContext as MochiApplication
+    CameraCaptureHost(application.cameraRuntime)
+    val cameraRequest by application.cameraRuntime.request.collectAsStateWithLifecycle()
+    val awaitingCameraPermission by rememberUpdatedState(cameraRequest?.let { it.automatic && it.awaitingPermission } == true)
     val coroutineScope = rememberCoroutineScope()
     val view = LocalView.current
     val activity = context as? Activity
@@ -528,7 +531,7 @@ private fun MochiAppContent(
     val taskCenterState by taskCenter.state.collectAsStateWithLifecycle()
     val companionVisible = providerReady && homePresentation && !taskCenterState.visible && assistanceRequest == null &&
         !browserState.active && !showBrowserManager && availableUpdate == null &&
-        providerShareState.pendingImportLink == null
+        providerShareState.pendingImportLink == null && cameraRequest?.automatic != false
     val quickEntryAllowed by rememberUpdatedState(
         !taskCenterState.visible && assistanceRequest == null && !browserState.active &&
             !showBrowserManager && availableUpdate == null && providerShareState.pendingImportLink == null,
@@ -551,7 +554,7 @@ private fun MochiAppContent(
         }
         onPauseOrDispose {
             startJob.cancel()
-            viewModel.setCompanionVisible(false)
+            viewModel.setCompanionVisible(false, endVoiceSession = !awaitingCameraPermission)
             viewModel.cancelDictation()
         }
     }
@@ -828,6 +831,10 @@ private fun MochiAppContent(
             cameraSnapshot = cameraSnapshot,
             onNavigate = viewModel::navigate,
             onSendMessage = viewModel::sendConversation,
+            imageActions = remember(viewModel) {
+                ConversationImageActions(viewModel::attachImage, viewModel::takePhoto, viewModel::removeImage,
+                    viewModel::reuseImage, viewModel::previewImage)
+            },
             onCancelMessage = viewModel::cancelConversation,
             onCancelQueuedTask = viewModel::cancelQueuedTask,
             onDraftChange = viewModel::updateConversationDraft,
@@ -1346,7 +1353,7 @@ private fun PipelineCard(state: ChatPipelineUiState) {
                         )
                     } else {
                         MaterialText(
-                            text = detail,
+                            text = if (state.stage == ChatPipelineStage.QUEUED) localizeUiText(detail) else detail,
                             color = Color(0xFFBDB3C2),
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 2,
@@ -1406,6 +1413,7 @@ private fun PipelineTrack(
     val stages = remember {
         listOf(
             ChatPipelineStage.LISTENING,
+            ChatPipelineStage.QUEUED,
             ChatPipelineStage.SKILLING,
             ChatPipelineStage.THINKING,
             ChatPipelineStage.SUBAGENT,
@@ -1444,6 +1452,7 @@ internal fun ChatPipelineStage.displayText(): String =
     when (this) {
         ChatPipelineStage.IDLE -> ""
         ChatPipelineStage.LISTENING -> "Listening"
+        ChatPipelineStage.QUEUED -> "Queued"
         ChatPipelineStage.SKILLING -> "Choosing skills"
         ChatPipelineStage.THINKING -> "Thinking"
         ChatPipelineStage.SUBAGENT -> "Delegating"
@@ -1457,6 +1466,7 @@ private fun ChatPipelineStage.supportingText(): String =
     when (this) {
         ChatPipelineStage.IDLE -> ""
         ChatPipelineStage.LISTENING -> "I'm here. Say what you need."
+        ChatPipelineStage.QUEUED -> "Waiting to start or resume."
         ChatPipelineStage.SKILLING -> "Finding the best way to help."
         ChatPipelineStage.THINKING -> "Making sense of your request."
         ChatPipelineStage.SUBAGENT ->
@@ -1473,6 +1483,7 @@ private fun ChatPipelineStage.accessibilityText(): String =
 private fun ChatPipelineStage.accentColor(): Color =
     when (this) {
         ChatPipelineStage.LISTENING -> Color(0xFF62DFC3)
+        ChatPipelineStage.QUEUED -> Color(0xFFB8C2CE)
         ChatPipelineStage.SKILLING -> Color(0xFFB399FF)
         ChatPipelineStage.THINKING -> Color(0xFFFFBD70)
         ChatPipelineStage.SUBAGENT -> Color(0xFF68C7FF)
@@ -1644,6 +1655,7 @@ private fun SurfaceContent(
     onFocus: () -> Unit,
     focusMode: Boolean,
     modifier: Modifier = Modifier,
+    imageActions: ConversationImageActions? = null,
     onSetMediaAppPackages: (Set<String>) -> Unit = {},
 ) {
     var focusJournalSettings by rememberSaveable { mutableStateOf(false) }
@@ -1683,6 +1695,7 @@ private fun SurfaceContent(
                 providerReady = providerSettingsState.summary.isReady,
                 voiceState = voiceState,
                 onSend = onSendMessage,
+                imageActions = imageActions,
                 onCancel = onCancelMessage,
                 onCancelTask = onCancelQueuedTask,
                 onSource = { onNavigate(MochiNavigationIntent.ShowChannels) },
@@ -3056,6 +3069,7 @@ internal fun SkillsSurface(
 }
 
 private val MOCHI_BUILT_IN_TOOL_NAMES = setOf(
+    "camera_capture",
     "recall_memory",
     "manage_mochi_calendar",
     "manage_mochi_schedule",
@@ -3251,7 +3265,7 @@ internal fun ToolsSurface(
                 item {
                     BuiltInToolGroupCard(
                         title = "Mochi Built-ins",
-                        subtitle = "Memory recall, schedules, weather, navigation, and sandbox",
+                        subtitle = "Memory recall, schedules, camera, weather, navigation, and sandbox",
                         tools = mochiTools,
                         expanded = mochiToolsExpanded,
                         disabled = state.isLoading,
@@ -4602,7 +4616,12 @@ internal fun ConversationSurface(
     onRemoteTask: (com.example.mochi_pet.core.agentlink.FollowedAgentLinkTask) -> Unit,
     onCancelTask: (String) -> Unit = {},
     onSource: (String) -> Unit = {},
+    imageActions: ConversationImageActions? = null,
 ) {
+    var previewImage by rememberSaveable { mutableStateOf<String?>(null) }
+    if (imageActions != null) previewImage?.let { id ->
+        ImagePreviewDialog(id, imageActions) { previewImage = null }
+    }
     val input = state.draft
     val dictating = state.dictation != DictationPhase.IDLE
     val keyboard = LocalSoftwareKeyboardController.current
@@ -4614,11 +4633,12 @@ internal fun ConversationSurface(
         }
     }
     val canCompose = state.queueEnabled || !state.isSending
-    val canSend = providerReady && input.isNotBlank() && canCompose && !dictating
+    val canSend = providerReady && (input.isNotBlank() || state.draftImage != null) &&
+        canCompose && !dictating && !state.preparingImage && !state.submitting
     val send = {
         if (canSend) {
             onShowHistory()
-            onDraftChange("")
+            if (!state.queueEnabled) onDraftChange("")
             onSend(input)
         }
     }
@@ -4667,6 +4687,8 @@ internal fun ConversationSurface(
                             message = message,
                             onCardAction = onCardAction,
                             onSource = onSource,
+                            imageActions = imageActions,
+                            onImage = { previewImage = it },
                             task = tasksById[message.taskId]?.takeIf {
                                 message.role == ConversationRole.USER &&
                                     (it.needsAttention || it.status in unfinishedConversationStatuses)
@@ -4746,19 +4768,17 @@ internal fun ConversationSurface(
                         }
                     }
                 }
-                Surface(
-                    modifier = Modifier.fillMaxWidth().testTag("conversation-composer"),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                    shape = RoundedCornerShape(28.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (dictating) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                    ),
+                ConversationComposerContainer(
+                    state = state,
+                    actions = imageActions,
+                    onPreview = { previewImage = it },
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (imageActions != null) ImageAttachmentButton(imageActions,
+                            enabled = providerReady && canCompose && !dictating && !state.preparingImage && !state.submitting)
                         Box(
                             Modifier.weight(1f).testTag("dictation-input")
                                 .holdToDictate(
@@ -4890,6 +4910,8 @@ private fun ConversationBubble(
     task: ConversationTaskChip? = null,
     onCancelTask: (String) -> Unit = {},
     progress: com.example.mochi_pet.platform.channels.ConversationProgress? = null,
+    imageActions: ConversationImageActions? = null,
+    onImage: (String) -> Unit = {},
 ) {
     var showTask by rememberSaveable(task?.id) { mutableStateOf(false) }
     val isUser = message.role == ConversationRole.USER
@@ -4991,7 +5013,10 @@ private fun ConversationBubble(
                 }
             }
             val card = message.card
-            if (isUser || card == null) {
+            if (imageActions != null) message.imageId?.let { id ->
+                ChatImageView(id, imageActions, Modifier.size(180.dp).clickable { onImage(id) })
+            }
+            if ((isUser || card == null) && !(message.imageId != null && message.text == "[Image]")) {
                 Surface(
                     modifier = Modifier.testTag("message-body-${message.id}"),
                     color = if (isUser) {
@@ -5020,7 +5045,7 @@ private fun ConversationBubble(
                     }
                 }
 
-            } else {
+            } else if (card != null) {
                 InlineMochiCard(
                     card = card,
                     onAction = { action ->

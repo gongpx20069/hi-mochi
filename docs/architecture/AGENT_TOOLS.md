@@ -53,6 +53,28 @@ The native `ToolRegistry` currently supports:
 - enabled MCP tools discovered through the Tool catalog;
 - enabled custom REST tools in foreground Main Agent conversations only.
 
+### Phone camera
+
+`camera_capture` requires exactly `facing=front|back`. Its native Tool switch
+defaults off. Once enabled it is a base Tool, not a discovery-only capability,
+for local and authorized channel Main Agent requests. Channels retain their
+existing owner binding and shared-capability consent. Schedules and Subagents
+cannot invoke it. Receiving a channel image is a separate, unimplemented adapter.
+
+It automatically captures one photo without a Mochi confirmation/shutter
+prompt; initial Android camera permission remains mandatory. It does not alter
+the composer draft. The photo is saved as a source-tagged image artifact and
+returned through the transient model-image slot, never JSON/Base64 text.
+The provider image-input gate and existing one-Tool-image-per-run budget apply.
+Channel replies remain text; the photo is not uploaded back to the channel.
+
+There is no app-level blanket background/lock-screen prohibition for automatic
+capture. A short camera foreground service exposes the system notification and
+Stop action; Android may reject startup or camera access. Failures are explicit,
+bounded and not automatically retried. Missing lenses never select another lens.
+Cancellation releases only this session's camera use cases and temporary files.
+See [shared image runtime](TECHNICAL.md#shared-image-input).
+
 ### Memory recall
 
 `recall_memory` is read-only and governed solely by Settings > Daily journal.

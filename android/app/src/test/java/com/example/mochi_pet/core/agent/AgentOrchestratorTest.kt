@@ -322,6 +322,41 @@ class AgentOrchestratorTest {
     }
 
     @Test
+    fun `user image is supplied only to first completion and does not consume Tool image slot`() = runBlocking {
+        val client = QueueChatClient(
+            toolResponse("call_1", "camera_image", "{}"),
+            toolResponse("call_2", "camera_image", "{}"),
+            finalResponse("""{"reply":"Done","emotion":"neutral"}"""),
+        )
+        val input = request().copy(
+            provider = OpenAiProviderConfig(endpoint = "https://example.com/v1", apiKey = "test-key",
+                model = "vision-model", imageInputEnabled = true),
+            context = context.copy(modelImageInputAllowed = true),
+            inputImage = ModelImageAttachment("image/png", byteArrayOf(7, 8, 9)),
+        )
+        orchestrator(client, ToolRegistry(listOf(CameraImageTool()))).run(input)
+        val images = client.requests.map { request ->
+            request.messages.flatMap { it.contentParts.orEmpty() }.mapNotNull { it.imageUrl?.url }
+        }
+        assertEquals(listOf(1, 1, 0), images.map { it.size })
+        assertTrue(images[0].single().startsWith("data:image/png;"))
+        assertTrue(images[1].single().startsWith("data:image/jpeg;"))
+        assertTrue(client.requests.last().messages.none { it.content.orEmpty().contains("base64") })
+    }
+
+    @Test
+    fun `disabled image input rejects the whole request instead of silently dropping attachment`() = runBlocking {
+        val client = QueueChatClient()
+        val result = runCatching {
+            orchestrator(client, ToolRegistry(emptyList())).run(
+                request().copy(inputImage = ModelImageAttachment("image/png", byteArrayOf(1))),
+            )
+        }
+        assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(client.requests.isEmpty())
+    }
+
+    @Test
     fun `adds transient image message when provider image input is enabled`() =
         runBlocking {
             val client = QueueChatClient(

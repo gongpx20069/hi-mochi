@@ -83,6 +83,20 @@ class CompanionFaceTest {
         compose.onNodeWithText("Say \u201c老莫老莫\u201d").assertDoesNotExist()
     }
 
+    @Test fun `queued submission copy is localized and transitions to waiting without hiding the header`() {
+        render(Locale.CHINESE)
+        compose.runOnIdle { pipeline.value = ChatPipelineUiState(ChatPipelineStage.QUEUED, "Submitting request") }
+        compose.onNodeWithText("排队中").assertIsDisplayed()
+        compose.onNodeWithText("正在提交请求").assertIsDisplayed()
+        compose.onNodeWithTag("companion-bubble").assertDoesNotExist()
+        compose.runOnIdle { pipeline.value = ChatPipelineUiState(ChatPipelineStage.QUEUED) }
+        compose.onNodeWithText("排队中").assertIsDisplayed()
+        compose.onNodeWithText("等待开始或恢复执行。").assertIsDisplayed()
+        compose.onNodeWithTag("chat-pipeline-track").assertIsDisplayed()
+        compose.runOnIdle { pipeline.value = ChatPipelineUiState(ChatPipelineStage.SKILLING) }
+        compose.onNodeWithText("选择技能").assertIsDisplayed()
+    }
+
     @Test fun `wake bubble disappears on detection and all active stages retain original pipeline feedback`() {
         render(Locale.CHINESE)
         saveFixture("companion-stage-idle.png")

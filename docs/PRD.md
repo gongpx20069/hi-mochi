@@ -73,6 +73,18 @@ consent, delivery and Android availability boundaries.
   touch or voice activity. Settings may disable standby or select a longer
   idle delay.
 
+### Chat images
+
+Chat also accepts one image per message from Android's photo picker or a manual
+front/rear camera capture, with optional text, draft removal, history preview
+and explicit reattachment. Images are not automatically resent from history.
+Phone camera access is a default-off native Tool: enabled local or authorized
+channel Main Agent requests may automatically capture using the specified lens,
+without an extra shutter confirmation. Android permission and camera-service
+restrictions still apply, including background/locked-device rejection. There
+is no resident camera access or automatic retry; scheduled and child Agents
+cannot capture. Mi Home images share processing but retain ephemeral storage.
+
 ### 3.2 Voice interaction
 
 1. In Companion, wake with the selected phrase (`Hi Mochi` or `老莫老莫`),

@@ -1,0 +1,19 @@
+{
+  "type": "function",
+  "function": {
+    "name": "camera_capture",
+    "description": "Automatically take one photo with this phone's selected camera for the current local or authorized channel request. Requires enabled camera access, Android permission and image input. Uses a short camera foreground service with a visible system notification; background or locked capture is attempted only through normal Android APIs and may be rejected by the OS. No shutter confirmation. Use only when the user requests or clearly needs a new photo; never for surveillance. At most one Tool image per request. Does not change the chat draft.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "facing": {
+          "type": "string",
+          "enum": ["front", "back"],
+          "description": "The exact lens to use; never silently substitutes the other lens."
+        }
+      },
+      "required": ["facing"],
+      "additionalProperties": false
+    }
+  }
+}

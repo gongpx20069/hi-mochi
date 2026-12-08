@@ -61,6 +61,7 @@ suspend fun MochiApplication.createAgentRunner(
     taskTitle: String = "Conversation",
     chatClient: OpenAiChatClient = openAiChatClient,
     taskOwner: Job? = null,
+    cameraTaskId: String? = null,
 ): AgentRunner {
     withContext(Dispatchers.IO) { AgentResources.catalog.preloadToolDefinitions() }
     val owner = taskOwner ?: currentCoroutineContext().job
@@ -82,6 +83,16 @@ suspend fun MochiApplication.createAgentRunner(
     if (extensionScope == ExtensionToolScope.FOREGROUND_MAIN) {
         builtInTools += ManageMochiScheduleTool(agentScheduleStore, agentScheduleController)
         builtInTools += com.example.mochi_pet.core.memory.RecallMemoryTool(memoryRecallStore)
+        builtInTools += com.example.mochi_pet.core.images.CameraCaptureTool(
+            camera = { facing ->
+                val image = cameraRuntime.capture(facing, automatic = true) {
+                    toolCatalogRepository.isBuiltInEnabled("camera_capture")
+                }
+                chatImages.recordCapture(image.id, cameraTaskId)
+                chatImages.modelImage(image.id)
+            },
+            enabled = { toolCatalogRepository.isBuiltInEnabled("camera_capture") },
+        )
     }
     builtInTools += mediaToolRuntime.tools(extensionScope, toolCatalogRepository::isBuiltInEnabled)
     builtInTools += appToolRuntime.tools(extensionScope, toolCatalogRepository::isBuiltInEnabled)
