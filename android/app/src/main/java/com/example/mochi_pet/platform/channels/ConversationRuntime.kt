@@ -343,7 +343,7 @@ class ConversationRuntime(
                             val completedLocal = store.recentLocalReplies()
                             val intervening = completedLocal.filter { it.id !in completedLocalIds }
                             completedLocalIds = completedLocal.map { it.id }.toSet()
-                            listOf(OpenAiChatMessage(role = "user", content =
+                            if (intervening.isEmpty()) emptyList() else listOf(OpenAiChatMessage(role = "user", content =
                                 "Application resume notice: other local requests have already completed. " +
                                 "Do not execute them again. Re-read any affected external state before mutations.\n" +
                                 intervening.takeLast(10).joinToString("\n") { completed ->
