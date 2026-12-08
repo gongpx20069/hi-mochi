@@ -136,17 +136,25 @@ including during automatic channel/subagent browsing. Remote work yields at a
 safe point while local input is pending; silence or cancelled input releases it.
 Recognized input queues ahead of remote work without cancelling or replaying it.
 Companion retains the existing top pipeline banner and adds a bottom task banner:
-one horizontally scrolling row of source and request-preview chips. Both banners
+one row of source and request-preview chips. Both banners
 overlay the face viewport; their appearance, dismissal, text wrapping and queue
 updates never change Mochi's layout position. The face always keeps a fixed lower
 safe inset for the queue, including when empty, so the full-screen control remains
 reachable. Normal and full-screen Companion use the same overlay behavior.
 Only unfinished conversation requests appear: current execution first, local FIFO,
 paused remote work, then queued remote work. A child Agent is not a second chip.
-Only the running/pausing chip has a subtle breathing dot; waiting chips are static.
+The running/pausing chip stays pinned at the left of the row and has a subtle
+breathing dot; only the waiting chips scroll horizontally, and they are static.
+There is no task-count label, numbering or collapse control. When execution
+changes, the newly running request replaces the pinned chip. With no executing
+request, all unfinished chips are scrollable and none has the execution marker.
 Listening and Speaking retain the top-banner priority without hiding the task row
 or changing its execution marker. Input reservation is not an admitted task.
-The count toggles the row's collapsed state without hiding the top banner.
+Automatic Agent browsing retains this queue in normal and full-screen Companion.
+The browser occupies the area above the bottom queue, not its overlay layer:
+the queue cannot hide browser controls or web content. Opening or closing that
+browser does not cancel requests or change task ordering. Manual browsing and
+explicit user-assistance browser handoffs retain their existing separate surfaces.
 Tapping a chip opens its request preview, live task status and exact-task Stop
 with confirmation; external actions already performed are not rolled back.
 Failed, interrupted, expired, cancelled and completed tasks disappear from this

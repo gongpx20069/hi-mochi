@@ -14,8 +14,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,7 +54,8 @@ import com.example.mochi_ui.mochiColor
 @Composable
 internal fun CompanionTaskQueue(state: ConversationUiState, onCancel: (String) -> Unit) {
     val tasks = remember(state.tasks) { companionQueueTasks(state.tasks) }
-    var collapsed by rememberSaveable { mutableStateOf(false) }
+    val current = tasks.firstOrNull { it.executing }
+    val waiting = remember(tasks, current?.id) { tasks.filterNot { it.id == current?.id } }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmStop by rememberSaveable(selectedId) { mutableStateOf(false) }
     AnimatedVisibility(
@@ -64,60 +68,27 @@ internal fun CompanionTaskQueue(state: ConversationUiState, onCancel: (String) -
             shape = RoundedCornerShape(16.dp),
             color = mochiColor(Color(0xFF211C28), MaterialTheme.colorScheme.surface),
         ) {
-            Row(
-                Modifier.padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                TextButton(
-                    onClick = { collapsed = !collapsed },
-                    modifier = Modifier.testTag("companion-queue-toggle").semantics {
-                        contentDescription = localizeUiText(if (collapsed) "Expand task queue" else "Collapse task queue")
-                    },
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                val pinnedWidth = if (waiting.isEmpty()) 220.dp else maxWidth * .55f
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (collapsed && tasks.any { it.executing }) {
-                        TaskActivityDot()
+                    if (current != null) {
+                        CompanionTaskChip(current, Modifier.widthIn(max = pinnedWidth), active = true) {
+                            selectedId = current.id
+                        }
                     }
-                    Text("${localizeUiText("Tasks")} ${tasks.size}", maxLines = 1,
-                        style = MaterialTheme.typography.labelSmall)
-                }
-                if (!collapsed) {
-                    LazyRow(
-                        Modifier.weight(1f).testTag("companion-queue-items"),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        items(tasks, key = { it.id }) { task ->
-                            val source = if (task.sourceLocal) localizeUiText("Local") else task.source
-                            Surface(
-                                onClick = { selectedId = task.id },
-                                modifier = Modifier.widthIn(max = 220.dp).heightIn(min = 48.dp)
-                                    .testTag("companion-task-${task.id}").semantics {
-                                        contentDescription = "$source, ${localizeUiText(task.status)}, ${task.requestPreview}"
-                                    },
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            ) {
-                                Row(
-                                    Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    if (task.executing) TaskActivityDot()
-                                    MaterialText(source, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.widthIn(max = 72.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (task.requestPreview.isNotBlank()) {
-                                        MaterialText(task.requestPreview, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false).widthIn(max = 120.dp),
-                                            style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    if (task.status == "PAUSED") {
-                                        Text("Paused", maxLines = 1, style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
+                    if (waiting.isNotEmpty()) {
+                        LazyRow(
+                            Modifier.weight(1f).testTag("companion-queue-items"),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            items(waiting, key = { it.id }) { task ->
+                                CompanionTaskChip(task, Modifier.widthIn(max = 220.dp)) {
+                                    selectedId = task.id
                                 }
                             }
                         }
@@ -155,6 +126,58 @@ internal fun CompanionTaskQueue(state: ConversationUiState, onCancel: (String) -
                 if (confirmStop) TextButton(onClick = { confirmStop = false }) { Text("Cancel") }
             },
         )
+    }
+}
+
+@Composable
+internal fun CompanionBrowserFrame(
+    state: ConversationUiState,
+    onCancel: (String) -> Unit,
+    browser: @Composable () -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) { browser() }
+        CompanionTaskQueue(state, onCancel)
+    }
+}
+
+@Composable
+private fun CompanionTaskChip(
+    task: ConversationTaskChip,
+    modifier: Modifier,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val source = if (task.sourceLocal) localizeUiText("Local") else task.source
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 48.dp).testTag("companion-task-${task.id}").semantics {
+            contentDescription = "$source, ${localizeUiText(task.status)}, ${task.requestPreview}"
+        },
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (active) TaskActivityDot()
+            MaterialText(source, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 56.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (task.requestPreview.isNotBlank()) {
+                MaterialText(task.requestPreview, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).widthIn(max = 120.dp),
+                    style = MaterialTheme.typography.labelSmall)
+            }
+            if (task.status == "PAUSED") {
+                Text("Paused", maxLines = 1, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 

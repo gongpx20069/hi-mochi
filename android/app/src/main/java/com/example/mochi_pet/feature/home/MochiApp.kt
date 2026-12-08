@@ -960,13 +960,15 @@ private fun MochiAppContent(
                     }
                 } else {
                     if (browserState.active && !browserState.manual && assistanceRequest?.browser != true) {
-                        BrowserSessionCard(
-                            state = browserState,
-                            hostProvider = viewModel::browserViewHost,
-                            onRelease = viewModel::releaseBrowserViewHost,
-                            onStop = viewModel::cancelConversation,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        CompanionBrowserFrame(conversationState, viewModel::cancelQueuedTask) {
+                            BrowserSessionCard(
+                                state = browserState,
+                                hostProvider = viewModel::browserViewHost,
+                                onRelease = viewModel::releaseBrowserViewHost,
+                                onStop = viewModel::cancelConversation,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     } else {
                         renderSurface(Modifier.fillMaxSize())
                     }
@@ -1046,13 +1048,15 @@ private fun MochiAppContent(
                     tonalElevation = if (companionFaceVisible) 0.dp else 6.dp,
                 ) {
                     if (homePresentation && browserState.active && !browserState.manual && assistanceRequest?.browser != true) {
-                        BrowserSessionCard(
-                            state = browserState,
-                            hostProvider = viewModel::browserViewHost,
-                            onRelease = viewModel::releaseBrowserViewHost,
-                            onStop = viewModel::cancelConversation,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        CompanionBrowserFrame(conversationState, viewModel::cancelQueuedTask) {
+                            BrowserSessionCard(
+                                state = browserState,
+                                hostProvider = viewModel::browserViewHost,
+                                onRelease = viewModel::releaseBrowserViewHost,
+                                onStop = viewModel::cancelConversation,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     } else if (companionFaceVisible) {
                         CompanionPipelineOverlay(
                             visiblePipelineState,

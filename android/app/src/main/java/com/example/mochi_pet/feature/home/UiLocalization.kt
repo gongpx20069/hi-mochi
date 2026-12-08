@@ -1010,8 +1010,6 @@ private val ZH_UI_TEXT = mapOf(
     "Could not update the schedule. Check its date and refresh before retrying." to "无法更新定时计划，请核对日期并刷新后再试。",
     "Tasks" to "任务",
     "Task details" to "任务详情",
-    "Expand task queue" to "展开任务队列",
-    "Collapse task queue" to "收起任务队列",
     "Stop this task?" to "停止此任务？",
     "Only this task will stop. Actions already sent to external services cannot be undone." to "只停止这一项任务。已经提交到外部服务的操作无法撤销。",
     "Browse" to "浏览",
