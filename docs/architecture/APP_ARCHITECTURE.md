@@ -467,6 +467,7 @@ all host dialogs plus matching system-bar icons. It handles
 screen-layout notifications during locale changes. AppCompat owns app-locale
 persistence; a static Compose localization scope refreshes translated labels
 while retaining state and effects.
+Below API 33, the host forwards AppCompat configuration callbacks to the view hierarchy.
 Same-language selection skips writes and notification-refresh broadcasts.
 Optional extension APKs keep their own presentation lifecycle; changing the
 host preference does not silently change settings in another application.
