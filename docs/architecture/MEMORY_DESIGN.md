@@ -133,7 +133,9 @@ missing metadata is not proof of local origin.
 
 `observeHistory(limit = 200)` is a separate chronological repository stream
 for pending and successful message types, with stable message/task IDs,
-source metadata and task status. Its accepted limit is 1-1,000 messages.
+source metadata (including the existing `source_run_id`) and task status.
+Scheduled source tags use this metadata, without additional queries or copies.
+Its accepted limit is 1-1,000 messages.
 It does not decrypt reply context or confer recall eligibility. `loadContext`
 remains the successful-conversation context API, not the pending-task history
 API.

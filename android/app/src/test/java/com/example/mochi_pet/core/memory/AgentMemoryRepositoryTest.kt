@@ -8,6 +8,7 @@ import com.example.mochi_pet.core.database.dao.AgentMemoryDao
 import com.example.mochi_pet.core.database.entity.AgentMemoryEntity
 import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -34,6 +35,19 @@ class AgentMemoryRepositoryTest {
     @After
     fun tearDown() {
         database.close()
+    }
+
+    @Test
+    fun `history preserves scheduled origin on both messages without tagging ordinary turns`() = runBlocking {
+        val repository = RoomAgentMemoryRepository(database.agentMemoryDao())
+        repository.saveScheduledTurn("scheduled-run", "Scheduled request", "Scheduled reply")
+        repository.saveTurn("Ordinary request", "Ordinary reply")
+
+        val history = repository.observeHistory().first()
+
+        assertEquals(listOf("user", "assistant", "user", "assistant"), history.map { it.role })
+        assertEquals(listOf("scheduled-run", "scheduled-run", null, null), history.map { it.sourceRunId })
+        assertTrue(history.all { it.taskId == null && it.sourceConnectionId == null })
     }
 
     @Test

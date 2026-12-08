@@ -88,7 +88,12 @@ original-chat replies and retained history, with an Add channel action.
 All accepted requests and final replies appear in Chat. Channel messages carry
 a small platform/name tag that opens Channels. Tags sit above their own message
 bubble: user tags align to its trailing edge, and Mochi reply tags to its leading
-edge, including local replies. The Channels homepage contains
+edge, including local replies. Scheduled requests and replies with persisted
+run provenance use the same tag placement with a calendar icon and
+**Local · Scheduled task** (**本机 · 定时任务**); these tags do not open Channels.
+Existing tagged scheduled history is included without rewriting messages.
+Legacy messages without source metadata remain unclassified.
+The Channels homepage contains
 connections only. Channel Messages filters saved requests by channel and optional
 inclusive start/end dates in the device's timezone. It shows 20 request previews
 per page, newest first, with source and timestamp; previous/next use stable cursors.

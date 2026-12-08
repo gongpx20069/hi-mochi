@@ -1248,6 +1248,7 @@ private val ZH_UI_TEXT = mapOf(
     "WeChat" to "微信",
     "Feishu" to "飞书",
     "Local" to "本机",
+    "Local · Scheduled task" to "本机 · 定时任务",
     "Add channel" to "添加渠道",
     "All channels" to "全部渠道",
     "Chat with Mochi from the apps you already use." to "让熟悉的聊天，连接 Mochi",

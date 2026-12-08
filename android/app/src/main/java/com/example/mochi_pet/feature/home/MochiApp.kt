@@ -4949,7 +4949,7 @@ private fun ConversationBubble(
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
-            if (message.taskId != null || message.sourceConnectionId != null) {
+            if (message.taskId != null || message.sourceConnectionId != null || message.sourceRunId != null) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 4.dp),
                     horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically) {
@@ -4963,10 +4963,18 @@ private fun ConversationBubble(
                         Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            ToolGlyphIcon(ToolGlyph.CHANNELS, Modifier.size(12.dp))
+                            ToolGlyphIcon(
+                                if (message.sourceConnectionId == null && message.sourceRunId != null) ToolGlyph.CALENDAR
+                                else ToolGlyph.CHANNELS,
+                                Modifier.size(12.dp),
+                            )
                             MaterialText(
-                                text = if (message.sourceConnectionId == null) localizeUiText("Local")
-                                    else "${channelPlatformLabel(message.sourcePlatform.orEmpty())} · ${message.sourceName.orEmpty()}",
+                                text = when {
+                                    message.sourceConnectionId != null ->
+                                        "${channelPlatformLabel(message.sourcePlatform.orEmpty())} · ${message.sourceName.orEmpty()}"
+                                    message.sourceRunId != null -> localizeUiText("Local · Scheduled task")
+                                    else -> localizeUiText("Local")
+                                },
                                 style = MaterialTheme.typography.labelSmall, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

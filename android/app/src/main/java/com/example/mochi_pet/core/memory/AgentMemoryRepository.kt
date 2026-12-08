@@ -30,6 +30,7 @@ data class MemoryMessage(
     val sourceName: String? = null,
     val sourcePlatform: String? = null,
     val taskStatus: String? = null,
+    val sourceRunId: String? = null,
 )
 
 interface AgentMemoryRepository {
@@ -193,6 +194,7 @@ private fun AgentMemoryEntity.toMemoryMessage(): MemoryMessage? {
         sourceName = sourceName,
         sourcePlatform = sourcePlatform,
         taskStatus = taskStatus,
+        sourceRunId = sourceRunId,
     )
 }
 

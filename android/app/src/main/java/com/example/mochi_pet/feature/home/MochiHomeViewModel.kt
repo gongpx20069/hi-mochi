@@ -215,6 +215,7 @@ data class ConversationMessage(
     val sourcePlatform: String? = null,
     val sourceConnectionId: String? = null,
     val taskId: String? = null,
+    val sourceRunId: String? = null,
 )
 
 data class ConversationTaskChip(
@@ -622,6 +623,7 @@ class MochiHomeViewModel(
                         sourceName = connections.firstOrNull { it.id == message.sourceConnectionId }?.name ?: message.sourceName,
                         sourcePlatform = message.sourcePlatform, sourceConnectionId = message.sourceConnectionId,
                         taskId = message.taskId,
+                        sourceRunId = message.sourceRunId,
                     )
                 }
             }.catch { error ->
@@ -3219,6 +3221,7 @@ class MochiHomeViewModel(
                 },
                 text = message.content,
                 sentAt = message.createdAt,
+                sourceRunId = message.sourceRunId,
             )
         }
         mutableConversationState.update {

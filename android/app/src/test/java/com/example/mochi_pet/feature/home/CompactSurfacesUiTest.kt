@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -332,15 +333,17 @@ class CompactSurfacesUiTest {
         assertEquals(0, cancelled)
     }
 
-    @Test fun `local and channel source tags align with their own user and assistant bubbles`() {
+    @Test fun `local channel and scheduled source tags align with their own user and assistant bubbles`() {
         renderConversation()
-        for (connection in listOf(null, "channel")) {
+        for ((connection, runId) in listOf(null to null, "channel" to null, null to "scheduled-run")) {
             compose.runOnIdle {
                 state.value = state.value.copy(messages = listOf(
                     ConversationMessage("user", ConversationRole.USER, "Request", java.time.Instant.EPOCH,
-                        taskId = "task", sourceConnectionId = connection, sourceName = "Bot", sourcePlatform = "WECHAT"),
+                        taskId = if (runId == null) "task" else null, sourceConnectionId = connection,
+                        sourceName = "Bot", sourcePlatform = "WECHAT", sourceRunId = runId),
                     ConversationMessage("assistant", ConversationRole.ASSISTANT, "Reply", java.time.Instant.EPOCH,
-                        taskId = "task", sourceConnectionId = connection, sourceName = "Bot", sourcePlatform = "WECHAT"),
+                        taskId = if (runId == null) "task" else null, sourceConnectionId = connection,
+                        sourceName = "Bot", sourcePlatform = "WECHAT", sourceRunId = runId),
                 ))
             }
             compose.waitUntil(10_000) {
@@ -354,7 +357,29 @@ class CompactSurfacesUiTest {
             assertEquals(replyBody.left, replyTag.left)
             assertTrue(userTag.bottom <= userBody.top)
             assertTrue(replyTag.bottom <= replyBody.top)
+            compose.onAllNodesWithText(when {
+                connection != null -> "WeChat · Bot"
+                runId != null -> "Local · Scheduled task"
+                else -> "Local"
+            }).assertCountEquals(2)
         }
+    }
+
+    @Test fun `scheduled source tags are localized and legacy messages remain untagged`() {
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        state.value = state.value.copy(messages = listOf(
+            ConversationMessage("user", ConversationRole.USER, "Scheduled request", java.time.Instant.EPOCH,
+                sourceRunId = "scheduled-run"),
+            ConversationMessage("assistant", ConversationRole.ASSISTANT, "Scheduled reply", java.time.Instant.EPOCH,
+                sourceRunId = "scheduled-run"),
+        ))
+        renderConversation()
+        compose.onAllNodesWithText("本机 · 定时任务").assertCountEquals(2)
+        compose.runOnIdle {
+            state.value = state.value.copy(messages = state.value.messages.map { it.copy(sourceRunId = null) })
+        }
+        compose.onNodeWithTag("message-source-user").assertDoesNotExist()
+        compose.onNodeWithTag("message-source-assistant").assertDoesNotExist()
     }
 
     @Test fun `assistant bubbles render Markdown while user text stays literal`() {
