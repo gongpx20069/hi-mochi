@@ -135,6 +135,28 @@ In foreground Companion, wake acknowledgement and Listening appear immediately,
 including during automatic channel/subagent browsing. Remote work yields at a
 safe point while local input is pending; silence or cancelled input releases it.
 Recognized input queues ahead of remote work without cancelling or replaying it.
+Companion retains the existing top pipeline banner and adds a bottom task banner:
+one horizontally scrolling row of source and request-preview chips. Both banners
+overlay the face viewport; their appearance, dismissal, text wrapping and queue
+updates never change Mochi's layout position. The face always keeps a fixed lower
+safe inset for the queue, including when empty, so the full-screen control remains
+reachable. Normal and full-screen Companion use the same overlay behavior.
+Only unfinished conversation requests appear: current execution first, local FIFO,
+paused remote work, then queued remote work. A child Agent is not a second chip.
+Only the running/pausing chip has a subtle breathing dot; waiting chips are static.
+Listening and Speaking retain the top-banner priority without hiding the task row
+or changing its execution marker. Input reservation is not an admitted task.
+The count toggles the row's collapsed state without hiding the top banner.
+Tapping a chip opens its request preview, live task status and exact-task Stop
+with confirmation; external actions already performed are not rolled back.
+Failed, interrupted, expired, cancelled and completed tasks disappear from this
+Companion row, without deleting their history or adding failure notices there.
+Failure details remain in their existing conversation/channel history surfaces.
+Task summaries include at most 160 characters of the saved request for the chip,
+independent of the current Chat history window; the saved full request is unchanged.
+Queue animation only changes overlay opacity/translation and the active dot's
+draw-layer alpha, respects the system animation duration scale, and does not
+recompose the face or re-project queue items on each animation frame.
 Remote tasks do not speak replies or navigate the local UI. The page explains
 that Mochi must remain online and Android can interrupt background connections.
 See [Channels](architecture/CHANNELS.md) for the scheduling and delivery contract.

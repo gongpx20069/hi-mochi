@@ -21,7 +21,7 @@ internal fun conversationTaskUpdates(
         val cards = summaries.map {
             ConversationTaskChip(it.id, if (it.local) "Local" else it.connectionName, it.status.name,
                 it.delivery.name, it.error ?: it.step, it.local, it.connectionId,
-                it.deliveryPartsSent, it.deliveryPartsTotal)
+                it.deliveryPartsSent, it.deliveryPartsTotal, it.requestPreview)
         }
         val unfinished = cards.filter { it.status in unfinishedConversationStatuses }
         ConversationTaskCards(unfinished +
@@ -32,3 +32,13 @@ internal fun conversationTaskUpdates(
     progress,
     ::Triple,
 )
+
+internal fun companionQueueTasks(tasks: List<ConversationTaskChip>): List<ConversationTaskChip> =
+    tasks.filter { it.status in unfinishedConversationStatuses }.sortedBy {
+        when {
+            it.status == "RUNNING" || it.status == "PAUSING" -> 0
+            it.sourceLocal -> 1
+            it.status == "PAUSED" -> 2
+            else -> 3
+        }
+    }

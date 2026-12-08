@@ -78,6 +78,15 @@ class ConversationTasksTest {
     }
 
     @Test
+    fun `task summaries carry bounded request previews without changing saved requests`() = runBlocking {
+        val query = "Synthetic request ".repeat(20)
+        val task = store.admit(query, source)
+        assertEquals(query.take(160), store.tasks.first().single().requestPreview)
+        assertEquals(query.take(160), store.summary(task.id)?.requestPreview)
+        assertEquals(query, store.get(task.id)?.query)
+    }
+
+    @Test
     fun `channel messages paginate equal timestamps without local leakage and retain full content after receipt expiry`() = runBlocking {
         val history = RoomChannelMessageHistory(database.agentMemoryDao(), database.conversationTaskDao(), ZoneOffset.UTC)
         val timestamp = clock.millis()

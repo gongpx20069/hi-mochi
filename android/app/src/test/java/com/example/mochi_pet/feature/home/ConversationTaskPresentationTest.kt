@@ -7,6 +7,7 @@ import com.example.mochi_pet.core.channels.ConversationTaskSummary
 import com.example.mochi_pet.platform.channels.ConversationProgress
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -17,6 +18,28 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationTaskPresentationTest {
+    @Test fun `companion queue excludes terminal receipts and preserves local FIFO before paused remote work`() {
+        fun task(id: String, status: String, local: Boolean = false) =
+            ConversationTaskChip(id, "Source", status, "NONE", "", sourceLocal = local)
+        val tasks = listOf(
+            task("old-remote", "QUEUED"), task("paused", "PAUSED"),
+            task("failed", "FAILED"), task("first-local", "QUEUED", true),
+            task("running", "PAUSING"), task("second-local", "QUEUED", true),
+            task("completed", "COMPLETED"), task("cancelled", "CANCELLED"),
+            task("interrupted", "INTERRUPTED"), task("expired", "EXPIRED"),
+        )
+        assertEquals(listOf("running", "first-local", "second-local", "paused", "old-remote"),
+            companionQueueTasks(tasks).map { it.id })
+    }
+
+    @Test fun `task preview reaches UI independently of the loaded conversation history`() = runTest {
+        val receipt = ConversationTaskSummary("queued", null, "", 0, ConversationTaskStatus.QUEUED,
+            ConversationDeliveryStatus.NONE, null, "", 0, 0, requestPreview = "Synthetic request")
+        val update = conversationTaskUpdates(MutableStateFlow(listOf(receipt)),
+            MutableStateFlow(null), MutableStateFlow(null)).first()
+        assertEquals("Synthetic request", update.first.cards.single().requestPreview)
+    }
+
     @Test fun `fast completed tasks clear queue handoff even when omitted from attention cards`() = runTest {
         for (completeBeforeAcceptance in listOf(true, false)) {
             val receipt = ConversationTaskSummary("fast", null, "", 0, ConversationTaskStatus.COMPLETED,

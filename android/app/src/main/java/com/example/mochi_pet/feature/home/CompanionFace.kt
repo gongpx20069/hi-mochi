@@ -67,6 +67,7 @@ import kotlin.math.roundToInt
 internal fun CompanionFocusFrame(
     pipelineState: ChatPipelineUiState,
     onExit: () -> Unit,
+    taskQueue: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -78,7 +79,7 @@ internal fun CompanionFocusFrame(
             )
         }
         Box(Modifier.weight(1f)) {
-            CompanionPipelineOverlay(pipelineState, content = content)
+            CompanionPipelineOverlay(pipelineState, taskQueue = taskQueue, content = content)
         }
     }
 }
@@ -86,6 +87,7 @@ internal fun CompanionFocusFrame(
 @Composable
 internal fun CompanionPipelineOverlay(
     pipelineState: ChatPipelineUiState,
+    taskQueue: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -97,6 +99,14 @@ internal fun CompanionPipelineOverlay(
                 .testTag("companion-pipeline-overlay"),
         ) {
             ChatPipelineIndicator(pipelineState)
+        }
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .heightIn(max = maxHeight / 3)
+                .verticalScroll(rememberScrollState())
+                .testTag("companion-task-overlay"),
+        ) {
+            taskQueue()
         }
     }
 }
@@ -125,7 +135,7 @@ internal fun MochiFace(
     }
     BoxWithConstraints(
         Modifier.fillMaxSize().testTag("companion-face")
-            .padding(horizontal = 12.dp, vertical = 16.dp),
+            .padding(horizontal = 12.dp, vertical = 16.dp).padding(bottom = 64.dp),
         contentAlignment = Alignment.Center,
     ) {
         val availableHeight = maxHeight

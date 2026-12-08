@@ -950,6 +950,7 @@ private fun MochiAppContent(
                 } else if (companionFaceVisible) {
                     CompanionFocusFrame(
                         pipelineState = visiblePipelineState,
+                        taskQueue = { CompanionTaskQueue(conversationState, viewModel::cancelQueuedTask) },
                         onExit = {
                             focusStandby = false
                             viewModel.setFocusMode(false)
@@ -1053,7 +1054,10 @@ private fun MochiAppContent(
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else if (companionFaceVisible) {
-                        CompanionPipelineOverlay(visiblePipelineState) {
+                        CompanionPipelineOverlay(
+                            visiblePipelineState,
+                            taskQueue = { CompanionTaskQueue(conversationState, viewModel::cancelQueuedTask) },
+                        ) {
                             renderSurface(Modifier.fillMaxSize())
                         }
                     } else {

@@ -10,7 +10,8 @@ import com.example.mochi_pet.core.channels.CompletedLocalReply
 import kotlinx.coroutines.flow.Flow
 
 private const val SUMMARY_COLUMNS = "id, connectionId, connectionName, createdAt, status, delivery, " +
-    "COALESCE(error, deliveryError) AS error, step, deliveryPartsSent, deliveryPartsTotal"
+    "COALESCE(error, deliveryError) AS error, step, deliveryPartsSent, deliveryPartsTotal, " +
+    "substr(`query`, 1, 160) AS requestPreview"
 
 @Dao
 interface ConversationTaskDao {

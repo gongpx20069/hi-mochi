@@ -230,6 +230,7 @@ data class ConversationTaskChip(
     val connectionId: String? = null,
     val deliveryPartsSent: Int = 0,
     val deliveryPartsTotal: Int = 0,
+    val requestPreview: String = "",
 )
 
 internal val unfinishedConversationStatuses = setOf("QUEUED", "RUNNING", "PAUSING", "PAUSED")

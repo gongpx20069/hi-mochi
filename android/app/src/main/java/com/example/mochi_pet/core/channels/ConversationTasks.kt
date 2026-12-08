@@ -67,6 +67,7 @@ data class ConversationTaskSummary(
     val step: String,
     val deliveryPartsSent: Int,
     val deliveryPartsTotal: Int,
+    val requestPreview: String = "",
 ) {
     val local get() = connectionId == null
 }
