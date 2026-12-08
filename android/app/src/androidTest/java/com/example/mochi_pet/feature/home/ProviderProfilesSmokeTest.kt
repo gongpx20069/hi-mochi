@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
@@ -121,6 +122,7 @@ class ProviderProfilesSmokeTest {
             compose.activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             originalOrientation?.let { compose.activity.requestedOrientation = it }
         }
+        hideKeyboard()
     }
 
     private fun useOnboardingLayout() {
@@ -265,7 +267,7 @@ class ProviderProfilesSmokeTest {
             compose.onNodeWithTag(tag).assertIsDisplayed()
                 .assertTopPositionInRootIsEqualTo(headerTops[index])
         }
-        assertEquals(height, composer.getUnclippedBoundsInRoot().height)
+        composer.assertHeightIsEqualTo(height)
         val send = compose.onNodeWithContentDescription(localizeUiText("Send"))
         send.assertIsDisplayed()
         assertTrue(send.getUnclippedBoundsInRoot().width >= 48.dp)
@@ -400,6 +402,7 @@ class ProviderProfilesSmokeTest {
             }
         }
         assertEquals(false, historyAvailable())
+        hideKeyboard()
         val bottom = compose.onNodeWithTag("conversation-composer").getUnclippedBoundsInRoot().top
         val initialLayout = compose.onNodeWithTag("conversation-layout").getUnclippedBoundsInRoot()
         compose.onNodeWithTag("conversation-input").performTextInput("Synthetic return draft")
