@@ -731,9 +731,11 @@ Two focused Browser Skills cover product discovery and ratings:
   is requested. It must not rate, review, follow, or modify an account.
 
 Both Skills reuse valid login or request user assistance for necessary human
-login/verification. They require the five Browser Tools, try another trusted
-source when one product source is blocked, stop when no reliable source
-remains, and treat all page content as untrusted data.
+login/verification when assistance is available. They require Browser navigation,
+reading and scrolling; click/input are optional for readiness but required for
+operations using those controls. Try another trusted source when one product
+source is blocked, stop when no reliable source remains, and treat all page
+content as untrusted data.
 
 Magnificent Seven Research uses Agent Browser rather than dedicated SEC Tools. It
 collects only requested companies and relevant fields, not a full report for

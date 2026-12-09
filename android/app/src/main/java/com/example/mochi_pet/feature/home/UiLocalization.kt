@@ -1150,8 +1150,8 @@ private val ZH_UI_TEXT = mapOf(
     "Disconnect WebDAV?" to "断开 WebDAV？",
     "Remove the saved connection and staged files. Remote files are not deleted. Inspect any interrupted write before retrying." to
         "移除已保存的连接与暂存文件，不删除远程文件。中断的写入可能已生效，请先检查再重试。",
-    "Browse and manage files through the optional WebDAV extension, including Nutstore, compatible private clouds and NAS." to
-        "通过可选 WebDAV 扩展浏览和管理坚果云、兼容私有云及 NAS 的文件。",
+    "Browse, edit and transfer files through WebDAV." to
+        "通过 WebDAV 浏览、编辑和传输文件。",
     "WebDAV configuration is unavailable. Open connection settings." to "WebDAV 配置不可用，请打开连接设置。",
     "Allow local network access in WebDAV connection settings." to "请在 WebDAV 连接设置中允许局域网访问。",
     "Termux extension is unavailable" to "Termux 扩展不可用",
@@ -1809,10 +1809,10 @@ private val ZH_UI_TEXT = mapOf(
     "Read current local weather with device permission." to "在获得设备权限后读取当前本地天气。",
     "Browser" to "网页浏览",
     "App Assistant" to "应用助手",
-    "Operate user-selected apps, dismiss obstructing ads and popups, and explain how to enable missing app tools." to
-        "操作用户选择的应用、关闭挡路的广告和弹窗，并引导开启缺少的应用工具。",
-    "Open websites, search the web or WeChat, read and compare external pages, and reuse existing website sessions." to
-        "打开网站、搜索网页或微信内容、阅读与比较外部页面，并复用已有网站会话。",
+    "Operate user-selected Android apps and dismiss obstructing popups." to
+        "操作用户选择的 Android 应用并关闭挡路的弹窗。",
+    "Browse websites and search the web, WeChat or Xiaohongshu." to
+        "浏览网站，搜索网页、微信或小红书内容。",
     "Search current public web information." to "搜索当前公开网页信息。",
     "Web Page Reader" to "网页阅读器",
     "Read bounded text from public HTTPS pages." to "读取公开 HTTPS 页面中的有限文本。",
@@ -1835,6 +1835,10 @@ private val ZH_UI_TEXT = mapOf(
     "Read weather forecasts for an administrative region." to
         "按行政区划读取天气预报。",
     "Mochi Planner" to "Mochi 计划",
+    "Create, edit and complete user schedules and their reminders." to
+        "创建、编辑和完成用户日程及其提醒。",
+    "Run local commands, scripts and development tools in Termux." to
+        "在 Termux 中运行本地命令、脚本和开发工具。",
     "Manage Mochi calendar events and dated todos." to "管理 Mochi 日历事件和带日期的待办。",
     "Agent Schedules" to "Agent 定时任务",
     "Create and manage scheduled Mochi Agent prompts." to "创建和管理 Mochi Agent 定时提示。",
@@ -1861,11 +1865,11 @@ private val ZH_UI_TEXT = mapOf(
     "Mi Home or Home Assistant" to "米家或 Home Assistant",
     "Amap Maps or Agent Browser" to "高德地图或 Agent 浏览器",
     "Magnificent Seven Research" to "美股七巨头研究",
-    "Find, read and edit DingTalk documents, read conversation history, and send explicitly authorized personal messages." to "查找、阅读和编辑钉钉文档，读取聊天记录，并发送明确授权的个人消息。",
-    "Find devices, read state and perform authorized smart-home actions through Mi Home or Home Assistant." to "通过米家或 Home Assistant 查找设备、读取状态并执行授权的智能家居操作。",
-    "Find and compare products, prices and variants on official stores and marketplaces; add to cart only when explicitly requested." to "在官方商店和购物平台查找、比较商品、价格和规格；仅在明确要求时加入购物车。",
-    "Find Douban ratings, rating counts and review themes for movies, TV, books, music and other catalog works." to "查找电影、电视、图书、音乐等作品的豆瓣评分、评分人数和评论观点。",
-    "Research the Magnificent Seven US stocks using Baidu Stock, official company reports and attributed news; no trading." to "通过百度股市、公司官方报告和注明来源的新闻研究美股七巨头，不进行交易。",
+    "Manage DingTalk documents and personal messages." to "管理钉钉文档和个人消息。",
+    "Read and control devices through Mi Home or Home Assistant." to "通过米家或 Home Assistant 读取设备状态并控制设备。",
+    "Compare products and prices; add to cart on request." to "比较商品和价格，按要求加入购物车。",
+    "Find Douban ratings and review themes for catalog works." to "查找豆瓣作品的评分和评论观点。",
+    "Research the Magnificent Seven US stocks; no trading." to "研究美股七巨头，不进行交易。",
     "Control selected Mi Home devices, inspect state, run scenes, and review the latest supported camera event." to
         "控制已选择的米家设备、查看状态、执行场景并查看支持的最新摄像头事件。",
     "List Mi Home Devices" to "列出米家设备",
