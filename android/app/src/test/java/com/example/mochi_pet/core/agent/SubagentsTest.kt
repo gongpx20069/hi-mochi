@@ -52,15 +52,17 @@ class SubagentsTest {
     )
 
     @Test
-    fun `subagent roles explicitly support deeper investigation`() {
+    fun `subagent roles bound research to sufficient evidence and requested analysis`() {
         assertTrue(
-            SubagentType.RESEARCHER.instructions.contains("deeper research"),
+            SubagentType.RESEARCHER.instructions.contains("evidence is sufficient"),
         )
+        assertTrue(SubagentType.RESEARCHER.instructions.contains("Investigate gaps or conflicts"))
         assertTrue(
             SubagentType.ANALYST.instructions.contains(
-                "deeper research and analysis",
+                "Stop when the requested analysis",
             ),
         )
+        assertTrue(SubagentType.ANALYST.instructions.contains("Reuse existing evidence"))
     }
 
     @Test

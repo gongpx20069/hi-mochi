@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "delegate_agent",
-    "description": "Run exactly one serial Mochi subagent and return its isolated result. Use researcher for evidence collection. Use analyst when research also needs calculations or comparison.",
+    "description": "Delegate complex work needing separate context. Use researcher for evidence collection or analyst for calculations and comparison. Runs one serial subagent and returns its result.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -16,7 +16,7 @@
         },
         "task": {
           "type": "string",
-          "description": "Self-contained task with required scope and output"
+          "description": "Self-contained objective, scope, completion condition, expected output and existing evidence."
         },
         "include_image": {
           "type": "boolean",

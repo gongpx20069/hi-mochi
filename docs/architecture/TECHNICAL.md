@@ -146,9 +146,15 @@ research is bounded to 100 Tool rounds, matching the default for Main and
 scheduled runs. A round is one model response requesting Tools, not one
 individual Tool call. After 100 Tool rounds a final response remains allowed,
 but another Tool round is rejected before dispatch. Reaching the child bound returns a typed Tool
-error to the Main Agent instead of failing the entire conversation. Both child
-roles are instructed to use their isolated context and separate round budget
-for focused investigation. Delegation counts, HTTP deadlines and cancellation
+error to the Main Agent instead of failing the entire conversation.
+Prompt guidance favors direct simple lookups and delegation for complex work
+needing separate context. Research stops when reliable evidence answers the
+requested scope, without a source quota; further browsing addresses missing,
+unreliable, ambiguous or conflicting evidence. Reuse existing findings and
+read pending pages rather than reopening them. Delegated tasks specify scope,
+completion conditions, output and existing evidence. These are model instructions,
+not a deterministic sufficiency detector or an additional model call.
+Delegation counts, HTTP deadlines and cancellation
 behavior are unchanged; a larger round budget does not authorize action replay.
 
 Main, scheduled and child runs use
