@@ -10,6 +10,7 @@ import com.example.mochi_pet.MochiApplication
 import com.example.mochi_pet.R
 import com.example.mochi_pet.core.settings.AppLanguage
 import com.example.mochi_pet.core.tasks.ExecutionStatus
+import com.example.mochi_pet.core.wake.WakeCaptureStatus
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Job
 import org.junit.Before
@@ -78,6 +79,46 @@ class MochiForegroundServiceTest {
             assertEquals(ExecutionStatus.FAILED, app.executionHost.sessions.notice.value!!.status)
         } finally {
             service.destroy()
+        }
+    }
+
+    @Test fun `recreated idle wake service acknowledges microphone handoff without cancelling execution`() {
+        val app = ApplicationProvider.getApplicationContext<MochiApplication>()
+        val wake = app.wakeRuntime
+        val host = app.executionHost
+        host.setCompanionMode(false)
+        val owner = Job()
+        host.sessions.begin(owner)
+        val service = Robolectric.buildService(MochiForegroundService::class.java).create()
+        try {
+            service.get().onStartCommand(Intent(app, MochiForegroundService::class.java)
+                .setAction(MochiForegroundService.ACTION_EXECUTION_START), 0, 1)
+            wake.setCaptureAllowed(true)
+            wake.enable()
+            app.sendBroadcast(Intent(MochiForegroundService.ACTION_STATE_CHANGED).setPackage(app.packageName)
+                .putExtra(MochiForegroundService.EXTRA_KEYWORD, wake.state.value.keyword.name)
+                .putExtra(MochiForegroundService.EXTRA_STATUS, WakeCaptureStatus.LISTENING.name))
+            ShadowLooper.idleMainLooper()
+            wake.setCaptureAllowed(false)
+            assertEquals(WakeCaptureStatus.LISTENING, wake.state.value.status)
+            var handoffs = 0
+            wake.pause { handoffs++ }
+            assertEquals(0, handoffs)
+
+            service.get().onStartCommand(Intent(app, MochiForegroundService::class.java)
+                .setAction(MochiForegroundService.ACTION_PAUSE), 0, 2)
+            ShadowLooper.idleMainLooper()
+
+            assertEquals(1, handoffs)
+            assertEquals(WakeCaptureStatus.DISABLED, wake.state.value.status)
+            assertTrue(wake.shouldBeEnabled)
+            assertTrue(owner.isActive)
+            assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC, service.get().foregroundServiceType)
+            wake.pause { handoffs++ }
+            assertEquals(2, handoffs)
+        } finally {
+            service.destroy()
+            owner.cancel()
         }
     }
 

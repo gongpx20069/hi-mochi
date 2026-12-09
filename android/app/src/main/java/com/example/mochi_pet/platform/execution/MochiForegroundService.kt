@@ -300,6 +300,7 @@ class MochiForegroundService : Service() {
     private fun pauseCapture(triggerSource: String? = null) {
         mainHandler.removeCallbacks(resumeAfterDetection)
         if (!enabled) {
+            publishState(WakeCaptureStatus.DISABLED)
             triggerSource?.let(::notifyVoiceTrigger)
             return
         }
