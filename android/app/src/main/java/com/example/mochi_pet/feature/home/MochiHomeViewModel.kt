@@ -1003,7 +1003,6 @@ class MochiHomeViewModel(
         dictationStarted = false
         pendingDictation = null
         mutableConversationState.update { it.copy(dictation = DictationPhase.RECORDING, errorMessage = null) }
-        pipelinePresentation.updateLocal(ChatPipelineUiState(ChatPipelineStage.LISTENING))
         val begin = {
             if (version == dictationVersion && mutableConversationState.value.dictation == DictationPhase.RECORDING) {
                 dictationStarted = true

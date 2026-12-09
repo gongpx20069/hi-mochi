@@ -289,6 +289,8 @@ cancellation, navigation or backgrounding. A new permission grant requires
 another hold. Accessibility actions expose start, finish and cancel.
 The muted empty hint is **点击输入，长按说话**; active hints are
 **松开转文字，移出取消** and **正在识别…**. Recording has a subtle accent outline.
+Dictation status stays in the composer; it does not show the global Listening
+banner or replace a running task's progress.
 The adjacent icon sends or cancels recognition. In queued conversation mode,
 the composer remains available while a task runs; Stop is attached to the
 individual task card instead of replacing Send. Hold-to-dictate remains available.
