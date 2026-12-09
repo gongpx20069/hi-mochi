@@ -1,6 +1,6 @@
 ---
 name: douban-ratings
-description: "Find Douban ratings, rating counts and review themes for movies, TV, books, music and other catalog works."
+description: "Find Douban ratings and review themes for catalog works."
 metadata:
   mochi-version: "1"
   mochi-id: "builtin:douban-ratings"
@@ -14,38 +14,32 @@ metadata:
 
 # Douban Ratings
 
-Use the Agent Browser to find ratings and basic catalog evidence
-on Douban mobile web. Always begin at the user-approved entry:
+Use Agent Browser for Douban mobile ratings/catalog evidence. Start at:
 `https://m.douban.com/home_guide`.
 
-Default source for scores, rating counts, review themes and audience
-opinion about movies, TV, books, albums, podcasts, games, stage works
-and other catalog items, unless another source is explicitly requested.
-Not for general web research, tickets, streaming/piracy, account actions,
-or posting/editing ratings and reviews.
+Default source, unless the user names another, for scores, rating counts, review
+themes and audience opinion on movies, TV, books, albums, podcasts, games, stage
+and other catalog works. Exclude general research, tickets, streaming/piracy,
+account actions and posting/editing reviews.
 
-Navigation, reading and scrolling suffice for public URLs. Use click or input
-only when available; missing interactive controls do not block read-only work.
+Public URLs need navigate/read/scroll; use click/input only when available.
 
 ## Workflow
 
-1. `browser_navigate` with `goto` opens the exact entry above; read its
-   snapshot. Do not start with search engines, mirrors or private APIs.
-2. The JavaScript search control may not render. Navigate to Douban's
-   public search page `https://m.douban.com/search/?query=<query>`,
-   URL-encoding the title plus useful media type/year/creator/season/
-   edition disambiguators. This is not a private API.
-3. Resolve the correct work/edition before opening its detail page.
-   Read/scroll to verify title, creator, score and rating count;
-   after mutations use only current snapshot refs. For comparisons,
-   verify every detail page rather than relying on search snippets.
-4. Report score, rating count and matched edition/adaptation together.
-   Preserve "not yet rated" or missing values, never turn them into zero.
-5. For review requests, inspect visible tags/summaries/relevant reviews,
-   summarize recurring positive/negative themes, and separate individual
-   opinion from platform facts. Do not reproduce long review passages.
-6. Reuse login; required login/CAPTCHA may use available user assistance,
-   followed by a fresh read. If still blocked/empty, report that.
+1. `browser_navigate` with `goto` opens that entry; read the snapshot.
+   Do not start with search engines, mirrors or private APIs.
+2. If the search control does not render, use the public URL
+   `https://m.douban.com/search/?query=<query>`. URL-encode title and relevant
+   type/year/creator/season/edition disambiguators.
+3. Resolve the work/edition; read its detail page for title, creator, score and
+   rating count. Use current refs after interaction; verify each compared work,
+   not search snippets.
+4. Report score, count and edition/adaptation together; missing or "not yet rated"
+   is not zero.
+5. For reviews, read relevant visible tags/summaries/reviews and summarize recurring
+   positive/negative themes. Separate opinions from facts; no long reproductions.
+6. Reuse login; required login/CAPTCHA uses available assistance, then a fresh read.
+   Report persistent blocked/empty results.
 
 ## Safety
 

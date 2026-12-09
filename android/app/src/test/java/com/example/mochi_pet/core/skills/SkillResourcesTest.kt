@@ -32,13 +32,20 @@ class SkillResourcesTest {
             val loader = LoadSkillTool(TestSkills(skill), setOf(toolName), prepareText = {
                 com.example.mochi_pet.core.agent.tool.ToolSchemaLanguage.requireEnglishText(it)
             })
+            val main = loader.execute(buildJsonObject { put("skill_name", name) }, context)
+            assertEquals("ok", main.status)
+            val instructions = main.data!!.jsonObject.getValue("content").jsonPrimitive.content
             for (reference in references) {
+                assertTrue(instructions.contains("references/$reference.md"))
                 val result = loader.execute(buildJsonObject {
                     put("skill_name", name)
                     put("resource_path", "references/$reference.md")
                 }, context)
                 assertEquals("ok", result.status)
-                assertTrue(result.data!!.jsonObject.getValue("content").jsonPrimitive.content.isNotBlank())
+                val content = result.data!!.jsonObject.getValue("content").jsonPrimitive.content
+                assertTrue(content.isNotBlank())
+                assertFalse(instructions.contains(content))
+                assertFalse(content.contains("# Related tools"))
             }
         }
     }

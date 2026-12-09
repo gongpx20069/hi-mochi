@@ -635,8 +635,14 @@ Canonical overrides always win. DingTalk absorbs both document/chat IDs and
 Smart Home absorbs the Mi Home ID, without duplicate entries or Tool changes.
 This uses existing Room preference rows, not a database schema change.
 
-DingTalk Workspace and Smart Home keep short English routing documents with
-separate workflow/platform references loaded on demand. Smart Home handles
+Keep Skill descriptions to a short capability sentence. Main documents should
+contain routing and shared constraints; load workflow/platform references only
+when needed. Single-document Skills stay concise but retain their complete
+workflow, capability limits, authorization and outcome checks. Remove repetition,
+not necessary coverage; do not split a simple workflow merely to shorten a file.
+
+DingTalk Workspace and Smart Home use separate workflow/platform references.
+Smart Home handles
 dynamic Home Assistant aliases from the current actor registry, not hardcoded
 remote names. A shared physical device is never controlled through both platforms.
 

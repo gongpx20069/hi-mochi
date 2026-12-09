@@ -1,13 +1,12 @@
-# DingTalk document English descriptions
+# DingTalk document resources
 
-Maintain `descriptions.en.json` independently of the unified DingTalk Skill.
-The [document API reference](https://github.com/aliramw/dingtalk-docs/blob/main/references/api-reference.md)
-was reviewed 2026-12-08. It describes a ten-result search limit, ALIDOC Markdown,
-document/folder creation and block editing. It is a document MCP reference,
-not proof that every schema matches the authenticated Workspace endpoint.
+`descriptions.en.json` covers document discovery. Sources reviewed 2026-12-08:
+[document API reference](https://github.com/aliramw/dingtalk-docs/blob/main/references/api-reference.md)
+and [Workspace source](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli).
+The reference describes a ten-result search limit, ALIDOC Markdown,
+document/folder creation and block editing.
 
-Use the [official Workspace source](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli)
-for Workspace integration boundaries. A CLI release is not an authenticated
-MCP schema version. Preserve upstream English descriptions, actual discovered
-parameters and per-Tool switches. Update this directory when documented semantics
-change; new full annotation maps require captured schemas and matching fingerprints.
+Neither source establishes the authenticated Workspace schema or its version.
+Update documented semantics here; preserve discovered parameters and Tool switches.
+Full annotation maps require captured schemas and matching fingerprints; see
+[resource maintenance](../../../docs/DEVELOPMENT.md#bundled-agent-resources).

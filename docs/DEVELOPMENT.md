@@ -248,6 +248,12 @@ Edit `agent_resource/skills/<name>/SKILL.md` or
 Skill frontmatter contains standard `name`, `description` and string-valued
 `metadata.mochi-*` fields. Bundled metadata uses JSON-quoted scalar strings,
 which are valid YAML, with two-space indentation beneath `metadata`.
+Follow the [Skill disclosure contract](architecture/TECHNICAL.md): short
+descriptions, concise complete instructions, and references loaded only as needed.
+Only the root `SKILL.md` needs discovery frontmatter; references and maintenance
+READMEs do not. English is the runtime source; Chinese localization is for UI
+display, not a second instruction set. Keep this rule here rather than repeating
+it in each provider's maintenance notes.
 Dependency lists are space-separated Tool names; empty optional lists use `""`.
 The original stable IDs and legacy IDs preserve existing Room preferences.
 For alternative providers, use `mochi-provider-label` and a space-separated
@@ -285,7 +291,7 @@ and [DingTalk document reference](https://github.com/aliramw/dingtalk-docs/blob/
 plus the official [Workspace source](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli).
 These are not captured full parameter schemas. Official Notion documentation
 is available in English; all actual schemas still pass the common language gate.
-Keep public-source review notes alongside the provider's English resources.
+Keep public-source review notes alongside the provider's resources.
 Update supported-operation summaries when reviewed documentation changes;
 never expand Tool allowlists merely to mirror a larger upstream catalog.
 Feishu and DingTalk summaries are applied during connection discovery; existing
