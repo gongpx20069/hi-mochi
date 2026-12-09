@@ -129,7 +129,8 @@ class RoomSkillRepository(
     }
 
     private suspend fun MochiSkill.withEnablement(overrides: Map<String, SkillEntity>): MochiSkill {
-        val legacyEnabled = BUILT_IN_SKILL_ID_ALIASES[id]?.firstNotNullOfOrNull { overrides[it]?.enabled }
+        val legacyEnabled = BUILT_IN_SKILL_ID_ALIASES[id]?.mapNotNull { overrides[it]?.enabled }
+            ?.takeIf { it.isNotEmpty() }?.any { it }
         return copy(enabled = if (id == MEMORY_RECALL_SKILL) journalEnabled() else
             overrides[id]?.enabled ?: legacyEnabled ?: enabled)
     }
@@ -577,8 +578,8 @@ private val MochiSkill.bundledConfig
     get() = if (origin == SkillOrigin.BUILT_IN) AgentResources.catalog.skillsById[id]?.config else null
 
 private fun MochiSkill.providerToolNames(available: Set<String>): Set<String> =
-    bundledConfig?.providerRequirement?.toolPrefix?.let { prefix ->
-        available.filterTo(mutableSetOf()) { it.startsWith(prefix) }
+    bundledConfig?.providerRequirement?.toolPrefixes?.let { prefixes ->
+        available.filterTo(mutableSetOf()) { name -> prefixes.any(name::startsWith) }
     }.orEmpty()
 
 fun MochiSkill.readiness(

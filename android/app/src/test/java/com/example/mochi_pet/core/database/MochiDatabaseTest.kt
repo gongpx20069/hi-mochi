@@ -13,6 +13,7 @@ import com.example.mochi_pet.core.database.entity.CalendarEventEntity
 import com.example.mochi_pet.core.database.entity.SkillEntity
 import com.example.mochi_pet.core.database.entity.TodoEntity
 import com.example.mochi_pet.core.model.MochiSurface
+import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.core.skills.DownloadedSkill
 import com.example.mochi_pet.core.skills.LoadSkillTool
 import com.example.mochi_pet.core.skills.RoomSkillRepository
@@ -24,6 +25,8 @@ import com.example.mochi_pet.core.skills.prepareForModel
 import com.example.mochi_pet.core.skills.resolveTools
 import com.example.mochi_pet.core.agent.tool.ToolSchemaLanguage
 import com.example.mochi_pet.core.tools.ToolCatalogSummary
+import com.example.mochi_pet.core.tools.ExtensionProviderSummary
+import com.example.mochi_pet.core.tools.ExtensionToolSummary
 import com.example.mochi_pet.core.tools.McpServerSummary
 import com.example.mochi_pet.core.tools.McpToolSummary
 import com.example.mochi_pet.core.tools.McpAuthMode
@@ -39,6 +42,7 @@ import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Before
@@ -140,18 +144,45 @@ class MochiDatabaseTest {
     }
 
     @Test
-    fun `Mi Home skill upgrades verification guidance without losing enablement`() = runBlocking {
+    fun `Mi Home skill migrates to Smart Home without losing enablement`() = runBlocking {
         val repository = RoomSkillRepository(database.skillDao())
-        val id = "builtin:mi-home-smart-home"
+        val id = "builtin:smart-home"
         repository.setEnabled(id, true)
         val stored = database.skillDao().listAll().single { it.id == id }
-        database.skillDao().upsert(stored.copy(content = "Old acceptance-only instructions"))
+        database.skillDao().delete(stored)
+        database.skillDao().upsert(stored.copy(id = "builtin:mi-home-smart-home", content = "Old acceptance-only instructions"))
         val upgraded = repository.listSkills().single { it.id == id }
         assertEquals(true, upgraded.enabled)
-        assertEquals(true, upgraded.content.contains("verification.status"))
-        assertEquals(true, upgraded.content.contains("unverified result"))
+        val reference = AgentResources.catalog.skillResource("smart-home", "references/mi-home.md")!!
+        assertTrue(reference.contains("verification.status"))
+        assertTrue(reference.contains("unverified result"))
+        assertFalse(repository.listSkills().any { it.id == "builtin:mi-home-smart-home" })
         assertFalse(upgraded.content.contains("older extension"))
         assertEquals(false, upgraded.content.contains("Old acceptance-only instructions"))
+        repository.setEnabled(id, false)
+        assertFalse(RoomSkillRepository(database.skillDao()).listSkills().single { it.id == id }.enabled)
+    }
+
+    @Test
+    fun `DingTalk merge preserves either enabled preference and canonical opt out wins`() = runBlocking {
+        val dao = database.skillDao()
+        val repository = RoomSkillRepository(dao)
+        val id = "builtin:dingtalk"
+        assertFalse(repository.listSkills().single { it.id == id }.enabled)
+        repository.setEnabled(id, false)
+        val template = checkNotNull(dao.getById(id))
+        dao.delete(template)
+        for (docs in listOf(false, true)) for (chat in listOf(false, true)) {
+            dao.upsert(template.copy(id = "builtin:dingtalk-docs-knowledge", enabled = docs))
+            dao.upsert(template.copy(id = "builtin:dingtalk-chat", enabled = chat))
+            val restored = RoomSkillRepository(dao)
+            assertEquals(docs || chat, restored.listSkills().single { it.id == id }.enabled)
+            assertFalse(restored.listSkills().any { it.id in setOf("builtin:dingtalk-docs-knowledge", "builtin:dingtalk-chat") })
+            assertEquals(docs || chat, restored.loadEnabledSkill("dingtalk") != null)
+            assertNull(restored.loadEnabledSkill("dingtalk-chat"))
+        }
+        repository.setEnabled(id, false)
+        assertNull(RoomSkillRepository(dao).loadEnabledSkill("dingtalk"))
     }
 
     @Test
@@ -161,7 +192,7 @@ class MochiDatabaseTest {
         builtIns.filter { it.id != "builtin:memory-recall" }.forEach { repository.setEnabled(it.id, true) }
         val available = builtIns.flatMap { it.requiredToolNames }.toSet() +
             setOf("notion_search", "tencent_docs_get_content", "feishu_search_doc",
-                "dingtalk_docs_search_documents", "dingtalk_chat_fixture_12345678")
+                "dingtalk_docs_search_documents", "dingtalk_chat_fixture_12345678", "ha_home_state")
         repository.listEnabledMetadata().forEach {
             assertTrue(it.name, ToolSchemaLanguage.isEnglishText(it.description))
         }
@@ -245,6 +276,49 @@ class MochiDatabaseTest {
             val document = result.data!!.jsonObject.getValue("content").jsonPrimitive.content
             assertTrue(document.contains("allowed-tools: ${expected.sorted().joinToString(" ")}"))
             assertFalse(skill.resolveTools(emptySet()).readiness.isReady)
+        }
+    }
+
+    @Test
+    fun `smart home and travel accept either platform without exposing unrelated or revoked tools`() = runBlocking {
+        val repository = RoomSkillRepository(database.skillDao())
+        val context = ToolExecutionContext(LocalDate.of(2026, 12, 8), MochiSurface.Conversation)
+        for ((name, alternatives) in mapOf(
+            "smart-home" to listOf(setOf("mijia_list_devices", "mijia_get_device_state"), setOf("ha_house_read_123")),
+            "travel-planning" to listOf(setOf("amap_search_poi", "amap_direction"),
+                setOf("browser_read", "browser_navigate", "browser_scroll")),
+        )) {
+            repository.setEnabled("builtin:$name", true)
+            for (supported in alternatives + listOf(alternatives.flatten().toSet())) {
+                var available = supported + "unrelated_tool"
+                val skill = repository.loadEnabledSkill(name)!!
+                assertTrue(skill.readiness(available).isReady)
+                assertEquals(supported, skill.resolveTools(available).toolNames)
+                val tool = LoadSkillTool(repository, available, availableToolNamesProvider = { available })
+                val args = buildJsonObject { put("skill_name", name) }
+                assertEquals("ok", tool.execute(args, context).status)
+                available = setOf("unrelated_tool")
+                assertEquals("PERMISSION_DENIED", tool.execute(args, context).code)
+                assertFalse(repository.listEnabledMetadata(available).any { it.name == name })
+            }
+        }
+
+    }
+
+    @Test
+    fun `Home Assistant skill readiness requires trusted connected enabled selected tools`() = runBlocking {
+        val skill = RoomSkillRepository(database.skillDao()).setEnabled("builtin:smart-home", true)
+        val home = ExtensionProviderSummary(
+            installed = true, trusted = true, connected = true, enabled = true,
+            tools = listOf(ExtensionToolSummary("ha_home_read_123", "Read state", "read_only", true)),
+        )
+        assertTrue(ToolCatalogSummary(homeAssistant = home).skillReadiness(skill).isReady)
+        for (unavailable in listOf(
+            home.copy(installed = false), home.copy(trusted = false),
+            home.copy(connected = false), home.copy(enabled = false),
+            home.copy(tools = home.tools.map { it.copy(enabled = false) }),
+        )) {
+            assertFalse(ToolCatalogSummary(homeAssistant = unavailable).skillReadiness(skill).isReady)
         }
     }
 
@@ -519,8 +593,8 @@ class MochiDatabaseTest {
             "notion-knowledge" to "notion_update_page",
             "tencent-docs-knowledge" to "tencent_docs_smartcanvas_edit",
             "feishu-knowledge" to "feishu_fetch_doc",
-            "dingtalk-docs-knowledge" to "dingtalk_docs_search_documents",
-            "dingtalk-chat" to "dingtalk_chat_fixture_12345678",
+            "dingtalk" to "dingtalk_docs_search_documents",
+            "dingtalk" to "dingtalk_chat_fixture_12345678",
         )) {
             val skill = repository.setEnabled("builtin:$id", true)
             val server = McpServerSummary(
@@ -670,16 +744,16 @@ class MochiDatabaseTest {
                 initial.first { it.name == "Merchant Discovery" }.enabled,
             )
             val miHome = initial.first {
-                it.name == "Mi Home Smart Home"
+                it.name == "Smart Home"
             }
             assertEquals(false, miHome.enabled)
             assertEquals(
-                8,
+                0,
                 miHome.requiredToolNames.size,
             )
             assertFalse(miHome.readiness(emptySet()).isReady)
             assertTrue(
-                miHome.readiness(miHome.requiredToolNames).isReady,
+                miHome.readiness(setOf("mijia_get_device_state")).isReady,
             )
             val termux = initial.first { it.id == "builtin:termux" }
             assertFalse(termux.enabled)
@@ -707,11 +781,11 @@ class MochiDatabaseTest {
                 initial.filter {
                     it.origin == SkillOrigin.BUILT_IN &&
                         !it.name.endsWith("Knowledge") &&
-                        it.name != "Mi Home Smart Home" &&
+                        it.name != "Smart Home" &&
                         it.name != "AgentLink" &&
                         it.name != "Termux" &&
                         it.name != "Memory Recall" &&
-                        it.name != "DingTalk Chat" &&
+                        it.name != "DingTalk Workspace" &&
                         it.name != "WebDAV Files"
                 }.all { it.enabled },
             )
@@ -762,7 +836,7 @@ class MochiDatabaseTest {
                 ).map { it.name },
             )
             assertEquals(
-                listOf("app-assistant", "us-stock-analysis"),
+                listOf("app-assistant", "product-search", "douban-ratings", "us-stock-analysis", "travel-planning"),
                 repository.listEnabledMetadata(
                     setOf(
                         "browser_read",
@@ -779,7 +853,7 @@ class MochiDatabaseTest {
                 "amap_reverse_geocoding",
                 "amap_weather",
             )
-            assertFalse(
+            assertTrue(
                 repository.listEnabledMetadata(amapTools).any {
                     it.name == "travel-planning"
                 },
@@ -860,7 +934,7 @@ class MochiDatabaseTest {
             currentSurface = MochiSurface.Conversation,
         )
         assertEquals(
-            listOf("app-assistant", "browser"),
+            listOf("app-assistant", "browser", "product-search", "douban-ratings", "travel-planning"),
             repository.listEnabledMetadata(reads).map { it.name },
         )
         val foreground = reads +

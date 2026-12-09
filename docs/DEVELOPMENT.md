@@ -250,9 +250,16 @@ Skill frontmatter contains standard `name`, `description` and string-valued
 which are valid YAML, with two-space indentation beneath `metadata`.
 Dependency lists are space-separated Tool names; empty optional lists use `""`.
 The original stable IDs and legacy IDs preserve existing Room preferences.
+For alternative providers, use `mochi-provider-label` and a space-separated
+`mochi-provider-prefixes` string; single-prefix declarations remain supported.
+At least one available matching Tool satisfies that aggregate. Required exact
+Tools are still cumulative and optional Tools never satisfy a missing provider.
+Merged legacy preferences use any-enabled semantics unless a canonical override
+exists. Cover mixed old preferences and canonical opt-out in repository tests.
 
 `:app:generateAgentResources` validates identities, metadata, English Skill
-text, relative references, path safety and resource sizes, then packages the
+text, complete-sentence descriptions, English discovery summaries, relative
+references, path safety and resource sizes, then packages the
 files and generated content-hash index into APK assets. Native Tool executors
 load their definitions by exact name; updating JSON does not implement a new
 executor or grant permission. Static source files use UTF-8/LF without trailing
@@ -278,6 +285,12 @@ and [DingTalk document reference](https://github.com/aliramw/dingtalk-docs/blob/
 plus the official [Workspace source](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli).
 These are not captured full parameter schemas. Official Notion documentation
 is available in English; all actual schemas still pass the common language gate.
+Keep public-source review notes alongside the provider's English resources.
+Update supported-operation summaries when reviewed documentation changes;
+never expand Tool allowlists merely to mirror a larger upstream catalog.
+Feishu and DingTalk summaries are applied during connection discovery; existing
+stored summaries refresh on reconnect, without silently replacing official
+English text. Public reference review is not an authenticated catalog probe.
 No documented language-selection header is assumed for Tencent, Feishu or
 DingTalk. Do not mark an authenticated catalog as current without fetching it
 with authorization. Bundle full translations only with the exact source schema

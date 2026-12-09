@@ -23,6 +23,26 @@ class SkillResourcesTest {
     private val skill get() = catalog.builtInSkills.single { it.id == "builtin:tencent-docs-knowledge" }.copy(enabled = true)
     private val context = ToolExecutionContext(LocalDate.of(2026, 11, 30), MochiSurface.Conversation)
 
+    @Test fun `unified skills load English workflow references without model translation`() = runBlocking {
+        for ((name, toolName, references) in listOf(
+            Triple("dingtalk", "dingtalk_docs_search_documents", listOf("documents", "chat")),
+            Triple("smart-home", "ha_home_state_123", listOf("mi-home", "home-assistant")),
+        )) {
+            val skill = catalog.builtInSkills.single { it.id == "builtin:$name" }.copy(enabled = true)
+            val loader = LoadSkillTool(TestSkills(skill), setOf(toolName), prepareText = {
+                com.example.mochi_pet.core.agent.tool.ToolSchemaLanguage.requireEnglishText(it)
+            })
+            for (reference in references) {
+                val result = loader.execute(buildJsonObject {
+                    put("skill_name", name)
+                    put("resource_path", "references/$reference.md")
+                }, context)
+                assertEquals("ok", result.status)
+                assertTrue(result.data!!.jsonObject.getValue("content").jsonPrimitive.content.isNotBlank())
+            }
+        }
+    }
+
     @Test fun `resources are packaged separately and loaded only when requested`() = runBlocking {
         val repository = TestSkills(skill)
         val tool = LoadSkillTool(repository, setOf("tencent_docs_sheet_get_cell_data"))

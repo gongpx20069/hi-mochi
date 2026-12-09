@@ -25,7 +25,7 @@ website work. Browsing does not require a search-engine detour.
   their tasks. Browser cannot bypass disabled tools or permissions.
   Never put private document content into a public search query.
 - Load only relevant, available specialist Skills: Product Search,
-  Douban Ratings, US Stock Analysis or Travel Planning. Their source
+  Douban Ratings, Magnificent Seven Research or Travel Planning. Their source
   rules and stricter action limits still apply; do not load them all.
 
 ## Browse

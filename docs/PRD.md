@@ -537,8 +537,9 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   the Skill is suspended from Agent discovery until readiness is restored.
 - Bundled scripts and dependencies are never executed automatically.
 - DingTalk documents and chat share one native Workspace authorization and
-  one card, with encrypted tokens and separate default-off Skills. Each Skill
-  requires any enabled Tool from its own group. No personal backend or desktop
+  one card, with encrypted tokens and one default-off DingTalk Workspace Skill.
+  It requires any enabled document or chat Tool from that connection, while
+  operation-specific Tool switches remain independent. No personal backend or desktop
   runtime is needed; organization CLI access must be enabled. Document and chat
   candidates are allowlisted and verified by discovery, and
   every chat Tool starts disabled. Chat sending requires an explicit user
@@ -567,6 +568,16 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   addresses or pays. Stock analysis collects
   only requested companies/fields. Planner records and their reminders, future
   Agent schedules, and UI-only navigation must not create duplicate actions.
+- Smart Home is one default-off Skill for Mi Home or Home Assistant. Either
+  connected, enabled platform with an available Tool is sufficient; read-only
+  tasks do not require control or camera Tools. Resolve platform/instance/device
+  ambiguity before control; never dispatch to both representations of a device
+  or retry through another platform after an uncertain result. Existing
+  foreground-only extension restrictions remain unchanged.
+- Travel Planning supports available Amap or Browser capabilities independently.
+  Missing Tools block the specific operation, not unrelated supported workflows.
+  Product Search and Douban Ratings require Browser navigation/read/scroll;
+  click/input/assistance are optional and never granted to read-only actors.
 
 ### 3.9 Language
 

@@ -1,18 +1,4 @@
----
-name: mi-home-smart-home
-description: "Query and control selected Mi Home devices, scenes, and camera events."
-metadata:
-  mochi-version: "1"
-  mochi-id: "builtin:mi-home-smart-home"
-  mochi-display-name: "Mi Home Smart Home"
-  mochi-order: "17"
-  mochi-default-enabled: "false"
-  mochi-legacy-ids: ""
-  mochi-required-tools: "mijia_list_devices mijia_get_device_state mijia_control_device mijia_control_television mijia_configure_camera mijia_get_latest_camera_event_image mijia_list_scenes mijia_run_scene"
-  mochi-optional-tools: ""
----
-
-# Mi Home Smart Home
+# Mi Home
 
 Use the optional signed Mi Home extension for user-selected homes
 and devices. Never invent state, capabilities, identifiers, or
@@ -74,5 +60,5 @@ successful completion.
   measurement history.
 - Never attempt unsupported locks, alarms, garage doors, live
   streams, PTZ, audio, robot maps, or arbitrary MIoT identifiers.
-- If authorization expired or any required Tool is unavailable,
+- If authorization expired or a Tool needed for this operation is unavailable,
   direct the user to Tools > Mi Home instead of guessing.

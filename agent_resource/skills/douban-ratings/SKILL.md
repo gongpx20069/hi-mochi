@@ -1,6 +1,6 @@
 ---
 name: douban-ratings
-description: "Default ratings and reviews Skill for movies, books, music, TV, "
+description: "Find Douban ratings, rating counts and review themes for movies, TV, books, music and other catalog works."
 metadata:
   mochi-version: "1"
   mochi-id: "builtin:douban-ratings"
@@ -8,8 +8,8 @@ metadata:
   mochi-order: "10"
   mochi-default-enabled: "true"
   mochi-legacy-ids: ""
-  mochi-required-tools: "browser_read browser_navigate browser_click browser_input browser_scroll"
-  mochi-optional-tools: "request_user_assistance"
+  mochi-required-tools: "browser_read browser_navigate browser_scroll"
+  mochi-optional-tools: "browser_click browser_input request_user_assistance"
 ---
 
 # Douban Ratings
@@ -23,6 +23,9 @@ opinion about movies, TV, books, albums, podcasts, games, stage works
 and other catalog items, unless another source is explicitly requested.
 Not for general web research, tickets, streaming/piracy, account actions,
 or posting/editing ratings and reviews.
+
+Navigation, reading and scrolling suffice for public URLs. Use click or input
+only when available; missing interactive controls do not block read-only work.
 
 ## Workflow
 

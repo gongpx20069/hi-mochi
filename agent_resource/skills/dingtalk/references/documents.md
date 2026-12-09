@@ -1,23 +1,7 @@
----
-name: dingtalk-docs-knowledge
-description: "Find, read, create, and edit authorized DingTalk cloud documents and folders."
-metadata:
-  mochi-version: "1"
-  mochi-id: "builtin:dingtalk-docs-knowledge"
-  mochi-display-name: "DingTalk Docs Knowledge"
-  mochi-order: "18"
-  mochi-default-enabled: "false"
-  mochi-legacy-ids: ""
-  mochi-required-tools: ""
-  mochi-optional-tools: ""
-  mochi-provider-label: "DingTalk"
-  mochi-provider-prefix: "dingtalk_docs_"
----
-
-# DingTalk Docs Knowledge
+# DingTalk Documents
 
 Use only enabled Tools in this Skill's allowed-tools header and their
-discovered schemas. This connection is for documents, not chat, approvals,
+discovered schemas. This workflow is for documents, not chat, approvals,
 permissions, or spreadsheet editing.
 
 - Search with `dingtalk_docs_search_documents`; browse known folders with

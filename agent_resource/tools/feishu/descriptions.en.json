@@ -1,7 +1,7 @@
 {
-  "search-doc": "Search accessible Feishu doc/docx documents by keyword and supported filters. This does not search every file type.",
-  "fetch-doc": "Read an authorized Feishu cloud document. Respect pagination and report unsupported embedded content.",
+  "search-doc": "Search accessible Feishu doc/docx documents by keyword and supported filters using user authorization. Other file types are not covered.",
+  "fetch-doc": "Read an authorized Feishu cloud document in bounded sections. Embedded sheets, Bitable, OKRs and legacy diagrams are not supported.",
   "list-docs": "Browse documents under the specified Feishu wiki space or node using returned identifiers and pagination.",
-  "create-doc": "Create a Feishu cloud document in the requested supported location. Confirm ambiguous destinations before writing.",
-  "update-doc": "Update a Feishu cloud document using the operations in its schema. Read current content first and preserve unrelated content."
+  "create-doc": "Create a Feishu cloud document in My Documents or a resolved wiki location. Confirm ambiguous destinations; embedded sheets and Bitable are not supported.",
+  "update-doc": "Append, insert or replace Feishu document content using the discovered schema. URL anchors are not supported locators. Read first and preserve unrelated content."
 }

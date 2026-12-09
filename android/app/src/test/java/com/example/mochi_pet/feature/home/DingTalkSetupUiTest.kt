@@ -105,7 +105,7 @@ class DingTalkSetupUiTest {
         compose.onNodeWithText("钉钉").assertIsDisplayed()
         compose.onNodeWithText("本版支持文档工具、会话列表、普通聊天记录和以本人身份发送文字消息，暂不支持加密消息和后台实时收消息。")
             .performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("聊天工具默认关闭，请分别启用所需工具和「钉钉聊天」Skill。发送前必须有您的明确指令，或确认收件人和消息内容，语音确认也可以。启用工具不等于授权发送。")
+        compose.onNodeWithText("聊天工具默认关闭，请分别启用所需工具和「钉钉工作助手」Skill。发送前必须有您的明确指令，或确认收件人和消息内容，语音确认也可以。启用工具不等于授权发送。")
             .performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("取消").performClick()
         assertTrue(dismissed)

@@ -1,10 +1,10 @@
 ---
 name: us-stock-analysis
-description: "Analyze the Magnificent Seven through Baidu Stock, official "
+description: "Research the Magnificent Seven US stocks using Baidu Stock, official company reports and attributed news; no trading."
 metadata:
   mochi-version: "1"
   mochi-id: "builtin:us-stock-analysis"
-  mochi-display-name: "US Stock Analysis"
+  mochi-display-name: "Magnificent Seven Research"
   mochi-order: "11"
   mochi-default-enabled: "true"
   mochi-legacy-ids: ""
@@ -12,7 +12,7 @@ metadata:
   mochi-optional-tools: "request_user_assistance"
 ---
 
-# US Stock Analysis
+# Magnificent Seven Research
 
 Analyze the Magnificent Seven by collecting their latest public
 market information through Agent Browser. This Skill requires no

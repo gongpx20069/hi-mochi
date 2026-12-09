@@ -30,4 +30,4 @@ reminders. Future work performed by Mochi belongs to Scheduled Automations.
   permission/delivery limitations, not a promise of guaranteed delivery.
 - delete requires confirmed=true for explicit user intent.
   Do not claim a mutation succeeded without its Tool receipt.
-- Opening a page uses Voice Navigation, not create.
+- Opening a page uses Mochi Navigation, not create.

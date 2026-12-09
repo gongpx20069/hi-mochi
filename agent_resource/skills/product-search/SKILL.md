@@ -1,6 +1,6 @@
 ---
 name: product-search
-description: "Find and compare current products across public official "
+description: "Find and compare products, prices and variants on official stores and marketplaces; add to cart only when explicitly requested."
 metadata:
   mochi-version: "1"
   mochi-id: "builtin:product-search"
@@ -8,8 +8,8 @@ metadata:
   mochi-order: "9"
   mochi-default-enabled: "true"
   mochi-legacy-ids: "builtin:pinduoduo-shopping"
-  mochi-required-tools: "browser_read browser_navigate browser_click browser_input browser_scroll"
-  mochi-optional-tools: "request_user_assistance"
+  mochi-required-tools: "browser_read browser_navigate browser_scroll"
+  mochi-optional-tools: "browser_click browser_input request_user_assistance"
 ---
 
 # Product Search
@@ -19,6 +19,10 @@ sellers, variants, promotions and sales indicators through Agent Browser.
 Honor requested marketplaces, including Pinduoduo/PDD,
 JD.com, Taobao, Tmall, Suning, Amazon and brand stores. Not for order tracking,
 refunds, customer service, account operations or payment.
+
+Read-only roles can compare complete supplied or returned URLs without click
+or input Tools. Interactive forms and cart actions require those Tools in the
+current registry; do not imply loading this Skill grants them.
 
 ## Workflow
 

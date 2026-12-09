@@ -141,7 +141,8 @@ For example:
 ```
 
 The shared relation resolver combines original mandatory declarations,
-explicit optional Tools and provider-associated names, intersected with the
+explicit optional Tools and provider-associated names (matching any declared
+provider prefix), intersected with the
 actor's live available registry. Mandatory/any-provider readiness remains a
 separate check; optional Tools never block readiness. Installed Skills without
 Tool declarations have an empty scope, not unrestricted search. The host does
@@ -280,6 +281,10 @@ parameter annotations require actual source capture before new maps can be
 reviewed and bundled. Public English documentation is not proof of English
 `tools/list` responses, and no undocumented language parameter is sent.
 Unseen or changed remote schemas retain the shared cache/translation path.
+Provider-folder README files record public reference review and limitations.
+Public catalog additions do not expand executor allowlists automatically;
+discovery summaries are maintained in English without rewriting already-English
+upstream metadata or fabricating authenticated schema fingerprints.
 Non-English enum, const, default and example literals are preserved rather
 than translated as instructions.
 

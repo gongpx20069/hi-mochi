@@ -45,6 +45,14 @@ tasks.register("generateAgentResources") {
             if (path.startsWith("skills/") && file.extension == "md") requireEnglish(text, path)
             if (file.extension == "json") {
                 val value = objectFile(file)
+                if (file.name == "descriptions.en.json") {
+                    check(value.isNotEmpty())
+                    value.forEach { (name, description) ->
+                        check(name is String && Regex("[A-Za-z0-9_.-]+").matches(name))
+                        check(description is String && description.isNotBlank())
+                        requireEnglish(description, path)
+                    }
+                }
                 if (path.startsWith("tools/builtin/") && file.name == "definition.json") {
                     check(value["type"] == "function") { "Expected function Tool definition: $path" }
                     val function = value["function"] as? Map<*, *> ?: error("Missing function: $path")
@@ -84,7 +92,7 @@ tasks.register("generateAgentResources") {
             val header = text.substringAfter("---\n").substringBefore("\n---")
             check(header.lines().count { it == "metadata:" } == 1) { "Expected one metadata mapping in $slug" }
             val metadataKeys = setOf("version", "id", "display-name", "order", "default-enabled",
-                "legacy-ids", "required-tools", "optional-tools", "provider-label", "provider-prefix")
+                "legacy-ids", "required-tools", "optional-tools", "provider-label", "provider-prefix", "provider-prefixes")
             header.lines().filter { it.trimStart().startsWith("mochi-") }.forEach {
                 check(it.startsWith("  mochi-") && it.substringAfter("mochi-").substringBefore(':') in metadataKeys) {
                     "Unknown or incorrectly indented Mochi metadata in $slug: $it"
@@ -120,13 +128,16 @@ tasks.register("generateAgentResources") {
                 config[key] = metadata(key.replace('_', '-')).split(' ').filter(String::isNotEmpty)
             }
             val providerPrefix = metadata("provider-prefix")
+            val providerPrefixes = metadata("provider-prefixes")
+            check(providerPrefix.isEmpty() || providerPrefixes.isEmpty()) { "Ambiguous provider prefixes in $slug" }
+            val prefixes = (providerPrefixes.ifEmpty { providerPrefix }).split(' ').filter(String::isNotEmpty)
             val providerLabel = metadata("provider-label")
-            check(providerPrefix.isBlank() == providerLabel.isBlank()) { "Incomplete provider requirement in $slug" }
-            if (providerPrefix.isNotEmpty()) {
-                check(providerLabel.isNotBlank() && Regex("[A-Za-z0-9_.-]+").matches(providerPrefix))
+            check(prefixes.isEmpty() == providerLabel.isBlank()) { "Incomplete provider requirement in $slug" }
+            if (prefixes.isNotEmpty()) {
+                check(prefixes.distinct().size == prefixes.size && prefixes.all { Regex("[A-Za-z0-9_.-]+").matches(it) })
                 config["provider_requirement"] = mapOf(
                     "label" to providerLabel,
-                    "tool_prefix" to providerPrefix,
+                    "tool_prefixes" to prefixes,
                 )
             }
             check(config["version"] == 1 && config["id"] == "builtin:$slug") { "Invalid Skill identity: $slug" }
@@ -136,6 +147,7 @@ tasks.register("generateAgentResources") {
                 check(values.all { it is String } && values.distinct().size == values.size)
                 if (key != "legacy_ids") check(values.all { Regex("[A-Za-z0-9_.-]+").matches(it as String) })
             }
+            check(description.trim().endsWith(".")) { "Skill descriptions must be complete sentences: $slug" }
             val skillRoot = "skills/$slug/"
             val resources = entries.keys.filter { it.startsWith("${skillRoot}references/") || it.startsWith("${skillRoot}assets/") }
             for (file in files.filter { it.extension == "md" && it.toPath().startsWith(document.parentFile.toPath()) }) {

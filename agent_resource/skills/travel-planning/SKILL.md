@@ -8,8 +8,10 @@ metadata:
   mochi-order: "15"
   mochi-default-enabled: "true"
   mochi-legacy-ids: "builtin:amap-maps"
-  mochi-required-tools: "browser_read browser_navigate browser_click browser_input browser_scroll amap_search_poi amap_direction amap_geocoding amap_reverse_geocoding amap_weather"
+  mochi-required-tools: ""
   mochi-optional-tools: "get_current_location request_user_assistance"
+  mochi-provider-label: "Amap Maps or Agent Browser"
+  mochi-provider-prefixes: "amap_ browser_"
 ---
 
 # Travel Planning
@@ -18,6 +20,12 @@ Plan grounded door-to-door trips with the read-only `amap_*` tools
 and the visible Agent Browser. Ticket research must use normal
 website controls, reusing existing login when available. It never books,
 reserves, purchases, or holds a fare.
+
+Use only the capabilities needed for the requested task. Amap-only route
+planning does not require Browser; ticket-site research does not require Amap.
+For interactive ticket forms, require available Browser navigation, reading,
+click and input Tools. Read-only browsing may use complete supplied or returned
+URLs. Missing capabilities block that operation, not unrelated supported work.
 
 ## Trip workflow
 
@@ -107,5 +115,5 @@ reserves, purchases, or holds a fare.
   purchase, Book, Continue, checkout, order review, or payment.
 - Never claim that navigation, a ride, reservation, fare hold,
   booking, or purchase occurred.
-- If any required Amap or Agent Browser tool is unavailable,
-  direct the user to enable the matching provider and tools.
+- If a Tool needed for this operation is unavailable, explain the missing
+  capability and direct the user to the matching provider and Tools.

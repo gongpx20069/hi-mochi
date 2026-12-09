@@ -150,17 +150,17 @@ class DingTalkToolCatalogTest {
         assertFalse(store.data.first()[stringPreferencesKey("tools.catalog")].orEmpty().contains("synthetic-access"))
     }
 
-    @Test fun `DingTalk Skills are opt in and scoped only to their own enabled provider`() {
-        val documentSkill = AgentResources.catalog.builtInSkills.single { it.id == "builtin:dingtalk-docs-knowledge" }
-        val chatSkill = AgentResources.catalog.builtInSkills.single { it.id == "builtin:dingtalk-chat" }
-        assertFalse(documentSkill.enabled)
-        assertFalse(chatSkill.enabled)
+    @Test fun `DingTalk Skill is opt in and accepts either enabled workflow without leaking other providers`() {
+        val skill = AgentResources.catalog.builtInSkills.single { it.id == "builtin:dingtalk" }
+        assertFalse(skill.enabled)
         val documentTool = "dingtalk_docs_search_documents"
         val chatTool = "dingtalk_chat_send_personal_message"
-        assertTrue(documentSkill.readiness(setOf(documentTool)).isReady)
-        assertFalse(chatSkill.readiness(setOf(documentTool)).isReady)
-        assertEquals(setOf(chatTool), chatSkill.resolveTools(setOf(documentTool, chatTool)).toolNames)
-        assertFalse(chatSkill.readiness(emptySet()).isReady)
+        assertTrue(skill.readiness(setOf(documentTool)).isReady)
+        assertTrue(skill.readiness(setOf(chatTool)).isReady)
+        assertEquals(setOf(documentTool, chatTool),
+            skill.resolveTools(setOf(documentTool, chatTool, "notion_search")).toolNames)
+        assertFalse(skill.readiness(setOf("notion_search")).isReady)
+        assertFalse(skill.readiness(emptySet()).isReady)
     }
 
     @Test fun `manual connection and sharing reject gateway credentials before network or persistence`() = runBlocking {
