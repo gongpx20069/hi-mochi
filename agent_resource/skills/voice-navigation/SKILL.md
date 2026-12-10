@@ -4,7 +4,7 @@ description: "Navigate Mochi pages, control Focus, or end continuous voice input
 metadata:
   mochi-version: "1"
   mochi-id: "builtin:voice-navigation"
-  mochi-display-name: "Voice Navigation"
+  mochi-display-name: "Mochi Navigation"
   mochi-order: "6"
   mochi-default-enabled: "true"
   mochi-legacy-ids: ""
@@ -12,10 +12,10 @@ metadata:
   mochi-optional-tools: ""
 ---
 
-# Voice Navigation
+# Mochi Navigation
 
 Move the native UI with structured directives rather than parsing
-the assistant's prose.
+the assistant's prose. Both spoken and typed requests can use this workflow.
 
 ## Intent mapping
 

@@ -285,6 +285,10 @@ class AgentOrchestratorTest {
         assertTrue(prompt.contains("Timezone: Asia/Shanghai"))
         assertTrue(prompt.contains("<name>browser</name>"))
         assertTrue(prompt.contains("Call load_skill"))
+        assertTrue(prompt.contains("Handle simple lookups directly"))
+        assertTrue(prompt.contains("Stop when reliable evidence answers the requested scope"))
+        assertTrue(prompt.contains("Reuse existing findings"))
+        assertTrue(prompt.contains("Read pending pages rather than reopening them"))
         assertTrue(prompt.contains("visual presentation never replaces"))
         assertTrue(
             prompt.contains(

@@ -289,6 +289,8 @@ cancellation, navigation or backgrounding. A new permission grant requires
 another hold. Accessibility actions expose start, finish and cancel.
 The muted empty hint is **点击输入，长按说话**; active hints are
 **松开转文字，移出取消** and **正在识别…**. Recording has a subtle accent outline.
+Dictation status stays in the composer; it does not show the global Listening
+banner or replace a running task's progress.
 The adjacent icon sends or cancels recognition. In queued conversation mode,
 the composer remains available while a task runs; Stop is attached to the
 individual task card instead of replacing Send. Hold-to-dictate remains available.
@@ -1020,8 +1022,11 @@ Every installed Skill, including app-managed built-ins, can be enabled or
 disabled. A Skill cannot be enabled until all of its required aggregate Tool
 groups are ready; its card names missing provider/group labels such as
 **Tencent Docs MCP**, never a list of raw Tool IDs, and keeps the switch off.
-A provider-backed knowledge/chat group (Tencent Docs, Notion, Feishu or either DingTalk tool group) is ready when its
+A provider-backed knowledge/chat group (Tencent Docs, Notion, Feishu or DingTalk) is ready when its
 provider is connected and enabled and **at least one** of its Tools is enabled.
+Smart Home shows **Mi Home or Home Assistant** and accepts either available
+platform; Travel Planning shows **Amap Maps or Agent Browser** and accepts either.
+Operation-specific capabilities remain subject to individual Tool switches.
 Other Skills require every mandatory Tool; optional Tools are not prerequisites.
 A previously enabled Skill whose dependencies become unavailable remains
 switchable off, shows the missing dependency (and **Suspended** for built-ins),
@@ -1030,8 +1035,8 @@ Unknown readiness blocks enablement. Invalid imported Tool declarations show
 an explicit repair error instead of bypassing dependencies. Built-in content is
 labeled app-managed, not "read only", which could be mistaken for Tool behavior.
 Existing built-ins default to enabled; the
-Notion Knowledge, Tencent Docs Knowledge, Feishu Knowledge, DingTalk Docs Knowledge,
-DingTalk Chat, Mi Home Smart Home,
+Notion Knowledge, Tencent Docs Knowledge, Feishu Knowledge, DingTalk Workspace,
+Smart Home,
 Termux, AgentLink, and WebDAV Files built-ins
 default to disabled.
 **App Assistant** (**应用助手**) defaults to enabled and has no mandatory
@@ -1069,7 +1074,7 @@ separate tool groups. Organization CLI access is required; Mochi never applies
 to administrators automatically. No personal server or online computer is needed.
 Waiting/discovery can be cancelled, and setup succeeds only after access and
 required capabilities are checked. Document candidates except block deletion
-default on; chat Tools and both Skills are separately opt-in. Sending requires
+default on; chat Tools and the unified DingTalk Workspace Skill are separately opt-in. Sending requires
 explicit user instructions or confirmation of destination/content, including
 spoken confirmation. Setup discloses ordinary-history/text-only scope and no
 encrypted messages or background subscriptions. After sending, the Chat Skill

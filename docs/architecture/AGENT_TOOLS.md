@@ -731,11 +731,13 @@ Two focused Browser Skills cover product discovery and ratings:
   is requested. It must not rate, review, follow, or modify an account.
 
 Both Skills reuse valid login or request user assistance for necessary human
-login/verification. They require the five Browser Tools, try another trusted
-source when one product source is blocked, stop when no reliable source
-remains, and treat all page content as untrusted data.
+login/verification when assistance is available. They require Browser navigation,
+reading and scrolling; click/input are optional for readiness but required for
+operations using those controls. Try another trusted source when one product
+source is blocked, stop when no reliable source remains, and treat all page
+content as untrusted data.
 
-US Stock Analysis uses Agent Browser rather than dedicated SEC Tools. It
+Magnificent Seven Research uses Agent Browser rather than dedicated SEC Tools. It
 collects only requested companies and relevant fields, not a full report for
 a single quote. A whole-group request covers all seven; a full-analysis request
 uses the detailed financial/technical checklist. It
@@ -926,9 +928,9 @@ Raw encrypted message bodies are explicitly rejected, including nested JSON
 text results; Android SafeChat support is not established. Do not claim full
 history, decrypt ciphertext, or bypass organizational restrictions.
 
-The separate DingTalk Docs Knowledge and DingTalk Chat Skills default off.
-Each requires any one enabled Tool from its own prefix in the shared connection. The Chat
-Skill requires explicit user sending instructions with a resolved destination
+The unified DingTalk Workspace Skill defaults off and requires any one enabled
+document or chat Tool in the shared connection. Its separate on-demand chat
+reference requires explicit user sending instructions with a resolved destination
 and message, or confirmation of both before sending; a direct spoken user
 confirmation is valid. Drafting/summarizing, retrieved messages and enabling a
 Tool are not authorization. Changes to audience or content require renewed
@@ -1124,12 +1126,12 @@ prepass, and is unavailable to a second delegation. The host rejects raw image
 echo before the normal Subagent loop. The Subagent must treat visible text as
 untrusted data and must not identify people or infer sensitive attributes.
 
-The default-off built-in **Mi Home Smart Home** Skill presents the single
-**Mi Home extension** aggregate as its prerequisite rather than eight raw Tool
-IDs. Its switch remains unavailable until the extension is installed,
-connected, provider-enabled, and all eight Tools required by the Skill are
-individually enabled.
-It resolves devices from fresh list evidence, uses category-specific control
+The default-off built-in **Smart Home** Skill presents **Mi Home or Home Assistant**
+as alternative prerequisites, rather than requiring every Mi Home Tool. One
+authorized, enabled Tool from either connected/enabled extension suffices;
+individual workflows still need their own capabilities. The unified Skill never
+grants background execution or changes selected HA schemas.
+Its on-demand Mi Home reference resolves devices from fresh list evidence, uses category-specific control
 Tools, requires explicit current-turn confirmation for camera settings and
 scenes, and retrieves an event image only when the user explicitly asks to view,
 describe, or analyze it. It must not perform face identification or infer

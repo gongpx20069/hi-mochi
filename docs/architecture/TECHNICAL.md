@@ -146,9 +146,15 @@ research is bounded to 100 Tool rounds, matching the default for Main and
 scheduled runs. A round is one model response requesting Tools, not one
 individual Tool call. After 100 Tool rounds a final response remains allowed,
 but another Tool round is rejected before dispatch. Reaching the child bound returns a typed Tool
-error to the Main Agent instead of failing the entire conversation. Both child
-roles are instructed to use their isolated context and separate round budget
-for focused investigation. Delegation counts, HTTP deadlines and cancellation
+error to the Main Agent instead of failing the entire conversation.
+Prompt guidance favors direct simple lookups and delegation for complex work
+needing separate context. Research stops when reliable evidence answers the
+requested scope, without a source quota; further browsing addresses missing,
+unreliable, ambiguous or conflicting evidence. Reuse existing findings and
+read pending pages rather than reopening them. Delegated tasks specify scope,
+completion conditions, output and existing evidence. These are model instructions,
+not a deterministic sufficiency detector or an additional model call.
+Delegation counts, HTTP deadlines and cancellation
 behavior are unchanged; a larger round budget does not authorize action replay.
 
 Main, scheduled and child runs use
@@ -610,8 +616,10 @@ provider and individual Tool switches still determine ToolRegistry membership,
 and activation reports missing required Tools. The UI also derives a readiness
 set from actual ToolRegistry prerequisites and groups them by their owning
 provider or Tool group. Notion Knowledge, Tencent Docs Knowledge, Feishu
-Knowledge, DingTalk Docs Knowledge and DingTalk Chat require **any one** enabled Tool from their connected, enabled
-provider. All other Skills require every declared mandatory Tool; explicitly
+Knowledge and DingTalk Workspace require **any one** enabled Tool from their connected, enabled
+provider. Smart Home accepts any authorized Mi Home or Home Assistant Tool;
+Travel Planning accepts any Amap or Browser Tool and checks the requested
+operation's prerequisites in its instructions. All other Skills require every declared mandatory Tool; explicitly
 optional capabilities do not block enablement. Provider-backed groups require
 the provider to be installed when applicable, connected, and enabled.
 Name-based loading rejects multiple enabled Skills with the same standard name;
@@ -621,10 +629,28 @@ Built-in Skill sources live in the repository-root `agent_resource/skills/`,
 one directory per standard Skill name. `SKILL.md` is the single source for
 name, description, body and string-valued `metadata.mochi-*` host declarations:
 version, stable ID, display name, order, default enablement, legacy IDs,
-required/optional Tool names and optional provider label/prefix. Tool/legacy
-lists are space-separated strings. These namespaced metadata values are Mochi
+required/optional Tool names and an optional provider label with one prefix
+or a space-separated `mochi-provider-prefixes` list. Prefixes are alternatives,
+not cumulative requirements; only live actor-owned matching Tools are associated.
+Tool/legacy lists are space-separated strings. These namespaced metadata values are Mochi
 semantics, not portable permission grants. The build generates the Skill index.
-Saved Room overrides take precedence over defaults.
+Saved Room overrides take precedence over defaults. When multiple built-ins
+merge, any explicitly enabled old ID preserves enablement if there is no
+canonical override; all stored old preferences off keeps the merged Skill off.
+Canonical overrides always win. DingTalk absorbs both document/chat IDs and
+Smart Home absorbs the Mi Home ID, without duplicate entries or Tool changes.
+This uses existing Room preference rows, not a database schema change.
+
+Keep Skill descriptions to a short capability sentence. Main documents should
+contain routing and shared constraints; load workflow/platform references only
+when needed. Single-document Skills stay concise but retain their complete
+workflow, capability limits, authorization and outcome checks. Remove repetition,
+not necessary coverage; do not split a simple workflow merely to shorten a file.
+
+DingTalk Workspace and Smart Home use separate workflow/platform references.
+Smart Home handles
+dynamic Home Assistant aliases from the current actor registry, not hardcoded
+remote names. A shared physical device is never controlled through both platforms.
 
 The Android build validates the resources and generates an integrity index,
 packaging the source documents as APK assets. Runtime parses immutable resources
@@ -689,7 +715,7 @@ mechanism, with the canonical ID taking precedence and no duplicate Skill.
 Its minimum prerequisite is navigate/read/scroll. `load_skill` includes optional
 click/input/assistance in its `allowed-tools` header only when available in the
 calling registry; loading cannot grant a foreground capability to a background
-or child run. Document-provider Skills declare all and only their provider's
+or child run. Provider-backed Skills declare all and only their matching providers'
 Tools present in the calling registry, including writes when available.
 Other Skills declare their mandatory Tools plus available, explicitly listed
 optional Tools (for example assistance, location or navigation). The header

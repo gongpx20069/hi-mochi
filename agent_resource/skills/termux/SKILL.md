@@ -1,6 +1,6 @@
 ---
 name: termux
-description: "Run local shell commands, scripts and development tools through the optional Termux extension."
+description: "Run local commands, scripts and development tools in Termux."
 metadata:
   mochi-version: "1"
   mochi-id: "builtin:termux"

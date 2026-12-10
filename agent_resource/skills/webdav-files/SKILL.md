@@ -1,6 +1,6 @@
 ---
 name: webdav-files
-description: "Browse and manage files through the optional WebDAV extension, including Nutstore, compatible private clouds and NAS."
+description: "Browse, edit and transfer files through WebDAV."
 metadata:
   mochi-version: "1"
   mochi-id: "builtin:webdav-files"

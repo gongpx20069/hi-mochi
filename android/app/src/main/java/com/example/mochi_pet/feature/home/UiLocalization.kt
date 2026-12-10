@@ -859,7 +859,7 @@ private val ZH_UI_TEXT = mapOf(
     "Feishu Knowledge" to "飞书知识",
     "DingTalk" to "钉钉",
     "DingTalk Docs" to "钉钉文档",
-    "DingTalk Docs Knowledge" to "钉钉文档知识",
+    "DingTalk Workspace" to "钉钉工作助手",
     "DingTalk Chat" to "钉钉聊天",
     "Find, read, create, and edit authorized DingTalk cloud documents and folders." to "查找、读取、创建和编辑已授权的钉钉云文档及文件夹。",
     "Read ordinary DingTalk conversation history and send personal messages only with explicit user authorization." to "读取钉钉普通聊天记录，仅在用户明确授权后以用户身份发送消息。",
@@ -880,7 +880,7 @@ private val ZH_UI_TEXT = mapOf(
     "Open DingTalk Workspace guide" to "打开钉钉 Workspace 指南",
     "Sign in through DingTalk Workspace to connect documents and chat with one account. Authorization and MCP requests go directly to official DingTalk services; no personal server or computer is required." to "通过钉钉 Workspace 登录，一次连接文档和聊天。授权与 MCP 请求直接连接钉钉官方服务，无需自建服务器或保持电脑在线。",
     "Your organization must enable CLI access. Mochi does not request administrator approval automatically." to "所在组织需要开启 CLI 访问权限。Mochi 不会自动向管理员申请。",
-    "Chat tools start off. Enable the tools and the DingTalk Chat Skill separately. Sending requires your explicit instruction or confirmation of the recipient and message; spoken confirmation is supported. Enabling a tool is not permission to send." to "聊天工具默认关闭，请分别启用所需工具和「钉钉聊天」Skill。发送前必须有您的明确指令，或确认收件人和消息内容，语音确认也可以。启用工具不等于授权发送。",
+    "Chat tools start off. Enable the tools and the DingTalk Workspace Skill separately. Sending requires your explicit instruction or confirmation of the recipient and message; spoken confirmation is supported. Enabling a tool is not permission to send." to "聊天工具默认关闭，请分别启用所需工具和「钉钉工作助手」Skill。发送前必须有您的明确指令，或确认收件人和消息内容，语音确认也可以。启用工具不等于授权发送。",
     "This version supports document tools, conversation listing, ordinary message history, and personal text messaging. Encrypted messages and background message subscriptions are not supported." to "本版支持文档工具、会话列表、普通聊天记录和以本人身份发送文字消息，暂不支持加密消息和后台实时收消息。",
     "Tokens are encrypted on this device and excluded from sharing. Sign-in replaces legacy marketplace connections only after successful discovery. Disconnect removes local credentials; revoke access in DingTalk to remove server-side authorization." to "令牌在本机加密保存，不参与分享。新版登录并成功发现工具后才替换旧市场连接。断开只删除本机凭证，钉钉端授权需在钉钉中撤销。",
     "DingTalk authorization is unavailable or expired. Sign in again in Tools." to "钉钉授权不可用或已过期，请在工具中重新登录。",
@@ -1150,8 +1150,8 @@ private val ZH_UI_TEXT = mapOf(
     "Disconnect WebDAV?" to "断开 WebDAV？",
     "Remove the saved connection and staged files. Remote files are not deleted. Inspect any interrupted write before retrying." to
         "移除已保存的连接与暂存文件，不删除远程文件。中断的写入可能已生效，请先检查再重试。",
-    "Browse and manage files through the optional WebDAV extension, including Nutstore, compatible private clouds and NAS." to
-        "通过可选 WebDAV 扩展浏览和管理坚果云、兼容私有云及 NAS 的文件。",
+    "Browse, edit and transfer files through WebDAV." to
+        "通过 WebDAV 浏览、编辑和传输文件。",
     "WebDAV configuration is unavailable. Open connection settings." to "WebDAV 配置不可用，请打开连接设置。",
     "Allow local network access in WebDAV connection settings." to "请在 WebDAV 连接设置中允许局域网访问。",
     "Termux extension is unavailable" to "Termux 扩展不可用",
@@ -1809,10 +1809,10 @@ private val ZH_UI_TEXT = mapOf(
     "Read current local weather with device permission." to "在获得设备权限后读取当前本地天气。",
     "Browser" to "网页浏览",
     "App Assistant" to "应用助手",
-    "Operate user-selected apps, dismiss obstructing ads and popups, and explain how to enable missing app tools." to
-        "操作用户选择的应用、关闭挡路的广告和弹窗，并引导开启缺少的应用工具。",
-    "Open websites, search the web or WeChat, read and compare external pages, and reuse existing website sessions." to
-        "打开网站、搜索网页或微信内容、阅读与比较外部页面，并复用已有网站会话。",
+    "Operate user-selected Android apps and dismiss obstructing popups." to
+        "操作用户选择的 Android 应用并关闭挡路的弹窗。",
+    "Browse websites and search the web, WeChat or Xiaohongshu." to
+        "浏览网站，搜索网页、微信或小红书内容。",
     "Search current public web information." to "搜索当前公开网页信息。",
     "Web Page Reader" to "网页阅读器",
     "Read bounded text from public HTTPS pages." to "读取公开 HTTPS 页面中的有限文本。",
@@ -1835,6 +1835,10 @@ private val ZH_UI_TEXT = mapOf(
     "Read weather forecasts for an administrative region." to
         "按行政区划读取天气预报。",
     "Mochi Planner" to "Mochi 计划",
+    "Create, edit and complete user schedules and their reminders." to
+        "创建、编辑和完成用户日程及其提醒。",
+    "Run local commands, scripts and development tools in Termux." to
+        "在 Termux 中运行本地命令、脚本和开发工具。",
     "Manage Mochi calendar events and dated todos." to "管理 Mochi 日历事件和带日期的待办。",
     "Agent Schedules" to "Agent 定时任务",
     "Create and manage scheduled Mochi Agent prompts." to "创建和管理 Mochi Agent 定时提示。",
@@ -1843,7 +1847,7 @@ private val ZH_UI_TEXT = mapOf(
     "Run now" to "立即运行",
     "Delete" to "删除",
     "Paused" to "已暂停",
-    "Voice Navigation" to "语音导航",
+    "Mochi Navigation" to "Mochi 导航",
     "Navigate Mochi pages, control Focus, or end continuous voice input." to "导航 Mochi 页面、控制专注模式，或结束连续语音对话。",
     "Notion Knowledge" to "Notion 知识",
     "Tencent Docs Knowledge" to "腾讯文档知识",
@@ -1852,12 +1856,20 @@ private val ZH_UI_TEXT = mapOf(
     "Amap Maps" to "高德地图",
     "Mi Home extension" to "米家扩展",
     "Travel Planning" to "出行规划",
-    "Plan routes and research public train or flight options without logging in." to
-        "规划路线并调研无需登录的公开火车票或机票信息。",
+    "Plan routes and research train or flight options without booking." to
+        "规划路线并调研火车票或机票信息，不进行预订。",
     "Merchant Discovery" to "商家发现",
     "Find and compare merchants using Amap ratings, cost, hours, and details." to
         "使用高德评分、人均、营业时间和详情发现并比较商家。",
-    "Mi Home Smart Home" to "米家智能家居",
+    "Smart Home" to "智能家居",
+    "Mi Home or Home Assistant" to "米家或 Home Assistant",
+    "Amap Maps or Agent Browser" to "高德地图或 Agent 浏览器",
+    "Magnificent Seven Research" to "美股七巨头研究",
+    "Manage DingTalk documents and personal messages." to "管理钉钉文档和个人消息。",
+    "Read and control devices through Mi Home or Home Assistant." to "通过米家或 Home Assistant 读取设备状态并控制设备。",
+    "Compare products and prices; add to cart on request." to "比较商品和价格，按要求加入购物车。",
+    "Find Douban ratings and review themes for catalog works." to "查找豆瓣作品的评分和评论观点。",
+    "Research the Magnificent Seven US stocks; no trading." to "研究美股七巨头，不进行交易。",
     "Control selected Mi Home devices, inspect state, run scenes, and review the latest supported camera event." to
         "控制已选择的米家设备、查看状态、执行场景并查看支持的最新摄像头事件。",
     "List Mi Home Devices" to "列出米家设备",

@@ -1,23 +1,7 @@
----
-name: dingtalk-chat
-description: "Read ordinary DingTalk conversation history and send personal messages only with explicit user authorization."
-metadata:
-  mochi-version: "1"
-  mochi-id: "builtin:dingtalk-chat"
-  mochi-display-name: "DingTalk Chat"
-  mochi-order: "19"
-  mochi-default-enabled: "false"
-  mochi-legacy-ids: ""
-  mochi-required-tools: ""
-  mochi-optional-tools: ""
-  mochi-provider-label: "DingTalk"
-  mochi-provider-prefix: "dingtalk_chat_"
----
-
 # DingTalk Chat
 
 Use only Tools in this Skill's allowed-tools header and their actual
-discovered schemas. Tools and this Skill start disabled. Setup belongs in
+discovered schemas. Chat Tools and the DingTalk Skill start disabled. Setup belongs in
 Tools > DingTalk; one official Workspace sign-in connects documents and chat.
 Credentials never belong in conversation. The organization must enable CLI
 access. No self-hosted server or computer is required.

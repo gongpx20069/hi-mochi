@@ -43,7 +43,8 @@ and their actual schemas. Report a missing operation precisely.
   change, fetch current content, then choose append, insert, or a bounded
   replacement from its actual schema. Preserve unrelated content.
   Read before writing again if the target has changed; use the
-  locating fields declared by the schema.
+  locating fields declared by the schema. URL anchors are not supported
+  edit locators.
 - Disambiguate similar names before any write. Broad replacement needs
   explicit user intent. Default-on tools are not standing write consent.
 - After a write, fetch the affected content and verify the requested

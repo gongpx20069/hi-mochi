@@ -180,9 +180,14 @@ Cancellation invalidates callbacks and preserves the previous draft.
 System recognition finalization has a twenty-second response deadline.
 Release during settings initialization must not start a later microphone session.
 Empty captures fail explicitly without uploading an empty file.
+The wake service acknowledges a microphone handoff even when capture is already
+disabled, including after service recreation. This releases waiting dictation
+without enabling wake capture or changing its saved preference.
 
 The ViewModel fills/appends the result to its draft only: no Agent request,
-message persistence, TTS or follow-up listening. Navigation, Activity pause,
+message persistence, TTS or follow-up listening. Dictation uses the composer's
+recording/transcribing state, not the global pipeline's `LISTENING` stage;
+independent task progress remains visible. Navigation, Activity pause,
 speech-profile changes and ViewModel disposal cancel dictation. Permissions
 granted after a hold require another gesture; there is no deferred auto-start.
 Movement beyond touch slop before the hold threshold abandons recording so a

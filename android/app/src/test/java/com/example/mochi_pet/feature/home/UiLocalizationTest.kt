@@ -2,6 +2,7 @@ package com.example.mochi_pet.feature.home
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.platform.voice.SynthesisFailure
 import com.example.mochi_pet.core.tools.DINGTALK_RATE_LIMITED
 import com.example.mochi_pet.core.tools.DINGTALK_REQUEST_FAILED
@@ -9,6 +10,29 @@ import com.example.mochi_pet.core.tools.DINGTALK_SERVICE_UNAVAILABLE
 import org.junit.Test
 
 class UiLocalizationTest {
+    @Test
+    fun `concise bundled Skill descriptions localize without changing runtime sources`() {
+        val expected = mapOf(
+            "app-assistant" to "操作用户选择的 Android 应用并关闭挡路的弹窗。",
+            "browser" to "浏览网站，搜索网页、微信或小红书内容。",
+            "dingtalk" to "管理钉钉文档和个人消息。",
+            "douban-ratings" to "查找豆瓣作品的评分和评论观点。",
+            "mochi-planner" to "创建、编辑和完成用户日程及其提醒。",
+            "product-search" to "比较商品和价格，按要求加入购物车。",
+            "smart-home" to "通过米家或 Home Assistant 读取设备状态并控制设备。",
+            "termux" to "在 Termux 中运行本地命令、脚本和开发工具。",
+            "us-stock-analysis" to "研究美股七巨头，不进行交易。",
+            "webdav-files" to "通过 WebDAV 浏览、编辑和传输文件。",
+        )
+        for ((name, chinese) in expected) {
+            val skill = AgentResources.catalog.builtInSkills.single { it.id == "builtin:$name" }
+            val source = skill.description
+            assertEquals(name, chinese, localizeUiText(source, "zh"))
+            assertEquals(source, localizeUiText(source, "en"))
+            assertEquals(source, skill.description)
+        }
+    }
+
     @Test
     fun `DingTalk transient failures advise waiting in Chinese rather than signing in`() {
         assertEquals("钉钉授权服务暂时不可用，请稍后重试。", localizeUiText(DINGTALK_SERVICE_UNAVAILABLE, "zh"))

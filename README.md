@@ -47,7 +47,7 @@ Wake listening requires Companion to be visible with the screen unlocked.
 | Recall earlier conversations | Optional Daily journal and Memory Recall with links to original messages |
 | Research and browse | Read links, browse manually, compare products, check Douban ratings and research the Magnificent Seven |
 | Work with documents | Find, draft and update authorized [Notion](https://www.notion.com/help/notion-mcp), [Tencent Docs](https://docs.qq.com/open/auth/mcp.html), [Feishu](https://open.feishu.cn/app) and [DingTalk](https://mcp.dingtalk.com/) documents |
-| DingTalk chat | One [Workspace](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli) login for documents and ordinary chat history/personal text messages; organization CLI access required, no personal server needed. Sending requires your instruction or confirmation, including voice. Encrypted messages and background subscriptions are not supported |
+| DingTalk Workspace | One Skill and [Workspace](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli) login for documents and ordinary chat history/personal text messages; organization CLI access required, no personal server needed. Sending requires your instruction or confirmation, including voice. Encrypted messages and background subscriptions are not supported |
 | Plan a trip | Research routes, weather, trains, flights and nearby businesses with [Amap](https://console.amap.com/) and the browser |
 | Use phone apps | Operate allowed apps, request music, control playback and adjust media volume |
 
@@ -102,11 +102,11 @@ Chat, voice, planner and browser work in the base app. Add only what you need.
 
 | Integration | What it adds | Get it |
 | --- | --- | --- |
-| Mi Home Smart Home | Control selected devices, run scenes, view camera event images—not live video | [Mijia extension](https://github.com/gongpx20069/hi-mochi/releases) |
+| Mi Home | Use Smart Home to control selected devices, run scenes and view camera event images—not live video | [Mijia extension](https://github.com/gongpx20069/hi-mochi/releases) |
 | AgentLink | Send coding tasks to authorized desktop workspaces and continue shared chats | [Android app and desktop Bridge](https://github.com/gongpx20069/android-agent-link) |
 | Termux | Run local shell commands and inspect their output | [Termux extension](https://github.com/gongpx20069/hi-mochi/releases) + [Termux](https://github.com/termux/termux-app#installation) |
 | WebDAV Files (preview) | Find, read, edit and transfer files in an allowed folder | [WebDAV extension](https://github.com/gongpx20069/hi-mochi/releases) |
-| Home Assistant (preview) | Connect multiple named HA MCP servers and explicitly select device tools | Optional `Mochi-HomeAssistant-Extension` APK built with Mochi |
+| Home Assistant (preview) | Use the same Smart Home Skill with explicitly selected tools from named HA MCP servers | Optional `Mochi-HomeAssistant-Extension` APK built with Mochi |
 
 Use matching, same-signed Mochi extension APKs and follow the connection guide in **Tools**.
 Mi Home is an unofficial integration. Termux is a full shell, **not a sandbox**.

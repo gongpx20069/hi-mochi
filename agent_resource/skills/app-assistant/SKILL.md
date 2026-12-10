@@ -1,6 +1,6 @@
 ---
 name: app-assistant
-description: "Operate user-selected apps, dismiss obstructing ads and popups, and explain how to enable missing app tools."
+description: "Operate user-selected Android apps and dismiss obstructing popups."
 metadata:
   mochi-version: "1"
   mochi-id: "builtin:app-assistant"

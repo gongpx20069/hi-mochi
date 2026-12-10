@@ -163,7 +163,7 @@ ownership, UI and explicit availability limits.
   manual scenes.
 - [x] Add foreground-only latest camera event images and the deterministic
   trusted Camera Snapshot card.
-- [x] Add Tool-readiness-gated Mi Home Smart Home Skill activation.
+- [x] Add Tool-readiness-gated Smart Home Skill for Mi Home or Home Assistant.
 - [x] Add default-on, same-run multimodal model input with bounded normalization and
   no history, memory, log, export, or Scheduled Agent persistence.
 - [x] Allow one explicit serial Subagent handoff of the current validated image

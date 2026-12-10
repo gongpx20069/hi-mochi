@@ -16,7 +16,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 @Serializable
-data class SkillProviderRequirement(val label: String, @SerialName("tool_prefix") val toolPrefix: String)
+data class SkillProviderRequirement(val label: String, @SerialName("tool_prefixes") val toolPrefixes: Set<String>)
 
 @Serializable
 data class BundledSkillConfig(

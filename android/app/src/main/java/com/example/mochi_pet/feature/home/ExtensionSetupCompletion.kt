@@ -11,7 +11,7 @@ import com.example.mochi_pet.core.tools.ToolCatalogSummary
 
 enum class ExtensionSetupKind(val title: String, val skillId: String) {
     TERMUX("Termux", "builtin:termux"),
-    MIJIA("Mi Home", "builtin:mi-home-smart-home"),
+    MIJIA("Mi Home", "builtin:smart-home"),
     WEBDAV("WebDAV Files", "builtin:webdav-files"),
     AGENTLINK("AgentLink", "builtin:agentlink");
 
