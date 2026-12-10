@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.AtomicFile
 import com.example.mochi_pet.core.agent.tool.ModelImageAttachment
 import com.example.mochi_pet.core.database.dao.AgentMemoryDao
@@ -18,33 +19,58 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 data class ChatImage(val id: String, val width: Int, val height: Int, val byteCount: Int)
 
 class ChatImageStore(private val context: Context, private val memories: AgentMemoryDao) {
     private val directory = File(context.noBackupFilesDir, "chat-images")
+    private val inbox = File(context.noBackupFilesDir, "workspace/inbox/images")
     private val mutex = Mutex()
 
     suspend fun import(uri: Uri): ChatImage = withContext(Dispatchers.IO) {
         require(uri.scheme == "content") { "Select an image using the Android photo picker." }
         val bytes = context.contentResolver.openInputStream(uri)?.use(ImageNormalizer::read)
             ?: throw IOException("The selected image is unavailable.")
-        save(bytes)
+        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0)?.take(255) else null
+        } ?: "image"
+        saveImage(bytes, name, uri.toString())
     }
 
-    suspend fun save(bytes: ByteArray): ChatImage = withContext(Dispatchers.IO) {
+    suspend fun save(bytes: ByteArray): ChatImage = saveImage(bytes, "camera", "camera")
+
+    suspend fun saveImage(bytes: ByteArray, originalName: String, source: String): ChatImage = withContext(Dispatchers.IO) {
         val normalized = ImageNormalizer.normalize(bytes)
         currentCoroutineContext().ensureActive()
         mutex.withLock {
-            check(directory.isDirectory || directory.mkdirs()) { "Image storage is unavailable." }
             val id = UUID.randomUUID().toString()
-            val atomic = AtomicFile(file(id))
+            val folder = File(inbox, id)
+            check(folder.mkdirs()) { "Image storage is unavailable." }
+            val extension = if (normalized.image.mimeType == "image/png") "png" else "jpg"
+            val atomic = AtomicFile(File(folder, "image.$extension"))
             val output = atomic.startWrite()
             try {
                 output.write(normalized.image.bytes)
                 atomic.finishWrite(output)
+                val metadata = File(context.noBackupFilesDir, "image-provenance/$id.json")
+                check(metadata.parentFile!!.isDirectory || metadata.parentFile!!.mkdirs())
+                val manifest = AtomicFile(metadata)
+                val stream = manifest.startWrite()
+                try {
+                    stream.write(buildJsonObject {
+                        put("original_name", originalName); put("source", source)
+                        put("path", File(folder, "image.$extension").path)
+                    }.toString().toByteArray(Charsets.UTF_8))
+                    manifest.finishWrite(stream)
+                } catch (error: Exception) {
+                    manifest.failWrite(stream)
+                    throw error
+                }
             } catch (error: IOException) {
                 atomic.failWrite(output)
+                folder.deleteRecursively()
                 throw error
             }
             ChatImage(id, normalized.width, normalized.height, normalized.image.bytes.size)
@@ -121,7 +147,10 @@ class ChatImageStore(private val context: Context, private val memories: AgentMe
 
     private fun file(id: String): File {
         require(IMAGE_ID.matches(id)) { "Invalid image reference." }
-        return File(directory, "$id.image")
+        val folder = File(inbox, id)
+        return File(folder, "image.png").takeIf { it.isFile }
+            ?: File(folder, "image.jpg").takeIf { it.isFile }
+            ?: File(directory, "$id.image")
     }
 
     companion object {

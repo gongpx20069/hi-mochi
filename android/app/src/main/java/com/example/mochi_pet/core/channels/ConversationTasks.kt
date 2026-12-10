@@ -75,13 +75,14 @@ data class ConversationTaskSummary(
 data class CompletedLocalReply(val id: String, val query: String, val reply: String)
 
 interface ConversationTaskStore {
+    suspend fun find(source: ConversationSource): ConversationTask?
     val tasks: Flow<List<ConversationTaskSummary>>
     fun connectionTasks(connectionId: String): Flow<List<ConversationTaskSummary>>
     suspend fun summary(id: String): ConversationTaskSummary?
     suspend fun queued(): List<ConversationTaskSummary>
     suspend fun pendingDeliveryIds(afterId: String = ""): List<String>
     suspend fun recentLocalReplies(): List<CompletedLocalReply>
-    suspend fun admit(query: String, source: ConversationSource, imageId: String? = null): ConversationTask
+    suspend fun admit(query: String, source: ConversationSource, imageId: String? = null, fileId: String? = null): ConversationTask
     suspend fun get(id: String): ConversationTask?
     suspend fun updateStatus(id: String, status: ConversationTaskStatus, step: String = "", error: String? = null)
     suspend fun complete(id: String, reply: String)
@@ -105,20 +106,27 @@ class RoomConversationTaskStore(
     override suspend fun queued() = dao.queued()
     override suspend fun pendingDeliveryIds(afterId: String) = dao.pendingDeliveryIds(afterId)
     override suspend fun recentLocalReplies() = dao.recentLocalReplies().asReversed()
+    override suspend fun find(source: ConversationSource): ConversationTask? {
+        if (source.local) return null
+        val key = JsonArray(listOf(source.connectionId!!, source.platform, source.accountId, source.messageId)
+            .map(::JsonPrimitive)).toString()
+        return dao.findReceipt(key)?.toDomain()
+    }
 
     override suspend fun get(id: String): ConversationTask? {
         validateIdentifier(id, "Task ID", required = true)
         return database.withTransaction { dao.get(id)?.toDomain() }
     }
 
-    override suspend fun admit(query: String, source: ConversationSource, imageId: String?): ConversationTask {
+    override suspend fun admit(query: String, source: ConversationSource, imageId: String?, fileId: String?): ConversationTask {
         require(query.isNotBlank() && query.length <= MAX_TEXT_CHARS) {
             "Request must contain between 1 and $MAX_TEXT_CHARS characters"
         }
         validateSource(source)
-        require(imageId == null || (source.local &&
+        require(fileId == null || fileId.matches(Regex("[a-f0-9-]{36}"))) { "Invalid private file reference" }
+        require(imageId == null || (
             imageId.matches(Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")))) {
-            "Only local requests can attach a valid private image reference"
+            "Requests must attach a valid private image reference"
         }
         return database.withTransaction {
             val now = clock.millis()
@@ -155,7 +163,7 @@ class RoomConversationTaskStore(
                 delivery = ConversationDeliveryStatus.NONE.name, deliveryError = null, step = "",
             )
             dao.insert(task)
-            memories.insertMemoryRows(listOf(task.memory("user", query, now, source).copy(imageId = imageId)))
+            memories.insertMemoryRows(listOf(task.memory("user", query, now, source).copy(imageId = imageId, fileId = fileId)))
             task.toDomain()
         }
     }

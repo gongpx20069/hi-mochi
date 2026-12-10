@@ -58,16 +58,16 @@ interface AgentMemoryDao {
     fun observeChannelSources(): Flow<List<ChannelHistorySource>>
 
     @Query("""
-        SELECT role, content, created_at_epoch_millis AS createdAt FROM agent_memories
+        SELECT role, content, created_at_epoch_millis AS createdAt, image_id AS imageId, file_id AS fileId FROM agent_memories
         WHERE task_id = :taskId AND source_connection_id = :connectionId
-            AND role IN ('user', 'assistant') AND type IN ('user_msg', 'pending_user_msg', 'assistant_msg')
-        ORDER BY CASE role WHEN 'user' THEN 0 ELSE 1 END LIMIT 2
+            AND role IN ('user', 'assistant') AND type IN ('user_msg', 'pending_user_msg', 'assistant_msg', 'image_msg', 'file_msg')
+        ORDER BY created_at_epoch_millis, id LIMIT 128
     """)
     fun observeChannelConversation(taskId: String, connectionId: String): Flow<List<ChannelMessageContent>>
 
     @Query("""
         SELECT * FROM agent_memories
-        WHERE type IN ('user_msg', 'assistant_msg', 'pending_user_msg', 'image_msg')
+        WHERE type IN ('user_msg', 'assistant_msg', 'pending_user_msg', 'image_msg', 'file_msg')
         ORDER BY created_at_epoch_millis DESC, id DESC LIMIT :limit
     """)
     fun observeHistory(limit: Int): Flow<List<AgentMemoryEntity>>

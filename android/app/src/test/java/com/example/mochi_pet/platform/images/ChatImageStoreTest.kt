@@ -58,22 +58,27 @@ class ChatImageStoreTest {
         assertTrue(history.loadContext("image", 2).recentMessages.all { it.contentParts == null })
     }
 
-    @Test fun `cleanup retains referenced and recent files and removes abandoned captures`() = runBlocking {
+    @Test fun `new inbox images remain persistent while legacy orphans and captures are cleaned`() = runBlocking {
         val kept = images.save(png())
         val orphan = images.save(png())
         val draft = images.save(png())
         tasks.admit("[Image]", ConversationSource(), kept.id)
         val old = System.currentTimeMillis() - 48 * 60 * 60 * 1000L
         val root = File(context.noBackupFilesDir, "chat-images")
-        val keptFile = File(root, "${kept.id}.image")
-        val orphanFile = File(root, "${orphan.id}.image")
+        val inbox = File(context.noBackupFilesDir, "workspace/inbox/images")
+        val keptFile = File(inbox, "${kept.id}/image.png")
+        val orphanFile = File(inbox, "${orphan.id}/image.png")
         assertTrue(keptFile.setLastModified(old))
         assertTrue(orphanFile.setLastModified(old))
         val capture = File(context.cacheDir, "mochi-capture-123.jpg").apply { writeBytes(png()); setLastModified(old) }
+        root.mkdirs()
+        val legacy = File(root, "00000000-0000-0000-0000-000000000001.image")
+            .apply { writeBytes(png()); setLastModified(old) }
         images.cleanOrphans()
         assertTrue(keptFile.exists())
-        assertFalse(orphanFile.exists())
-        assertTrue(File(root, "${draft.id}.image").exists())
+        assertTrue(orphanFile.exists())
+        assertTrue(File(inbox, "${draft.id}/image.png").exists())
+        assertFalse(legacy.exists())
         assertFalse(capture.exists())
         assertTrue(runCatching { images.modelImage("../outside") }.isFailure)
     }

@@ -984,6 +984,29 @@ class CompactSurfacesUiTest {
         compose.onNodeWithText("Preparing image").assertIsDisplayed()
     }
 
+    @Test fun `file upload extends the existing image dropdown and draft removal preserves image`() {
+        val file = com.example.mochi_pet.platform.files.ChatFile("file",
+            com.example.mochi_pet.core.files.WorkspaceFile("/workspace/inbox/files/id/report.html",
+                "report.html", "text/html", 12, "version"), "report.html", "picker", 0)
+        val image = com.example.mochi_pet.platform.images.ChatImage("image", 160, 100, 1200)
+        val fileActions = ConversationFileActions({}, {
+            state.value = state.value.copy(draftFile = null)
+        }, { file }, { _, _ -> }, { android.content.Intent() })
+        val actions = ConversationImageActions({}, {}, {}, {},
+            { _, _ -> Bitmap.createBitmap(160, 100, Bitmap.Config.ARGB_8888) }, fileActions)
+        state.value = ConversationUiState(queueEnabled = true, draftImage = image, draftFile = file)
+        renderConversation(imageActions = actions)
+        compose.onNodeWithContentDescription("Send").assertIsEnabled().performClick()
+        assertEquals(listOf(""), sent)
+        assertEquals(file, state.value.draftFile)
+        compose.onNodeWithText("Remove file").performClick()
+        assertEquals(image, state.value.draftImage)
+        compose.onNodeWithTag("attach-image").performClick()
+        for (label in listOf("Choose image", "Rear camera", "Front camera", "Upload file")) {
+            compose.onNodeWithText(label).assertIsDisplayed()
+        }
+    }
+
     private fun renderConversation(fontScale: Float = 1f, onCancelTask: (String) -> Unit = {},
         imageActions: ConversationImageActions? = null) {
         compose.setContent {

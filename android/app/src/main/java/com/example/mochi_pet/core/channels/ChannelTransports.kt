@@ -28,6 +28,14 @@ import okio.ByteString
 import okio.BufferedSink
 
 interface ChannelTransport {
+    suspend fun sendFile(
+        connection: ChannelConnection,
+        credentials: ChannelCredentials,
+        message: ChannelInbound,
+        file: ChannelFile,
+        beforeDispatch: suspend () -> Unit,
+    ) { throw ChannelTransportException("UNSUPPORTED_DELIVERY") }
+
     /** Return only by cancellation or failure; callback completion means durable admission. */
     suspend fun receive(
         connection: ChannelConnection,

@@ -15,6 +15,7 @@ import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.MediaType.Companion.toMediaType
 
 /**
  * Direct official iLink API, based on Tencent/openclaw-weixin/src/api/{api.ts,types.ts}
@@ -59,7 +60,7 @@ class WeChatChannel private constructor(
             for (element in messages) {
                 val message = element as? JsonObject
                     ?: throw ChannelTransportException("Invalid WeChat message")
-                decodeInbound(connection, message)?.let { onMessage(it) }
+                decodeWithAttachments(connection, message)?.let { onMessage(it) }
             }
             // The next cursor acknowledges this entire batch only after all callbacks commit.
             cursor = response.string("get_updates_buf").ifBlank { cursor }
@@ -91,6 +92,137 @@ class WeChatChannel private constructor(
             connection.id, message.required("message_id"), connection.ownerId,
             connection.ownerId, text, message.required("context_token"),
         )
+    }
+
+    internal fun decodeWithAttachments(connection: ChannelConnection, message: JsonObject): ChannelInbound? {
+        decodeInbound(connection, message)?.let { return it }
+        if (message.number("message_type") != 1 || message.number("message_state") != 2 ||
+            message.string("group_id").isNotEmpty() || message.string("from_user_id") != connection.ownerId ||
+            message.string("from_user_id") == connection.accountId ||
+            message.string("to_user_id").let { it.isNotEmpty() && it != connection.accountId } ||
+            message.string("delete_time_ms").let { it.isNotEmpty() && it != "0" }) return null
+        val items = message["item_list"] as? JsonArray ?: return null
+        if (items.isEmpty()) return null
+        val text = inboundText(items.mapNotNull { it as? JsonObject }
+            .filter { it.number("type") == 1 }.joinToString("\n") { it.obj("text_item").string("text") })
+        val unsupported = items.any { (it as? JsonObject)?.number("type") !in setOf(1, 2, 4) } ||
+            items.count { (it as? JsonObject)?.number("type") == 2 } > 1 ||
+            items.count { (it as? JsonObject)?.number("type") == 4 } > 1
+        val attachments = if (unsupported) emptyList() else items.mapNotNull { item ->
+            val value = item as JsonObject
+            val image = value.number("type") == 2
+            if (!image && value.number("type") != 4) return@mapNotNull null
+            val content = value.obj(if (image) "image_item" else "file_item")
+            ChannelAttachment(if (image) "image.jpg" else content.required("file_name"), image) { output ->
+                val media = content.obj("media")
+                val key = weChatMediaKey(content.string("aeskey"), media.string("aes_key"))
+                val rawUrl = media.string("full_url").ifBlank {
+                    (fixtureBase ?: WECHAT_CDN.toHttpUrl()).newBuilder()
+                        .addPathSegment("download")
+                        .addQueryParameter("encrypted_query_param", media.required("encrypt_query_param")).build().toString()
+                }
+                val url = checkedMediaUrl(rawUrl, setOf("novac2c.cdn.weixin.qq.com"), fixtureBase)
+                val cipher = weChatMediaCipher(javax.crypto.Cipher.DECRYPT_MODE, key)
+                val decrypting = object : java.io.OutputStream() {
+                    override fun write(value: Int) = write(byteArrayOf(value.toByte()), 0, 1)
+                    override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                        cipher.update(bytes, offset, length)?.let(output::write)
+                    }
+                }
+                http.transfer(okhttp3.Request.Builder().url(url).build(), decrypting,
+                    com.example.mochi_pet.core.files.MAX_FILE_BYTES + 16)
+                output.write(cipher.doFinal())
+            }
+        }
+        return ChannelInbound(connection.id, message.required("message_id"), connection.ownerId,
+            connection.ownerId, text.ifBlank { "[Attachment]" }, message.required("context_token"),
+            attachments, if (unsupported) "UNSUPPORTED_ATTACHMENT: at most one image and one file are supported." else null)
+    }
+
+    override suspend fun sendFile(
+        connection: ChannelConnection,
+        credentials: ChannelCredentials,
+        message: ChannelInbound,
+        file: ChannelFile,
+        beforeDispatch: suspend () -> Unit,
+    ) {
+        validateBinding(connection, credentials, ChannelKind.WECHAT)
+        validateReply(connection, message, "[File]")
+        require(credentials.token.isNotBlank() && message.conversationId == connection.ownerId &&
+            message.replyContext.isNotBlank() && message.replyContext.length <= 64 * 1024)
+        val size = file.file.length()
+        require(size in 1..com.example.mochi_pet.core.files.MAX_FILE_BYTES.toLong())
+        val key = ByteArray(16).also(weChatRandom::nextBytes)
+        val keyHex = key.joinToString("") { "%02x".format(it) }
+        val fileKey = UUID.randomUUID().toString().replace("-", "")
+        val md5 = java.security.MessageDigest.getInstance("MD5")
+        val version = java.security.MessageDigest.getInstance("SHA-256")
+        file.file.inputStream().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val count = input.read(buffer)
+                if (count < 0) break
+                md5.update(buffer, 0, count); version.update(buffer, 0, count)
+            }
+        }
+        require(version.digest().joinToString("") { "%02x".format(it) } == file.version)
+        val image = file.mime.startsWith("image/")
+        val encryptedSize = (size / 16 + 1) * 16
+        val upload = http.json(base(credentials).resolve("ilink/bot/getuploadurl")!!, buildJsonObject {
+            put("base_info", weChatBaseInfo()); put("filekey", fileKey)
+            put("media_type", if (image) 1 else 3); put("to_user_id", connection.ownerId)
+            put("rawsize", size); put("rawfilemd5", md5.digest().joinToString("") { "%02x".format(it) })
+            put("filesize", encryptedSize); put("no_need_thumb", true); put("aeskey", keyHex)
+        }, weChatHeaders(credentials.token))
+        checkWeChatResult(upload)
+        val rawUrl = upload.string("upload_full_url").ifBlank {
+            (fixtureBase ?: WECHAT_CDN.toHttpUrl()).newBuilder().addPathSegment("upload")
+                .addQueryParameter("encrypted_query_param", upload.required("upload_param"))
+                .addQueryParameter("filekey", fileKey).build().toString()
+        }
+        val url = checkedMediaUrl(rawUrl, setOf("novac2c.cdn.weixin.qq.com"), fixtureBase)
+        val encrypted = oneShotBody("application/octet-stream".toMediaType(),
+            encryptedSize) { sink ->
+            val cipher = weChatMediaCipher(javax.crypto.Cipher.ENCRYPT_MODE, key)
+            file.file.inputStream().use { input ->
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    cipher.update(buffer, 0, count)?.let { sink.write(it) }
+                }
+            }
+            sink.write(cipher.doFinal())
+        }
+        val headers = http.transfer(okhttp3.Request.Builder().url(url).post(encrypted).build(),
+            java.io.ByteArrayOutputStream(), MAX_CHANNEL_BODY)
+        val download = headers["x-encrypted-param"]?.takeIf { it.isNotBlank() && it.length <= 65536 }
+            ?: throw ChannelTransportException("WeChat upload was not acknowledged")
+        val response = http.json(base(credentials).resolve("ilink/bot/sendmessage")!!, buildJsonObject {
+            put("base_info", weChatBaseInfo())
+            put("msg", buildJsonObject {
+                put("from_user_id", ""); put("to_user_id", connection.ownerId)
+                put("client_id", "mochi-${UUID.randomUUID()}"); put("message_type", 2); put("message_state", 2)
+                put("context_token", message.replyContext)
+                put("item_list", buildJsonArray {
+                    add(buildJsonObject {
+                        put("type", if (image) 2 else 4)
+                        put(if (image) "image_item" else "file_item", buildJsonObject {
+                            put("media", buildJsonObject {
+                                put("encrypt_query_param", download)
+                                put("aes_key", Base64.getEncoder().encodeToString(keyHex.toByteArray(Charsets.US_ASCII)))
+                                put("encrypt_type", 1)
+                            })
+                            if (image) put("mid_size", encryptedSize) else {
+                                put("file_name", file.name); put("len", size.toString())
+                            }
+                        })
+                    })
+                })
+            })
+        }, weChatHeaders(credentials.token), beforeDispatch)
+        checkWeChatResult(response)
     }
 
     override suspend fun send(
@@ -130,6 +262,14 @@ class WeChatChannel private constructor(
         return fixtureBase ?: official
     }
 }
+
+// Tencent's iLink wire protocol mandates ECB/PKCS7 (Java's PKCS5Padding for AES).
+// Use only for HTTPS media interoperability, with a new random key per upload, never local storage.
+@Suppress("GetInstance")
+private fun weChatMediaCipher(mode: Int, key: ByteArray): javax.crypto.Cipher =
+    javax.crypto.Cipher.getInstance("AES/ECB/PKCS5Padding").apply {
+        init(mode, javax.crypto.spec.SecretKeySpec(key, "AES"))
+    }
 
 data class WeChatQrCode(val code: String, val imageContent: String) {
     override fun toString() = "WeChatQrCode(redacted)"
@@ -202,6 +342,15 @@ class WeChatQrLogin private constructor(
 }
 
 private val weChatRandom = SecureRandom()
+private const val WECHAT_CDN = "https://novac2c.cdn.weixin.qq.com/c2c/"
+
+internal fun weChatMediaKey(hex: String, encoded: String): ByteArray {
+    val value = if (hex.isNotEmpty()) hex.toByteArray(Charsets.US_ASCII) else Base64.getDecoder().decode(encoded)
+    if (value.size == 16 && hex.isEmpty()) return value
+    val text = value.toString(Charsets.US_ASCII)
+    require(text.matches(Regex("[a-fA-F0-9]{32}"))) { "Invalid WeChat media key" }
+    return text.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+}
 
 private fun weChatHeaders(token: String = ""): Map<String, String> = buildMap {
     put("AuthorizationType", "ilink_bot_token")

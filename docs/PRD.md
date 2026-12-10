@@ -88,6 +88,42 @@ restrictions still apply, including background/locked-device rejection. There
 is no resident camera access or automatic retry; scheduled and child Agents
 cannot capture. Mi Home images share processing but retain ephemeral storage.
 
+### Local files
+
+Chat's existing attachment dropdown also offers **Upload file**, using Android's
+document picker. One file, one image and optional text can form a single task;
+draft removal does not remove other attachments. Files have history cards with
+explicit Save and Share actions. HTML is never executed inside Mochi.
+
+The default-off native file Tools are deferred, not base: `list_files`,
+`search_files`, `read_file`, `write_file`, and `deliver_file`. The concise
+Workspace Files Skill uses the existing directory/search disclosure path.
+They use real paths in a persistent private, backup-excluded workspace with
+`inbox/images`, `inbox/files`, `outputs`, and `work`. Enabling them also permits
+task-needed access to shared user files already accessible to Android, without
+a per-file confirmation or permission-grant Tool. App internals and symlinks
+are excluded; Android access failures remain explicit.
+
+TXT, MD, CSV, JSON and HTML support UTF-8 text operations. JPEG, PNG and WebP
+retain the existing image-input limits. PDF, DOCX and XLSX are storage/delivery
+only, not parsed; archives and executables are unsupported. File transport is
+limited to 20 MiB, subordinate to any platform limit. Local delivery freezes a
+versioned file as a result attachment; it does not imply remote delivery.
+Feishu, DingTalk and WeChat private owner messages use the same file/image
+ingestion as Chat. Mixed text and attachments remain one task; unsupported
+items or multiple images/files fail visibly instead of silently dropping media.
+Image input requires the selected model's vision gate. Files enter prompts as
+metadata only.
+
+`deliver_file` defaults to local results for Chat or the original Channel route
+for Channel tasks. Explicit delivery selects a uniquely named authorized
+connection, never arbitrary contacts; an existing owner message is required to
+establish reply context. Source provenance does not change. WeChat and Feishu
+can send generated HTML as a true file; DingTalk's official bot templates only
+support PDF/DOCX/XLSX and JPEG/PNG within Mochi's initial allowlist.
+Platform acknowledgment is distinct from human receipt. Unknown sends are not
+blindly retried; real-account availability remains an external prerequisite.
+
 ### 3.2 Voice interaction
 
 1. In Companion, wake with the selected phrase (`Hi Mochi` or `老莫老莫`),

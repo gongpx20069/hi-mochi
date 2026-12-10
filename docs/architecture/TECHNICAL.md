@@ -39,8 +39,9 @@ callback and encrypted refresh credentials stay in that extension, not the host.
 Gallery selection, phone CameraX capture and Mi Home event attachments share
 `ImageNormalizer`, then the existing typed `ModelImageAttachment` transport.
 Source adapters retain their own authorization and retention rules. Channel
-image reception/download and image replies are not implemented; adding them
-must reuse this processing path rather than duplicate image codecs.
+image reception uses the same normalizer and model-image slot as local input,
+with identical vision gating. Native `deliver_file` sends real images/files
+through official Channel media APIs; it does not embed bytes in Tool JSON.
 
 The normalizer accepts bounded JPEG/PNG/WebP input (20 MiB, 100 million source
 pixels), samples decoding to a 2048-pixel edge, applies EXIF orientation, and
@@ -732,8 +733,11 @@ The default-on `app-assistant` (App Assistant) Skill provides short, generic
 instructions for selected-app operation, safe popup dismissal, verification and
 return with the prior Mochi presentation/Focus preserved. It has no mandatory
 Tool dependency so it remains discoverable when explaining setup. Its optional
-header includes only the five App Control Tools and `media_read` actually present
-in the caller's registry. Missing capabilities point to Tools > App Control,
+header includes the five App Control and four Media Control Tools actually present
+in the caller's registry. All nine are deferred and available through the
+existing directory plus `tool_search`; an undisclosed schema is not an absent
+capability. Playback/search/volume guidance belongs in this same Skill, not a
+separate Media Skill. Confirmed unavailable capabilities point to Tools > App Control,
 app selection and manual accessibility authorization; playback verification
 additionally points to Media Control/player access. The Skill never grants
 foreground app operations to scheduled or child runs or enables any permission.
@@ -743,6 +747,12 @@ from immediately before leaving Mochi. Do not pause playback, undo external
 changes or override an explicit stay/manual takeover. Confirm the return result
 and report failure separately without replaying the task. This is not a runtime
 cleanup guarantee on cancellation, process death or Android launch restrictions.
+
+The `workspace-files` Skill associates the five default-off native file Tools;
+`list_files` is its readiness requirement and the other four are optional.
+It teaches metadata-first discovery, bounded versioned reads, exact edits and
+local frozen delivery. Its directory uses the existing progressive-disclosure
+implementation, without automatically enabling or exposing file schemas.
 
 Installed Skill `allowed-tools` declarations accept whitespace-delimited tool
 names, quoted scalars, folded/literal multiline scalars, and inline/block lists.
@@ -876,7 +886,8 @@ Navigation is a local deterministic policy, not an unrestricted model action.
 - Validate all arguments before side effects.
 - Use typed result envelopes.
 - Require explicit confirmation for destructive or sensitive operations,
-  except the documented default-allow Agent Browser Tool provider.
+  except the documented default-allow Agent Browser and enabled native file
+  Tool contracts (version-checked file changes have no per-file confirmation).
 - Keep model API keys out of prompts, logs, exports, and JavaScript.
 - Keep extension credentials and camera attachments out of prompts, logs,
   exports, Room, JavaScript, MCP, Browser, and provider-sharing links.
@@ -886,6 +897,8 @@ Navigation is a local deterministic policy, not an unrestricted model action.
 - Bound tool rounds, network response size, script time, and script output.
 - Do not expose shell/process execution or arbitrary filesystem access outside
   the optional, user-enabled Termux extension contract in `EXTENSIONS.md`.
+  Native file Tools are a separate typed, default-off interface restricted to
+  the workspace and OS-accessible user storage, never app credentials/databases.
 
 ## 7. Observability
 

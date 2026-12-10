@@ -50,6 +50,7 @@ Wake listening requires Companion to be visible with the screen unlocked.
 | DingTalk Workspace | One Skill and [Workspace](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli) login for documents and ordinary chat history/personal text messages; organization CLI access required, no personal server needed. Sending requires your instruction or confirmation, including voice. Encrypted messages and background subscriptions are not supported |
 | Plan a trip | Research routes, weather, trains, flights and nearby businesses with [Amap](https://console.amap.com/) and the browser |
 | Use phone apps | Operate allowed apps, request music, control playback and adjust media volume |
+| Work with files | Upload files/images in Chat or owner-bound Channels; enable Workspace Files Tools to read/edit text, save/share results, or send files to a bound Channel. PDF/Office files are stored, not parsed; DingTalk cannot send HTML/text files |
 
 > “Summarize this page.” · “Remind me tomorrow at three.” · “Find a nearby café.”
 

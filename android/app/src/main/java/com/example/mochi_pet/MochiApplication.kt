@@ -166,6 +166,17 @@ class MochiApplication : Application() {
         MochiDatabase.create(this)
     }
 
+    val workspaceFiles by lazy {
+        com.example.mochi_pet.core.files.WorkspaceFiles(
+            File(noBackupFilesDir, "workspace"),
+            (listOf(android.os.Environment.getExternalStorageDirectory()) +
+                getExternalFilesDirs(null).mapNotNull { it?.parentFile?.parentFile?.parentFile?.parentFile }).distinct(),
+        )
+    }
+    val chatFiles by lazy {
+        com.example.mochi_pet.platform.files.ChatFileStore(this, database.agentMemoryDao(), workspaceFiles,
+            database.attachmentDeliveryDao())
+    }
     val chatImages by lazy {
         com.example.mochi_pet.platform.images.ChatImageStore(this, database.agentMemoryDao())
     }
@@ -251,6 +262,11 @@ class MochiApplication : Application() {
         com.example.mochi_pet.platform.channels.ConversationRuntime(
             this, applicationScope, channelConnections, conversationTasks,
         )
+    }
+
+    val fileOutbox by lazy {
+        val transports = com.example.mochi_pet.core.channels.OfficialChannelTransports()
+        com.example.mochi_pet.core.channels.FileOutbox(database, channelConnections, conversationTasks, transports::forKind)
     }
 
     val agentScheduleStore: AgentScheduleStore by lazy {

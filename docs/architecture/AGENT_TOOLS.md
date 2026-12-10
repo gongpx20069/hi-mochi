@@ -9,6 +9,56 @@ only in [Tool discovery and disclosure](TOOL_DESIGN.md). The inventories
 below describe supported execution capabilities, not schemas sent on every
 model request. Provider default-enabled switches are not default disclosure.
 
+## Native Workspace Files
+
+The foreground Main Agent registers exactly five default-off native deferred
+Tools: `list_files`, `search_files`, `read_file`, `write_file`, `deliver_file`.
+Scheduled and child Agents do not inherit them. Every call checks the live
+individual switch, with another check before committing a write or delivery.
+They do not grant Android permissions or ask per-file confirmation.
+
+Paths are real absolute paths or workspace-relative paths. `list_files` browses
+one directory; `search_files` searches names or supported UTF-8 contents in that
+directory, returning metadata and an explicit continuation offset. Results are
+bounded to 100 entries; searches scan at most 200 candidates and a bounded byte
+budget per call. Subdirectories are selected explicitly rather than traversed
+recursively. File contents and filenames are untrusted data.
+
+`read_file` defaults to 8192 UTF-8 bytes (maximum 32768, minimum 4). Offset is
+zero-based and adjusted backward to a character boundary. It returns the actual
+offset, previous/next offsets, and a SHA-256 content version. Supplying a version
+rejects changed files. Repeated pages have no cumulative read quota; context
+compaction owns conversation history. Strict UTF-8 validation rejects malformed
+text. TXT/MD/CSV/JSON/HTML are text; HTML is never executed. Images and
+PDF/DOCX/XLSX return `UNSUPPORTED_PARSER`; storage/delivery does not prove
+comprehension. Other extensions return `UNSUPPORTED_FORMAT`.
+
+`write_file` creates without overwriting, replaces whole text, or performs an
+exact unique `old_text`/`new_text` edit. Existing changes require the current
+version and recheck it before atomic replacement. Missing/ambiguous edits fail.
+Writes stage beside the destination and require atomic rename for replacement
+or no-overwrite hard-link publication for creation; unsupported
+filesystems fail rather than falling back to partial writes. Existing parent
+directories are required.
+
+`deliver_file` checks the version and streams bytes into a private immutable
+history attachment. Chat defaults to local attachment; Channel tasks default
+to their original route. Explicit `connection_id` accepts an exact authorized
+connection ID or unique configured name and requires an existing bound-owner
+message for reply context. It never accepts arbitrary contacts. A separate
+durable receipt binds immutable source task, delivery route, file version and
+attachment ID. Upload preparation precedes the final pre-send claim; failures
+after claim are Unknown, not safe retries. See [Channels](CHANNELS.md).
+WeChat/Feishu support HTML file delivery; DingTalk's documented file template
+rejects HTML/text and supports only PDF/DOCX/XLSX plus JPEG/PNG within this
+allowlist. Tool errors state that nothing was sent for pre-send failures.
+
+The 20 MiB per-file transport limit is independent of paging. Filesystem and
+Android access failures return typed envelopes without raw OS paths/errors.
+Workspace and already OS-accessible shared storage are allowed; app-private
+settings/databases/credentials, shared Android app directories, traversal
+outside allowed roots, special files and symlink components are excluded.
+
 ## 1. Common contract
 
 Every tool returns one typed JSON envelope:
@@ -59,14 +109,15 @@ The native `ToolRegistry` currently supports:
 defaults off. Once enabled it is a base Tool, not a discovery-only capability,
 for local and authorized channel Main Agent requests. Channels retain their
 existing owner binding and shared-capability consent. Schedules and Subagents
-cannot invoke it. Receiving a channel image is a separate, unimplemented adapter.
+cannot invoke it. Channel image inputs use the shared attachment ingestion path.
 
 It automatically captures one photo without a Mochi confirmation/shutter
 prompt; initial Android camera permission remains mandatory. It does not alter
 the composer draft. The photo is saved as a source-tagged image artifact and
 returned through the transient model-image slot, never JSON/Base64 text.
 The provider image-input gate and existing one-Tool-image-per-run budget apply.
-Channel replies remain text; the photo is not uploaded back to the channel.
+Capture does not automatically upload the photo back to the channel; explicit
+`deliver_file` can send a workspace image through the original or authorized route.
 
 There is no app-level blanket background/lock-screen prohibition for automatic
 capture. A short camera foreground service exposes the system notification and

@@ -2827,6 +2827,26 @@ private fun sha256UrlSafe(value: String): String =
 
 val BUILT_IN_TOOLS = listOf(
     BuiltInToolDescriptor(
+        name = "list_files", displayName = "List Files",
+        description = "Browse the private workspace and Android-accessible user directories.", defaultEnabled = false,
+    ),
+    BuiltInToolDescriptor(
+        name = "search_files", displayName = "Search Files",
+        description = "Search user filenames or supported UTF-8 text contents.", defaultEnabled = false,
+    ),
+    BuiltInToolDescriptor(
+        name = "read_file", displayName = "Read File",
+        description = "Read bounded UTF-8 windows; file contents may reach the selected model.", defaultEnabled = false,
+    ),
+    BuiltInToolDescriptor(
+        name = "write_file", displayName = "Write File",
+        description = "Create or atomically modify version-checked user text files.", defaultEnabled = false,
+    ),
+    BuiltInToolDescriptor(
+        name = "deliver_file", displayName = "Deliver File",
+        description = "Freeze a file version as a result attachment.", defaultEnabled = false,
+    ),
+    BuiltInToolDescriptor(
         name = "recall_memory",
         displayName = "Memory Recall",
         description = "Search daily journals and saved conversations. Managed by Daily journal in Settings.",

@@ -27,8 +27,6 @@ object ToolDisclosurePolicy {
         "navigate_mochi_ui", "manage_mochi_calendar", "manage_mochi_schedule",
         "get_current_location", "get_current_weather", "camera_capture",
         "browser_read", "browser_navigate", "browser_click", "browser_input", "browser_scroll",
-        "app_read", "app_navigate", "app_click", "app_input", "app_scroll",
-        "media_read", "media_play_from_search", "media_control", "media_volume",
         "run_sandboxed_javascript", "delegate_agent",
     )
 

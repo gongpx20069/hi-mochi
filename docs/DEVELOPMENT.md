@@ -145,6 +145,16 @@ separate acceptance work. The workflow and its emulator setup are in
 
 For a narrow iteration, run the smallest affected Gradle test or compile task
 before returning to the full gates.
+Native workspace/file changes use `:app:testDebugUnitTest --tests
+"*WorkspaceFilesTest" --tests "*ChatFileStoreTest" --tests "*ChatImageStoreTest"
+--tests "*ToolDiscoveryTest" --tests "*BaseToolSchemasTest" --tests
+"*SkillResourcesTest" --tests "*ToolCatalogTest" --tests "*MochiDatabaseTest"
+--tests "*MochiDatabaseMigrationTest" --tests "*ConversationTasksTest" --tests
+"*CompactSurfacesUiTest" --tests "*ChannelAttachmentsTest" --tests
+"*FileOutboxTest" --tests "*ChannelHistory*Test"`. Protocol fixtures prove
+bounded transport and receipt behavior, not real-account delivery or Android/OEM
+file access. Windows without symlink privileges skips the symlink fixture; the
+same fixture must execute in Linux CI.
 Appearance regressions use `*AgentSettingsRepositoryTest`, `*MochiHomeViewModelTest`,
 `*AppearanceSettingsUiTest`, `*ProviderProfilesUiTest`, `*CompactSurfacesUiTest`,
 `*CompanionFaceTest`, `*FocusStandbyUiTest` and `*TaskCenterUiTest`.

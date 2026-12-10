@@ -8,11 +8,16 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.Request
+import okio.source
 import okio.ByteString.Companion.toByteString
 
 /**
@@ -82,7 +87,7 @@ class FeishuChannel private constructor(
                     require(frame.encoding.isEmpty() || frame.encoding == "json") { "Unsupported Feishu encoding" }
                     val payload = fragments.accept(frame) ?: continue
                     val event = parseObject(payload.decodeToString())
-                    decodeInbound(connection, event)?.let { onMessage(it) }
+                    decodeWithAttachments(connection, credentials, event)?.let { onMessage(it) }
                     socket.send(frame.copy(payload = """{"code":200,"headers":{},"data":null}""".toByteArray())
                         .encode().toByteString())
                 }
@@ -111,6 +116,102 @@ class FeishuChannel private constructor(
             connection.id, message.required("message_id"), message.required("chat_id"),
             connection.ownerId, text,
         )
+    }
+
+    internal fun decodeWithAttachments(
+        connection: ChannelConnection,
+        credentials: ChannelCredentials,
+        envelope: JsonObject,
+    ): ChannelInbound? {
+        decodeInbound(connection, envelope)?.let { return it }
+        val header = envelope.obj("header")
+        if (header.string("event_type") != "im.message.receive_v1" ||
+            header.string("app_id").let { it.isNotEmpty() && it != connection.accountId }) return null
+        val event = envelope.obj("event")
+        val sender = event.obj("sender")
+        val message = event.obj("message")
+        if (sender.string("sender_type") != "user" ||
+            sender.obj("sender_id").string("open_id") != connection.ownerId ||
+            message.string("chat_type") != "p2p") return null
+        val content = parseObject(message.required("content"))
+        val references = mutableListOf<Triple<String, String, Boolean>>()
+        val texts = mutableListOf<String>()
+        var unsupported = false
+        when (message.string("message_type")) {
+            "image" -> references += Triple(content.required("image_key"), "image.jpg", true)
+            "file" -> references += Triple(content.required("file_key"), content.required("file_name"), false)
+            "post" -> {
+                val post = if (content["content"] != null) content else
+                    content.values.filterIsInstance<JsonObject>().firstOrNull() ?: JsonObject(emptyMap())
+                post.string("title").takeIf { it.isNotBlank() }?.let(texts::add)
+                (post["content"] as? JsonArray).orEmpty().filterIsInstance<JsonArray>().flatten()
+                    .filterIsInstance<JsonObject>().forEach { item ->
+                        when (item.string("tag")) {
+                            "text" -> texts += item.string("text")
+                            "img" -> references += Triple(item.required("image_key"), "image.jpg", true)
+                            else -> unsupported = true
+                        }
+                    }
+            }
+            else -> unsupported = true
+        }
+        unsupported = unsupported || references.count { it.third } > 1 || references.count { !it.third } > 1
+        val attachments = if (unsupported) emptyList() else references.map { (key, name, image) ->
+            ChannelAttachment(name, image) { output ->
+                val auth = authenticate(credentials)
+                val url = apiBase.newBuilder().addPathSegments("open-apis/im/v1/messages")
+                    .addPathSegment(message.required("message_id")).addPathSegment("resources")
+                    .addPathSegment(key).addQueryParameter("type", if (image) "image" else "file").build()
+                http.transfer(Request.Builder().url(url).header("Authorization", "Bearer $auth").build(), output,
+                    if (image) 10 * 1024 * 1024 else com.example.mochi_pet.core.files.MAX_FILE_BYTES)
+            }
+        }
+        return ChannelInbound(connection.id, message.required("message_id"), message.required("chat_id"),
+            connection.ownerId, inboundText(texts.joinToString("\n")).ifBlank { "[Attachment]" },
+            attachments = attachments,
+            attachmentError = if (unsupported) "UNSUPPORTED_ATTACHMENT: at most one image and one file are supported." else null)
+    }
+
+    private suspend fun authenticate(credentials: ChannelCredentials): String {
+        val auth = http.json(apiBase.resolve("open-apis/auth/v3/tenant_access_token/internal")!!, buildJsonObject {
+            put("app_id", credentials.appId); put("app_secret", credentials.secret)
+        })
+        checkCode(auth)
+        return auth.required("tenant_access_token")
+    }
+
+    override suspend fun sendFile(
+        connection: ChannelConnection,
+        credentials: ChannelCredentials,
+        message: ChannelInbound,
+        file: ChannelFile,
+        beforeDispatch: suspend () -> Unit,
+    ) {
+        validateBinding(connection, credentials, ChannelKind.FEISHU)
+        validateReply(connection, message, "[File]")
+        val image = file.mime.startsWith("image/")
+        require(file.file.length() in 1..(if (image) 10 * 1024 * 1024 else com.example.mochi_pet.core.files.MAX_FILE_BYTES))
+        val auth = mapOf("Authorization" to "Bearer ${authenticate(credentials)}")
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM).apply {
+            if (image) addFormDataPart("image_type", "message") else {
+                addFormDataPart("file_type", "stream"); addFormDataPart("file_name", file.name)
+            }
+            addFormDataPart(if (image) "image" else "file", file.name,
+                oneShotBody(file.mime.toMediaType(), file.file.length()) { sink ->
+                    file.file.inputStream().use { input -> sink.writeAll(input.source()) }
+                })
+        }.build()
+        val uploaded = http.upload(apiBase.resolve("open-apis/im/v1/${if (image) "images" else "files"}")!!, body, auth)
+        checkCode(uploaded)
+        val keyName = if (image) "image_key" else "file_key"
+        val url = apiBase.newBuilder().addPathSegments("open-apis/im/v1/messages")
+            .addPathSegment(message.messageId).addPathSegment("reply").build()
+        val response = http.json(url, buildJsonObject {
+            put("msg_type", if (image) "image" else "file")
+            put("content", buildJsonObject { put(keyName, uploaded.obj("data").required(keyName)) }.toString())
+            put("uuid", UUID.nameUUIDFromBytes("${connection.id}:${message.messageId}:${file.version}".toByteArray()).toString())
+        }, auth, beforeDispatch)
+        checkCode(response)
     }
 
     override suspend fun send(

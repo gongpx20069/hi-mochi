@@ -201,6 +201,18 @@ same Tool; history images retain that channel's source. Background/lock-screen
 attempts use normal Android admission and report actual rejection without
 waking the screen. Manual capture still requires its visible preview.
 
+### Chat files
+
+Chat file uploads extend the existing **Choose image / Rear camera / Front
+camera** dropdown with **Upload file**; there is no replacement bottom sheet.
+The native document picker accepts the supported text and storage-only document
+formats. A compact filename/size row inside the composer has its own Remove
+action and can coexist with the unchanged image draft row. Preparation disables
+Send without discarding text or other drafts; successful queue admission clears
+only the submitted attachments. History file cards offer native Save and Share.
+Saving failures warn that the destination may be incomplete. HTML remains inert
+text/file data and is never loaded into an app WebView.
+
 ### App updates
 
 The app's newer-version dialog offers **Download APK**, opening the published

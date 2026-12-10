@@ -47,6 +47,9 @@ data class ChannelInbound(
     val senderId: String,
     val text: String,
     val replyContext: String = "",
+    @kotlinx.serialization.Transient
+    val attachments: List<ChannelAttachment> = emptyList(),
+    val attachmentError: String? = null,
 ) {
     override fun toString() = "ChannelInbound(content=redacted)"
 }

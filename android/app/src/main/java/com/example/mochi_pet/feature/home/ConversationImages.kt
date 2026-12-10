@@ -66,6 +66,16 @@ internal data class ConversationImageActions(
     val remove: () -> Unit,
     val reuse: (String) -> Unit,
     val preview: suspend (String, Int) -> Bitmap,
+    val files: ConversationFileActions? = null,
+)
+
+internal data class ConversationFileActions(
+    val select: (Uri) -> Unit,
+    val remove: () -> Unit,
+    val describe: suspend (String) -> com.example.mochi_pet.platform.files.ChatFile,
+    val save: suspend (String, Uri) -> Unit,
+    val share: suspend (String) -> android.content.Intent,
+    val deliveryState: (String) -> kotlinx.coroutines.flow.Flow<String?> = { kotlinx.coroutines.flow.flowOf(null) },
 )
 
 @Composable
@@ -107,6 +117,27 @@ internal fun ConversationComposerContainer(
                 }
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
             }
+            actions?.files?.let { files ->
+                if (state.preparingFile) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(20.dp))
+                        Text("Preparing file", Modifier.padding(8.dp))
+                        TextButton(onClick = files.remove) { Text("Cancel") }
+                    }
+                }
+                state.draftFile?.let { file ->
+                    Row(Modifier.fillMaxWidth().padding(12.dp).testTag("conversation-draft-file"),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            androidx.compose.material3.Text(file.originalName, maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text("${(file.file.size + 1023) / 1024} KiB", style = MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(onClick = files.remove, enabled = !state.submitting) { Text("Remove file") }
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                }
+            }
             content()
         }
     }
@@ -118,6 +149,9 @@ internal fun ImageAttachmentButton(actions: ConversationImageActions, enabled: B
     var menu by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let(actions.select)
+    }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { actions.files?.select?.invoke(it) }
     }
     Box {
         IconButton(onClick = { menu = true }, enabled = enabled,
@@ -131,6 +165,67 @@ internal fun ImageAttachmentButton(actions: ConversationImageActions, enabled: B
             })
             DropdownMenuItem(text = { Text("Rear camera") }, onClick = { menu = false; actions.capture(CameraFacing.BACK) })
             DropdownMenuItem(text = { Text("Front camera") }, onClick = { menu = false; actions.capture(CameraFacing.FRONT) })
+            if (actions.files != null) DropdownMenuItem(text = { Text("Upload file") }, onClick = {
+                menu = false
+                filePicker.launch(arrayOf("text/plain", "text/markdown", "text/csv", "application/json",
+                    "text/html", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+            })
+        }
+    }
+}
+
+@Composable
+internal fun ChatFileView(id: String, actions: ConversationFileActions) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var file by remember(id) { mutableStateOf<com.example.mochi_pet.platform.files.ChatFile?>(null) }
+    var feedback by remember(id) { mutableStateOf<String?>(null) }
+    var busy by remember(id) { mutableStateOf(false) }
+    val delivery by remember(id, actions) { actions.deliveryState(id) }.collectAsStateWithLifecycle(initialValue = null)
+    LaunchedEffect(id) {
+        try { file = actions.describe(id) }
+        catch (error: CancellationException) { throw error }
+        catch (_: Exception) { feedback = "File unavailable" }
+    }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(file?.file?.mime ?: "application/octet-stream")) { uri ->
+        if (uri != null) scope.launch {
+            busy = true
+            try { actions.save(id, uri); feedback = "File saved" }
+            catch (error: CancellationException) { throw error }
+            catch (_: Exception) { feedback = "File could not be saved; the destination may be incomplete." }
+            finally { busy = false }
+        }
+    }
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.testTag("file-$id")) {
+        Column(Modifier.padding(12.dp)) {
+            androidx.compose.material3.Text(file?.originalName ?: localizeUiText("File attachment"),
+                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            file?.let { attachment ->
+                Text("${(attachment.file.size + 1023) / 1024} KiB", style = MaterialTheme.typography.labelSmall)
+                Row {
+                    TextButton(onClick = { save.launch(attachment.originalName) }, enabled = !busy) { Text("Save") }
+                    TextButton(onClick = {
+                        scope.launch {
+                            busy = true
+                            try { context.startActivity(actions.share(id)) }
+                            catch (error: CancellationException) { throw error }
+                            catch (_: Exception) { feedback = "File could not be shared." }
+                            finally { busy = false }
+                        }
+                    }, enabled = !busy) { Text("Share") }
+                }
+            }
+            feedback?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+            delivery?.let {
+                Text(when (it) {
+                    "SENT" -> "File message acknowledged"
+                    "UNKNOWN" -> "File delivery unconfirmed; check the original chat before resending."
+                    "FAILED" -> "File was not sent"
+                    else -> "Sending file"
+                }, style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 }

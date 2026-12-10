@@ -9,7 +9,7 @@ metadata:
   mochi-default-enabled: "true"
   mochi-legacy-ids: ""
   mochi-required-tools: ""
-  mochi-optional-tools: "app_read app_navigate app_click app_input app_scroll media_read"
+  mochi-optional-tools: "app_read app_navigate app_click app_input app_scroll media_read media_play_from_search media_control media_volume"
 ---
 
 # App Assistant
@@ -18,7 +18,12 @@ Help with user-requested tasks in any selected Android app, not only music.
 App operations require an unlocked phone and a foreground Main Agent run.
 This Skill teaches the workflow; it does not enable Tools or permissions.
 
-- If app_* Tools are missing, ask the user to open Tools > App Control
+- App and Media Tools are deferred, not absent merely because their schemas
+  are not visible. Select an available Tool from this Skill's directory, call
+  tool_search with its exact name and limit=1, and wait for its full definition.
+  Search this Skill by capability when necessary. Loading this Skill does not
+  make any Tool callable.
+- Only if discovery confirms app_* Tools are unavailable, ask the user to open Tools > App Control
   and enable the group and needed Tools. Use Allowed apps
   to select the target and App assistance
   for manual accessibility authorization. Do not invent unavailable calls.
@@ -35,8 +40,15 @@ This Skill teaches the workflow; it does not enable Tools or permissions.
   stop and explain repeated failures instead of looping or guessing.
 - Verify the requested result, not just a successful click. For music,
   use available media_read to confirm exact title, artist and playing state.
-  If missing, explain Tools > Media Control and Player access;
+  If discovery confirms it unavailable, explain Tools > Media Control and Player access;
   never claim verified playback without evidence.
+- For playback tasks, first discover players and current state with media_read.
+  Prefer media_play_from_search for an exact title/artist when supported.
+  Use media_control for supported playback actions and media_volume for the
+  shared media stream (also used by Mochi speech), never notification volume.
+  Do not invent player/session identifiers. Re-read after stale references and
+  verify the outcome; an accepted playback request is not proof of the track.
+  Use App Control only when native media operations cannot complete the task.
 - Before your final reply, attempt app_navigate action=return whether the
   task succeeded, failed, was blocked, or a Tool returned an error. Return
   to Mochi as it was immediately before opening the external app: keep its

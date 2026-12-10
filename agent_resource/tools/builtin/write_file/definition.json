@@ -1,0 +1,20 @@
+{
+  "type": "function",
+  "function": {
+    "name": "write_file",
+    "description": "Atomically create, replace or edit a UTF-8 TXT, MD, CSV, JSON or HTML file. Use outputs for generated results and work for working files. Existing modifications require the exact current version. Edit replaces exactly one occurrence of old_text; missing or ambiguous matches fail. No shell, HTML execution, arbitrary binary writes or per-file permission grants.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string", "description": "Real absolute or workspace-relative path in an existing directory."},
+        "mode": {"type": "string", "enum": ["create", "replace", "edit"]},
+        "text": {"type": "string", "description": "Entire new text for create or replace."},
+        "version": {"type": "string", "description": "Required for replace/edit; current version from read_file or write_file."},
+        "old_text": {"type": "string", "minLength": 1, "description": "Exact uniquely occurring text for edit."},
+        "new_text": {"type": "string", "description": "Replacement text for edit; may be empty."}
+      },
+      "required": ["path", "mode"],
+      "additionalProperties": false
+    }
+  }
+}

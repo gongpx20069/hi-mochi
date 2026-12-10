@@ -39,7 +39,7 @@ foreground model-request deadline is required.
 
 ## 2. Base Tools
 
-The Main Agent base allowlist has **26 entries including `tool_search`**.
+The Main Agent base allowlist has **17 entries including `tool_search`**.
 Only entries actually available in the calling registry are disclosed.
 
 | Purpose | Base Tools |
@@ -51,8 +51,6 @@ Only entries actually available in the calling registry are disclosed.
 | Local context | `get_current_location`, `get_current_weather` |
 | Phone camera | `camera_capture` (default off; local and authorized channel Main Agent requests) |
 | Browser | `browser_read`, `browser_navigate`, `browser_click`, `browser_input`, `browser_scroll` |
-| App Control | `app_read`, `app_navigate`, `app_click`, `app_input`, `app_scroll` |
-| Media Control | `media_read`, `media_play_from_search`, `media_control`, `media_volume` |
 | Computation and delegation | `run_sandboxed_javascript`, `delegate_agent` |
 
 This list does **not** enable disabled groups, grant Android permissions, install
@@ -62,7 +60,8 @@ Media Control or phone camera merely because these names are in the Main Agent b
 Scheduled/child runs use the intersection with their existing scoped registry.
 `load_skill` exists only when that registry has usable Skills.
 
-Every other authorized Tool is deferred: Amap, document-provider MCP Tools,
+Every other authorized Tool is deferred: the five App Control and four Media
+Control Tools, the five native Workspace Files Tools, Amap, document-provider MCP Tools,
 AgentLink, optional extensions, custom MCP and custom REST. Their individual
 names and supported operations belong only in the executor/provider documents.
 New Tools are deferred unless explicitly added to this base policy.
@@ -105,9 +104,11 @@ sequenceDiagram
     Host-->>User: Verified result or honest limitation
 ```
 
-Base Tools can be called immediately, skipping search. The complete Browser,
-App and Media groups are therefore ready for common phone tasks without an
-extra discovery round. A request to put the resulting shopping comparison into
+Base Tools can be called immediately, skipping search. Browser remains a base
+group. App and Media workflows use the existing `app-assistant` Skill directory
+and `tool_search`; all nine Tools are optional Skill associations. A missing
+schema means undisclosed, not necessarily disabled or absent. Only live
+discovery/readiness establishes unavailability. A request to put a shopping comparison into
 a document may search for document Tools later in the same run.
 
 ## 4. Search and budgets

@@ -99,6 +99,7 @@ class ConversationRuntime(
         scope.launch {
             try {
                 store.recoverInterrupted()
+                app.fileOutbox.recover()
                 connections.load()
                 store.queued().forEach { queue.submit(it.id, it.local) { execute(it.id) } }
                 ready.complete(Unit)
@@ -128,13 +129,14 @@ class ConversationRuntime(
     fun reserveLocalInput(): AutoCloseable = queue.reserveLocalInput()
 
     suspend fun submitLocal(query: String, surface: MochiSurface, emotion: String, followUp: Boolean,
-        imageId: String? = null): String {
+        imageId: String? = null, fileId: String? = null): String {
         ready.await()
         if (imageId != null) check(app.providerSettingsRepository.loadRuntimeConfig().imageInputEnabled) {
             "Enable image input in the active AI connection first."
         }
         val task = app.chatImages.retain(imageId) {
-            store.admit(query, ConversationSource(messageId = UUID.randomUUID().toString()), imageId)
+            if (fileId != null) app.chatFiles.describe(fileId)
+            store.admit(query, ConversationSource(messageId = UUID.randomUUID().toString()), imageId, fileId)
         }
         localInputs[task.id] = LocalInput(surface, emotion, followUp)
         enqueue(task)
@@ -215,16 +217,57 @@ class ConversationRuntime(
             conversationId = inbound.conversationId, senderId = inbound.senderId,
             messageId = inbound.messageId, replyContext = inbound.replyContext,
         )
-        val task = store.admit(inbound.text, source)
+        val existing = store.find(source)
+        if (existing != null) {
+            if (existing.status == ConversationTaskStatus.QUEUED) enqueue(existing)
+            return
+        }
+        var imageId: String? = null
+        var fileId: String? = null
+        var attachmentError = inbound.attachmentError
+        if (attachmentError == null && inbound.attachments.isNotEmpty()) {
+            try {
+                check(inbound.attachments.count { it.image } <= 1 && inbound.attachments.count { !it.image } <= 1)
+                if (inbound.attachments.any { it.image }) {
+                    check(app.providerSettingsRepository.loadRuntimeConfig().imageInputEnabled) {
+                        "IMAGE_INPUT_DISABLED"
+                    }
+                }
+                for (attachment in inbound.attachments) {
+                    validateSource(source)
+                    currentCoroutineContext().ensureActive()
+                    val provenance = "${source.platform}:${source.connectionId}:${source.messageId}"
+                    if (attachment.image) {
+                        val output = java.io.ByteArrayOutputStream()
+                        attachment.download(output)
+                        imageId = app.chatImages.saveImage(output.toByteArray(), attachment.name, provenance).id
+                    } else {
+                        fileId = app.chatFiles.import(attachment.name, provenance, attachment.download).id
+                    }
+                }
+                validateSource(source)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                attachmentError = if (error.message == "IMAGE_INPUT_DISABLED")
+                    "IMAGE_INPUT_DISABLED: enable image input for the selected model; the image was not dropped."
+                else "ATTACHMENT_UNAVAILABLE: unsupported format, platform limit, download or storage failure. No attachment was silently dropped."
+            }
+        }
+        val task = store.admit(inbound.text, source, imageId, fileId)
+        if (attachmentError != null) {
+            store.updateStatus(task.id, ConversationTaskStatus.FAILED, error = attachmentError)
+            return
+        }
         if (task.status != ConversationTaskStatus.QUEUED) return
         when {
-            inbound.text.trim() == "/status" -> {
+            inbound.attachments.isEmpty() && inbound.text.trim() == "/status" -> {
                 val own = tasks.value.filter { it.connectionId == live.id && it.id != task.id && it.status in unfinished }
                 store.complete(task.id, own.joinToString("\n") { "${it.id}: ${it.status.name}" }
                     .ifBlank { "No pending tasks." })
                 scope.launch { outbox.deliver(task.id) }
             }
-            inbound.text.trim().startsWith("/cancel ") -> {
+            inbound.attachments.isEmpty() && inbound.text.trim().startsWith("/cancel ") -> {
                 val target = store.get(inbound.text.trim().removePrefix("/cancel ").trim())
                 val allowed = target != null && target.source.connectionId == live.id &&
                     target.source.senderId == inbound.senderId && target.status in unfinished
@@ -315,6 +358,10 @@ class ConversationRuntime(
             app.providerRuns.register(currentCoroutineContext().job)
             acquire()
             val provider = app.providerSettingsRepository.loadRuntimeConfig().forForegroundRequest()
+            val inputImage = app.chatImages.inputImage(id)
+            check(inputImage == null || provider.imageInputEnabled) {
+                "IMAGE_INPUT_DISABLED: enable image input for the selected model; the image was not dropped."
+            }
             val settings = app.agentSettingsRepository.load()
             val persona = app.personaRepository.load()
             val history = app.agentMemoryRepository.loadContext(task.query, settings.recentConversationTurns)
@@ -332,8 +379,9 @@ class ConversationRuntime(
                     taskOwner = owner,
                     cameraTaskId = task.id,
                 ).run(AgentRunRequest(
-                    provider = provider, query = task.query, currentEmotion = input.emotion,
-                    inputImage = if (task.source.local) app.chatImages.inputImage(id) else null,
+                    provider = provider, query = listOfNotNull(task.query, app.chatFiles.inputMetadata(id)).joinToString("\n"),
+                    currentEmotion = input.emotion,
+                    inputImage = inputImage,
                     context = ToolExecutionContext(LocalDate.now(), input.surface, provider.imageInputEnabled),
                     history = history.recentMessages, personaSections = persona.sections,
                     recalledMemories = history.recalledLines,

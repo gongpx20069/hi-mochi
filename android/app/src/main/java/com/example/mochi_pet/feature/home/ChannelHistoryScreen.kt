@@ -68,7 +68,7 @@ internal fun ChannelHistoryScreen(
 ) {
     val app = LocalContext.current.applicationContext as MochiApplication
     val model: ChannelHistoryViewModel = viewModel(factory = remember(app) {
-        viewModelFactory { initializer { ChannelHistoryViewModel(app.channelMessageHistory) } }
+        viewModelFactory { initializer { ChannelHistoryViewModel(app.channelMessageHistory, app.chatFiles, app.chatImages) } }
     })
     val state by model.state.collectAsStateWithLifecycle()
     DisposableEffect(model, connectionId) {
@@ -76,7 +76,8 @@ internal fun ChannelHistoryScreen(
         onDispose { model.close() }
     }
     ChannelHistorySurface(state, connections, onBack, model::filter, model::select, model::dismissDetail,
-        model::previous, model::next, model::refresh, onCancel, onRetry, actionFeedback)
+        model::previous, model::next, model::refresh, onCancel, onRetry, actionFeedback,
+        remember(model) { model.attachmentActions() })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -94,6 +95,7 @@ internal fun ChannelHistorySurface(
     onCancel: (String) -> Unit,
     onRetry: (String) -> Unit,
     actionFeedback: String? = null,
+    attachmentActions: ConversationImageActions? = null,
 ) {
     BackHandler(onBack = if (state.selected != null) onDismiss else onBack)
     val sources = remember(state.sources, connections) {
@@ -189,6 +191,10 @@ internal fun ChannelHistorySurface(
                         state.detail.messages.isEmpty() -> Text("These messages are no longer available.")
                         else -> {
                             state.detail.messages.forEach { message ->
+                                attachmentActions?.let { actions ->
+                                    message.imageId?.let { ChatImageView(it, actions, Modifier.fillMaxWidth()) }
+                                    actions.files?.let { files -> message.fileId?.let { ChatFileView(it, files) } }
+                                }
                                 Text(if (message.role == "user") "You" else "Mochi",
                                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                                 SelectionContainer {

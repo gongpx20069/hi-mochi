@@ -1,0 +1,17 @@
+{
+  "type": "function",
+  "function": {
+    "name": "deliver_file",
+    "description": "Freeze a versioned supported file as a result attachment. Defaults to local attachment for Chat, or the original Channel route for a Channel task. An explicit connection_id selects one authorized owner-bound Channel by exact ID or unique configured name. Requires a previous owner message for reply context. No arbitrary contacts. Acknowledged, failed and unknown outcomes are distinct: never blindly resend an unknown outcome. WeChat and Feishu support HTML files; DingTalk supports PDF/DOCX/XLSX and JPEG/PNG only. Storage/delivery is not comprehension.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string", "description": "Real absolute or workspace-relative path."},
+        "version": {"type": "string", "description": "Exact current file version to freeze for delivery."},
+        "connection_id": {"type": "string", "description": "Exact authorized Channel ID or unique configured name. Omit for local Chat attachment or the original Channel route."}
+      },
+      "required": ["path", "version"],
+      "additionalProperties": false
+    }
+  }
+}

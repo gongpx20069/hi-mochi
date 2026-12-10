@@ -830,7 +830,9 @@ private fun MochiAppContent(
             onSendMessage = viewModel::sendConversation,
             imageActions = remember(viewModel) {
                 ConversationImageActions(viewModel::attachImage, viewModel::takePhoto, viewModel::removeImage,
-                    viewModel::reuseImage, viewModel::previewImage)
+                    viewModel::reuseImage, viewModel::previewImage,
+                    ConversationFileActions(viewModel::attachFile, viewModel::removeFile, viewModel::describeFile,
+                        viewModel::saveFile, viewModel::shareFile, viewModel::fileDeliveryState))
             },
             onCancelMessage = viewModel::cancelConversation,
             onCancelQueuedTask = viewModel::cancelQueuedTask,
@@ -4649,8 +4651,8 @@ internal fun ConversationSurface(
         }
     }
     val canCompose = state.queueEnabled || !state.isSending
-    val canSend = providerReady && (input.isNotBlank() || state.draftImage != null) &&
-        canCompose && !dictating && !state.preparingImage && !state.submitting
+    val canSend = providerReady && (input.isNotBlank() || state.draftImage != null || state.draftFile != null) &&
+        canCompose && !dictating && !state.preparingImage && !state.preparingFile && !state.submitting
     val send = {
         if (canSend) {
             onShowHistory()
@@ -4798,7 +4800,7 @@ internal fun ConversationSurface(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (imageActions != null) ImageAttachmentButton(imageActions,
-                            enabled = providerReady && canCompose && !dictating && !state.preparingImage && !state.submitting)
+                            enabled = providerReady && canCompose && !dictating && !state.preparingImage && !state.preparingFile && !state.submitting)
                         Box(
                             Modifier.weight(1f).testTag("dictation-input")
                                 .holdToDictate(
@@ -5048,6 +5050,7 @@ private fun ConversationBubble(
             if (imageActions != null) message.imageId?.let { id ->
                 ChatImageView(id, imageActions, Modifier.size(180.dp).clickable { onImage(id) })
             }
+            imageActions?.files?.let { actions -> message.fileId?.let { ChatFileView(it, actions) } }
             if ((isUser || card == null) && !(message.imageId != null && message.text == "[Image]")) {
                 Surface(
                     modifier = Modifier.testTag("message-body-${message.id}"),

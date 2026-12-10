@@ -1,0 +1,148 @@
+package com.example.mochi_pet.core.files
+
+import com.example.mochi_pet.core.agent.tool.ToolDiscovery
+import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
+import com.example.mochi_pet.core.agent.tool.ToolRegistry
+import com.example.mochi_pet.core.agent.tool.ToolResultEnvelope
+import com.example.mochi_pet.core.model.MochiSurface
+import java.io.File
+import java.nio.file.Files
+import java.time.LocalDate
+import java.util.UUID
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+
+class WorkspaceFilesTest {
+    private val directory = File("build/workspace-test-${UUID.randomUUID()}")
+    private val root = File(directory, "workspace")
+    private val external = File(directory, "external")
+    private val files = WorkspaceFiles(root, listOf(external))
+    private val context = ToolExecutionContext(LocalDate.of(2026, 12, 10), MochiSurface.Conversation)
+
+    @Before fun setup() = runBlocking { external.mkdirs(); files.initialize() }
+    @After fun cleanup() { directory.deleteRecursively() }
+
+    @Test fun `UTF8 paging is lossless repeatable bounded and version bound`() = runBlocking {
+        val text = "A中😀".repeat(9000)
+        val file = files.write("outputs/report.txt", "create", text)
+        var offset = 0
+        val read = StringBuilder()
+        do {
+            val page = files.read(file.path, offset, 8192, file.version)
+            assertTrue(page.text.toByteArray().size <= 8192)
+            assertEquals(page, files.read(file.path, offset, 8192, file.version))
+            read.append(page.text)
+            offset = page.nextOffset ?: -1
+        } while (offset >= 0)
+        assertEquals(text, read.toString())
+        val middle = files.read(file.path, 2, 4)
+        assertEquals(1, middle.offset)
+        assertEquals("中", middle.text)
+        files.write(file.path, "replace", "new", file.version)
+        expect(FileFailure.STALE_VERSION) { files.read(file.path, version = file.version) }
+    }
+
+    @Test fun `writes need a current version and a unique exact edit`() = runBlocking {
+        val file = files.write("outputs/report.html", "create", "<p>old old</p>")
+        expect(FileFailure.STALE_VERSION) { files.write(file.path, "replace", "bad") }
+        expect(FileFailure.STALE_VERSION) { files.write(file.path, "create", "bad") }
+        expect(FileFailure.AMBIGUOUS_EDIT) {
+            files.write(file.path, "edit", version = file.version, oldText = "old", newText = "new")
+        }
+        expect(FileFailure.AMBIGUOUS_EDIT) {
+            files.write(file.path, "edit", version = file.version, oldText = "missing", newText = "new")
+        }
+        val updated = files.write(file.path, "edit", version = file.version, oldText = "old old", newText = "new")
+        assertEquals("<p>new</p>", files.read(file.path).text)
+        assertNotEquals(file.version, updated.version)
+        expect(FileFailure.ACCESS_DENIED) {
+            files.write(file.path, "replace", "not committed", updated.version, authorized = { false })
+        }
+        assertEquals("<p>new</p>", files.read(file.path).text)
+        assertTrue(File(root, "outputs").listFiles()!!.none { it.name.endsWith(".part") })
+    }
+
+    @Test fun `external user files are read in place but app data and escapes are excluded`() = runBlocking {
+        val input = File(external, "notes.txt").apply { writeText("user file") }
+        assertEquals("user file", files.read(input.absolutePath).text)
+        assertTrue(File(root, "inbox/files").listFiles()!!.isEmpty())
+        val internal = File(directory, "credentials.txt").apply { writeText("not accessible") }
+        expect(FileFailure.ACCESS_DENIED) { files.read(internal.absolutePath) }
+        expect(FileFailure.ACCESS_DENIED) { files.read("../credentials.txt") }
+        val android = File(external, "Android/data/notes.txt").apply { parentFile!!.mkdirs(); writeText("private") }
+        expect(FileFailure.ACCESS_DENIED) { files.read(android.absolutePath) }
+    }
+
+    @Test fun `storage-only formats and malformed UTF8 never masquerade as parsed text`() = runBlocking {
+        for (name in listOf("report.pdf", "report.docx", "report.xlsx", "picture.png")) {
+            val file = files.import(name, byteArrayOf(1, 2, 3))
+            expect(FileFailure.UNSUPPORTED_PARSER) { files.read(file.path) }
+            val output = java.io.ByteArrayOutputStream()
+            files.copyVersioned(file.path, file.version, output)
+            assertArrayEquals(byteArrayOf(1, 2, 3), output.toByteArray())
+        }
+        val invalid = files.import("invalid.txt", byteArrayOf(0xc3.toByte(), 0x28))
+        expect(FileFailure.UNSUPPORTED_PARSER) { files.read(invalid.path) }
+        for (name in listOf("code.exe", "archive.zip")) {
+            expect(FileFailure.UNSUPPORTED_FORMAT) { files.import(name, byteArrayOf(1)) }
+        }
+    }
+
+    @Test fun `filename and content searches are metadata only with explicit continuation`() = runBlocking {
+        files.write("outputs/a.txt", "create", "needle text")
+        files.write("outputs/b.txt", "create", "needle more")
+        val first = files.search("outputs", "needle", true, limit = 1)
+        assertEquals(listOf("a.txt"), first.entries.map { it.name })
+        val second = files.search("outputs", "needle", true, first.nextOffset!!, limit = 1)
+        assertEquals(listOf("b.txt"), second.entries.map { it.name })
+        assertNull(second.nextOffset)
+        assertEquals(listOf("a.txt"), files.search("outputs", "a.txt", false).entries.map { it.name })
+        assertEquals(listOf("a.txt"), files.list("outputs", limit = 1).entries.map { it.name })
+    }
+
+    @Test fun `native tools remain deferred and recheck revocation before delivery`() = runBlocking {
+        val file = files.write("outputs/a.txt", "create", "old")
+        var enabled = true
+        var deliveries = 0
+        val tools = workspaceFileTools(files, { enabled }) { path, version, _ ->
+            val output = java.io.ByteArrayOutputStream()
+            val metadata = files.copyVersioned(path, version, output)
+            assertEquals(file.version, metadata.version)
+            assertEquals("old", output.toString(Charsets.UTF_8.name()))
+            deliveries++
+            ToolResultEnvelope.success()
+        }
+        val registry = ToolRegistry(tools)
+        assertEquals(setOf("tool_search"), ToolDiscovery(registry).schemas().map(ToolDiscovery::schemaName).toSet())
+        val arguments = """{"path":"outputs/a.txt","version":"${file.version}"}"""
+        assertEquals("ok", registry.execute("deliver_file", arguments, context).status)
+        enabled = false
+        assertEquals("PERMISSION_DENIED", registry.execute("deliver_file", arguments, context).code)
+        assertEquals(1, deliveries)
+        enabled = true
+        assertEquals("INVALID_ARGS", registry.execute("read_file",
+            """{"path":"outputs/a.txt","max_bytes":32769}""", context).code)
+    }
+
+    @Test fun `symlinks cannot escape read or write boundaries`() = runBlocking {
+        val target = File(directory, "sensitive.txt").apply { writeText("private") }
+        val link = File(root, "outputs/link.txt")
+        try {
+            Files.createSymbolicLink(link.toPath(), target.toPath().toAbsolutePath())
+        } catch (_: java.nio.file.FileSystemException) {
+            // Windows without developer-mode symlink rights cannot create this fixture.
+            org.junit.Assume.assumeTrue("Symlink creation requires host permission", false)
+        }
+        expect(FileFailure.ACCESS_DENIED) { files.read(link.absolutePath) }
+        expect(FileFailure.ACCESS_DENIED) { files.write(link.absolutePath, "create", "replacement") }
+        assertEquals("private", target.readText())
+    }
+
+    private suspend fun expect(failure: FileFailure, action: suspend () -> Any?) {
+        try { action(); fail("Expected $failure") }
+        catch (error: WorkspaceException) { assertEquals(failure, error.failure) }
+    }
+}
