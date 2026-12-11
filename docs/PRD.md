@@ -368,8 +368,11 @@ contract are defined in [Memory design](architecture/MEMORY_DESIGN.md#17-daily-j
   Its five groups start collapsed; opening one closes the previous group.
   Explicit Settings destinations expand their relevant group.
 - On Android 17 and newer, Settings offers an explicit local-network permission
-  action for local AI/MCP servers. Public cloud connections do not require it;
-  the grant remains device-local and is never requested automatically at startup.
+  action for locally hosted AI endpoints. Public cloud connections do not
+  require it; the grant remains device-local and is never requested
+  automatically at startup. Manual MCP connections still require public HTTPS
+  endpoints. Local-network permission does not override that URL policy;
+  WebDAV and Home Assistant extensions own their separate LAN settings/grants.
 - API keys are never displayed again after saving.
 - Settings groups are ordered: Share/import, AI connections, Speech/wake,
   Conversation/persona, Display/language.
@@ -853,8 +856,10 @@ Todos support content, status, priority, scheduled date, due time, reminder,
 completion time, and timestamps. Todos appear in the reusable day planner for
 their scheduled date.
 
-Local export/import must cover persona, conversation, events, todos, and
-settings without exposing API keys.
+General export/import of persona, conversation and planner data is not
+implemented. Android application backup is disabled. Explicit Provider sharing
+and individual attachment Save/Share are separate capabilities, not a backup
+or restore mechanism.
 
 ## 6. Non-goals
 

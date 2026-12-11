@@ -4,9 +4,6 @@ These are deferred ideas, not shipped features or a commitment to implement
 them next. Current requirements belong in `PRD.md`; delivery status belongs
 in `ROADMAP.md`.
 
-The current iteration implements the task center and configuration checks.
-The following ideas retain the other recommendations from that discussion.
-
 ## Voice and background reliability
 
 Make everyday use dependable before adding more integrations.

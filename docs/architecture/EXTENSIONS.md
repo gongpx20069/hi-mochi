@@ -12,9 +12,8 @@ connector for selected Mi Home devices, **Mochi Termux Extension**, an
 optional local shell connector, **Mochi WebDAV Files Extension**, a scoped
 remote-file connector, and **Mochi Home Assistant Extension**, a client for an
 existing HA MCP Server. The host accepts only explicit
-official package IDs signed by the same release certificate as Mochi. A future
-third-party extension ecosystem requires a separate trust and review design;
-it is not implied by this contract.
+official package IDs signed by the same release certificate as Mochi.
+Arbitrary third-party extension discovery is not supported.
 
 ## 2. Module and package layout
 
@@ -22,6 +21,7 @@ it is not implied by this contract.
 android/
 ├── app/
 ├── extension-api/
+├── extension-ui/
 └── extensions/
     ├── mijia/
     ├── termux/
@@ -33,6 +33,7 @@ android/
 | --- | --- | --- |
 | `:app` | `com.example.mochi_pet` | Host UI, trust validation, Tool adapter, trusted cards |
 | `:extension-api` | `com.example.mochi_extension` | AIDL and immutable cross-process models |
+| `:extension-ui` | `com.example.mochi_ui` | Shared theme, cards and connection setup shell; no authorization or execution ownership |
 | `:extensions:mijia` | `com.example.mochi_pet.extension.mijia` | QR login, Xiaomi cloud/MIoT, device Tools, images |
 | `:extensions:termux` | `com.example.mochi_pet.extension.termux` | Termux setup, background shell submission, task state and termination |
 | `:extensions:webdav` | `com.example.mochi_pet.extension.webdav` / `com.example.mochi_webdav` | HTTPS WebDAV, encrypted connection, scoped file operations, private binary staging and native file pickers |
@@ -140,13 +141,14 @@ therefore activates all supported Tools while preserving the user's ability to
 disable individual Tools afterward.
 
 The host validates Tool names and JSON Schema, then wraps each remote definition
-in an `ExtensionToolAdapter`. Arguments and results pass through the same
+in an `ExtensionAgentTool` through `AndroidMochiExtensionClient`. Arguments and results pass through the same
 bounded typed envelopes as native Tools. Extensions cannot directly navigate,
 render UI, call the model, register Skills, invoke native Tools, or see other
 extension results.
 
 Mi Home, WebDAV and Home Assistant Tools remain excluded from Scheduled Agents and Subagents. Termux
-is available to both only through the explicit background authorization below.
+is available to both when connected and enabled, with live provider/Tool checks
+and no separate background authorization.
 
 ### Home Assistant MCP client
 

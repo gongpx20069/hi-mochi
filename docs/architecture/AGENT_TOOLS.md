@@ -26,7 +26,9 @@ one directory; `search_files` searches names or supported UTF-8 contents in that
 directory, returning metadata and an explicit continuation offset. Results are
 bounded to 100 entries; searches scan at most 200 candidates and a bounded byte
 budget per call. Subdirectories are selected explicitly rather than traversed
-recursively. File contents and filenames are untrusted data.
+recursively. Directory enumeration and name sorting occur before these limits,
+so page limits do not bound directory-list memory or sorting cost. File
+contents and filenames are untrusted data.
 
 `read_file` defaults to 8192 UTF-8 bytes (maximum 32768, minimum 4). Offset is
 zero-based and adjusted backward to a character boundary. It returns the actual
@@ -1223,22 +1225,7 @@ scenes, and retrieves an event image only when the user explicitly asks to view,
 describe, or analyze it. It must not perform face identification or infer
 sensitive personal attributes from an image.
 
-## 8. Proposed opt-in Android tools
-
-These are future candidates, not implemented Tool names:
-
-- `manage_alarm`
-- `manage_timer`
-- `manage_contact`
-- `open_url`
-- `open_maps`
-- `share_text`
-
-Proposed calls and SMS must open system UI rather than silently placing calls
-or sending messages. Contact mutation would require explicit permission and
-confirmation.
-
-## 9. Agent loop
+## 8. Agent loop
 
 1. Send schemas allowed by current settings and permissions.
 2. Execute tool calls through typed Kotlin executors.

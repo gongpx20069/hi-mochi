@@ -60,11 +60,10 @@ receipt alone does not cancel already accepted work or prevent its reply.
 
 ## Admission and shared history
 
-Room schema 14 preserves existing history and encrypted routes; migration 10-to-11
-adds bounded-query indexes and confirmed/total reply-part counts, and 11-to-12
-adds conversation role/date/ID and channel/role/date/ID indexes. Migration 12-to-13
-adds image references; 13-to-14 adds file references and separate frozen-file
-delivery receipts. Admission
+Room schema 14 stores indexed conversation tasks, encrypted reply routes,
+confirmed/total reply-part counts, message image/file references and separate
+attachment-delivery receipts. History indexes support bounded role/date/channel
+queries. Admission
 atomically records the task and source-tagged user message. Duplicates are keyed
 by immutable connection/account/conversation/message identity, not user names.
 Text is limited to 20,000 characters; pending work is limited to 64 globally and

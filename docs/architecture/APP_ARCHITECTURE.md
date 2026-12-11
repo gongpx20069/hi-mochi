@@ -1,50 +1,72 @@
 # Native Android App Architecture
 
-## 1. Target layout
+## 1. Current layout
 
 ```text
 android/
 ├── app/
+│   └── src/main/java/com/example/mochi_pet/
+│       ├── MainActivity.kt
+│       ├── MochiApplication.kt
+│       ├── MochiAgentFactory.kt
+│       ├── core/
+│       ├── feature/
+│       │   ├── home/
+│       │   └── journal/
+│       ├── platform/
+│       └── ui/
 ├── extension-api/
 ├── extension-ui/
-├── extensions/
-│   ├── mijia/
-│   └── termux/
-├── core/
-│   ├── agent/
-│   ├── database/
-│   ├── model/
-│   ├── network/
-│   └── platform/
-├── feature/
-│   ├── face/
-│   ├── conversation/
-│   ├── today/
-│   ├── calendar/
-│   ├── todo/
-│   ├── tools/
-│   ├── browser/
-│   ├── settings/
-│   └── voice/
-└── build-logic/
+└── extensions/
+    ├── mijia/
+    ├── termux/
+    ├── webdav/
+    └── homeassistant/
 ```
 
-Features depend on core interfaces. Core must never depend on feature modules.
-Platform implementations sit behind interfaces so domain and policy logic can
-run in local JVM tests.
+`settings.gradle.kts` includes seven Gradle modules: the host, two shared
+libraries, and four extension applications. The host's `core`, `feature`,
+`platform`, and `ui` directories are packages inside `:app`, not independent
+Gradle modules. `core` includes domain contracts, Agent execution, repositories,
+Room, and provider clients; it is not an Android-free module.
+
+`MochiApplication` is the application-scoped composition root.
+`MainActivity` connects Android lifecycle/permissions to `feature/home`.
+`MochiApp` renders the shell and surfaces; `MochiHomeViewModel` owns navigation,
+drafts, voice interaction state and settings events. `feature/journal` has its
+own ViewModel and UI. Platform adapters own Android execution and device I/O.
+`MochiAgentFactory` assembles an actor-scoped Tool registry and Agent runner.
+Repository-root `agent_resource/` supplies static, validated APK resources.
+
+The production interactive path is:
+
+```text
+local text / recognized speech / authorized Channel input
+  -> ConversationRuntime -> ConversationTaskStore + LocalFirstQueue
+  -> execution lease + provider configuration + conversation context
+  -> MochiAgentFactory -> AgentOrchestrator -> ToolRegistry
+  -> atomic history/result publication
+  -> local completion/speech or original-route ChannelOutbox
+```
+
+Progress and validated local navigation can be published during execution;
+final completion events follow durable history publication.
+Scheduled runs have their own persisted reservations and Workers. Serial
+Subagents remain children of their caller, not another interactive queue.
+The task center observes these owners rather than executing their work.
 
 ## 2. Ownership
 
 | Component | Owns |
 | --- | --- |
-| `VoiceSessionController` | interaction ID, cancellation, voice phases |
+| `MochiHomeViewModel` / `AndroidVoiceRuntime` | voice interaction generations and presentation / STT, synthesis and playback lifecycle |
 | `AgentOrchestrator` | prompt/model/tool loop, round limits and run-local Tool disclosure |
 | `ContextSession` / `AgentRunContext` | Fixed-input boundary, run-local estimates/summary, atomic trajectory compaction and bounded overflow recovery |
 | `ContextRunScope` | Orchestrator-owned coroutine scope sharing one recovery claim and connection-scoped observations across the root and children; no telemetry dependency |
 | `ContextKnowledgeRepository` | Bounded non-secret model metadata/calibration DataStore; cancellable optional refresh outside inference |
 | `TelemetryChatClient` / `ModelTelemetryRepository` | Shared LLM request metadata capture, bounded local diagnostic retention and SQL aggregates; no execution ownership |
 | `SerialSubagentCoordinator` | one active child, per-run delegation count, cancellation propagation |
-| `PromptBuilder` | persona files, memory recall, skill catalog, time context |
+| `AgentPromptBuilder` | persona sections, memory recall, skill catalog, time context |
 | `PersonaRepository` | app-private SOUL/USER/AGENTS files and atomic updates |
 | `AgentMemoryRepository` | [Conversation persistence and recall](MEMORY_DESIGN.md#1-current-design) |
 | `RoomMemoryRecallStore` / `RecallMemoryTool` | Explicit bounded journal/conversation retrieval and live journal-setting revocation |
@@ -55,11 +77,12 @@ run in local JVM tests.
 | `AgentLinkClient` | typed shared-chat requests, scoped connection state, non-secret links |
 | `AndroidAgentLinkClient` | explicit Activity result authorization, signer pinning, bounded Messenger IPC |
 | `AgentLinkResultMonitor` / `AgentLinkResultRepository` | exact submitted-operation receipts, encrypted durability, separate viewed/announced revisions |
-| `ExtensionManager` | trusted package discovery, signature/version validation, binding, and cancellation |
-| `ExtensionToolAdapter` | bounded extension schema registration and Tool result translation |
+| `AndroidMochiExtensionClient` | trusted package discovery, signature/version validation, binding, and cancellation |
+| `ExtensionAgentTool` | bounded extension schema registration and Tool result translation |
 | Mi Home extension process | Xiaomi QR session, cloud requests, MIoT mapping, device selection, and ephemeral images |
 | Termux extension process | Setup, command dispatch, task IDs and result callbacks; the bundled supervisor executes inside Termux |
 | WebDAV extension process | Encrypted scoped connection, HTTPS/DNS policy, conditional file operations, private staging and native SAF import/export |
+| Home Assistant extension process | Per-instance OAuth/token credentials, LAN consent, MCP discovery and selected remote Tools |
 | `TermuxRuntimeState` | Registry revocation generation and transient task views; no execution approval state |
 | `AgentTaskRuntime` | Bounded process-local run observations and exact foreground coroutine ownership |
 | `ExecutionSessions` / `AndroidExecutionHost` | Exact conversation-Job execution leases, foreground-start acknowledgement, progress and terminal notification identity; no second queue |
@@ -77,7 +100,7 @@ run in local JVM tests.
 | `McpStreamableHttpClient` | MCP sessions, discovery, and calls |
 | `AndroidJavaScriptExecutor` | bounded JavaScript in an isolated process |
 | `PlannerRepository` | revision-checked calendar/todo commands, recurrence instances, completion, exceptions and reminder receipts |
-| `SurfaceNavigator` | validated app-surface transitions |
+| `MochiNavigationReducer` / `MochiHomeViewModel.navigate` | deterministic intent-to-surface reduction / state publication and transition side effects |
 | `NavigationPolicy` | intent/date-to-surface rules |
 | `AndroidUserReminderController` | opt-in local notifications, permission readiness and AlarmManager/WorkManager reconciliation |
 | `RoomAgentScheduleRepository` | finite Agent plans, transactional run reservation, versioned configuration snapshots and durable results |
@@ -127,9 +150,14 @@ must not be derived from the model's currently disclosed subset.
 ```kotlin
 sealed interface MochiSurface {
     data object Face : MochiSurface
+    data object DateTime : MochiSurface
+    data object Weather : MochiSurface
+    data object Card : MochiSurface
     data object Conversation : MochiSurface
+    data object Settings : MochiSurface
     data object Skills : MochiSurface
     data object Tools : MochiSurface
+    data object Channels : MochiSurface
     data object Today : MochiSurface
     data class CalendarMonth(val month: YearMonth) : MochiSurface
     data class CalendarDay(val date: LocalDate) : MochiSurface
@@ -139,6 +167,8 @@ sealed interface MochiSurface {
 
 The app has one authoritative navigation state. Gestures, buttons, reminders,
 and voice directives all dispatch typed navigation intents to the same owner.
+The host uses `MochiNavigationReducer` and StateFlow-based surface rendering,
+not Navigation Compose or a `NavController`.
 Agent Browser does not add a navigation surface: Home may render a temporary
 Browser Card, while every other current surface remains unchanged.
 Researcher and Analyst reuse that top-level Browser session; the runtime actor
@@ -151,7 +181,7 @@ host has taken ownership. Handoff preserves the page, history and site session.
 ## 4. Dependency rules
 
 ```text
-Compose -> ViewModel -> Use case -> Repository interface
+Compose -> feature ViewModels -> repository/runtime contracts
 Platform adapter -> Repository/tool interface
 Agent -> ToolRegistry -> typed tools
 Main Agent -> SerialSubagentCoordinator -> isolated child AgentOrchestrator
@@ -160,11 +190,14 @@ Agent -X-> Compose/NavController/DAO/Android Context
 
 Cross-module data uses immutable domain models. Do not pass Room entities,
 Android `Context`, JSON maps, or navigation controllers through domain APIs.
+Within `:app`, the dependency boundaries are package conventions.
+`verifyArchitecture` checks core-to-feature imports and persistence/network
+imports in Composable source files; it does not prove all ownership rules.
 
 ## 5. Persistence
 
-- Room schema 14 adds nullable `agent_memories.file_id`, preserving existing
-  image/source/task history through migration 13-to-14, and
+- `MochiDatabase` uses Room schema 14. Message rows contain nullable image/file
+  references and immutable source/task metadata. The database includes
   `attachment_deliveries` with unique source/route/version and attachment
   indexes. File receipts retain no credentials or reply-context copies:
   the route references the existing encrypted conversation receipt. Files remain outside
@@ -202,8 +235,8 @@ Android `Context`, JSON maps, or navigation controllers through domain APIs.
 - Room transactions own planner consistency.
 - A separate schema-2 `TelemetryDatabase` under `noBackupFilesDir` owns
   `model_requests` and `model_tasks`. It never migrates or clears `mochi.db`.
-  Migration 1-to-2 adds nullable compaction outcome/reason fields without rewriting
-  usage or transport status. Exported schemas, migration/reopen/isolation coverage,
+  Compaction outcome/reason fields are independent of usage and transport status.
+  Exported schemas, migration/reopen/isolation coverage,
   and explicit migrations are required.
   Orchestrator-scoped coroutine metadata associates child calls with one root
   task. The shared LLM decorator records request start and completion with the
@@ -232,7 +265,7 @@ Android `Context`, JSON maps, or navigation controllers through domain APIs.
   Context metadata keeps one comparable successful raw maximum per configuration,
   never a telemetry scan. Immutable memory updates signal a conflated DataStore
   writer on the application scope; request processing does not await persistence.
-- Schema 8 owns `daily_journals` and singleton `journal_settings`, including
+- `daily_journals` and singleton `journal_settings` store
   nullable native source counts and generation time for legacy compatibility.
   Opt-in and claim invalidation share a transaction; date uniqueness and
   claim-checked publication prevent duplicates and late disable/delete writes.
@@ -306,7 +339,7 @@ Android `Context`, JSON maps, or navigation controllers through domain APIs.
 - Room stores editable market skills and their upstream/local digests; built-in
   skills remain read-only application resources while Room stores their local
   enable/disable overrides. Memory Recall is managed instead by the journal
-  settings row, without an independent override. Schema 9 includes a journal
+  settings row, without an independent override. The database includes a journal
   FTS index synchronized with publication/deletion and a persistent settings
   revision that revokes in-flight explicit recall.
 - Repository-root `agent_resource/` is static Android build input, not another
@@ -354,8 +387,9 @@ Android `Context`, JSON maps, or navigation controllers through domain APIs.
   Agent navigation sink switches to the main dispatcher before updating it.
   External-app pause/resume preserves Focus; leaving Home explicitly clears it.
   Standby remains local presentation state and resets on pause.
-- General backup export/import uses a versioned schema and excludes secrets.
-  The separate explicit Provider-share flow may include only user-selected
+- General persona/conversation/planner backup export/import is not implemented.
+  Android application backup is disabled. The explicit Provider-share flow
+  is separate from application backup and may include only user-selected
   LLM, speech, Amap, Tencent Docs, and manual MCP credentials; imported
   secrets are re-encrypted with the receiving device's Keystore key.
 
@@ -365,8 +399,7 @@ The task center observes existing Orchestrator diagnostics; it does not create
 an execution queue or duplicate Agent prompts. Foreground cancellation
 uses the exact owning Job, while scheduled cancellation uses its unique
 WorkManager name without removing the next alarm. Cancelled claimed schedules
-record the new `CANCELLED` enum value in the existing nullable text result
-column and reschedule recurrence; this adds no Room column or schema migration.
+record `CANCELLED` in the nullable text result column and reschedule recurrence.
 Its diagnostic dashboard excludes duplicate foreground run/child observations.
 Queued/active/attention conversation receipts are instead projected once from
 the shared conversation store alongside schedule-associated runs, independent
@@ -398,7 +431,7 @@ feature boundary. Do not turn failures into empty success responses.
 
 - Pure JVM: date resolution, navigation policy, prompt assembly, tool argument
   validation, recurrence, and reducers.
-- Room tests: DAO queries, transactions, migrations, export/import.
+- Room tests: DAO queries, transactions, migrations and reopen compatibility.
 - Instrumentation: Compose navigation, permissions, reminders, process death.
 - Real device: wake word, STT/TTS, audio focus, media buttons, OEM clocks.
 
@@ -465,21 +498,21 @@ android/
 ├── app/
 ├── extension-api/
 │   └── src/main/{aidl,java}/com/example/mochi_extension/
+├── extension-ui/
 └── extensions/
     ├── mijia/
-    │   └── src/main/{java,res}/com/example/mochi_mijia/
-    └── termux/
-        └── src/main/{java,res,assets}/
+    ├── termux/
+    ├── webdav/
+    └── homeassistant/
 ```
 
 Dependency direction is fixed:
 
 ```text
-app ----------------> extension-api
-extensions:mijia ---> extension-api
-extensions:termux --> extension-api
-app -X--------------> extensions:mijia
-app -X--------------> extensions:termux
+app ---------------------> extension-api + extension-ui
+extensions:{mijia,termux,
+  webdav,homeassistant} --> extension-api + extension-ui
+app -X-------------------> extension implementation modules
 ```
 
 `extension-api` contains immutable Binder parcelables and AIDL interfaces for
@@ -512,7 +545,7 @@ Same-language selection skips writes and notification-refresh broadcasts.
 Optional extension APKs keep their own presentation lifecycle; changing the
 host preference does not silently change settings in another application.
 
-`ExtensionManager` binds an explicit package only after PackageManager confirms
+`AndroidMochiExtensionClient` binds an explicit package only after PackageManager confirms
 the expected package name, signing-certificate digest, signature-level bind
 permission, exported service identity, minimum host version, and supported
 protocol version. Binder death, timeout, cancellation, package replacement,
