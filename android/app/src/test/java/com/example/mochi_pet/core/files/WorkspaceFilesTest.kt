@@ -8,8 +8,18 @@ import com.example.mochi_pet.core.model.MochiSurface
 import java.io.File
 import java.nio.file.Files
 import java.time.LocalDate
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -68,7 +78,7 @@ class WorkspaceFilesTest {
     @Test fun `external user files are read in place but app data and escapes are excluded`() = runBlocking {
         val input = File(external, "notes.txt").apply { writeText("user file") }
         assertEquals("user file", files.read(input.absolutePath).text)
-        assertTrue(File(root, "inbox/files").listFiles()!!.isEmpty())
+        assertTrue(files.list("upload").entries.isEmpty())
         val internal = File(directory, "credentials.txt").apply { writeText("not accessible") }
         expect(FileFailure.ACCESS_DENIED) { files.read(internal.absolutePath) }
         expect(FileFailure.ACCESS_DENIED) { files.read("../credentials.txt") }
@@ -103,6 +113,66 @@ class WorkspaceFilesTest {
         }
     }
 
+    @Test fun `suspended import leaves local operations available and publishes only complete content`() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val download = async {
+            files.importStream("download.txt") {
+                it.write("first ".toByteArray())
+                started.complete(Unit)
+                finish.await()
+                it.write("last".toByteArray())
+            }
+        }
+        try {
+            withTimeout(5000) { started.await() }
+            val staging = directory.listFiles()!!.single { it.name.startsWith(".mochi-import-") }
+            withTimeout(5000) {
+                assertTrue(files.list("upload").entries.isEmpty())
+                expect(FileFailure.ACCESS_DENIED) { files.read(staging.absolutePath) }
+                val local = files.write("outputs/local.txt", "create", "local")
+                assertEquals("local", files.read(local.path).text)
+            }
+            finish.complete(Unit)
+            val imported = withTimeout(5000) { download.await() }
+            assertEquals("first last", files.read(imported.path).text)
+            assertEquals(imported.version, files.describe(imported.path).version)
+            assertFalse(staging.exists())
+            assertEquals(1, File(imported.path).parentFile!!.list()!!.size)
+        } finally {
+            download.cancelAndJoin()
+        }
+    }
+
+    @Test fun `cancelled failed and oversized imports leave no staging or published files`() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val download = launch {
+            files.importStream("cancelled.txt") {
+                it.write("partial".toByteArray())
+                started.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        try {
+            withTimeout(5000) { started.await() }
+        } finally {
+            download.cancelAndJoin()
+        }
+        val failure = java.io.IOException("download fixture")
+        try {
+            files.importStream("failed.txt") { it.write(1); throw failure }
+            fail("Expected download failure")
+        } catch (error: java.io.IOException) { assertEquals(failure.message, error.message) }
+        expect(FileFailure.TOO_LARGE) {
+            files.importStream("large.txt") { output ->
+                val buffer = ByteArray(8192)
+                repeat(MAX_FILE_BYTES / buffer.size + 1) { output.write(buffer) }
+            }
+        }
+        assertTrue(files.list("upload").entries.isEmpty())
+        assertTrue(directory.listFiles()!!.none { it.name.startsWith(".mochi-import-") })
+    }
+
     @Test fun `filename and content searches are metadata only with explicit continuation`() = runBlocking {
         files.write("outputs/a.txt", "create", "needle text")
         files.write("outputs/b.txt", "create", "needle more")
@@ -113,6 +183,72 @@ class WorkspaceFilesTest {
         assertNull(second.nextOffset)
         assertEquals(listOf("a.txt"), files.search("outputs", "a.txt", false).entries.map { it.name })
         assertEquals(listOf("a.txt"), files.list("outputs", limit = 1).entries.map { it.name })
+    }
+
+    @Test fun `metadata paging reuses the hash but edits and delivery still reject changed content`() = runBlocking {
+        val source = File(external, "large.txt").absoluteFile.apply { writeText("a".repeat(20000)) }
+        val first = files.read(source.path)
+        val modified = Files.getLastModifiedTime(source.toPath())
+        source.writeText("b".repeat(20000))
+        Files.setLastModifiedTime(source.toPath(), modified)
+        val page = files.read(source.path, first.nextOffset!!, version = first.file.version)
+        assertEquals(first.file.version, page.file.version)
+        assertTrue(page.text.all { it == 'b' })
+        expect(FileFailure.STALE_VERSION) { files.write(source.path, "replace", "new", first.file.version) }
+        expect(FileFailure.STALE_VERSION) {
+            files.copyVersioned(source.path, first.file.version, java.io.ByteArrayOutputStream())
+        }
+        source.appendText("size changed")
+        expect(FileFailure.STALE_VERSION) { files.read(source.path, version = first.file.version) }
+        val current = files.read(source.path)
+        val updated = files.write(source.path, "replace", "c".repeat(20000), current.file.version)
+        assertEquals(updated.version, files.read(source.path).file.version)
+    }
+
+    @Test fun `dated cleanup skips active paging recent changes legacy files and generated results`() = runBlocking {
+        val old = Instant.parse("2026-10-01T10:00:00Z")
+        var imports = 0
+        val dated = WorkspaceFiles(root, clock = Clock.fixed(old, ZoneOffset.UTC), onImported = { imports++ })
+        val expired = dated.import("report.txt", "expired".toByteArray())
+        val paged = dated.import("report.txt", "paged".toByteArray())
+        val edited = dated.import("report.txt", "edited".toByteArray())
+        for (file in listOf(expired, paged, edited)) assertTrue(File(file.path).setLastModified(old.toEpochMilli()))
+        assertEquals(3, imports)
+        assertTrue(expired.path.replace('\\', '/').contains("/upload/2026-10-01/files/"))
+        assertNotEquals(expired.path, paged.path)
+        files.read(paged.path)
+        assertTrue(File(edited.path).setLastModified(Instant.parse("2026-12-01T00:00:00Z").toEpochMilli()))
+        val legacy = File(root, "inbox/files/legacy.txt").apply { parentFile!!.mkdirs(); writeText("keep") }
+        val output = files.write("outputs/keep.txt", "create", "keep")
+        val cutoff = Instant.parse("2026-11-01T00:00:00Z")
+        assertFalse(files.cleanUploads(cutoff) { false })
+        assertTrue(File(expired.path).exists())
+        assertTrue(files.cleanUploads(cutoff) { true })
+        assertFalse(File(expired.path).exists())
+        assertTrue(File(paged.path).exists())
+        assertTrue(File(edited.path).exists())
+        assertTrue(legacy.exists())
+        assertTrue(File(output.path).exists())
+    }
+
+    @Test fun `cleanup retains files for thirty days and images for sixty days`() = runBlocking {
+        val uploadedAt = Instant.parse("2026-10-01T10:00:00Z")
+        val dated = WorkspaceFiles(root, clock = Clock.fixed(uploadedAt, ZoneOffset.UTC))
+        val document = File(dated.import("report.txt", "report".toByteArray()).path)
+        val image = File(dated.import("image.png", byteArrayOf(1), image = true).path)
+        for (file in listOf(document, image)) assertTrue(file.setLastModified(uploadedAt.toEpochMilli()))
+        val thirtyDays = uploadedAt.plus(Duration.ofDays(30))
+        assertTrue(dated.cleanUploads(thirtyDays) { true })
+        assertTrue(document.exists())
+        assertTrue(image.exists())
+        assertTrue(dated.cleanUploads(thirtyDays.plusSeconds(1)) { true })
+        assertFalse(document.exists())
+        assertTrue(image.exists())
+        val sixtyDays = uploadedAt.plus(Duration.ofDays(60))
+        assertTrue(dated.cleanUploads(sixtyDays) { true })
+        assertTrue(image.exists())
+        assertTrue(dated.cleanUploads(sixtyDays.plusSeconds(1)) { true })
+        assertFalse(image.exists())
     }
 
     @Test fun `native tools remain deferred and recheck revocation before delivery`() = runBlocking {

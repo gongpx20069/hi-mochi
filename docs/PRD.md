@@ -99,10 +99,22 @@ The default-on native file Tools are deferred, not base: `list_files`,
 `search_files`, `read_file`, `write_file`, and `deliver_file`. The concise
 Workspace Files Skill uses the existing directory/search disclosure path.
 They use real paths in a persistent private, backup-excluded workspace with
-`inbox/images`, `inbox/files`, `outputs`, and `work`. Enabling them also permits
+`upload/YYYY-MM-DD/images`, `upload/YYYY-MM-DD/files`, `outputs`, and `work`;
+each upload has a unique subdirectory to preserve same-named files. Legacy inbox
+paths remain compatible. Enabling them also permits
 task-needed access to shared user files already accessible to Android, without
 a per-file confirmation or permission-grant Tool. App internals and symlinks
 are excluded; Android access failures remain explicit.
+
+Startup and completed imports check whether 30 days have passed since successful
+upload cleanup, then enqueue one native background job if due. It removes only
+upload originals older than 30 days for files or 60 days for images, deferring
+while conversations are unfinished and protecting active file operations.
+Generated outputs, working files, legacy
+inboxes and independent history attachments are not automatically deleted.
+No AI call or precise monthly alarm is used; an unused app catches up next time.
+Paging uses metadata-based change detection for efficiency; edits and delivery
+retain full content-hash validation.
 
 TXT, MD, CSV, JSON and HTML support UTF-8 text operations. JPEG, PNG and WebP
 retain the existing image-input limits. PDF, DOCX and XLSX are storage/delivery

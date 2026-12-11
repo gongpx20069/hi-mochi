@@ -146,7 +146,7 @@ separate acceptance work. The workflow and its emulator setup are in
 For a narrow iteration, run the smallest affected Gradle test or compile task
 before returning to the full gates.
 Native workspace/file changes use `:app:testDebugUnitTest --tests
-"*WorkspaceFilesTest" --tests "*ChatFileStoreTest" --tests "*ChatImageStoreTest"
+"*WorkspaceFilesTest" --tests "*UploadMaintenanceTest" --tests "*ChatFileStoreTest" --tests "*ChatImageStoreTest"
 --tests "*ToolDiscoveryTest" --tests "*BaseToolSchemasTest" --tests
 "*SkillResourcesTest" --tests "*ToolCatalogTest" --tests "*MochiDatabaseTest"
 --tests "*MochiDatabaseMigrationTest" --tests "*ConversationTasksTest" --tests
@@ -156,7 +156,7 @@ bounded transport and receipt behavior, not real-account delivery or Android/OEM
 file access. Windows without symlink privileges skips the symlink fixture; the
 same fixture must execute in Linux CI.
 `WorkspaceFilesDeviceTest` also runs in the API 29/35 smoke suite and can run
-alone on a handset. It creates, edits and copies only a unique temporary private
+alone on a handset. It creates, imports, edits and copies only a unique temporary private
 workspace, then deletes that fixture; it does not change settings or call a model.
 This covers Android filesystem/SELinux behavior that host JVM tests cannot prove.
 Appearance regressions use `*AgentSettingsRepositoryTest`, `*MochiHomeViewModelTest`,

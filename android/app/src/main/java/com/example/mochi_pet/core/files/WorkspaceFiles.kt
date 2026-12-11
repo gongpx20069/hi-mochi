@@ -8,7 +8,13 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.FileTime
 import java.security.MessageDigest
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -52,9 +58,16 @@ class WorkspaceFiles(
     root: File,
     private val externalRoots: List<File> = emptyList(),
     private val excludedRoots: List<File> = emptyList(),
+    private val clock: Clock = Clock.systemDefaultZone(),
+    private val onImported: () -> Unit = {},
 ) {
     val root: File = root.canonicalFile
     private val mutex = Mutex()
+    private data class Stamp(val size: Long, val modified: FileTime, val key: Any?)
+    private data class ReadVersion(val stamp: Stamp, val file: WorkspaceFile)
+    private val readVersions = object : LinkedHashMap<String, ReadVersion>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ReadVersion>?) = size > 32
+    }
     private val textTypes = mapOf("txt" to "text/plain", "md" to "text/markdown", "csv" to "text/csv",
         "json" to "application/json", "html" to "text/html")
     private val storageTypes = textTypes + mapOf(
@@ -66,7 +79,7 @@ class WorkspaceFiles(
 
     suspend fun initialize() = io {
         resolve(root.path)
-        listOf("inbox/images", "inbox/files", "outputs", "work").forEach {
+        listOf("upload", "outputs", "work").forEach {
             val directory = File(root, it)
             if (!directory.isDirectory && !directory.mkdirs()) throw WorkspaceException(FileFailure.IO_ERROR)
         }
@@ -117,22 +130,24 @@ class WorkspaceFiles(
         require(offset >= 0 && maxBytes in 4..32768)
         val file = resolve(path)
         requireText(file)
-        val captureStart = maxOf(0, offset - 3)
-        val captureEnd = offset.toLong() + maxBytes + 4
-        val window = java.io.ByteArrayOutputStream(maxBytes + 8)
-        val hash = MessageDigest.getInstance("SHA-256")
-        var total = 0
-        stream(file) { bytes, count ->
-            hash.update(bytes, 0, count)
-            val start = maxOf(0, captureStart - total)
-            val end = minOf(count.toLong(), captureEnd - total).toInt()
-            if (end > start) window.write(bytes, start, end - start)
-            total += count
-        }
-        val metadata = WorkspaceFile(file.path, file.name, mime(file), total.toLong(), hex(hash.digest()))
+        val before = stamp(file)
+        val metadata = readVersions[file.path]?.takeIf { it.stamp == before }?.file ?: describeFile(file)
+        if (stamp(file) != before) throw WorkspaceException(FileFailure.STALE_VERSION)
         checkVersion(metadata.version, version)
+        val total = metadata.size.toInt()
         if (offset > total) throw IllegalArgumentException("offset exceeds file size")
-        val bytes = window.toByteArray()
+        val captureStart = maxOf(0, offset - 3)
+        val buffer = ByteBuffer.allocate(minOf(total - captureStart, maxBytes + 7))
+        Files.newByteChannel(file.toPath(), StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS).use { channel ->
+            channel.position(captureStart.toLong())
+            while (buffer.hasRemaining()) {
+                currentCoroutineContext().ensureActive()
+                if (channel.read(buffer) < 0) break
+            }
+        }
+        if (stamp(file) != before || buffer.hasRemaining()) throw WorkspaceException(FileFailure.STALE_VERSION)
+        readVersions[file.path] = ReadVersion(before, metadata)
+        val bytes = buffer.array()
         val start = boundaryBefore(bytes, offset - captureStart)
         val end = boundaryBefore(bytes, minOf(bytes.size, start + maxBytes))
         val actual = captureStart + start
@@ -194,6 +209,7 @@ class WorkspaceFiles(
                 Files.move(staging.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING)
             }
+            readVersions.remove(file.path)
             metadata(file, bytes)
         } finally {
             staging.delete()
@@ -204,16 +220,20 @@ class WorkspaceFiles(
         importStream(name, image) { it.write(bytes) }
 
     suspend fun importStream(name: String, image: Boolean = false,
-        write: suspend (java.io.OutputStream) -> Unit): WorkspaceFile = io {
+        write: suspend (java.io.OutputStream) -> Unit): WorkspaceFile = withContext(Dispatchers.IO) {
         require(name.isNotBlank() && name.length <= 255 && name != "." && name != ".." &&
             name.none { it == '/' || it == '\\' || it.code < 32 }) { "Invalid filename" }
-        val file = File(root, "inbox/${if (image) "images" else "files"}/${UUID.randomUUID()}/$name")
-        mime(file)
-        if (!file.parentFile!!.mkdirs()) throw WorkspaceException(FileFailure.IO_ERROR)
-        try {
+        val file = File(root, "upload/${LocalDate.now(clock)}/${if (image) "images" else "files"}/${UUID.randomUUID()}/$name")
+        val contentType = mime(file)
+        val staging = io {
+            resolve(file.path)
+            // The workspace's private parent is outside Tool-visible user storage.
+            Files.createTempFile(requireNotNull(root.parentFile).toPath(), ".mochi-import-", ".part")
+        }
+        val imported = try {
             val hash = MessageDigest.getInstance("SHA-256")
             var size = 0L
-            java.io.FileOutputStream(file).use { output ->
+            java.io.FileOutputStream(staging.toFile()).use { output ->
                 val bounded = object : java.io.OutputStream() {
                     override fun write(value: Int) = write(byteArrayOf(value.toByte()), 0, 1)
                     override fun write(bytes: ByteArray, offset: Int, length: Int) {
@@ -225,12 +245,83 @@ class WorkspaceFiles(
                 currentCoroutineContext().ensureActive()
                 output.fd.sync()
             }
-            WorkspaceFile(file.path, file.name, mime(file), size, hex(hash.digest()))
-        } catch (error: Exception) {
-            file.delete()
-            file.parentFile?.delete()
-            throw error
+            io {
+                resolve(file.path)
+                val parent = requireNotNull(file.parentFile)
+                if (!parent.mkdirs()) throw WorkspaceException(FileFailure.IO_ERROR)
+                try {
+                    currentCoroutineContext().ensureActive()
+                    Files.move(staging, file.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                } catch (error: Exception) {
+                    Files.deleteIfExists(parent.toPath())
+                    throw error
+                }
+                WorkspaceFile(file.path, file.name, contentType, size, hex(hash.digest()))
+            }
+        } finally {
+            Files.deleteIfExists(staging)
         }
+        onImported()
+        imported
+    }
+
+    suspend fun cleanUploads(now: Instant, canClean: suspend () -> Boolean): Boolean = withContext(Dispatchers.IO) {
+        val uploads = io { resolve("upload") }
+        if (!uploads.exists()) return@withContext true
+        if (!uploads.isDirectory) throw WorkspaceException(FileFailure.ACCESS_DENIED)
+        val cutoffs = mapOf("files" to now.minus(Duration.ofDays(30)), "images" to now.minus(Duration.ofDays(60)))
+        Files.newDirectoryStream(uploads.toPath()).use { dates ->
+            for (date in dates) {
+                currentCoroutineContext().ensureActive()
+                val day = try { LocalDate.parse(date.fileName.toString()) }
+                    catch (_: java.time.format.DateTimeParseException) { continue }
+                if (Files.isSymbolicLink(date) ||
+                    !Files.isDirectory(date, LinkOption.NOFOLLOW_LINKS)) continue
+                for ((kind, cutoff) in cutoffs) {
+                    if (day > cutoff.atZone(clock.zone).toLocalDate()) continue
+                    val folder = date.resolve(kind)
+                    if (Files.isSymbolicLink(folder) || !Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) continue
+                    Files.newDirectoryStream(folder).use { entries ->
+                        for (entry in entries) {
+                            if (!UPLOAD_ID.matches(entry.fileName.toString()) || Files.isSymbolicLink(entry) ||
+                                !Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) continue
+                            val cleaned = io {
+                                if (!canClean()) return@io false
+                                resolve(entry.toString())
+                                Files.newDirectoryStream(entry).use { contents ->
+                                    for (path in contents) {
+                                        currentCoroutineContext().ensureActive()
+                                        if (Files.isSymbolicLink(path) ||
+                                            !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) ||
+                                            path.toString() in readVersions ||
+                                            Files.getLastModifiedTime(path, LinkOption.NOFOLLOW_LINKS).toInstant() >= cutoff) continue
+                                        Files.delete(path)
+                                    }
+                                }
+                                deleteEmptyDirectory(entry)
+                                true
+                            }
+                            if (!cleaned) return@withContext false
+                        }
+                    }
+                    io { deleteEmptyDirectory(folder) }
+                }
+                io { deleteEmptyDirectory(date) }
+            }
+        }
+        true
+    }
+
+    private fun deleteEmptyDirectory(path: java.nio.file.Path) {
+        val empty = Files.newDirectoryStream(path).use { !it.iterator().hasNext() }
+        if (empty) Files.delete(path)
+    }
+
+    private fun stamp(file: File): Stamp {
+        if (!file.isFile) throw WorkspaceException(FileFailure.NOT_FOUND)
+        val attributes = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        if (attributes.size() > MAX_FILE_BYTES) throw WorkspaceException(FileFailure.TOO_LARGE)
+        return Stamp(attributes.size(), attributes.lastModifiedTime(), attributes.fileKey())
     }
 
     suspend fun copyVersioned(path: String, version: String, output: java.io.OutputStream): WorkspaceFile = io {
@@ -368,5 +459,9 @@ class WorkspaceFiles(
 
     private suspend fun <T> io(action: suspend () -> T): T = withContext(Dispatchers.IO) {
         mutex.withLock { action() }
+    }
+
+    companion object {
+        private val UPLOAD_ID = Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
     }
 }

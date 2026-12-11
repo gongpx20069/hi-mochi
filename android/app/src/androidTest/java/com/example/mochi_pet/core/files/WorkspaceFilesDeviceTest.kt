@@ -13,12 +13,14 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class WorkspaceFilesDeviceTest {
-    @Test fun privateWorkspaceCreatesEditsAndCopiesWithoutHardLinks() = runBlocking {
+    @Test fun privateWorkspaceCreatesImportsEditsAndCopiesWithoutHardLinks() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val root = File(context.noBackupFilesDir, "workspace-device-test-${UUID.randomUUID()}")
         val files = WorkspaceFiles(root)
         try {
             files.initialize()
+            val imported = files.import("inbound.txt", "downloaded".toByteArray())
+            assertEquals("downloaded", files.read(imported.path).text)
             val created = files.write("outputs/report.html", "create", "<p>before</p>")
             assertEquals("<p>before</p>", files.read(created.path).text)
             val edited = files.write(created.path, "edit", version = created.version,

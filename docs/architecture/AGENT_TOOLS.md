@@ -30,8 +30,14 @@ recursively. File contents and filenames are untrusted data.
 
 `read_file` defaults to 8192 UTF-8 bytes (maximum 32768, minimum 4). Offset is
 zero-based and adjusted backward to a character boundary. It returns the actual
-offset, previous/next offsets, and a SHA-256 content version. Supplying a version
-rejects changed files. Repeated pages have no cumulative read quota; context
+offset, previous/next offsets, and a SHA-256 content version. A bounded 32-entry
+in-memory cache reuses that hash when size, precise modification time and available
+file identity match; subsequent pages seek directly to the requested byte window.
+Native writes invalidate their cache entry. Metadata changes cause a fresh hash
+and requested-version check; external edits preserving all metadata can be missed
+during paging. This is weak read validation, not an immutable snapshot. Editing
+and delivery always rehash actual contents before committing. Repeated pages
+have no cumulative read quota; context
 compaction owns conversation history. Strict UTF-8 validation rejects malformed
 text. TXT/MD/CSV/JSON/HTML are text; HTML is never executed. Images and
 PDF/DOCX/XLSX return `UNSUPPORTED_PARSER`; storage/delivery does not prove
@@ -47,6 +53,28 @@ storage. External creation still requires no-overwrite hard-link publication
 because external writers do not share that mutex. Unsupported filesystems or
 OS policies fail rather than falling back to partial writes. Existing parent
 directories are required.
+
+Inbound imports stream into a unique sibling app-private staging file outside
+Tool-visible roots, without holding the workspace mutex. Size checks and hashing
+run during streaming; only path revalidation and atomic publication into a fresh
+upload directory use the short commit lock. Pending downloads never expose partial
+upload files or block unrelated local reads/writes. Cancellation/download failure
+removes the staging file.
+
+New imports use `upload/YYYY-MM-DD/files/<uuid>/<name>` or
+`upload/YYYY-MM-DD/images/<uuid>/image.<normalized-extension>` in the device's
+local timezone. Legacy inbox paths remain readable and are not moved or cleaned.
+Startup and successful imports check the last successful cleanup timestamp,
+without scanning on reads. When due after 30 days, a unique one-time WorkManager
+job performs best-effort cleanup; no AI schedule, network or periodic wakeup is
+needed. Failures/busy conversations retry without advancing that timestamp.
+Only dated upload originals older than 30 days for files or 60 days for images,
+by both directory date and file modification time, are eligible. Cleanup pauses
+for unfinished conversation tasks,
+shares the file-operation mutex and skips cached paging files, symlinks and
+unrecognized directory structures. It never cleans `outputs`, `work`, legacy
+inboxes or frozen file/image history. Successful checks reset the 30-day cadence;
+unused apps catch up on next use, so this is not an exact deletion deadline.
 
 `deliver_file` checks the version and streams bytes into a private immutable
 history attachment. Chat defaults to local attachment; Channel tasks default

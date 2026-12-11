@@ -163,13 +163,16 @@ image and running its text. Duplicate durable receipts are checked before
 downloading again. Text-only control commands retain their existing behavior;
 attachment-bearing messages are not interpreted as `/status` or `/cancel`.
 
-Files are streamed into unique `workspace/inbox/files` subdirectories; images
-use `ImageNormalizer` and `workspace/inbox/images`, with original filename and
-source provenance retained privately. SAF-only documents are imported, not
+Files are streamed into `workspace/upload/YYYY-MM-DD/files/<uuid>`; images
+use `ImageNormalizer` and the corresponding dated `images` directory, with
+original filename and source provenance retained privately. SAF-only documents are imported, not
 treated as arbitrary filesystem paths. Image bytes use `ModelImageAttachment`
 once, with the selected model's image-input gate checked at admission and
 execution. Files contribute metadata/real paths/version, not full contents,
-to the Agent prompt. PDF/DOCX/XLSX remain storage-only.
+to the Agent prompt. PDF/DOCX/XLSX remain storage-only. Upload originals are
+eligible for idle monthly cleanup after 30 days for files or 60 days for images;
+frozen file and image history are independent and retained. Legacy inbox paths
+are not moved or removed.
 
 Native `deliver_file` first freezes the selected content/version, outside the
 model's write boundary. It defaults to a local result for Chat or the original

@@ -9,7 +9,7 @@
         "path": {"type": "string", "description": "Real absolute or workspace-relative file path."},
         "offset": {"type": "integer", "minimum": 0, "description": "Zero-based UTF-8 byte offset, adjusted back to a character boundary."},
         "max_bytes": {"type": "integer", "minimum": 4, "maximum": 32768, "default": 8192},
-        "version": {"type": "string", "description": "Version from the previous page; rejects a file changed between reads."}
+        "version": {"type": "string", "description": "Version from the previous page. Paging detects changes through size, modification time and available file identity; metadata-preserving external edits may be missed. Edits and delivery recheck the full content hash."}
       },
       "required": ["path"],
       "additionalProperties": false

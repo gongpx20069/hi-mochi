@@ -19,15 +19,18 @@ wait for the full schema before calling. Undisclosed does not mean disabled.
 Loading this Skill never grants access or changes Tools settings.
 
 - Start with attachment metadata or list_files. Paths are real, not opaque IDs.
-  The persistent private workspace contains inbox/images, inbox/files, outputs
-  and work. Keep generated artifacts in outputs and working files in work.
+  New uploads use upload/YYYY-MM-DD/files or images, each in a unique directory.
+  Keep generated artifacts in outputs and working files in work. Upload originals
+  are eligible for monthly cleanup after 30 days for files or 60 for images;
+  history copies remain.
 - Enabled tools may access external user files already accessible to Android
   when the task needs them, without copying every read or asking per-file
   permission. Internal app data and symlinks are excluded. Report Android access
   failures; SAF-only documents must first be imported through the native picker.
 - Search metadata first. Read only the required UTF-8 windows (8192-byte default,
   32768 maximum); follow previous/next offsets with the same version. Re-reading
-  is permitted. Context compaction, not a cumulative file quota, owns history.
+  is permitted. Paging uses metadata change detection; edits and delivery verify
+  the content hash. Context compaction, not a cumulative file quota, owns history.
 - TXT, MD, CSV, JSON and HTML are text. Never execute HTML. Images use the
   existing image-input path; read_file is not vision. PDF, DOCX and XLSX can be
   stored or delivered but are not parsed. State UNSUPPORTED_PARSER honestly.

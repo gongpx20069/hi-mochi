@@ -60,8 +60,11 @@ History can preview and explicitly reattach these files. Automatic context
 only carries a historical-image-omitted marker, never reloads their bytes.
 Source Mi Home attachments remain ephemeral and never enter this store.
 Startup removes unreferenced legacy private images and abandoned capture files older
-than 24 hours; new workspace inbox images persist. Accepted-message references survive receipt expiry. Drafts are
-process-local, not execution checkpoints or automatic Tool recovery.
+than 24 hours. New image uploads retain independent private history snapshots;
+their dated workspace originals become eligible for monthly cleanup after 60 days.
+Legacy workspace inbox images remain readable and are not cleaned.
+Accepted-message references survive receipt expiry. Drafts are process-local,
+not execution checkpoints or automatic Tool recovery.
 
 Migration 13-to-14 adds nullable `file_id` and separate attachment-delivery
 receipts without rewriting image/source history.

@@ -10,6 +10,7 @@ import com.example.mochi_pet.core.agent.tool.ModelImageAttachment
 import com.example.mochi_pet.core.database.dao.AgentMemoryDao
 import com.example.mochi_pet.core.database.entity.AgentMemoryEntity
 import com.example.mochi_pet.core.images.ImageNormalizer
+import com.example.mochi_pet.core.files.WorkspaceFiles
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -24,7 +25,11 @@ import kotlinx.serialization.json.put
 
 data class ChatImage(val id: String, val width: Int, val height: Int, val byteCount: Int)
 
-class ChatImageStore(private val context: Context, private val memories: AgentMemoryDao) {
+class ChatImageStore(
+    private val context: Context,
+    private val memories: AgentMemoryDao,
+    private val workspace: WorkspaceFiles = WorkspaceFiles(File(context.noBackupFilesDir, "workspace")),
+) {
     private val directory = File(context.noBackupFilesDir, "chat-images")
     private val inbox = File(context.noBackupFilesDir, "workspace/inbox/images")
     private val mutex = Mutex()
@@ -45,11 +50,13 @@ class ChatImageStore(private val context: Context, private val memories: AgentMe
         val normalized = ImageNormalizer.normalize(bytes)
         currentCoroutineContext().ensureActive()
         mutex.withLock {
-            val id = UUID.randomUUID().toString()
-            val folder = File(inbox, id)
-            check(folder.mkdirs()) { "Image storage is unavailable." }
             val extension = if (normalized.image.mimeType == "image/png") "png" else "jpg"
-            val atomic = AtomicFile(File(folder, "image.$extension"))
+            workspace.initialize()
+            val uploaded = workspace.import("image.$extension", normalized.image.bytes, image = true)
+            val id = UUID.randomUUID().toString()
+            check(directory.isDirectory || directory.mkdirs()) { "Image storage is unavailable." }
+            val snapshot = File(directory, "$id.image")
+            val atomic = AtomicFile(snapshot)
             val output = atomic.startWrite()
             try {
                 output.write(normalized.image.bytes)
@@ -61,7 +68,7 @@ class ChatImageStore(private val context: Context, private val memories: AgentMe
                 try {
                     stream.write(buildJsonObject {
                         put("original_name", originalName); put("source", source)
-                        put("path", File(folder, "image.$extension").path)
+                        put("path", uploaded.path)
                     }.toString().toByteArray(Charsets.UTF_8))
                     manifest.finishWrite(stream)
                 } catch (error: Exception) {
@@ -70,7 +77,7 @@ class ChatImageStore(private val context: Context, private val memories: AgentMe
                 }
             } catch (error: IOException) {
                 atomic.failWrite(output)
-                folder.deleteRecursively()
+                snapshot.delete()
                 throw error
             }
             ChatImage(id, normalized.width, normalized.height, normalized.image.bytes.size)
@@ -135,7 +142,10 @@ class ChatImageStore(private val context: Context, private val memories: AgentMe
                 it.isFile && it.lastModified() < cutoff && IMAGE_FILE.matches(it.name)
             }.chunked(200).forEach { files ->
                 val referenced = memories.referencedImageIds(files.map { it.name.substringBefore(".image") }).toSet()
-                files.filterNot { it.name.substringBefore(".image") in referenced }.forEach {
+                files.filterNot {
+                    val id = it.name.substringBefore(".image")
+                    id in referenced || File(context.noBackupFilesDir, "image-provenance/$id.json").isFile
+                }.forEach {
                     if (!it.delete()) throw IOException("Unused image could not be removed.")
                 }
             }

@@ -91,6 +91,7 @@ private val Application.speechDataStore by preferencesDataStore(
 
 private val Application.contextDataStore by preferencesDataStore(name = "agent_context")
 private val Application.channelDataStore by preferencesDataStore(name = "message_channels")
+private val Application.workspaceDataStore by preferencesDataStore(name = "workspace_maintenance")
 
 class MochiApplication : Application() {
     private val applicationScope =
@@ -111,6 +112,7 @@ class MochiApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         conversationRuntime.start()
+        requestUploadCleanup()
         applicationScope.launch {
             try {
                 com.example.mochi_pet.platform.diagnostics.scheduleTelemetryMaintenance(this@MochiApplication)
@@ -171,14 +173,29 @@ class MochiApplication : Application() {
             File(noBackupFilesDir, "workspace"),
             (listOf(android.os.Environment.getExternalStorageDirectory()) +
                 getExternalFilesDirs(null).mapNotNull { it?.parentFile?.parentFile?.parentFile?.parentFile }).distinct(),
+            onImported = ::requestUploadCleanup,
         )
+    }
+    val uploadMaintenance by lazy {
+        com.example.mochi_pet.platform.files.UploadMaintenance(
+            workspaceDataStore, workspaceFiles,
+            busy = { database.conversationTaskDao().pendingCount() != 0 },
+            enqueue = { com.example.mochi_pet.platform.files.scheduleUploadCleanup(this) },
+        )
+    }
+    private fun requestUploadCleanup() {
+        applicationScope.launch {
+            try { uploadMaintenance.request() }
+            catch (error: kotlinx.coroutines.CancellationException) { throw error }
+            catch (_: Exception) { android.util.Log.w("MochiFiles", "Upload cleanup could not be scheduled") }
+        }
     }
     val chatFiles by lazy {
         com.example.mochi_pet.platform.files.ChatFileStore(this, database.agentMemoryDao(), workspaceFiles,
             database.attachmentDeliveryDao(), channelConnections.connections)
     }
     val chatImages by lazy {
-        com.example.mochi_pet.platform.images.ChatImageStore(this, database.agentMemoryDao())
+        com.example.mochi_pet.platform.images.ChatImageStore(this, database.agentMemoryDao(), workspaceFiles)
     }
     val cameraRuntime by lazy { com.example.mochi_pet.platform.images.CameraRuntime(this, chatImages) }
 

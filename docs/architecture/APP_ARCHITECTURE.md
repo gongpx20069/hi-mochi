@@ -93,6 +93,7 @@ run in local JVM tests.
 | `WorkspaceFiles` | Native real-path policy, bounded UTF-8 paging/search, version checks and atomic text writes; no UI or permission grants |
 | `ChatFileStore` | Native SAF imports, original-name/provenance metadata, immutable file snapshots and explicit save/share |
 | `FileOutbox` | Immutable source versus explicit owner-bound delivery route, frozen attachment/version receipts, durable pre-send claim and Unknown fencing |
+| `UploadMaintenance` / `UploadCleanupWorker` | Persisted last-success cadence, unique on-demand WorkManager execution and idle-only upload-original retention; no AI scheduling or history deletion |
 | `CameraRuntime` / `CameraCaptureService` | One cancellable CameraX session, optional manual preview, automatic capture-scoped camera service and OS admission failures; no draft or Agent ownership |
 
 No Composable may call the LLM, database DAO, SpeechRecognizer, TextToSpeech,
@@ -171,18 +172,29 @@ Android `Context`, JSON maps, or navigation controllers through domain APIs.
   not bytes or provider URLs. File cards are not automatically expanded into
   model history. Current input supplies metadata and a real workspace path,
   never full document content.
-- `noBackupFilesDir/workspace` persists `inbox/images`, `inbox/files`, `outputs`
-  and `work`. New local images share the workspace inbox while legacy
-  `chat-images` references remain readable. Original names and picker provenance
-  remain private metadata outside the model-accessible workspace. New inbox
-  images are persistent rather than subject to legacy orphan cleanup.
+- `noBackupFilesDir/workspace` stores new uploads under
+  `upload/YYYY-MM-DD/{files,images}/<uuid>`, alongside `outputs` and `work`.
+  Existing `inbox` paths remain readable and outside automatic cleanup.
+  New images have independent persistent `chat-images` snapshots, marked by their
+  private provenance manifests, so deleting an upload never breaks image history.
+  Original names and picker provenance stay outside the model-accessible workspace.
+  `workspace_maintenance` DataStore records only the last successful cleanup time.
+  Startup/import completion enqueue unique one-time WorkManager cleanup when
+  30 days are due; no timer/polling is added to file reads. Busy conversations
+  defer cleanup of file originals older than 30 days and image originals older
+  than 60 days; failure retries do not advance the timestamp. The workspace
+  mutex protects deletion versus file I/O; cached paging paths are retained.
   `file-attachments` freezes delivery/input snapshots outside the model's write
   boundary. Native sharing exposes only an explicit file copy beneath
   `cacheDir/shared-files` through a non-exported, read-grant FileProvider;
   internal storage and workspace roots are not provider roots.
 - File import, freeze, upload and encrypted WeChat CDN transport stream bounded
   chunks rather than buffering entire files. Text reads retain only the requested
-  UTF-8 window plus character-boundary lookaround while hashing for the version.
+  UTF-8 window plus character-boundary lookaround. A 32-entry LRU caches content
+  hashes using size, modification time and available file identity; unchanged
+  metadata permits range reads. Native writes invalidate the entry. Metadata-
+  preserving external changes can evade read detection; writes/delivery still
+  rehash actual bytes. The cache is process-local, not a second file snapshot.
   Content searches use bounded decoder chunks and query overlap; exact edits
   may materialize one supported text file up to the transport cap. Image
   normalization retains its existing bounded byte/bitmap pipeline.

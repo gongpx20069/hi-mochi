@@ -58,9 +58,20 @@ class FileOutboxTest {
             claim(); sends++
         }
 
-        @Test fun `native HTML write and explicit WeChat delivery freeze bytes before actual protocol dispatch`() = runBlocking {
-            val context = ApplicationProvider.getApplicationContext<Application>()
-            val workspace = com.example.mochi_pet.core.files.WorkspaceFiles(File(context.noBackupFilesDir, "workspace"))
+        assertNull(outbox.route(local.id, null))
+        assertEquals(route.id, outbox.route(local.id, "My WeChat")?.id)
+        val result = outbox.deliver(local.id, route, "attachment", file) { true }
+        assertEquals("SENT", result.data!!.jsonObject["delivery"]!!.jsonPrimitive.content)
+        assertTrue(tasks.get(local.id)!!.source.local)
+        assertEquals("connection", tasks.get(route.id)!!.source.connectionId)
+        outbox.deliver(local.id, route, "another-copy", file) { true }
+        assertEquals(1, sends)
+    }
+
+    @Test fun `native HTML write and explicit WeChat delivery freeze bytes before actual protocol dispatch`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val workspace = com.example.mochi_pet.core.files.WorkspaceFiles(File(context.noBackupFilesDir, "workspace"))
+        try {
             workspace.initialize()
             val files = com.example.mochi_pet.platform.files.ChatFileStore(context, database.agentMemoryDao(), workspace)
             val ownerRoute = tasks.admit("Owner context", source)
@@ -92,23 +103,18 @@ class FileOutboxTest {
                 assertEquals("SENT", delivered.data!!.jsonObject["delivery"]!!.jsonPrimitive.content)
                 assertTrue(tasks.get(local.id)!!.source.local)
                 assertEquals(ownerRoute.id, database.attachmentDeliveryDao().existing(local.id, ownerRoute.id, version)!!.routeTaskId)
-                server.takeRequest(); server.takeRequest()
-                val request = parseObject(server.takeRequest().body.readUtf8()).obj("msg")
+                repeat(2) { checkNotNull(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS)) }
+                val request = parseObject(checkNotNull(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS))
+                    .body.readUtf8()).obj("msg")
                 assertEquals("owner", request.string("to_user_id"))
                 assertEquals("private-context", request.string("context_token"))
                 val item = (request["item_list"] as kotlinx.serialization.json.JsonArray).single().jsonObject
                 assertEquals("report.html", item.obj("file_item").string("file_name"))
             }
-            context.noBackupFilesDir.deleteRecursively()
+        } finally {
+            workspace.root.deleteRecursively()
+            File(context.noBackupFilesDir, "file-attachments").deleteRecursively()
         }
-        assertNull(outbox.route(local.id, null))
-        assertEquals(route.id, outbox.route(local.id, "My WeChat")?.id)
-        val result = outbox.deliver(local.id, route, "attachment", file) { true }
-        assertEquals("SENT", result.data!!.jsonObject["delivery"]!!.jsonPrimitive.content)
-        assertTrue(tasks.get(local.id)!!.source.local)
-        assertEquals("connection", tasks.get(route.id)!!.source.connectionId)
-        outbox.deliver(local.id, route, "another-copy", file) { true }
-        assertEquals(1, sends)
     }
 
     @Test fun `post-claim failures persist unknown and repeated tool calls never resend`() = runBlocking {
