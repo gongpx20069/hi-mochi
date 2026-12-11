@@ -1,5 +1,6 @@
 package com.example.mochi_pet.feature.home
 
+import com.example.mochi_pet.core.resources.AgentPromptMessage
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
@@ -113,7 +114,7 @@ private suspend fun checkModel(
 ): ConfigurationCheck {
     val response = client.complete(config, OpenAiChatRequest(
         model = config.model,
-        messages = listOf(OpenAiChatMessage(role = "user", content = "Reply with OK only.")),
+        messages = listOf(OpenAiChatMessage(role = "user", content = AgentPromptMessage.DIAGNOSTIC_REPLY.text)),
         measurement = RequestMeasurement(purpose = RequestPurpose.DIAGNOSTIC),
     ))
     val message = response.choices.firstOrNull()?.message

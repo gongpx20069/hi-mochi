@@ -1,5 +1,6 @@
 package com.example.mochi_pet.feature.home
 
+import com.example.mochi_pet.core.resources.AgentPromptMessage
 import com.example.mochi_pet.core.agent.llm.OpenAiChatClient
 import com.example.mochi_pet.core.agent.llm.OpenAiChatMessage
 import com.example.mochi_pet.core.agent.llm.OpenAiChatRequest
@@ -38,7 +39,7 @@ internal suspend fun checkProviderConnection(input: ProviderSettingsInput, clien
         client.complete(config, OpenAiChatRequest(model = config.model, tools = listOf(tool),
             measurement = com.example.mochi_pet.core.diagnostics.RequestMeasurement(
                 purpose = com.example.mochi_pet.core.diagnostics.RequestPurpose.DIAGNOSTIC),
-            messages = listOf(OpenAiChatMessage("user", "Call mochi_connection_check with {} once. Do not answer with text."))))
+            messages = listOf(OpenAiChatMessage("user", AgentPromptMessage.CONNECTION_CHECK.text))))
     }
     val message = response.choices.singleOrNull()?.message
     val call = message?.toolCalls?.singleOrNull()

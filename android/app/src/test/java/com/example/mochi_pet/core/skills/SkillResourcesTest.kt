@@ -5,6 +5,8 @@ import com.example.mochi_pet.core.agent.tool.ToolRegistry
 import com.example.mochi_pet.core.model.MochiSurface
 import com.example.mochi_pet.core.resources.AgentResourceCatalog
 import com.example.mochi_pet.core.resources.AgentResources
+import com.example.mochi_pet.core.resources.AgentPrompt
+import com.example.mochi_pet.core.resources.AgentPromptMessage
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
@@ -69,7 +71,7 @@ class SkillResourcesTest {
     }
 
     @Test fun `resource paths cannot escape the skill or expose host metadata`() {
-        for (path in listOf("../SKILL.md", "references/../../other/SKILL.md", "/references/a.md",
+        for (path in listOf("../SKILL.md", "references/../../other/SKILL.md", "/references/a.md", "prompts/agent/main.md",
             "C:\\references\\a.md", "references//a.md", "references/%2e%2e/a.md", "agents/mochi.json")) {
             assertThrows(IllegalArgumentException::class.java) { catalog.skillResource("tencent-docs-knowledge", path) }
         }
@@ -127,9 +129,31 @@ class SkillResourcesTest {
 
     @Test fun `catalog rejects modified resources instead of caching corrupted instructions`() {
         val bytes = "expected".toByteArray()
-        val index = """{"version":1,"files":{"skills/example/references/a.md":{"bytes":${bytes.size},"sha256":"${AgentResourceCatalog.sha256("expected")}"}},"skills":[]}"""
-        val corrupted = AgentResourceCatalog { path -> (if (path == "index.json") index else "tampered").byteInputStream() }
-        assertThrows(IllegalStateException::class.java) { corrupted.readText("skills/example/references/a.md") }
+        for (resource in listOf("skills/example/references/a.md", AgentPrompt.MAIN.path, "prompts/messages.json")) {
+            val index = """{"version":1,"files":{"$resource":{"bytes":${bytes.size},"sha256":"${AgentResourceCatalog.sha256("expected")}"}},"skills":[]}"""
+            val corrupted = AgentResourceCatalog { path -> (if (path == "index.json") index else "tampered").byteInputStream() }
+            assertThrows(IllegalStateException::class.java) { corrupted.readText(resource) }
+        }
+    }
+
+    @Test fun `all prompt resources load independently of Skills and keep fragment whitespace`() {
+        AgentPrompt.entries.forEach { prompt ->
+            assertEquals(catalog.readText(prompt.path).removeSuffix("\n"), prompt.text)
+            com.example.mochi_pet.core.agent.tool.ToolSchemaLanguage.requireEnglishText(prompt.text)
+        }
+        val messages = kotlinx.serialization.json.Json.decodeFromString<Map<String, String>>(
+            catalog.readText("prompts/messages.json"),
+        )
+        assertEquals(AgentPromptMessage.entries.map { it.name }.toSet(), messages.keys)
+        AgentPromptMessage.entries.forEach { assertEquals(messages.getValue(it.name), it.text) }
+    }
+
+    @Test fun `missing prompt resource fails without a fallback`() {
+        val missing = AgentResourceCatalog {
+            """{"version":1,"files":{},"skills":[]}""".byteInputStream()
+        }
+        assertThrows(IllegalStateException::class.java) { missing.readText(AgentPrompt.MAIN.path) }
+        assertThrows(IllegalStateException::class.java) { missing.promptMessages }
     }
 
     private class TestSkills(var current: MochiSkill?) : SkillRepository {

@@ -594,6 +594,19 @@ surface, owner name, affinity, interaction count, or unlocked abilities.
 Provider Settings contain connection details only; `AGENTS.md` is the editable
 operational-instruction source.
 
+Fixed model instructions live in `agent_resource/prompts/`: actor policies,
+journal writing rules, trajectory summaries and translation prompts are Markdown;
+short repair, image, resume and diagnostic messages share `messages.json`,
+including their significant whitespace. `AgentPrompt` and `AgentPromptMessage`
+provide typed access through the existing indexed, digest-validated
+`AgentResourceCatalog`. The build validates and packages these English resources;
+missing or invalid resources fail explicitly without hardcoded fallbacks.
+Only fixed text is cached. `AgentPromptBuilder.kt` assembles fresh persona,
+memory, time and Skill metadata in the order above. Dynamic data encoding,
+permission checks, response validation and execution limits remain Kotlin
+contracts, not editable prompt policy. User-owned persona files retain their
+existing private storage and are not overwritten by bundled prompt updates.
+
 AppCompat application locales provide Follow system, Chinese, and English
 selection. Empty application locales follow Android resources: Chinese system
 locales resolve to Chinese while all other locales fall back to English.

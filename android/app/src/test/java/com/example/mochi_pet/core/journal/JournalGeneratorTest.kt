@@ -1,5 +1,6 @@
 package com.example.mochi_pet.core.journal
 
+import com.example.mochi_pet.core.agent.assertPromptSnapshot
 import com.example.mochi_pet.core.agent.llm.OpenAiChatClient
 import com.example.mochi_pet.core.agent.llm.OpenAiChatMessage
 import com.example.mochi_pet.core.agent.llm.OpenAiChatRequest
@@ -48,6 +49,7 @@ class JournalGeneratorTest {
         )
         assertEquals("A decision", generate(evidence).title)
         val request = requests.single()
+        assertPromptSnapshot("journal-final", request.messages)
         assertTrue(request.tools.isEmpty())
         assertEquals(listOf("system", "user"), request.messages.map { it.role })
         val system = requireNotNull(request.messages[0].content)
@@ -137,6 +139,8 @@ class JournalGeneratorTest {
             JournalRecord("second", "b".repeat(8_000)),
         )))
         assertEquals(3, requests.size)
+        assertPromptSnapshot("journal-intermediate", requests.first().messages)
+        assertPromptSnapshot("journal-consolidation", requests.last().messages)
         requests.take(2).forEach {
             val system = requireNotNull(it.messages.first().content)
             assertTrue(system.contains("Preserve every supported important fact in this batch"))

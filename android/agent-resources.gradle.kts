@@ -37,14 +37,29 @@ tasks.register("generateAgentResources") {
             check(path.split('/').all { Regex("[A-Za-z0-9][A-Za-z0-9_.-]*").matches(it) }) {
                 "Invalid Agent resource path: $path"
             }
-            check(path.startsWith("skills/") || path.startsWith("tools/")) { "Unexpected Agent resource: $path" }
+            check(path.startsWith("skills/") || path.startsWith("tools/") || path.startsWith("prompts/")) {
+                "Unexpected Agent resource: $path"
+            }
             val bytes = file.readBytes()
             check(bytes.size in 1..524_288) { "Agent resource is empty or exceeds 512 KiB: $path" }
             val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
             check('\r' !in text && text.lines().none { it.trimEnd() != it }) { "Use LF and no trailing whitespace: $path" }
             if (path.startsWith("skills/") && file.extension == "md") requireEnglish(text, path)
+            if (path.startsWith("prompts/")) {
+                check(file.extension == "md" || path == "prompts/messages.json") { "Unexpected prompt resource: $path" }
+                check(text.endsWith("\n") && !text.endsWith("\n\n")) { "Prompts must end with one LF: $path" }
+                if (file.extension == "md") requireEnglish(text, path)
+            }
             if (file.extension == "json") {
                 val value = objectFile(file)
+                if (path == "prompts/messages.json") {
+                    check(value.isNotEmpty())
+                    value.forEach { (name, message) ->
+                        check(name is String && Regex("[A-Z][A-Z_]*").matches(name))
+                        check(message is String && message.isNotBlank())
+                        requireEnglish(message, "$path:$name")
+                    }
+                }
                 if (file.name == "descriptions.en.json") {
                     check(value.isNotEmpty())
                     value.forEach { (name, description) ->

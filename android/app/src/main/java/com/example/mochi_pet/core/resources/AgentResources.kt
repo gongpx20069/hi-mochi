@@ -128,6 +128,18 @@ class AgentResourceCatalog(private val open: (String) -> InputStream) {
         Json.decodeFromString<Map<String, String>>(readText("tools/dingtalk-chat/descriptions.en.json"))
     }
 
+    val promptMessages: Map<String, String> by lazy {
+        Json.decodeFromString<Map<String, String>>(readText("prompts/messages.json")).also { messages ->
+            check(messages.keys == AgentPromptMessage.entries.map { it.name }.toSet()) {
+                "Bundled prompt message IDs do not match the runtime contract"
+            }
+            messages.values.forEach {
+                check(it.isNotBlank()) { "Bundled prompt message must not be blank" }
+                ToolSchemaLanguage.requireEnglishText(it)
+            }
+        }
+    }
+
     fun englishAnnotations(schema: JsonObject): Map<String, String>? {
         val name = schema["function"]?.jsonObject?.get("name")?.jsonPrimitive?.content ?: return null
         val path = index.annotations[name] ?: return null

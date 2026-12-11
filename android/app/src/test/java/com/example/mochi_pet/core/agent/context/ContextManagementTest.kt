@@ -2,6 +2,7 @@ package com.example.mochi_pet.core.agent.context
 
 import com.example.mochi_pet.core.agent.AgentOrchestrator
 import com.example.mochi_pet.core.agent.AgentRunRequest
+import com.example.mochi_pet.core.agent.assertPromptSnapshot
 import com.example.mochi_pet.core.agent.llm.*
 import com.example.mochi_pet.core.agent.tool.*
 import com.example.mochi_pet.core.model.MochiSurface
@@ -106,6 +107,7 @@ class ContextManagementTest {
         session(client { request ->
             if (!isSummary(request)) response("done") else {
                 summaries++
+                assertPromptSnapshot("context-summary-$summaries", request.messages)
                 if (summaries == 1) response("not JSON") else {
                     assertTrue(request.messages.first().content!!.contains("previous output failed schema validation"))
                     assertTrue(request.messages.last().content!!.contains("reference=call-1"))
