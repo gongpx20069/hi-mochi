@@ -38,6 +38,14 @@ own ViewModel and UI. Platform adapters own Android execution and device I/O.
 `MochiAgentFactory` assembles an actor-scoped Tool registry and Agent runner.
 Repository-root `agent_resource/` supplies static, validated APK resources.
 
+Within `feature/home`, `MochiApp.kt` connects state and callbacks and dispatches
+surfaces. Conversation, Settings, Skills and Tools render in their respective
+`*Screen.kt` files; `MochiChrome`, `HomePresentation`, `HomeInformation` and
+`ChatPipelineUi` hold the shared shell, cards, informational views and progress
+presentation. Planner, browser and standby components stay with their existing
+feature files. Extracted UI functions receive state and callbacks without taking
+ownership of the ViewModel's state, runtime jobs or navigation.
+
 The production interactive path is:
 
 ```text

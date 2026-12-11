@@ -40,6 +40,18 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.mochi_pet.R
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.offset
+import java.time.ZonedDateTime
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalTextApi::class)
 private val StandbyFont = FontFamily(
@@ -200,4 +212,47 @@ private fun CatStandbyMochi(modifier: Modifier) {
             }
         }
     })
+}
+
+@Composable
+internal fun FocusStandbyScreen(
+    modifier: Modifier = Modifier,
+) {
+    var now by remember { mutableStateOf(ZonedDateTime.now()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            val current = ZonedDateTime.now()
+            now = current
+            val untilNextMinuteMs =
+                60_000L -
+                    current.second * 1_000L -
+                    current.nano / 1_000_000L
+            delay(untilNextMinuteMs.coerceAtLeast(250L))
+        }
+    }
+
+    val time = focusStandbyTime(now.toLocalTime())
+    val date = now.format(
+        uiDateFormatter(
+            englishPattern = "EEEE\nMMMM d",
+            chinesePattern = "M月d日\nEEEE",
+        ),
+    )
+    val offset = focusStandbyOffset(now.toEpochSecond() / 60L)
+    val contentModifier = Modifier.offset(
+        x = offset.xDp.dp,
+        y = offset.yDp.dp,
+    )
+
+    Box(
+        modifier = modifier
+            .background(Color.Black)
+            .semantics {
+                contentDescription = "Mochi standby, $date, $time"
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        StandbyClock(time, date, contentModifier)
+    }
 }

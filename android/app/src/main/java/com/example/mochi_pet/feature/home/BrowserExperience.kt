@@ -40,6 +40,12 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import com.example.mochi_pet.platform.browser.AgentBrowserUiState
 
 @Composable
 internal fun BrowserExperience(viewModel: MochiHomeViewModel) {
@@ -413,5 +419,92 @@ internal suspend fun browserUiAction(onError: (String) -> Unit, block: suspend (
         onError(error.message ?: "The browser operation failed.")
     } catch (_: IOException) {
         onError("Could not update website data. Try again.")
+    }
+}
+
+@Composable
+internal fun BrowserSessionCard(
+    state: AgentBrowserUiState,
+    hostProvider: (android.content.Context) -> android.widget.FrameLayout?,
+    onRelease: (android.widget.FrameLayout) -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .background(Color(0xFF8FAEFF))
+            .padding(3.dp)
+            .semantics {
+                contentDescription = localizeUiText("Agent Browser")
+            },
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color.White,
+            shape = RoundedCornerShape(25.dp),
+        ) {
+            androidx.compose.runtime.key(state.sessionId) {
+                AndroidView(
+                    factory = { context ->
+                        checkNotNull(hostProvider(context)) {
+                            "Active browser session has no WebView"
+                        }
+                    },
+                    onRelease = onRelease,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(8.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            shape = RoundedCornerShape(18.dp),
+            tonalElevation = 8.dp,
+            shadowElevation = 8.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(
+                    start = 12.dp,
+                    top = 6.dp,
+                    end = 6.dp,
+                    bottom = 6.dp,
+                ),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = state.actor
+                            ?: state.title.ifBlank { "Agent Browser" },
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = when {
+                            state.actor != null && state.title.isNotBlank() ->
+                                state.title
+                            else -> state.action
+                                ?: state.url.ifBlank { "Preparing page" }
+                        },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                    )
+                }
+                if (state.loading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
+                TextButton(onClick = onStop) {
+                    Text("Stop")
+                }
+            }
+        }
     }
 }

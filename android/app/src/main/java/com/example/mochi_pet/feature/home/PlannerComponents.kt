@@ -5,7 +5,6 @@ import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -69,6 +68,17 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import com.example.mochi_ui.mochiColor
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import com.example.mochi_pet.core.model.TodoStatus
 
 data class PlannerUiActions(
     val saveUser: suspend (CalendarEvent?, MochiTodo?, CalendarEventDraft, OccurrenceScope) -> String?,
@@ -427,4 +437,166 @@ internal fun ScheduleResultsSheet(selection: PlannerResultSelection, actions: Pl
             }
         }
     }
+}
+
+@Composable
+internal fun TodoSurface(
+    state: PlannerSurfaceState,
+    onAddTodo: () -> Unit,
+    onCompleteTodo: (String) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        SurfaceHeader(
+            title = "Todo",
+            subtitle = state.date?.toString() ?: "Active tasks",
+        )
+        PlannerStatus(state)
+        if (!state.isLoading) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (state.todos.isEmpty()) {
+                    item { EmptyRow("No matching todos") }
+                } else {
+                    items(state.todos, key = MochiTodo::id) { todo ->
+                        TodoRow(
+                            todo = todo,
+                            displayDate = state.date,
+                            onCompleteTodo = onCompleteTodo,
+                        )
+                    }
+                }
+            }
+        }
+        Button(
+            onClick = onAddTodo,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Add todo")
+        }
+    }
+}
+
+@Composable
+private fun PlannerStatus(state: PlannerSurfaceState) {
+    when {
+        state.isLoading -> Box(
+            modifier = Modifier.fillMaxWidth().padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+        state.errorMessage != null -> Text(
+            text = state.errorMessage,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(vertical = 12.dp),
+        )
+    }
+}
+
+@Composable
+private fun TodoRow(
+    todo: MochiTodo,
+    displayDate: LocalDate?,
+    onCompleteTodo: (String) -> Unit,
+) {
+    val carriedFrom = todo.scheduledDate?.takeIf {
+        todo.status == TodoStatus.ACTIVE &&
+            displayDate != null &&
+            it < displayDate
+    }
+    PlannerCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                MaterialText(
+                    text = todo.content,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = carriedFrom?.let {
+                        "Carried from ${
+                            it.format(uiDateFormatter("MMM d", "M月d日"))
+                        }"
+                    } ?: todo.priority.name.lowercase(),
+                    color = if (carriedFrom != null) {
+                        mochiColor(Color(0xFFFFBD70), Color(0xFF8E551B))
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+            if (todo.status == TodoStatus.ACTIVE) {
+                OutlinedButton(onClick = { onCompleteTodo(todo.id) }) {
+                    Text("Done")
+                }
+            } else {
+                Text(text = "Completed", color = Color.LightGray)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PlannerCard(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(20.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+internal fun AddTodoDialog(
+    scheduledDate: LocalDate?,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var content by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add todo") },
+        text = {
+            Column {
+                scheduledDate?.let {
+                    Text(
+                        text = "Scheduled for $it",
+                        color = Color.Gray,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                OutlinedTextField(
+                    value = content,
+                    onValueChange = { content = it },
+                    label = { Text("Task") },
+                    singleLine = true,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(content.trim()) },
+                enabled = content.isNotBlank(),
+            ) {
+                Text("Add")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
 }
