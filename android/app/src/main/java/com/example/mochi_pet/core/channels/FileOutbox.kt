@@ -70,7 +70,7 @@ class FileOutbox(
             val credentials = connections.credentials(connection.id)
             val message = ChannelInbound(connection.id, route.source.messageId, route.source.conversationId,
                 route.source.senderId, route.query, route.source.replyContext)
-            transport(connection.kind).sendFile(connection, credentials, message, file) {
+            transport(connection.kind).sendFile(connection, credentials, message, file, receipt.id) {
                 currentCoroutineContext().ensureActive()
                 validate(route.source)
                 check(authorized()) { "File delivery was disabled." }

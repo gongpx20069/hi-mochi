@@ -199,7 +199,10 @@ task cancellation state are checked at that boundary. Platform acknowledgment
 marks Sent; any unconfirmed post-claim failure/cancellation becomes Unknown.
 Restart changes Sending to Unknown and unclaimed Pending to Failed without
 replay. A unique source/route/version prevents repeat calls from sending an
-uncertain attachment again. Receipts retain at most 5,000 entries/30 days,
+uncertain attachment again. Feishu file/image reply UUIDs use the persisted
+delivery receipt ID, so independent source tasks sending identical content to
+the same route are not incorrectly deduplicated by the platform. This does not
+relax the durable claim or Unknown replay fence. Receipts retain at most 5,000 entries/30 days,
 independently of persistent attachment history. Cards expose acknowledged,
 failed and unconfirmed delivery; they do not imply human receipt.
 

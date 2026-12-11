@@ -144,6 +144,7 @@ class WeChatChannel private constructor(
         credentials: ChannelCredentials,
         message: ChannelInbound,
         file: ChannelFile,
+        deliveryId: String,
         beforeDispatch: suspend () -> Unit,
     ) {
         validateBinding(connection, credentials, ChannelKind.WECHAT)

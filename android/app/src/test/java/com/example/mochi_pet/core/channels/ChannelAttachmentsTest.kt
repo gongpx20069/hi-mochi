@@ -41,7 +41,7 @@ class ChannelAttachmentsTest {
             val file = file("report.html", "text/html")
             var claimed = false
             WeChatChannel(OkHttpClient(), server.url("/"), true).sendFile(
-                connection(ChannelKind.WECHAT), credentials, message, file,
+                connection(ChannelKind.WECHAT), credentials, message, file, "delivery",
             ) {
                 assertEquals(2, server.requestCount)
                 claimed = true
@@ -115,7 +115,7 @@ class ChannelAttachmentsTest {
             server.enqueue(MockResponse().setBody("""{"code":0,"data":{"message_id":"sent"}}"""))
             var claimed = false
             FeishuChannel(OkHttpClient(), server.url("/")).sendFile(connection(ChannelKind.FEISHU),
-                credentials, message, file("report.html", "text/html")) {
+                credentials, message, file("report.html", "text/html"), "delivery") {
                 assertEquals(2, server.requestCount); claimed = true
             }
             assertTrue(claimed)
@@ -127,7 +127,9 @@ class ChannelAttachmentsTest {
             assertTrue(multipart.contains("report.html"))
             val request = server.takeRequest()
             assertEquals("/open-apis/im/v1/messages/message/reply", request.path)
-            assertEquals("file-key", parseObject(parseObject(request.body.readUtf8()).string("content")).string("file_key"))
+            val reply = parseObject(request.body.readUtf8())
+            assertEquals("file-key", parseObject(reply.string("content")).string("file_key"))
+            assertEquals("delivery", reply.string("uuid"))
         }
     }
 
@@ -135,14 +137,14 @@ class ChannelAttachmentsTest {
         MockWebServer().use { server ->
             val transport = DingTalkChannel(OkHttpClient(), server.url("/"))
             assertTrue(runCatching {
-                transport.sendFile(connection(ChannelKind.DINGTALK), credentials, message, file("report.html", "text/html")) {}
+                transport.sendFile(connection(ChannelKind.DINGTALK), credentials, message, file("report.html", "text/html"), "delivery") {}
             }.exceptionOrNull()?.message?.startsWith("UNSUPPORTED_FORMAT:") == true)
             assertEquals(0, server.requestCount)
             server.enqueue(MockResponse().setBody("""{"accessToken":"fixture"}"""))
             server.enqueue(MockResponse().setBody("""{"errcode":0,"media_id":"media-id"}"""))
             server.enqueue(MockResponse().setBody("""{"processQueryKey":"ack"}"""))
             transport.sendFile(connection(ChannelKind.DINGTALK), credentials, message,
-                file("report.pdf", "application/pdf", "synthetic storage-only document")) {}
+                file("report.pdf", "application/pdf", "synthetic storage-only document"), "delivery") {}
             assertEquals("/v1.0/oauth2/accessToken", server.takeRequest().path)
             assertEquals("/media/upload", server.takeRequest().requestUrl!!.encodedPath)
             val send = server.takeRequest()

@@ -117,6 +117,44 @@ class FileOutboxTest {
         }
     }
 
+    @Test fun `independent Feishu deliveries of identical bytes use distinct receipt UUIDs without replay`() = runBlocking {
+        connections.connections.value = listOf(connections.connection.copy(name = "My Feishu", kind = ChannelKind.FEISHU))
+        val route = tasks.admit("Owner context", source.copy(connectionName = "My Feishu", platform = "FEISHU"))
+        val bytes = File.createTempFile("mochi-feishu-", ".html").apply { writeText("<p>Same report</p>") }
+        try {
+            val attachment = file.copy(file = bytes)
+            okhttp3.mockwebserver.MockWebServer().use { server ->
+                val outbox = FileOutbox(database, connections, tasks) {
+                    FeishuChannel(okhttp3.OkHttpClient(), server.url("/"))
+                }
+                val uuids = mutableListOf<String>()
+                repeat(2) { index ->
+                    server.enqueue(okhttp3.mockwebserver.MockResponse()
+                        .setBody("""{"code":0,"tenant_access_token":"fixture"}"""))
+                    server.enqueue(okhttp3.mockwebserver.MockResponse()
+                        .setBody("""{"code":0,"data":{"file_key":"file-key"}}"""))
+                    server.enqueue(okhttp3.mockwebserver.MockResponse()
+                        .setBody("""{"code":0,"data":{"message_id":"sent-$index"}}"""))
+                    val local = tasks.admit("Send the same report to My Feishu", ConversationSource())
+                    tasks.updateStatus(local.id, ConversationTaskStatus.RUNNING)
+                    val result = outbox.deliver(local.id, route, "attachment-$index", attachment) { true }
+                    assertEquals("SENT", result.data!!.jsonObject["delivery"]!!.jsonPrimitive.content)
+                    repeat(2) { checkNotNull(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS)) }
+                    val request = checkNotNull(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS))
+                    assertEquals("/open-apis/im/v1/messages/message/reply", request.path)
+                    val uuid = parseObject(request.body.readUtf8()).string("uuid")
+                    assertEquals(database.attachmentDeliveryDao().existing(local.id, route.id, file.version)!!.id, uuid)
+                    uuids += uuid
+                    assertEquals(result, outbox.deliver(local.id, route, "another-copy-$index", attachment) { true })
+                    assertEquals((index + 1) * 3, server.requestCount)
+                }
+                assertNotEquals(uuids[0], uuids[1])
+            }
+        } finally {
+            bytes.delete()
+        }
+    }
+
     @Test fun `post-claim failures persist unknown and repeated tool calls never resend`() = runBlocking {
         val route = tasks.admit("Owner request", source)
         tasks.updateStatus(route.id, ConversationTaskStatus.RUNNING)
@@ -171,7 +209,8 @@ class FileOutboxTest {
                 override suspend fun send(connection: ChannelConnection, credentials: ChannelCredentials,
                     message: ChannelInbound, text: String, part: Int, beforeDispatch: suspend () -> Unit) = error("Unused")
                 override suspend fun sendFile(connection: ChannelConnection, credentials: ChannelCredentials,
-                    message: ChannelInbound, file: ChannelFile, beforeDispatch: suspend () -> Unit) = send(message, beforeDispatch)
+                    message: ChannelInbound, file: ChannelFile, deliveryId: String,
+                    beforeDispatch: suspend () -> Unit) = send(message, beforeDispatch)
             }
         }
 

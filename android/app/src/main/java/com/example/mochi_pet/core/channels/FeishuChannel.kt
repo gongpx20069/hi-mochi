@@ -185,6 +185,7 @@ class FeishuChannel private constructor(
         credentials: ChannelCredentials,
         message: ChannelInbound,
         file: ChannelFile,
+        deliveryId: String,
         beforeDispatch: suspend () -> Unit,
     ) {
         validateBinding(connection, credentials, ChannelKind.FEISHU)
@@ -209,7 +210,7 @@ class FeishuChannel private constructor(
         val response = http.json(url, buildJsonObject {
             put("msg_type", if (image) "image" else "file")
             put("content", buildJsonObject { put(keyName, uploaded.obj("data").required(keyName)) }.toString())
-            put("uuid", UUID.nameUUIDFromBytes("${connection.id}:${message.messageId}:${file.version}".toByteArray()).toString())
+            put("uuid", deliveryId)
         }, auth, beforeDispatch)
         checkCode(response)
     }
