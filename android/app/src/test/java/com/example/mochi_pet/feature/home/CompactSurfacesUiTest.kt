@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -53,6 +54,9 @@ import androidx.compose.ui.unit.width
 import com.example.mochi_pet.core.voice.VoiceRuntimeState
 import com.example.mochi_pet.core.channels.ChannelConnection
 import com.example.mochi_pet.core.channels.ChannelKind
+import com.example.mochi_pet.core.channels.ConversationDeliveryStatus
+import com.example.mochi_pet.core.channels.FileDeliverySummary
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.example.mochi_ui.MochiTheme
 import java.io.File
 import java.util.Locale
@@ -982,6 +986,89 @@ class CompactSurfacesUiTest {
         compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
         compose.onNodeWithText("Keep this").assertIsDisplayed()
         compose.onNodeWithText("Preparing image").assertIsDisplayed()
+    }
+
+    @Test fun `file upload extends the existing image dropdown and draft removal preserves image`() {
+        val file = com.example.mochi_pet.platform.files.ChatFile("file",
+            com.example.mochi_pet.core.files.WorkspaceFile("/workspace/inbox/files/id/report.html",
+                "report.html", "text/html", 12, "version"), "report.html", "picker", 0)
+        val image = com.example.mochi_pet.platform.images.ChatImage("image", 160, 100, 1200)
+        val fileActions = ConversationFileActions({}, {
+            state.value = state.value.copy(draftFile = null)
+        }, { file }, { _, _ -> }, { android.content.Intent() })
+        val actions = ConversationImageActions({}, {}, {}, {},
+            { _, _ -> Bitmap.createBitmap(160, 100, Bitmap.Config.ARGB_8888) }, fileActions)
+        state.value = ConversationUiState(queueEnabled = true, draftImage = image, draftFile = file)
+        renderConversation(imageActions = actions)
+        compose.onNodeWithContentDescription("Send").assertIsEnabled().performClick()
+        assertEquals(listOf(""), sent)
+        assertEquals(file, state.value.draftFile)
+        compose.onNodeWithText("Remove file").performClick()
+        assertEquals(image, state.value.draftImage)
+        compose.onNodeWithTag("attach-image").performClick()
+        for (label in listOf("Choose image", "Rear camera", "Front camera", "Upload file")) {
+            compose.onNodeWithText(label).assertIsDisplayed()
+        }
+    }
+
+    @Test fun `file delivery tag updates independently of local source and wraps at large text size`() {
+        val file = com.example.mochi_pet.platform.files.ChatFile("file",
+            com.example.mochi_pet.core.files.WorkspaceFile("/workspace/result.html",
+                "result.html", "text/html", 12, "version"), "result.html", "generated", 0)
+        val delivery = MutableStateFlow<FileDeliverySummary?>(null)
+        val files = ConversationFileActions({}, {}, { file }, { _, _ -> }, { android.content.Intent() }, { delivery })
+        val actions = ConversationImageActions({}, {}, {}, {},
+            { _, _ -> Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }, files)
+        state.value = ConversationUiState(queueEnabled = true, messages = listOf(
+            ConversationMessage("result", ConversationRole.ASSISTANT, "result.html",
+                java.time.Instant.EPOCH, taskId = "local-task", fileId = "file"),
+        ))
+        renderConversation(fontScale = 1.5f, imageActions = actions)
+        compose.onNodeWithTag("file-delivery-file").assertDoesNotExist()
+        val labels = mapOf(
+            ConversationDeliveryStatus.PENDING to "Preparing file delivery",
+            ConversationDeliveryStatus.SENDING to "Sending file",
+            ConversationDeliveryStatus.SENT to "File sent",
+            ConversationDeliveryStatus.FAILED to "File send failed",
+            ConversationDeliveryStatus.UNKNOWN to "File send result unknown",
+        )
+        for ((status, label) in labels) {
+            compose.runOnIdle { delivery.value = FileDeliverySummary("wx", "WeChat 1", "WECHAT", status) }
+            compose.onNode(hasText("Local") and hasAnyAncestor(hasTestTag("message-source-result"))).assertIsDisplayed()
+            compose.onNodeWithText("Send to WeChat · WeChat 1: $label")
+                .assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText("Send to WeChat · WeChat 1: $label")
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertTrue(layouts.isNotEmpty() && layouts.none { it.hasVisualOverflow })
+            compose.onNodeWithText("Retry reply").assertDoesNotExist()
+        }
+        captureFixture("file-delivery-file", "file-delivery-tag-dark.png")
+        compose.runOnIdle { dark.value = false }
+        compose.onNodeWithTag("file-delivery-file").assertIsDisplayed()
+        captureFixture("file-delivery-file", "file-delivery-tag-light.png")
+        compose.runOnIdle {
+            state.value = state.value.copy(messages = state.value.messages.map {
+                it.copy(sourceConnectionId = "wx", sourceName = "WeChat 1", sourcePlatform = "WECHAT")
+            })
+        }
+        compose.onNodeWithTag("file-delivery-file").assertDoesNotExist()
+        compose.onNodeWithText("WeChat · WeChat 1").assertIsDisplayed()
+        compose.runOnIdle {
+            delivery.value = delivery.value!!.copy(connectionId = "another-wx")
+        }
+        compose.onNodeWithTag("file-delivery-file").assertIsDisplayed()
+        compose.onNodeWithText("WeChat · WeChat 1").assertIsDisplayed()
+        compose.runOnIdle { delivery.value = null }
+        compose.onNodeWithTag("file-delivery-file").assertDoesNotExist()
+        compose.onNodeWithText("WeChat · WeChat 1").assertIsDisplayed()
+    }
+
+    @Test fun `delivery observation failure is visible without inventing success`() {
+        val actions = ConversationFileActions({}, {}, { error("unused") }, { _, _ -> }, { android.content.Intent() },
+            { kotlinx.coroutines.flow.flow { throw java.io.IOException("fixture") } })
+        compose.setContent { MochiTheme { FileDeliveryTag("broken", actions) } }
+        compose.onNodeWithText("Could not load file delivery status.").assertIsDisplayed()
     }
 
     private fun renderConversation(fontScale: Float = 1f, onCancelTask: (String) -> Unit = {},

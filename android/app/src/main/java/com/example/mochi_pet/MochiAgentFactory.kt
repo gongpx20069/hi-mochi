@@ -81,6 +81,29 @@ suspend fun MochiApplication.createAgentRunner(
         SandboxedJavaScriptTool(javaScriptExecutor),
     )
     if (extensionScope == ExtensionToolScope.FOREGROUND_MAIN) {
+        builtInTools += com.example.mochi_pet.core.files.workspaceFileTools(
+            workspaceFiles, toolCatalogRepository::isBuiltInEnabled,
+        ) deliver@{ path, version, connectionId ->
+            val route = fileOutbox.route(cameraTaskId, connectionId)
+            if (route != null) {
+                fileOutbox.existing(requireNotNull(cameraTaskId), route.id, version)?.let { return@deliver it }
+            }
+            val attachment = chatFiles.freeze(path, version, "generated")
+            check(toolCatalogRepository.isBuiltInEnabled("deliver_file")) { "File delivery was disabled." }
+            if (route == null) {
+                chatFiles.recordResult(attachment, cameraTaskId)
+                com.example.mochi_pet.core.agent.tool.ToolResultEnvelope.success(
+                    kotlinx.serialization.json.buildJsonObject {
+                        put("attachment_id", JsonPrimitive(attachment.id))
+                        put("delivery", JsonPrimitive("local"))
+                    },
+                )
+            } else {
+                chatFiles.recordResult(attachment, cameraTaskId)
+                fileOutbox.deliver(requireNotNull(cameraTaskId), route, attachment.id,
+                    chatFiles.channelFile(attachment.id)) { toolCatalogRepository.isBuiltInEnabled("deliver_file") }
+            }
+        }
         builtInTools += ManageMochiScheduleTool(agentScheduleStore, agentScheduleController)
         builtInTools += com.example.mochi_pet.core.memory.RecallMemoryTool(memoryRecallStore)
         builtInTools += com.example.mochi_pet.core.images.CameraCaptureTool(

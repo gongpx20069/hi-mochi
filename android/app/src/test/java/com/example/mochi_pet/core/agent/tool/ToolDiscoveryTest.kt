@@ -23,21 +23,21 @@ class ToolDiscoveryTest {
     private val context = ToolExecutionContext(LocalDate.of(2026, 11, 17), MochiSurface.Face)
 
     @Test fun `base preparation and matched definitions are cached per run without preparing siblings`() = runBlocking {
-        val tools = listOf(fixture("app_read", "Read apps"), fixture("remote_read", "Read remote"), fixture("remote_write", "Write remote"))
+        val tools = listOf(fixture("browser_read", "Read page"), fixture("remote_read", "Read remote"), fixture("remote_write", "Write remote"))
         val prepared = mutableListOf<String>()
         val registry = ToolRegistry(tools, prepareSchema = {
             prepared += ToolDiscovery.schemaName(it)
             it
         })
         val discovery = ToolDiscovery(registry)
-        assertEquals(setOf("app_read", "tool_search"), discovery.names())
-        assertEquals(listOf("app_read"), prepared)
+        assertEquals(setOf("browser_read", "tool_search"), discovery.names())
+        assertEquals(listOf("browser_read"), prepared)
         assertEquals("ok", search(discovery, """{"query":"remote_read","limit":1}""").status)
-        assertEquals(setOf("app_read", "remote_read", "tool_search"), discovery.names())
+        assertEquals(setOf("browser_read", "remote_read", "tool_search"), discovery.names())
         assertEquals("ok", search(discovery, """{"query":"remote_read","limit":1}""").status)
-        assertEquals(listOf("app_read", "remote_read"), prepared)
-        assertEquals(setOf("app_read", "tool_search"), ToolDiscovery(registry).names())
-        assertEquals(listOf("app_read", "remote_read", "app_read"), prepared)
+        assertEquals(listOf("browser_read", "remote_read"), prepared)
+        assertEquals(setOf("browser_read", "tool_search"), ToolDiscovery(registry).names())
+        assertEquals(listOf("browser_read", "remote_read", "browser_read"), prepared)
     }
 
     @Test fun `disclosure budgets count complete prepared schema instead of smaller source`() = runBlocking {
@@ -122,7 +122,7 @@ class ToolDiscoveryTest {
     @Test fun `base Tool revoked during preparation is excluded from first model request`() = runBlocking {
         var enabled = true
         val discovery = ToolDiscovery(ToolRegistry(
-            listOf(fixture("app_read", "Read apps")),
+            listOf(fixture("browser_read", "Read page")),
             availableNames = { if (enabled) it else emptySet() },
             prepareSchema = { enabled = false; it },
         ))
@@ -228,13 +228,18 @@ class ToolDiscoveryTest {
         assertEquals(setOf("tool_search"), discovery.names())
     }
 
-    @Test fun `base apps and media are visible but document schemas require search`() = runBlocking {
+    @Test fun `apps media and document schemas require search without changing other base tools`() = runBlocking {
         val app = fixture("app_read", "Read apps")
         val media = fixture("media_control", "Playback")
         val document = fixture("tencent_docs_smartsheet_add_fields", "Add fields to a Tencent Docs smartsheet")
         val discovery = ToolDiscovery(ToolRegistry(listOf(app, media, document)))
         val firstNames = discovery.schemas().map(ToolDiscovery::schemaName).toSet()
-        assertEquals(setOf(app.name, media.name, "tool_search"), firstNames)
+        assertEquals(setOf("tool_search"), firstNames)
+        for (tool in listOf(app, media)) {
+            assertEquals("PERMISSION_DENIED", discovery.execute(tool.name, "{}", context, firstNames).code)
+            assertEquals("ok", search(discovery, """{"query":"${tool.name}","limit":1}""").status)
+            assertEquals("ok", discovery.execute(tool.name, "{}", context, discovery.names()).status)
+        }
         assertEquals("PERMISSION_DENIED", discovery.execute(document.name, "{}", context, firstNames).code)
         assertEquals("ok", search(discovery, """{"query":"腾讯智能表新增字段","limit":1}""").status)
         assertEquals(document.schema, discovery.schemas().single { ToolDiscovery.schemaName(it) == document.name })

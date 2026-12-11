@@ -68,8 +68,8 @@ class BaseToolSchemasTest {
         assertEquals(4, media.size)
         assertEquals(25, all.map(AgentTool::name).distinct().size)
         val search = ToolDisclosurePolicy.searchSchema
-        assertEquals(ToolDisclosurePolicy.baseNames, all.map(AgentTool::name).toSet() + ToolDisclosurePolicy.SEARCH_NAME)
-        val chatSchemas = all.map(AgentTool::schema) + search
+        assertEquals(ToolDisclosurePolicy.baseNames, (previousBase + camera).map(AgentTool::name).toSet() + ToolDisclosurePolicy.SEARCH_NAME)
+        val chatSchemas = (previousBase + camera).map(AgentTool::schema) + search
         assertTrue("Base Chat schemas exceed 32 KiB", bytes(chatSchemas) <= ToolDisclosurePolicy.BASE_REGRESSION_BYTES)
         assertTrue("Base Responses schemas exceed 32 KiB",
             bytes(responses(chatSchemas)) <= ToolDisclosurePolicy.BASE_REGRESSION_BYTES)
@@ -92,9 +92,9 @@ class BaseToolSchemasTest {
             put("existing_15_responses_array", bytes(responses(previousBase.map(AgentTool::schema))))
             put("existing_25_responses_array", bytes(responses(all.map(AgentTool::schema))))
             put("base_16_chat_array", bytes(previousBase.map(AgentTool::schema) + search))
-            put("base_26_chat_array", bytes(chatSchemas))
+            put("base_17_chat_array", bytes(chatSchemas))
             put("base_16_responses_array", bytes(responses(previousBase.map(AgentTool::schema) + search)))
-            put("base_26_responses_array", bytes(responses(chatSchemas)))
+            put("base_17_responses_array", bytes(responses(chatSchemas)))
             put("app_chat_array", bytes(apps.map(AgentTool::schema)))
             put("media_chat_array", bytes(media.map(AgentTool::schema)))
             put("search_chat_item", bytes(search))

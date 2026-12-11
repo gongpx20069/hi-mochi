@@ -42,8 +42,9 @@ import com.example.mochi_pet.core.database.entity.ConversationTaskEntity
         JournalSettingsEntity::class,
         JournalSearchEntity::class,
         ConversationTaskEntity::class,
+        com.example.mochi_pet.core.database.entity.AttachmentDeliveryEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = true,
 )
 abstract class MochiDatabase : RoomDatabase() {
@@ -60,6 +61,7 @@ abstract class MochiDatabase : RoomDatabase() {
     abstract fun journalDao(): JournalDao
     abstract fun memoryRecallDao(): MemoryRecallDao
     abstract fun conversationTaskDao(): ConversationTaskDao
+    abstract fun attachmentDeliveryDao(): com.example.mochi_pet.core.database.dao.AttachmentDeliveryDao
 
     companion object {
         const val DATABASE_NAME = "mochi.db"
@@ -83,8 +85,22 @@ abstract class MochiDatabase : RoomDatabase() {
                     MIGRATION_10_11,
                     MIGRATION_11_12,
                     MIGRATION_12_13,
+                    MIGRATION_13_14,
                 )
                 .build()
+
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE agent_memories ADD COLUMN file_id TEXT")
+                db.execSQL("CREATE TABLE IF NOT EXISTS attachment_deliveries (" +
+                    "id TEXT NOT NULL PRIMARY KEY, attachmentId TEXT NOT NULL, sourceTaskId TEXT NOT NULL, " +
+                    "routeTaskId TEXT NOT NULL, connectionId TEXT NOT NULL, connectionRevision INTEGER NOT NULL, " +
+                    "version TEXT NOT NULL, state TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX index_attachment_deliveries_sourceTaskId_routeTaskId_version " +
+                    "ON attachment_deliveries(sourceTaskId,routeTaskId,version)")
+                db.execSQL("CREATE INDEX index_attachment_deliveries_attachmentId ON attachment_deliveries(attachmentId)")
+            }
+        }
 
         val MIGRATION_12_13 = object : Migration(12, 13) {
             override fun migrate(db: SupportSQLiteDatabase) {

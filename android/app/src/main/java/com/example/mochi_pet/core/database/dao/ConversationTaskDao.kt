@@ -15,6 +15,9 @@ private const val SUMMARY_COLUMNS = "id, connectionId, connectionName, createdAt
 
 @Dao
 interface ConversationTaskDao {
+    @Query("SELECT id FROM conversation_tasks WHERE connectionId=:connectionId AND connectionRevision=:revision ORDER BY createdAt DESC,id DESC LIMIT 1")
+    suspend fun latestRoute(connectionId: String, revision: Long): String?
+
     @Query("""
         WITH active AS (
             SELECT id FROM conversation_tasks WHERE status IN ('QUEUED', 'RUNNING', 'PAUSING', 'PAUSED')

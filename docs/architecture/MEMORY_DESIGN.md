@@ -34,7 +34,7 @@ or automatic copying of journal paragraphs into conversation history.
 | `MochiAgentFactory` | Foreground-only registration before Skill readiness/discovery |
 | `JournalViewModel` / journal UI | Shared settings and disclosure; Planner and Settings controls |
 
-Room schema 13 stores `agent_memories`, `agent_memory_fts`,
+Room schema 14 stores `agent_memories`, `agent_memory_fts`,
 `conversation_tasks`, `daily_journals`, `journal_search`, and
 `journal_settings` alongside other application data. Migration 9-to-10 adds
 the task table and nullable memory metadata without rewriting existing
@@ -59,9 +59,21 @@ local/channel provenance, not successful textual evidence or FTS entries.
 History can preview and explicitly reattach these files. Automatic context
 only carries a historical-image-omitted marker, never reloads their bytes.
 Source Mi Home attachments remain ephemeral and never enter this store.
-Startup removes unreferenced private images and abandoned capture files older
-than 24 hours; accepted-message references survive receipt expiry. Drafts are
-process-local, not execution checkpoints or automatic Tool recovery.
+Startup removes unreferenced legacy private images and abandoned capture files older
+than 24 hours. New image uploads retain independent private history snapshots;
+their dated workspace originals become eligible for monthly cleanup after 60 days.
+Legacy workspace inbox images remain readable and are not cleaned.
+Accepted-message references survive receipt expiry. Drafts are process-local,
+not execution checkpoints or automatic Tool recovery.
+
+Migration 13-to-14 adds nullable `file_id` and separate attachment-delivery
+receipts without rewriting image/source history.
+User inputs retain file references on the same row as image/text. Generated
+local results use `file_msg` artifacts excluded from FTS and automatic model
+history; UI observes them alongside image cards. Current file input sends only
+name, real workspace path, MIME, size and version to the Agent, never full bytes.
+Private attachment manifests retain original names/provenance and frozen bytes;
+see [storage ownership](APP_ARCHITECTURE.md#5-persistence).
 
 Messages retain ID, `turn_id`, role/type, content, tokenized `search_text`,
 original timestamp and optional `source_run_id`. Task-linked messages also

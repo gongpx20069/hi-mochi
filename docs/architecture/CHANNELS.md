@@ -60,9 +60,11 @@ receipt alone does not cancel already accepted work or prevent its reply.
 
 ## Admission and shared history
 
-Room schema 12 preserves existing history and encrypted routes; migration 10-to-11
+Room schema 14 preserves existing history and encrypted routes; migration 10-to-11
 adds bounded-query indexes and confirmed/total reply-part counts, and 11-to-12
-adds conversation role/date/ID and channel/role/date/ID indexes. Admission
+adds conversation role/date/ID and channel/role/date/ID indexes. Migration 12-to-13
+adds image references; 13-to-14 adds file references and separate frozen-file
+delivery receipts. Admission
 atomically records the task and source-tagged user message. Duplicates are keyed
 by immutable connection/account/conversation/message identity, not user names.
 Text is limited to 20,000 characters; pending work is limited to 64 globally and
@@ -91,7 +93,9 @@ most 21 request summaries with 180-character previews and displays 20. Timestamp
 plus ID provides stable ordering even when admissions share a timestamp. Details
 read only the selected task's original request and final reply, plus a separate
 credential-free receipt if still retained. Neither history queries nor details
-load/decrypt reply routing data. Filter changes, detail switches and leaving the
+load/decrypt reply routing data. Detail includes attachment cards with native
+save/share and image previews, bounded to 128 selected-task rows, rather than a
+second historical body cache. Filter changes, detail switches and leaving the
 page cancel obsolete subscriptions; no historical body list is held in the UI.
 Chat uses expandable message-local status rather than appended notices or a
 dismissed-ID store; collapsing details never mutates receipts.
@@ -145,6 +149,88 @@ Final text is persisted before remote delivery. Local results stay in Mochi;
 channel results go only to the original account/conversation route. Channel
 navigation/weather callbacks do not take over the local UI or speak remotely
 triggered replies.
+
+### File and image transport
+
+Owner/account/private-chat validation precedes media download. All three
+adapters accept file/image events and supported mixed text/image events into
+the same native ingestion used by Chat. WeChat mixed text/image/file items
+remain one task; Feishu post and DingTalk rich-text images retain their caption.
+At most one image and one file are accepted per task. Unsupported items,
+excess attachments, vision-disabled models, download failures and format/size
+rejections produce visible failed receipts rather than silently dropping an
+image and running its text. Duplicate durable receipts are checked before
+downloading again. Text-only control commands retain their existing behavior;
+attachment-bearing messages are not interpreted as `/status` or `/cancel`.
+
+Files are streamed into `workspace/upload/YYYY-MM-DD/files/<uuid>`; images
+use `ImageNormalizer` and the corresponding dated `images` directory, with
+original filename and source provenance retained privately. SAF-only documents are imported, not
+treated as arbitrary filesystem paths. Image bytes use `ModelImageAttachment`
+once, with the selected model's image-input gate checked at admission and
+execution. Files contribute metadata/real paths/version, not full contents,
+to the Agent prompt. PDF/DOCX/XLSX remain storage-only. Upload originals are
+eligible for idle monthly cleanup after 30 days for files or 60 days for images;
+frozen file and image history are independent and retained. Legacy inbox paths
+are not moved or removed.
+
+Native `deliver_file` first freezes the selected content/version, outside the
+model's write boundary. It defaults to a local result for Chat or the original
+route for a Channel task. An explicit connection ID or unique user-configured
+name can select a different bound-owner Channel; source task/provenance remains
+unchanged. A previous owner message with the current authorization revision
+must supply the route context. There is no arbitrary-contact recipient API.
+Context expiry is an explicit platform failure, never a fallback destination.
+File delivery badges observe only the destination connection ID, original route
+name/platform and typed receipt state. An indexed, single-attachment Room
+projection joins the route's saved user message, not encrypted task context;
+existing connection names update reactively. Local source tags remain local
+when the explicit destination is a Channel. Removed/pruned route tasks do not
+erase saved destination names, and receipt expiry removes only the badge.
+When the destination connection ID equals the message's source connection ID,
+the redundant file delivery badge is hidden; persisted receipts are unchanged.
+
+`attachment_deliveries` separately persists source task, route task, connection
+revision, frozen attachment and content version. It reuses the existing encrypted
+route receipt instead of copying tokens into another table. Preparation/auth/
+media upload precede an atomic Pending-to-Sending claim immediately before the
+final message HTTP dispatch. The live Tool switch, owner revision and source
+task cancellation state are checked at that boundary. Platform acknowledgment
+marks Sent; any unconfirmed post-claim failure/cancellation becomes Unknown.
+Restart changes Sending to Unknown and unclaimed Pending to Failed without
+replay. A unique source/route/version prevents repeat calls from sending an
+uncertain attachment again. Feishu file/image reply UUIDs use the persisted
+delivery receipt ID, so independent source tasks sending identical content to
+the same route are not incorrectly deduplicated by the platform. This does not
+relax the durable claim or Unknown replay fence. Receipts retain at most 5,000 entries/30 days,
+independently of persistent attachment history. Cards expose acknowledged,
+failed and unconfirmed delivery; they do not imply human receipt.
+
+The shared file limit is 20 MiB, subordinate to platform limits; empty outbound
+files are rejected where the official service requires nonempty content.
+No transfer follows redirects, blindly retries POSTs, sends platform tokens to
+a CDN download URL, or logs media keys/context URLs.
+
+| Platform | Official media path | Initial boundaries |
+| --- | --- | --- |
+| WeChat iLink | `getuploadurl`, AES-128-ECB/PKCS7 encrypted CDN upload, then `sendmessage` file/image item; incoming CDN bytes are decrypted before normalization/import | Fixed official API/CDN origins; file names and plaintext size preserved; raw or base64-hex AES keys accepted on input; HTML is a file, not a rendered text reply |
+| Feishu | Tenant token, `im/v1/images` or `im/v1/files` multipart upload, then original-message reply with resource key; incoming message resource download | Images at most 10 MiB before native normalization; host file cap 20 MiB is below Feishu's 30 MB cap; generic `stream` supports HTML |
+| DingTalk | Access token, `robot/messageFiles/download`, or `media/upload` followed by `robot/oToMessages/batchSend` to the bound owner only | File sends use `sampleFile`, not session webhooks. Within Mochi's allowlist, only PDF/DOCX/XLSX and JPEG/PNG are supported; HTML/text/WebP sends return explicit unsupported-format errors |
+
+Protocol sources verified against official publishers:
+[Tencent iLink types](https://github.com/Tencent/openclaw-weixin/blob/main/src/api/types.ts),
+[upload](https://github.com/Tencent/openclaw-weixin/blob/main/src/cdn/upload.ts),
+[send](https://github.com/Tencent/openclaw-weixin/blob/main/src/messaging/send.ts),
+[AES-key decoding](https://github.com/Tencent/openclaw-weixin/blob/main/src/cdn/pic-decrypt.ts);
+[Feishu file upload](https://open.feishu.cn/document/server-docs/im-v1/file/create),
+[image upload](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1/image/create);
+[DingTalk message templates](https://open.dingtalk.com/document/development/robot-message-type.md),
+[media upload](https://open.dingtalk.com/document/development/upload-media-files),
+[file download](https://open.dingtalk.com/document/development/download-the-file-content-of-the-robot-receiving-message.md).
+Fixture success proves request framing/encryption and local receipt behavior,
+not account eligibility, platform deployment permissions or real delivery.
+
+### Text Outbox
 
 Outbox states distinguish Pending, Sending, Sent, Failed and Unknown. Final replies
 are split without truncation into at most 4,096 UTF-8 bytes per part, without

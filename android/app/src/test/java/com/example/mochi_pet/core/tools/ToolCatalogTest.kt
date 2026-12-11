@@ -145,6 +145,22 @@ class ToolCatalogTest {
         assertFalse(catalog.isToolAvailable("invented_tool"))
     }
 
+    @Test fun `native file and camera tools default on and retain explicit disablement across reload`() = runBlocking {
+        val catalog = DataStoreToolCatalogRepository(dataStore, PlaintextCipher, client)
+        val names = com.example.mochi_pet.core.files.FILE_TOOL_NAMES + "camera_capture"
+        for (name in names) assertTrue(catalog.isToolAvailable(name))
+        catalog.setBuiltInEnabled("write_file", false)
+        catalog.setBuiltInEnabled("deliver_file", false)
+        catalog.setBuiltInEnabled("camera_capture", false)
+        val restored = DataStoreToolCatalogRepository(dataStore, PlaintextCipher, client)
+        assertFalse(restored.isToolAvailable("write_file"))
+        assertFalse(restored.isToolAvailable("deliver_file"))
+        assertFalse(restored.isToolAvailable("camera_capture"))
+        for (name in names - setOf("write_file", "deliver_file", "camera_capture")) {
+            assertTrue(restored.isToolAvailable(name))
+        }
+    }
+
     @Test fun `memory recall has no independent catalog switch`() = runBlocking {
         var enabled = false
         val catalog = DataStoreToolCatalogRepository(dataStore, PlaintextCipher, client, journalEnabled = { enabled })

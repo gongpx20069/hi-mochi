@@ -45,4 +45,6 @@ data class AgentMemoryEntity(
     val taskStatus: String? = null,
     @ColumnInfo(name = "image_id")
     val imageId: String? = null,
+    @ColumnInfo(name = "file_id")
+    val fileId: String? = null,
 )

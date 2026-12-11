@@ -29,7 +29,18 @@ internal data class ChannelHistoryUiState(
     val detailError: String? = null,
 )
 
-internal class ChannelHistoryViewModel(private val history: ChannelMessageHistory) : ViewModel() {
+internal class ChannelHistoryViewModel(
+    private val history: ChannelMessageHistory,
+    private val files: com.example.mochi_pet.platform.files.ChatFileStore? = null,
+    private val images: com.example.mochi_pet.platform.images.ChatImageStore? = null,
+) : ViewModel() {
+    fun attachmentActions(): ConversationImageActions? {
+        val imageStore = images ?: return null
+        val fileStore = files ?: return null
+        return ConversationImageActions({}, {}, {}, {}, imageStore::preview,
+            ConversationFileActions({}, {}, fileStore::describe, fileStore::save, fileStore::share, fileStore::delivery))
+    }
+
     private val mutableState = MutableStateFlow(ChannelHistoryUiState())
     val state = mutableState.asStateFlow()
     private val cursors = mutableListOf<ChannelMessageCursor?>(null)

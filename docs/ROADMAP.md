@@ -45,6 +45,16 @@ or verification in earlier phases.
 
 ## P1 - Agent
 
+- [x] Five deferred native workspace Tools, local picker/drafts/history/save/share,
+  schema 14 migration and shared local/Channel file/image ingestion.
+- [x] Official WeChat encrypted media, Feishu resources and DingTalk bot media
+  adapters with explicit platform limitations, version-frozen attachments and
+  separate source/delivery routes. Fixture coverage proves WeChat HTML request
+  construction, encryption, upload, acknowledgment, and durable Unknown fences.
+- [ ] Real-account acceptance for Chat-to-bound-WeChat HTML and all three
+  Channels' media ingress/egress, expired contexts, platform permissions and OEM
+  background behavior. Fixture acknowledgment is not real-account delivery.
+
 - [x] Kotlin BYOK OpenAI-compatible HTTP client and protocol models.
 - [x] Built-in/skills.sh management.
 - [x] Agent Skills metadata discovery and on-demand activation.

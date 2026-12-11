@@ -1,0 +1,17 @@
+{
+  "type": "function",
+  "function": {
+    "name": "list_files",
+    "description": "Browse one directory, returning real paths and metadata, not contents. Defaults to the persistent private workspace. Enabled file tools can also access user files already accessible to Android; app-private data, Android app directories and symlinks are excluded. Android access failures are explicit.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string", "description": "Real absolute path or path relative to the workspace. Default is the workspace."},
+        "offset": {"type": "integer", "minimum": 0, "description": "Zero-based directory entry offset from next_offset."},
+        "limit": {"type": "integer", "minimum": 1, "maximum": 100}
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  }
+}

@@ -218,6 +218,7 @@ data class ConversationMessage(
     val taskId: String? = null,
     val sourceRunId: String? = null,
     val imageId: String? = null,
+    val fileId: String? = null,
 )
 
 data class ConversationTaskChip(
@@ -248,6 +249,8 @@ data class ConversationUiState(
     val draft: String = "",
     val draftImage: com.example.mochi_pet.platform.images.ChatImage? = null,
     val preparingImage: Boolean = false,
+    val draftFile: com.example.mochi_pet.platform.files.ChatFile? = null,
+    val preparingFile: Boolean = false,
     val submitting: Boolean = false,
     val dictation: DictationPhase = DictationPhase.IDLE,
     val quickEntry: Boolean = false,
@@ -393,6 +396,7 @@ class MochiHomeViewModel(
     private val conversationRuntime: com.example.mochi_pet.platform.channels.ConversationRuntime? = null,
     private val reserveLocalInput: () -> AutoCloseable? = { conversationRuntime?.reserveLocalInput() },
     private val chatImages: com.example.mochi_pet.platform.images.ChatImageStore? = null,
+    private val chatFiles: com.example.mochi_pet.platform.files.ChatFileStore? = null,
     private val cameraRuntime: com.example.mochi_pet.platform.images.CameraRuntime? = null,
     private val providerConnectionCheck: (suspend (ProviderSettingsInput) -> Unit)? = null,
     private val skillRepository: SkillRepository? = null,
@@ -636,6 +640,7 @@ class MochiHomeViewModel(
                         taskId = message.taskId,
                         sourceRunId = message.sourceRunId,
                         imageId = message.imageId,
+                        fileId = message.fileId,
                     )
                 }
             }.catch { error ->
@@ -1282,6 +1287,34 @@ class MochiHomeViewModel(
     }
 
     private var imageJob: Job? = null
+    private var fileJob: Job? = null
+
+    fun attachFile(uri: android.net.Uri) {
+        fileJob?.cancel()
+        mutableConversationState.update { it.copy(preparingFile = true, errorMessage = null) }
+        fileJob = viewModelScope.launch(ioDispatcher) {
+            try {
+                val file = requireNotNull(chatFiles).import(uri)
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                mutableConversationState.update { it.copy(draftFile = file, preparingFile = false) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                mutableConversationState.update { it.copy(preparingFile = false,
+                    errorMessage = "File could not be attached. Choose a supported file no larger than 20 MiB.") }
+            }
+        }
+    }
+
+    fun removeFile() {
+        fileJob?.cancel()
+        mutableConversationState.update { it.copy(draftFile = null, preparingFile = false) }
+    }
+
+    suspend fun describeFile(id: String) = requireNotNull(chatFiles).describe(id)
+    suspend fun saveFile(id: String, uri: android.net.Uri) = requireNotNull(chatFiles).save(id, uri)
+    suspend fun shareFile(id: String) = requireNotNull(chatFiles).share(id)
+    fun fileDeliveryState(id: String) = requireNotNull(chatFiles).delivery(id)
 
     fun attachImage(uri: android.net.Uri) = prepareImage { requireNotNull(chatImages).import(uri) }
 
@@ -1332,8 +1365,10 @@ class MochiHomeViewModel(
         }
         closeManualBrowser()
         val image = if (continueListeningAfterReply) null else mutableConversationState.value.draftImage
-        if (!continueListeningAfterReply && mutableConversationState.value.preparingImage) return
-        val trimmed = query.trim().ifEmpty { if (image != null) "[Image]" else "" }
+        val file = if (continueListeningAfterReply) null else mutableConversationState.value.draftFile
+        if (!continueListeningAfterReply && (mutableConversationState.value.preparingImage ||
+                mutableConversationState.value.preparingFile)) return
+        val trimmed = query.trim().ifEmpty { if (image != null) "[Image]" else if (file != null) "[File]" else "" }
         if (trimmed.isEmpty()) {
             return
         }
@@ -1347,12 +1382,13 @@ class MochiHomeViewModel(
             viewModelScope.launch(ioDispatcher) {
                 try {
                     val taskId = runtime.submitLocal(trimmed, mutableSurface.value, mutableConversationState.value.emotion,
-                        continueListeningAfterReply, imageId = image?.id)
+                        continueListeningAfterReply, imageId = image?.id, fileId = file?.id)
                     pipelinePresentation.submissionAccepted(taskId)
                     mutableConversationState.update {
                         it.copy(
                             draft = if (it.draft == query) "" else it.draft,
                             draftImage = if (it.draftImage?.id == image?.id) null else it.draftImage,
+                            draftFile = if (it.draftFile?.id == file?.id) null else it.draftFile,
                             submitting = false,
                         )
                     }
@@ -1367,8 +1403,8 @@ class MochiHomeViewModel(
             return
         }
         val settingsRepository = providerSettingsRepository
-        if (image != null) {
-            mutableConversationState.update { it.copy(errorMessage = "Image conversation runtime is unavailable.") }
+        if (image != null || file != null) {
+            mutableConversationState.update { it.copy(errorMessage = "Attachment conversation runtime is unavailable.") }
             return
         }
         val runnerBuilder = agentRunnerBuilder
@@ -3342,6 +3378,7 @@ class MochiHomeViewModel(
                 sentAt = message.createdAt,
                 sourceRunId = message.sourceRunId,
                 imageId = message.imageId,
+                fileId = message.fileId,
             )
         }
         mutableConversationState.update {
@@ -3912,6 +3949,7 @@ class MochiHomeViewModel(
                         executionHost = application.executionHost,
                         conversationRuntime = application.conversationRuntime,
                         chatImages = application.chatImages,
+                        chatFiles = application.chatFiles,
                         cameraRuntime = application.cameraRuntime,
                         providerConnectionCheck = { checkProviderConnection(it, connectionCheckClient) },
                         skillRepository = application.skillRepository,

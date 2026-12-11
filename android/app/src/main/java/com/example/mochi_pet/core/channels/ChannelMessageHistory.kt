@@ -22,7 +22,10 @@ data class ChannelMessageSummary(
     val status: String?,
 )
 
-data class ChannelMessageContent(val role: String, val content: String, val createdAt: Long)
+data class ChannelMessageContent(
+    val role: String, val content: String, val createdAt: Long,
+    val imageId: String? = null, val fileId: String? = null,
+)
 data class ChannelMessageCursor(val createdAt: Long, val id: String)
 data class ChannelMessageFilter(
     val connectionId: String? = null,

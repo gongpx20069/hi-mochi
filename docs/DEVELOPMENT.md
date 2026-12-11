@@ -33,7 +33,7 @@ android/
 - An Android 8.0 or newer device or emulator
 
 Use the checked-in Gradle wrapper. A global Gradle installation is not needed.
-The wrapper pins Gradle 9.9.3 with its official distribution SHA-256.
+The wrapper pins Gradle 9.9.4 with its official distribution SHA-256.
 The build uses AGP 9.1.1 with built-in Kotlin, Kotlin 2.4.10 compiler plugins,
 and serialization 1.13.0 across the host and extensions. The root buildscript
 pins KGP because AGP's default compiler is older; do not reapply
@@ -145,6 +145,20 @@ separate acceptance work. The workflow and its emulator setup are in
 
 For a narrow iteration, run the smallest affected Gradle test or compile task
 before returning to the full gates.
+Native workspace/file changes use `:app:testDebugUnitTest --tests
+"*WorkspaceFilesTest" --tests "*UploadMaintenanceTest" --tests "*ChatFileStoreTest" --tests "*ChatImageStoreTest"
+--tests "*ToolDiscoveryTest" --tests "*BaseToolSchemasTest" --tests
+"*SkillResourcesTest" --tests "*ToolCatalogTest" --tests "*MochiDatabaseTest"
+--tests "*MochiDatabaseMigrationTest" --tests "*ConversationTasksTest" --tests
+"*CompactSurfacesUiTest" --tests "*ChannelAttachmentsTest" --tests
+"*FileOutboxTest" --tests "*ChannelHistory*Test"`. Protocol fixtures prove
+bounded transport and receipt behavior, not real-account delivery or Android/OEM
+file access. Windows without symlink privileges skips the symlink fixture; the
+same fixture must execute in Linux CI.
+`WorkspaceFilesDeviceTest` also runs in the API 29/35 smoke suite and can run
+alone on a handset. It creates, imports, edits and copies only a unique temporary private
+workspace, then deletes that fixture; it does not change settings or call a model.
+This covers Android filesystem/SELinux behavior that host JVM tests cannot prove.
 Appearance regressions use `*AgentSettingsRepositoryTest`, `*MochiHomeViewModelTest`,
 `*AppearanceSettingsUiTest`, `*ProviderProfilesUiTest`, `*CompactSurfacesUiTest`,
 `*CompanionFaceTest`, `*FocusStandbyUiTest` and `*TaskCenterUiTest`.

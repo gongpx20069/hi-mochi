@@ -830,7 +830,9 @@ private fun MochiAppContent(
             onSendMessage = viewModel::sendConversation,
             imageActions = remember(viewModel) {
                 ConversationImageActions(viewModel::attachImage, viewModel::takePhoto, viewModel::removeImage,
-                    viewModel::reuseImage, viewModel::previewImage)
+                    viewModel::reuseImage, viewModel::previewImage,
+                    ConversationFileActions(viewModel::attachFile, viewModel::removeFile, viewModel::describeFile,
+                        viewModel::saveFile, viewModel::shareFile, viewModel::fileDeliveryState))
             },
             onCancelMessage = viewModel::cancelConversation,
             onCancelQueuedTask = viewModel::cancelQueuedTask,
@@ -4649,8 +4651,8 @@ internal fun ConversationSurface(
         }
     }
     val canCompose = state.queueEnabled || !state.isSending
-    val canSend = providerReady && (input.isNotBlank() || state.draftImage != null) &&
-        canCompose && !dictating && !state.preparingImage && !state.submitting
+    val canSend = providerReady && (input.isNotBlank() || state.draftImage != null || state.draftFile != null) &&
+        canCompose && !dictating && !state.preparingImage && !state.preparingFile && !state.submitting
     val send = {
         if (canSend) {
             onShowHistory()
@@ -4798,7 +4800,7 @@ internal fun ConversationSurface(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (imageActions != null) ImageAttachmentButton(imageActions,
-                            enabled = providerReady && canCompose && !dictating && !state.preparingImage && !state.submitting)
+                            enabled = providerReady && canCompose && !dictating && !state.preparingImage && !state.preparingFile && !state.submitting)
                         Box(
                             Modifier.weight(1f).testTag("dictation-input")
                                 .holdToDictate(
@@ -4992,54 +4994,61 @@ private fun ConversationBubble(
                 )
             }
             if (message.taskId != null || message.sourceConnectionId != null || message.sourceRunId != null) {
-                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                    horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        modifier = Modifier.weight(1f, fill = false).alignByBaseline().testTag("message-source-${message.id}").then(
-                            message.sourceConnectionId?.let { id -> Modifier.clickable { onSource(id) } } ?: Modifier,
-                        ),
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                    ) {
-                        Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            ToolGlyphIcon(
-                                if (message.sourceConnectionId == null && message.sourceRunId != null) ToolGlyph.CALENDAR
-                                else ToolGlyph.CHANNELS,
-                                Modifier.size(12.dp),
-                            )
-                            MaterialText(
-                                text = when {
-                                    message.sourceConnectionId != null ->
-                                        "${channelPlatformLabel(message.sourcePlatform.orEmpty())} · ${message.sourceName.orEmpty()}"
-                                    message.sourceRunId != null -> localizeUiText("Local · Scheduled task")
-                                    else -> localizeUiText("Local")
-                                },
-                                style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                FlowRow(Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, if (isUser) Alignment.End else Alignment.Start),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.alignByBaseline(), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            modifier = Modifier.weight(1f, fill = false).alignByBaseline().testTag("message-source-${message.id}").then(
+                                message.sourceConnectionId?.let { id -> Modifier.clickable { onSource(id) } } ?: Modifier,
+                            ),
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                        ) {
+                            Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                ToolGlyphIcon(
+                                    if (message.sourceConnectionId == null && message.sourceRunId != null) ToolGlyph.CALENDAR
+                                    else ToolGlyph.CHANNELS,
+                                    Modifier.size(12.dp),
+                                )
+                                MaterialText(
+                                    text = when {
+                                        message.sourceConnectionId != null ->
+                                            "${channelPlatformLabel(message.sourcePlatform.orEmpty())} · ${message.sourceName.orEmpty()}"
+                                        message.sourceRunId != null -> localizeUiText("Local · Scheduled task")
+                                        else -> localizeUiText("Local")
+                                    },
+                                    style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (task != null) {
+                            val accent = when {
+                                task.needsAttention -> MaterialTheme.colorScheme.error
+                                task.status == "RUNNING" -> MaterialTheme.colorScheme.secondary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                modifier = Modifier.alignByBaseline().testTag("message-task-${task.id}")
+                                    .clickable(role = Role.Button) { showTask = !showTask },
+                                shape = RoundedCornerShape(8.dp),
+                                color = accent.copy(alpha = 0.12f),
+                            ) {
+                                Text(if (task.delivery in setOf("UNKNOWN", "FAILED")) "Reply unconfirmed" else task.status,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    color = accent)
+                            }
                         }
                     }
-                    if (task != null) {
-                        val accent = when {
-                            task.needsAttention -> MaterialTheme.colorScheme.error
-                            task.status == "RUNNING" -> MaterialTheme.colorScheme.secondary
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                        Spacer(Modifier.width(6.dp))
-                        Surface(
-                            modifier = Modifier.alignByBaseline().testTag("message-task-${task.id}")
-                                .clickable(role = Role.Button) { showTask = !showTask },
-                            shape = RoundedCornerShape(8.dp),
-                            color = accent.copy(alpha = 0.12f),
-                        ) {
-                            Text(if (task.delivery in setOf("UNKNOWN", "FAILED")) "Reply unconfirmed" else task.status,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                color = accent)
+                    imageActions?.files?.let { actions ->
+                        message.fileId?.let {
+                            FileDeliveryTag(it, actions, Modifier.alignByBaseline(), message.sourceConnectionId)
                         }
                     }
                 }
@@ -5048,6 +5057,7 @@ private fun ConversationBubble(
             if (imageActions != null) message.imageId?.let { id ->
                 ChatImageView(id, imageActions, Modifier.size(180.dp).clickable { onImage(id) })
             }
+            imageActions?.files?.let { actions -> message.fileId?.let { ChatFileView(it, actions, showDelivery = false) } }
             if ((isUser || card == null) && !(message.imageId != null && message.text == "[Image]")) {
                 Surface(
                     modifier = Modifier.testTag("message-body-${message.id}"),
