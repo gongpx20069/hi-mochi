@@ -19,7 +19,7 @@ smallest relevant authoritative documents before changing the repository.
 | Trusted cards | `docs/architecture/CARD_PRESENTATION.md` |
 | Wake word, STT, TTS, or audio | `docs/architecture/VOICE_RUNTIME.md` |
 | Build, tests, installation, repository layout | `docs/DEVELOPMENT.md` |
-| Current priorities and delivery status | `docs/ROADMAP.md` |
+| Current implementation and verification status | `docs/IMPLEMENTATION_STATUS.md` |
 | Documentation ownership | `docs/README.md` |
 | Official website code, tests, or documentation | `website/AGENTS.md` |
 

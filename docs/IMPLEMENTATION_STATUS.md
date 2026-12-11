@@ -1,9 +1,10 @@
-# Current implementation
+# Current Implementation Status
 
 This is a map of implemented capabilities and their verification boundaries,
 not a release history or an ordered implementation plan. Product contracts
 belong in [PRD](PRD.md); deferred ideas remain separate in
-[Brainstorm](BRAINSTORM.md).
+[Brainstorm](BRAINSTORM.md). Outstanding capability and real-environment
+acceptance work is tracked in [issue #25](https://github.com/gongpx20069/hi-mochi/issues/25).
 
 ## Application structure
 
@@ -61,5 +62,6 @@ compatibility claim.
 - Channel execution is owner-bound and process-dependent. Interrupted tasks
   and uncertain deliveries are not automatically replayed; platform
   acknowledgment does not establish human receipt.
-- Native UI and Tool configuration have substantial ownership concentrated in
-  `MochiHomeViewModel`, `MochiApp` and `DataStoreToolCatalogRepository`.
+- UI state and Tool configuration have substantial ownership concentrated in
+  `MochiHomeViewModel` and `DataStoreToolCatalogRepository`; `MochiApp` retains
+  the application shell and surface routing.

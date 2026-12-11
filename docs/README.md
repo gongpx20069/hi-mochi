@@ -36,14 +36,14 @@ local-first cooperative scheduling and explicit Android availability limits.
 
 | Document | Purpose |
 | --- | --- |
-| [`ROADMAP.md`](ROADMAP.md) | Current implementation map and validation boundaries |
+| [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) | Current implementation map and validation boundaries |
 | [`DEVELOPMENT.md`](DEVELOPMENT.md) | Repository layout, local build, tests, and device installation |
 | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | Issue, Provider request, and pull-request guidance |
 
 ## Authority
 
 Product requirements override interaction details. Product documents override
-architecture documents, and architecture documents override roadmap status.
+architecture documents, and architecture documents override implementation-status summaries.
 Code and generated schemas must implement the contracts; they do not silently
 redefine them.
 
