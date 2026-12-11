@@ -13,6 +13,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+data class FileDeliverySummary(
+    val connectionId: String,
+    val connectionName: String,
+    val platform: String,
+    val state: ConversationDeliveryStatus,
+)
+
 /** Source provenance is immutable; only an explicit destination chooses a different owner-bound route. */
 class FileOutbox(
     private val database: MochiDatabase,

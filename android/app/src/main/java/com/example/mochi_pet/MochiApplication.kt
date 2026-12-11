@@ -175,7 +175,7 @@ class MochiApplication : Application() {
     }
     val chatFiles by lazy {
         com.example.mochi_pet.platform.files.ChatFileStore(this, database.agentMemoryDao(), workspaceFiles,
-            database.attachmentDeliveryDao())
+            database.attachmentDeliveryDao(), channelConnections.connections)
     }
     val chatImages by lazy {
         com.example.mochi_pet.platform.images.ChatImageStore(this, database.agentMemoryDao())

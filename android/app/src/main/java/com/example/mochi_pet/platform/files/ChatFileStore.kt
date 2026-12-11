@@ -6,6 +6,8 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.AtomicFile
 import androidx.core.content.FileProvider
+import com.example.mochi_pet.core.channels.ChannelConnection
+import com.example.mochi_pet.core.channels.FileDeliverySummary
 import com.example.mochi_pet.core.database.dao.AgentMemoryDao
 import com.example.mochi_pet.core.database.entity.AgentMemoryEntity
 import com.example.mochi_pet.core.files.MAX_FILE_BYTES
@@ -17,6 +19,10 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -35,11 +41,18 @@ class ChatFileStore(
     private val memories: AgentMemoryDao,
     private val workspace: WorkspaceFiles,
     private val deliveries: com.example.mochi_pet.core.database.dao.AttachmentDeliveryDao? = null,
+    private val connections: Flow<List<ChannelConnection>> = flowOf(emptyList()),
 ) {
     private val directory get() = File(context.noBackupFilesDir, "file-attachments")
 
-    fun deliveryState(id: String): kotlinx.coroutines.flow.Flow<String?> =
-        deliveries?.observeState(id) ?: kotlinx.coroutines.flow.flowOf(null)
+    fun delivery(id: String): Flow<FileDeliverySummary?> =
+        combine(deliveries?.observeDelivery(id) ?: flowOf(null), connections) { receipt, current ->
+            receipt?.let {
+                val connection = current.firstOrNull { it.id == receipt.connectionId }
+                if (connection == null) receipt
+                else receipt.copy(connectionName = connection.name, platform = connection.kind.name)
+            }
+        }.distinctUntilChanged()
 
     suspend fun import(uri: Uri): ChatFile = withContext(Dispatchers.IO) {
         require(uri.scheme == "content") { "Select a file using the Android picker." }

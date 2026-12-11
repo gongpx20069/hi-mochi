@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import com.example.mochi_pet.core.channels.FileDeliverySummary
 import com.example.mochi_pet.core.database.entity.AttachmentDeliveryEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -21,8 +22,15 @@ interface AttachmentDeliveryDao {
     @Query("SELECT * FROM attachment_deliveries WHERE sourceTaskId=:source AND routeTaskId=:route AND version=:version")
     suspend fun existing(source: String, route: String, version: String): AttachmentDeliveryEntity?
 
-    @Query("SELECT state FROM attachment_deliveries WHERE attachmentId=:id ORDER BY createdAt DESC LIMIT 1")
-    fun observeState(id: String): Flow<String?>
+    @Query("""
+        SELECT delivery.connectionId, COALESCE(route.source_name, '') AS connectionName,
+            COALESCE(route.source_platform, '') AS platform, delivery.state
+        FROM attachment_deliveries AS delivery
+        LEFT JOIN agent_memories AS route ON route.task_id = delivery.routeTaskId AND route.role = 'user'
+        WHERE delivery.attachmentId = :id
+        ORDER BY delivery.createdAt DESC, delivery.id DESC LIMIT 1
+    """)
+    fun observeDelivery(id: String): Flow<FileDeliverySummary?>
 
     @Query("UPDATE attachment_deliveries SET state='SENDING' WHERE id=:id AND state='PENDING'")
     suspend fun claim(id: String): Int

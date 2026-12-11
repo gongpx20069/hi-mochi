@@ -186,10 +186,11 @@ class WorkspaceFiles(
             if (exists && digest(readBytes(file)) != version || !exists && file.exists()) {
                 throw WorkspaceException(FileFailure.STALE_VERSION)
             }
-            if (mode == "create") {
-                // A hard-link publication is atomic and cannot overwrite a concurrently created file.
+            if (mode == "create" && !file.toPath().startsWith(root.toPath())) {
+                // External writers do not share the workspace lock; never overwrite their files.
                 Files.createLink(file.toPath(), staging.toPath())
             } else {
+                // Android blocks app hard links. Private workspace writes share this mutex.
                 Files.move(staging.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING)
             }

@@ -93,6 +93,21 @@ run provenance use the same tag placement with a calendar icon and
 **Local · Scheduled task** (**本机 · 定时任务**); these tags do not open Channels.
 Existing tagged scheduled history is included without rewriting messages.
 Legacy messages without source metadata remain unclassified.
+Outbound file messages keep that source tag. Only when the destination connection
+differs from the source connection, add a separate rounded delivery tag:
+**Send to WeChat · WeChat 1: File sent**, localized in Chinese as
+**发送至微信 · 微信 1：已发送**. It uses the same small-label typography and padding,
+and baseline as the existing source/execution tags, keeping those two tags
+grouped in their existing positions. Use green for acknowledged sends, red for failed pre-send attempts, amber for
+unknown outcomes, and an accent for preparation/sending. Text always identifies
+the state; color is not the only signal. Tags wrap on narrow screens or with
+large text instead of hiding the destination or status. Connection renames update
+the destination label, while removed connections retain the original route name.
+This tag observes the file receipt, not the request's final text-reply status;
+it never changes source provenance or provides an automatic retry. Expired
+receipts hide the tag without removing the saved file. Channel message details
+apply the same cross-connection rule above the file card. Matching is by connection
+ID, never by display name or platform.
 The Channels homepage contains
 connections only. Channel Messages filters saved requests by channel and optional
 inclusive start/end dates in the device's timezone. It shows 20 request previews

@@ -155,6 +155,10 @@ Native workspace/file changes use `:app:testDebugUnitTest --tests
 bounded transport and receipt behavior, not real-account delivery or Android/OEM
 file access. Windows without symlink privileges skips the symlink fixture; the
 same fixture must execute in Linux CI.
+`WorkspaceFilesDeviceTest` also runs in the API 29/35 smoke suite and can run
+alone on a handset. It creates, edits and copies only a unique temporary private
+workspace, then deletes that fixture; it does not change settings or call a model.
+This covers Android filesystem/SELinux behavior that host JVM tests cannot prove.
 Appearance regressions use `*AgentSettingsRepositoryTest`, `*MochiHomeViewModelTest`,
 `*AppearanceSettingsUiTest`, `*ProviderProfilesUiTest`, `*CompactSurfacesUiTest`,
 `*CompanionFaceTest`, `*FocusStandbyUiTest` and `*TaskCenterUiTest`.

@@ -193,7 +193,9 @@ internal fun ChannelHistorySurface(
                             state.detail.messages.forEach { message ->
                                 attachmentActions?.let { actions ->
                                     message.imageId?.let { ChatImageView(it, actions, Modifier.fillMaxWidth()) }
-                                    actions.files?.let { files -> message.fileId?.let { ChatFileView(it, files) } }
+                                    actions.files?.let { files ->
+                                        message.fileId?.let { ChatFileView(it, files, sourceConnectionId = selected.connectionId) }
+                                    }
                                 }
                                 Text(if (message.role == "user") "You" else "Mochi",
                                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)

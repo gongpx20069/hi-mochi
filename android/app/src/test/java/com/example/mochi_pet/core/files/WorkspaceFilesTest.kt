@@ -76,6 +76,18 @@ class WorkspaceFilesTest {
         expect(FileFailure.ACCESS_DENIED) { files.read(android.absolutePath) }
     }
 
+    @Test fun `creation rechecks destination before publishing and removes staging on conflict`() = runBlocking {
+        val destination = File(root, "outputs/race.txt")
+        expect(FileFailure.STALE_VERSION) {
+            files.write(destination.absolutePath, "create", "new", authorized = {
+                destination.writeText("existing")
+                true
+            })
+        }
+        assertEquals("existing", destination.readText())
+        assertEquals(listOf("race.txt"), destination.parentFile!!.list()!!.toList())
+    }
+
     @Test fun `storage-only formats and malformed UTF8 never masquerade as parsed text`() = runBlocking {
         for (name in listOf("report.pdf", "report.docx", "report.xlsx", "picture.png")) {
             val file = files.import(name, byteArrayOf(1, 2, 3))

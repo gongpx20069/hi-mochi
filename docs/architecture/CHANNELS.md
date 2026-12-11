@@ -178,6 +178,14 @@ name can select a different bound-owner Channel; source task/provenance remains
 unchanged. A previous owner message with the current authorization revision
 must supply the route context. There is no arbitrary-contact recipient API.
 Context expiry is an explicit platform failure, never a fallback destination.
+File delivery badges observe only the destination connection ID, original route
+name/platform and typed receipt state. An indexed, single-attachment Room
+projection joins the route's saved user message, not encrypted task context;
+existing connection names update reactively. Local source tags remain local
+when the explicit destination is a Channel. Removed/pruned route tasks do not
+erase saved destination names, and receipt expiry removes only the badge.
+When the destination connection ID equals the message's source connection ID,
+the redundant file delivery badge is hidden; persisted receipts are unchanged.
 
 `attachment_deliveries` separately persists source task, route task, connection
 revision, frozen attachment and content version. It reuses the existing encrypted

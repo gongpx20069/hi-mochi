@@ -1314,7 +1314,7 @@ class MochiHomeViewModel(
     suspend fun describeFile(id: String) = requireNotNull(chatFiles).describe(id)
     suspend fun saveFile(id: String, uri: android.net.Uri) = requireNotNull(chatFiles).save(id, uri)
     suspend fun shareFile(id: String) = requireNotNull(chatFiles).share(id)
-    fun fileDeliveryState(id: String) = requireNotNull(chatFiles).deliveryState(id)
+    fun fileDeliveryState(id: String) = requireNotNull(chatFiles).delivery(id)
 
     fun attachImage(uri: android.net.Uri) = prepareImage { requireNotNull(chatImages).import(uri) }
 

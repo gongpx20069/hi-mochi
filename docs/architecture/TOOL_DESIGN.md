@@ -49,7 +49,7 @@ Only entries actually available in the calling registry are disclosed.
 | Memory and Mochi navigation | `recall_memory`, `navigate_mochi_ui` |
 | Personal planning | `manage_mochi_calendar`, `manage_mochi_schedule` |
 | Local context | `get_current_location`, `get_current_weather` |
-| Phone camera | `camera_capture` (default off; local and authorized channel Main Agent requests) |
+| Phone camera | `camera_capture` (default on; local and authorized channel Main Agent requests) |
 | Browser | `browser_read`, `browser_navigate`, `browser_click`, `browser_input`, `browser_scroll` |
 | Computation and delegation | `run_sandboxed_javascript`, `delegate_agent` |
 

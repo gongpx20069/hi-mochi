@@ -9,9 +9,13 @@ only in [Tool discovery and disclosure](TOOL_DESIGN.md). The inventories
 below describe supported execution capabilities, not schemas sent on every
 model request. Provider default-enabled switches are not default disclosure.
 
+Native Tool switches default on; persisted user disablement is preserved on
+upgrade. Memory recall instead follows the Daily journal setting. Defaults
+never grant Android permissions or bypass provider connection requirements.
+
 ## Native Workspace Files
 
-The foreground Main Agent registers exactly five default-off native deferred
+The foreground Main Agent registers exactly five default-on native deferred
 Tools: `list_files`, `search_files`, `read_file`, `write_file`, `deliver_file`.
 Scheduled and child Agents do not inherit them. Every call checks the live
 individual switch, with another check before committing a write or delivery.
@@ -36,9 +40,12 @@ comprehension. Other extensions return `UNSUPPORTED_FORMAT`.
 `write_file` creates without overwriting, replaces whole text, or performs an
 exact unique `old_text`/`new_text` edit. Existing changes require the current
 version and recheck it before atomic replacement. Missing/ambiguous edits fail.
-Writes stage beside the destination and require atomic rename for replacement
-or no-overwrite hard-link publication for creation; unsupported
-filesystems fail rather than falling back to partial writes. Existing parent
+Writes stage beside the destination. Private workspace creation and replacement
+use atomic rename under the shared workspace mutex, after the existence/version
+recheck; Android app SELinux policy can prohibit hard links even in private
+storage. External creation still requires no-overwrite hard-link publication
+because external writers do not share that mutex. Unsupported filesystems or
+OS policies fail rather than falling back to partial writes. Existing parent
 directories are required.
 
 `deliver_file` checks the version and streams bytes into a private immutable
@@ -106,7 +113,7 @@ The native `ToolRegistry` currently supports:
 ### Phone camera
 
 `camera_capture` requires exactly `facing=front|back`. Its native Tool switch
-defaults off. Once enabled it is a base Tool, not a discovery-only capability,
+defaults on. When enabled it is a base Tool, not a discovery-only capability,
 for local and authorized channel Main Agent requests. Channels retain their
 existing owner binding and shared-capability consent. Schedules and Subagents
 cannot invoke it. Channel image inputs use the shared attachment ingestion path.

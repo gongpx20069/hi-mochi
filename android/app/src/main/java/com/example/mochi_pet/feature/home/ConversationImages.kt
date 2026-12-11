@@ -1,5 +1,6 @@
 package com.example.mochi_pet.feature.home
 
+import com.example.mochi_ui.mochiColor
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -42,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -56,8 +58,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import com.example.mochi_pet.core.images.CameraFacing
+import com.example.mochi_pet.core.channels.ConversationDeliveryStatus
+import com.example.mochi_pet.core.channels.FileDeliverySummary
 import com.example.mochi_pet.platform.images.CameraRuntime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 internal data class ConversationImageActions(
@@ -75,7 +81,7 @@ internal data class ConversationFileActions(
     val describe: suspend (String) -> com.example.mochi_pet.platform.files.ChatFile,
     val save: suspend (String, Uri) -> Unit,
     val share: suspend (String) -> android.content.Intent,
-    val deliveryState: (String) -> kotlinx.coroutines.flow.Flow<String?> = { kotlinx.coroutines.flow.flowOf(null) },
+    val delivery: (String) -> kotlinx.coroutines.flow.Flow<FileDeliverySummary?> = { kotlinx.coroutines.flow.flowOf(null) },
 )
 
 @Composable
@@ -176,13 +182,61 @@ internal fun ImageAttachmentButton(actions: ConversationImageActions, enabled: B
 }
 
 @Composable
-internal fun ChatFileView(id: String, actions: ConversationFileActions) {
+internal fun FileDeliveryTag(
+    id: String,
+    actions: ConversationFileActions,
+    modifier: Modifier = Modifier,
+    sourceConnectionId: String? = null,
+) {
+    val result by remember(id, actions) {
+        actions.delivery(id).map { Result.success(it) }.catch { error ->
+            if (error is CancellationException) throw error
+            emit(Result.failure(error))
+        }
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val delivery = result?.getOrNull()
+    val failed = result?.isFailure == true
+    if (delivery == null && !failed) return
+    if (delivery != null && delivery.connectionId == sourceConnectionId) return
+    val accent = when {
+        failed || delivery?.state == ConversationDeliveryStatus.FAILED -> MaterialTheme.colorScheme.error
+        delivery?.state == ConversationDeliveryStatus.SENT -> mochiColor(Color(0xFF72D8C0), Color(0xFF236C57))
+        delivery?.state == ConversationDeliveryStatus.UNKNOWN -> mochiColor(Color(0xFFFFBD70), Color(0xFF8E551B))
+        else -> MaterialTheme.colorScheme.secondary
+    }
+    val label = if (delivery == null) localizeUiText("Could not load file delivery status.") else {
+        val platform = if (delivery.platform.isBlank()) localizeUiText("Channel") else channelPlatformLabel(delivery.platform)
+        val destination = listOf(platform, delivery.connectionName)
+            .filter { it.isNotBlank() }.joinToString(" · ")
+        val status = when (delivery.state) {
+            ConversationDeliveryStatus.SENT -> "File sent"
+            ConversationDeliveryStatus.FAILED -> "File send failed"
+            ConversationDeliveryStatus.UNKNOWN -> "File send result unknown"
+            ConversationDeliveryStatus.PENDING -> "Preparing file delivery"
+            ConversationDeliveryStatus.SENDING -> "Sending file"
+            ConversationDeliveryStatus.NONE -> "File send result unknown"
+        }
+        localizeUiText("Send to %s: %s").format(destination, localizeUiText(status))
+    }
+    Surface(modifier = modifier.testTag("file-delivery-$id"), shape = RoundedCornerShape(8.dp),
+        color = accent.copy(alpha = 0.12f)) {
+        androidx.compose.material3.Text(label, Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelSmall, color = accent)
+    }
+}
+
+@Composable
+internal fun ChatFileView(
+    id: String,
+    actions: ConversationFileActions,
+    showDelivery: Boolean = true,
+    sourceConnectionId: String? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var file by remember(id) { mutableStateOf<com.example.mochi_pet.platform.files.ChatFile?>(null) }
     var feedback by remember(id) { mutableStateOf<String?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
-    val delivery by remember(id, actions) { actions.deliveryState(id) }.collectAsStateWithLifecycle(initialValue = null)
     LaunchedEffect(id) {
         try { file = actions.describe(id) }
         catch (error: CancellationException) { throw error }
@@ -197,6 +251,7 @@ internal fun ChatFileView(id: String, actions: ConversationFileActions) {
             finally { busy = false }
         }
     }
+    if (showDelivery) FileDeliveryTag(id, actions, Modifier.padding(bottom = 4.dp), sourceConnectionId)
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier.testTag("file-$id")) {
         Column(Modifier.padding(12.dp)) {
@@ -218,14 +273,6 @@ internal fun ChatFileView(id: String, actions: ConversationFileActions) {
                 }
             }
             feedback?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
-            delivery?.let {
-                Text(when (it) {
-                    "SENT" -> "File message acknowledged"
-                    "UNKNOWN" -> "File delivery unconfirmed; check the original chat before resending."
-                    "FAILED" -> "File was not sent"
-                    else -> "Sending file"
-                }, style = MaterialTheme.typography.labelSmall)
-            }
         }
     }
 }

@@ -748,7 +748,7 @@ changes or override an explicit stay/manual takeover. Confirm the return result
 and report failure separately without replaying the task. This is not a runtime
 cleanup guarantee on cancellation, process death or Android launch restrictions.
 
-The `workspace-files` Skill associates the five default-off native file Tools;
+The `workspace-files` Skill associates the five default-on native file Tools;
 `list_files` is its readiness requirement and the other four are optional.
 It teaches metadata-first discovery, bounded versioned reads, exact edits and
 local frozen delivery. Its directory uses the existing progressive-disclosure
@@ -897,7 +897,7 @@ Navigation is a local deterministic policy, not an unrestricted model action.
 - Bound tool rounds, network response size, script time, and script output.
 - Do not expose shell/process execution or arbitrary filesystem access outside
   the optional, user-enabled Termux extension contract in `EXTENSIONS.md`.
-  Native file Tools are a separate typed, default-off interface restricted to
+  Native file Tools are a separate typed, default-on interface restricted to
   the workspace and OS-accessible user storage, never app credentials/databases.
 
 ## 7. Observability

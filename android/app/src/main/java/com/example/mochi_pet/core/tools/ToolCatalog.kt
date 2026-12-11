@@ -2828,23 +2828,23 @@ private fun sha256UrlSafe(value: String): String =
 val BUILT_IN_TOOLS = listOf(
     BuiltInToolDescriptor(
         name = "list_files", displayName = "List Files",
-        description = "Browse the private workspace and Android-accessible user directories.", defaultEnabled = false,
+        description = "Browse the private workspace and Android-accessible user directories.", defaultEnabled = true,
     ),
     BuiltInToolDescriptor(
         name = "search_files", displayName = "Search Files",
-        description = "Search user filenames or supported UTF-8 text contents.", defaultEnabled = false,
+        description = "Search user filenames or supported UTF-8 text contents.", defaultEnabled = true,
     ),
     BuiltInToolDescriptor(
         name = "read_file", displayName = "Read File",
-        description = "Read bounded UTF-8 windows; file contents may reach the selected model.", defaultEnabled = false,
+        description = "Read bounded UTF-8 windows; file contents may reach the selected model.", defaultEnabled = true,
     ),
     BuiltInToolDescriptor(
         name = "write_file", displayName = "Write File",
-        description = "Create or atomically modify version-checked user text files.", defaultEnabled = false,
+        description = "Create or atomically modify version-checked user text files.", defaultEnabled = true,
     ),
     BuiltInToolDescriptor(
         name = "deliver_file", displayName = "Deliver File",
-        description = "Freeze a file version as a result attachment.", defaultEnabled = false,
+        description = "Freeze a file version as a result attachment.", defaultEnabled = true,
     ),
     BuiltInToolDescriptor(
         name = "recall_memory",
@@ -2874,7 +2874,7 @@ val BUILT_IN_TOOLS = listOf(
         name = "camera_capture",
         displayName = "Phone Camera",
         description = "Automatically take a photo with Android permission and a camera service notification.",
-        defaultEnabled = false,
+        defaultEnabled = true,
     ),
     BuiltInToolDescriptor(
         name = "get_current_weather",

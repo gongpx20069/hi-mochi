@@ -81,7 +81,7 @@ consent, delivery and Android availability boundaries.
 Chat also accepts one image per message from Android's photo picker or a manual
 front/rear camera capture, with optional text, draft removal, history preview
 and explicit reattachment. Images are not automatically resent from history.
-Phone camera access is a default-off native Tool: enabled local or authorized
+Phone camera access is a default-on native Tool: enabled local or authorized
 channel Main Agent requests may automatically capture using the specified lens,
 without an extra shutter confirmation. Android permission and camera-service
 restrictions still apply, including background/locked-device rejection. There
@@ -95,7 +95,7 @@ document picker. One file, one image and optional text can form a single task;
 draft removal does not remove other attachments. Files have history cards with
 explicit Save and Share actions. HTML is never executed inside Mochi.
 
-The default-off native file Tools are deferred, not base: `list_files`,
+The default-on native file Tools are deferred, not base: `list_files`,
 `search_files`, `read_file`, `write_file`, and `deliver_file`. The concise
 Workspace Files Skill uses the existing directory/search disclosure path.
 They use real paths in a persistent private, backup-excluded workspace with

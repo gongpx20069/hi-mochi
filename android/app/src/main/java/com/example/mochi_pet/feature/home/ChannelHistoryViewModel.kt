@@ -38,7 +38,7 @@ internal class ChannelHistoryViewModel(
         val imageStore = images ?: return null
         val fileStore = files ?: return null
         return ConversationImageActions({}, {}, {}, {}, imageStore::preview,
-            ConversationFileActions({}, {}, fileStore::describe, fileStore::save, fileStore::share, fileStore::deliveryState))
+            ConversationFileActions({}, {}, fileStore::describe, fileStore::save, fileStore::share, fileStore::delivery))
     }
 
     private val mutableState = MutableStateFlow(ChannelHistoryUiState())
