@@ -434,9 +434,11 @@ card share that projection; no additional queue, table, summary request or UI po
 is introduced. `ConversationRuntime` snapshots a complete `AgentLinkReport` for
 local tasks only and carries its versions in the process-local completion event,
 not in the model response contract. The fallback Home runner uses the same contract.
-`AgentPromptBuilder` inserts the English reporting instruction and JSON receipt
-data before the user input in `AgentRunContext.fixed`; every inference round retains
-it through Tool execution, repair and compaction. Channels do not receive this
+`AgentPromptBuilder` keeps the English reporting instruction in the system prompt.
+JSON receipt data enters as a developer message before the user input, separately
+from `AgentRunContext.fixed`. Existing compaction can replace it with an execution
+summary, including before the first inference, without changing user-message protection.
+The program-owned receipt versions remain unchanged. Channels do not receive this
 local reporting context. Successful combined-reply playback acknowledges only exact
 snapshot versions. Manual whole-card acknowledgement also marks them viewed.
 History and newer revisions survive; failed saves keep the card and expose an error.

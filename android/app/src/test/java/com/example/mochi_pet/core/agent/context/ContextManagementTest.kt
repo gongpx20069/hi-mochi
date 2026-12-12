@@ -74,7 +74,7 @@ class ContextManagementTest {
         assertTrue(requests.all { it.tools.isEmpty() })
     }
 
-    @Test fun `compaction preserves the whole pending report before the user message`() = runBlocking {
+    @Test fun `compaction summarizes developer updates while preserving fixed user input`() = runBlocking {
         val pending = com.example.mochi_pet.core.agentlink.AgentLinkReport(listOf(
             com.example.mochi_pet.core.agentlink.followed().copy(receipt = com.example.mochi_pet.core.agentlink.receipt()),
         ))
@@ -82,7 +82,7 @@ class ContextManagementTest {
             ToolExecutionContext(LocalDate.now(), MochiSurface.Conversation), pendingReport = pending)
         val notice = com.example.mochi_pet.core.agent.AgentPromptBuilder().pendingUpdates(request)!!
         val original = context()
-        val context = AgentRunContext(original.fixed.dropLast(1) + notice + original.fixed.last())
+        val context = AgentRunContext(original.fixed, notice)
         original.trajectory.forEach(context::append)
         val requests = mutableListOf<OpenAiChatRequest>()
         session(client {
@@ -91,8 +91,74 @@ class ContextManagementTest {
         }).complete(context, emptyList())
         assertNotNull(context.summary)
         val inference = requests.last().messages
-        assertEquals(1, inference.count { it == notice })
-        assertEquals("Current task", inference[inference.indexOf(notice) + 1].content)
+        assertEquals(original.fixed, inference.take(original.fixed.size))
+        assertFalse(inference.contains(notice))
+        assertTrue(requests.first { isSummary(it) }.messages.last().content!!.contains(notice.content!!))
+        assertEquals(pending, request.pendingReport)
+    }
+
+    @Test fun `first inference can compact pending updates without completed tools`() = runBlocking {
+        val notice = OpenAiChatMessage("developer", "Remote result ".repeat(500))
+        val fixed = listOf(OpenAiChatMessage("system", "Report remote updates"), OpenAiChatMessage("user", "Current task"))
+        val pendingSummary = """{"pending":["Report that remote work ended; verification is unconfirmed."]}"""
+        for (snapshot in listOf(ContextSnapshot(limits = ModelLimits(context = 8192)), ContextSnapshot())) {
+            val context = AgentRunContext(fixed, notice)
+            assertEquals(fixed.dropLast(1) + notice + fixed.last(), context.messages())
+            var inference = 0
+            var summaries = 0
+            session(client {
+                if (isSummary(it)) {
+                    summaries++
+                    assertTrue(it.messages.last().content!!.contains(notice.content!!))
+                    response(pendingSummary)
+                } else {
+                    inference++
+                    if (snapshot.limits.context == null && inference == 1) {
+                        throw ProviderContextLimitException(contextTokens = 8192)
+                    }
+                    assertFalse(it.messages.contains(notice))
+                    assertEquals(fixed, it.messages.take(fixed.size))
+                    assertTrue(it.messages.last().content!!.contains("verification is unconfirmed"))
+                    response("done")
+                }
+            }, snapshot).complete(context, emptyList())
+            assertEquals(1, summaries)
+            assertEquals(if (snapshot.limits.context == null) 2 else 1, inference)
+            assertEquals(0L, context.completedTools)
+            assertNull(context.pendingUpdates)
+        }
+    }
+
+    @Test fun `compacting pending updates preserves resumed user messages and their preceding block`() = runBlocking {
+        val fixed = listOf(OpenAiChatMessage("user", "Original task"))
+        val context = AgentRunContext(fixed, OpenAiChatMessage("developer", "Remote result ".repeat(500)))
+        val protected = listOf(
+            OpenAiChatMessage("assistant", "Previously completed response"),
+            OpenAiChatMessage("user", "Do not repeat the completed task"),
+        )
+        protected.forEach(context::append)
+        val summary = """{"pending":["Report the remote result."]}"""
+        session(client { response(if (isSummary(it)) summary else "done") }).complete(context, emptyList())
+        assertNotNull(context.summary)
+        assertEquals(fixed, context.fixed)
+        assertEquals(protected, context.trajectory)
+        assertEquals(protected, context.messages().takeLast(protected.size))
+    }
+
+    @Test fun `failed pending update compaction retains the original developer data`() = runBlocking {
+        val context = AgentRunContext(listOf(OpenAiChatMessage("user", "Current task")),
+            OpenAiChatMessage("developer", "Remote result ".repeat(500)))
+        val before = context.messages()
+        session(client {
+            if (isSummary(it)) response("invalid summary")
+            else {
+                assertEquals(before, it.messages)
+                response("done")
+            }
+        }).complete(context, emptyList())
+        assertEquals(before, context.messages())
+        assertNotNull(context.pendingUpdates)
+        assertNull(context.summary)
     }
 
     @Test fun `invalid proactive summary leaves original context intact and inference proceeds`() = runBlocking {

@@ -64,7 +64,7 @@ class AgentOrchestratorTest {
         for (round in client.requests) {
             assertEquals(1, round.messages.count { it == notice })
             val index = round.messages.indexOf(notice)
-            assertEquals("user", notice.role)
+            assertEquals("developer", notice.role)
             assertEquals(input.query, round.messages[index + 1].content)
             tasks.forEach { assertTrue(notice.content!!.contains(it.receipt!!.resultText)) }
         }

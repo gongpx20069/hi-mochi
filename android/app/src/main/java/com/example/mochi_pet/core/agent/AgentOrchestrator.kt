@@ -208,9 +208,8 @@ class AgentOrchestrator(
                 ),
             )
             fixedMessages += request.history
-            promptBuilder.pendingUpdates(promptRequest)?.let { fixedMessages += it }
             fixedMessages += OpenAiChatMessage(role = "user", content = query)
-            val runContext = AgentRunContext(fixedMessages.toList())
+            val runContext = AgentRunContext(fixedMessages.toList(), promptBuilder.pendingUpdates(promptRequest))
             val contextSession = promptRequest.contextSnapshot?.let { snapshot ->
                 contextManagement?.session(request.provider, snapshot, chatClient,
                     compacting = { active ->

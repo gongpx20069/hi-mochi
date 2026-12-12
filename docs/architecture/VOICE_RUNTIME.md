@@ -211,11 +211,12 @@ After explicit voice capture ends, the current command is submitted immediately.
 If there was no transcript but authorized pending updates exist, a synthetic request
 asks the main Agent to report them. There is no preliminary TTS briefing.
 
-At local task execution, all pending receipts are snapshotted into fixed model
-context before the current user message. The English prompt asks the main Agent to
+At local task execution, all pending receipts are snapshotted into a compactable
+developer message before the current user message. The fixed English prompt asks the main Agent to
 cover the whole batch as briefly as possible: important updates first, others with
-the current answer. Tool loops, final-reply repair and context compaction retain that
-single context block. No separate summarizer or response batch-ID field is added.
+the current answer. Tool loops and final-reply repair retain that block or its execution
+summary. The existing context compactor may summarize it even before the first inference;
+user-message protection remains unchanged. No separate summarizer or response batch-ID field is added.
 The combined reply uses normal configured speech output; remote receipt content is
 therefore shared with the selected model provider and, if enabled, speech provider.
 The pending list remains a projection of the encrypted repository, not a new queue.

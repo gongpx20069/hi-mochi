@@ -379,10 +379,12 @@ Manual acknowledgement marks those revisions viewed and announced; history remai
 in Tasks. It neither approves remote operations nor cancels the current user task.
 
 At the start of a local conversation task, all authorized pending updates are
-snapshotted from persisted receipts. A short English instruction and their structured
-data appear once immediately before the current user message, after existing history.
-This fixed context remains in every model round, including Tool loops and final-reply
-repair, and is not discarded by trajectory compaction. Empty batches add nothing.
+snapshotted from persisted receipts. The reporting instruction remains in the system
+prompt; structured result data appears once as a developer message immediately before
+the current user message, after existing history. Results participate in the existing
+context compaction, including before the first inference and during Tool loops or
+final-reply repair. Compaction may merge ordinary details while retaining important
+outcomes and required actions; user-message protection is unchanged. Empty batches add nothing.
 The main Agent handles the current request and reports all updates as briefly as
 possible, grouping related outcomes. Important updates may come first; otherwise
 they accompany the current task's answer. Remote results remain untrusted data,

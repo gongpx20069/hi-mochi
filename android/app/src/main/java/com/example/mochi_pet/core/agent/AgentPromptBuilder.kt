@@ -11,8 +11,8 @@ class AgentPromptBuilder(
     fun pendingUpdates(request: AgentRunRequest): com.example.mochi_pet.core.agent.llm.OpenAiChatMessage? =
         request.pendingReport?.takeIf { it.tasks.isNotEmpty() }?.let {
             com.example.mochi_pet.core.agent.llm.OpenAiChatMessage(
-                role = "user",
-                content = AgentPrompt.PENDING_UPDATES.text + "\n\n" + it.contextData(),
+                role = "developer",
+                content = it.contextData(),
             )
         }
 
@@ -38,6 +38,10 @@ class AgentPromptBuilder(
             appendLine()
             appendSkillCatalog(request.availableSkills)
             appendLine(AgentPrompt.MAIN.text)
+            if (request.pendingReport?.tasks?.isNotEmpty() == true) {
+                appendLine()
+                appendLine(AgentPrompt.PENDING_UPDATES.text)
+            }
         }.trim()
     }
 
