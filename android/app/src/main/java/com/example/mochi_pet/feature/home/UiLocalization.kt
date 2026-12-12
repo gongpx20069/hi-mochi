@@ -932,6 +932,8 @@ private val ZH_UI_TEXT = mapOf(
     "Feishu authorization is already running." to "飞书授权正在进行中。",
     "Search, browse, read, create, and update authorized Feishu cloud documents." to "搜索、浏览、读取、创建和更新已授权的飞书云文档。",
     "New result" to "新结果",
+    "Remote updates" to "远端任务有更新",
+    "View updates" to "查看更新",
     "Remote run ended" to "远端执行已结束",
     "Waiting for your approval" to "等待你确认",
     "Outcome unconfirmed" to "结果尚未确认",

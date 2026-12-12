@@ -125,7 +125,7 @@ outside the audio thread.
   input reserves queue priority until request admission or input termination;
   root/channel children yield only at safe round boundaries. Waking does not
   cancel a remote task. Active browser operations still expose a waiting reason.
-- Without new task results, after a confirmed selected-keyword detection, speak a fixed one-syllable
+- After a confirmed selected-keyword detection, speak a fixed one-syllable
   acknowledgement (the same bundled "嗯？" cue in every language) before STT starts. This
   acknowledgement is transient audio only and never enters conversation
   history or model context. Direct microphone and media-button triggers skip it.
@@ -207,30 +207,30 @@ All UI languages and wake keywords use this same clip; no speech model or engine
 is bundled. Completion waits for PCM playback to drain;
 cancellation/focus loss releases playback and stale callbacks cannot start input.
 
-The ViewModel selects one factual, localized sentence from already persisted
-AgentLink receipt metadata. No model, remote read or cloud synthesis is awaited
-on wake. `startListeningWithBriefing` defaults to `SKIPPED` plus normal listening;
-Android system STT uses this conservative path.
+After the initial explicit voice-input window finishes (with a transcript or no
+result), the ViewModel selects up to three named, actionable AgentLink updates
+from persisted receipts. Attention states precede completion; each report has a
+bounded title and attributed remote answer excerpt. No model or remote read runs
+to prepare it. The pending list is a projection of the encrypted result repository,
+not a second queue. There is no reporting preference.
 
-For configured iFlytek/Azure input, the single STT AudioRecord starts first.
-Briefing playback requires the prewarmed local keyword detector and an enabled
-platform acoustic echo canceler on the voice-communication capture session.
-Unavailable capability skips speech, not input. After a 400 ms listening window,
-an installed offline Android voice plays the brief while that same capture keeps
-all PCM for STT. Local speech detection stops playback; focus remains owned by
-recognition. This path does not acquire another microphone or cloud TTS.
-The initial no-speech window is bounded to ten seconds when a briefing is attempted.
+The captured command waits while `speak(..., WAKE_BRIEFING)` plays through an
+installed offline Android voice, with normal speech audio focus. Recognition has
+already ended: system, iFlytek and Azure STT share this path without simultaneous
+capture or an echo-canceler prerequisite. Wake capture may resume under its existing
+foreground gate so a new wake can interrupt playback. Local input keeps its
+scheduler reservation until the command is dispatched or the interaction ends.
+Follow-up recognition does not drain another report batch.
 
-The same recorded samples feed local keyword detection while the briefing is
-pending/playing. A deliberate second keyword dismisses that selected result
-batch, clears its unread markers and leaves history/remote work intact. A
-recognized leading wake phrase is removed without removing the following
-command; wake-only input opens another listening window. Exact briefing echo is
-not dispatched as a user command. Ordinary interruption/failure keeps the batch
-pending; only complete audio acknowledges speech without marking it viewed.
-Version checks reject stale playback callbacks. Real-device AEC, echo rejection,
-keyword interruption and immediate speech acceptance are required acceptance
-gates; platform capability detection alone is not evidence of acoustic quality.
+Only completed playback acknowledges the exact selected task/revision pairs.
+It clears their pending UI projection, not history or viewed state. Failure,
+interruption, access revocation and callbacks from an older interaction leave the
+results pending. New arrivals and newer revisions are not acknowledged by an older
+batch. Permission loss stops playback and still releases the captured command;
+a new interaction supersedes the old one. Missing offline speech exposes the normal
+speech error and continues the user request without clearing results.
+Real-device playback, wake interruption and provider recognition remain hardware
+acceptance requirements.
 
 ### Ending continuous voice input
 

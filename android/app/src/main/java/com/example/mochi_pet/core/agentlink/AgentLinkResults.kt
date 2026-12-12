@@ -43,7 +43,13 @@ data class AgentLinkResultState(
     val canAnnounce: Boolean = false,
     val error: String? = null,
     val readableMachineIds: Set<String> = emptySet(),
-)
+) {
+    val pendingReports: List<FollowedAgentLinkTask> get() =
+        tasks.filter { it.pendingAnnouncement && it.machineId in readableMachineIds }
+            .sortedWith(compareBy<FollowedAgentLinkTask> {
+                if (it.receipt?.state in setOf("waitingApproval", "failed", "interrupted")) 0 else 1
+            }.thenByDescending { it.receipt?.updatedAt })
+}
 
 data class AgentLinkResultVersion(val key: String, val revision: Long)
 data class AgentLinkBriefing(val text: String, val versions: List<AgentLinkResultVersion>)
@@ -60,19 +66,40 @@ interface AgentLinkResultRepository {
 
 fun AgentLinkResultState.briefing(chinese: Boolean): AgentLinkBriefing? {
     if (!canAnnounce) return null
-    val pending = tasks.filter { it.pendingAnnouncement && it.machineId in readableMachineIds }
+    val pending = pendingReports
     if (pending.isEmpty()) return null
-    val needsHelp = pending.count { it.receipt?.state in setOf("waitingApproval", "failed", "interrupted") }
-    val text = when {
-        pending.size > 1 && needsHelp > 0 -> if (chinese) "远端有新进展，其中有任务需要你看一下。" else "There are remote updates, and something needs your attention."
-        pending.size > 1 -> if (chinese) "几项远端任务有结果了，详情放在卡片里。" else "Your remote tasks have updates. The details are in their cards."
-        pending.single().receipt?.state == "waitingApproval" -> if (chinese) "上次的任务在等你确认，卡片里可以查看。" else "Your remote task needs your approval. Check its card."
-        pending.single().receipt?.state == "failed" -> if (chinese) "上次的远端任务没能完成，需要你看一下。" else "Your remote task couldn't finish and needs a look."
-        pending.single().receipt?.state == "interrupted" -> if (chinese) "上次的任务中断了，结果还不能确认。" else "Your remote task was interrupted. Its outcome isn't confirmed."
-        pending.single().receipt?.state == "cancelled" -> if (chinese) "上次的远端任务已经取消了。" else "Your remote task was cancelled."
-        else -> if (chinese) "上次的远端任务跑完了，结果在卡片里。" else "Your remote task finished running. The result is in its card."
+    val batch = pending.take(3)
+    val text = buildString {
+        append(if (chinese) "先报个远端进展。" else "A quick remote update. ")
+        batch.forEach { task ->
+            val receipt = checkNotNull(task.receipt)
+            append(task.title.reportExcerpt(40))
+            append(if (chinese) "：" else ": ")
+            append(when (receipt.state) {
+                "waitingApproval" -> if (chinese) "需要你确认。" else "needs your approval. "
+                "failed" -> if (chinese) "执行失败。" else "failed. "
+                "interrupted" -> if (chinese) "执行中断，结果尚未确认。" else "was interrupted; the outcome is unconfirmed. "
+                "cancelled" -> if (chinese) "已取消。" else "was cancelled. "
+                else -> if (chinese) "远端执行已结束。" else "the remote run ended. "
+            })
+            if (receipt.resultText.isNotBlank()) {
+                append(if (chinese) "远端回复摘录：" else "Remote answer excerpt: ")
+                append(receipt.resultText.reportExcerpt(120))
+                append(if (chinese) "。" else ". ")
+            }
+        }
+        if (pending.size > batch.size) {
+            val remaining = pending.size - batch.size
+            append(if (chinese) "还有${remaining}项更新留在待汇报列表。" else "$remaining more updates remain in the list.")
+        }
     }
-    return AgentLinkBriefing(text, pending.map { AgentLinkResultVersion(it.key, checkNotNull(it.receipt).revision) })
+    return AgentLinkBriefing(text, batch.map { AgentLinkResultVersion(it.key, checkNotNull(it.receipt).revision) })
+}
+
+private fun String.reportExcerpt(limit: Int): String {
+    val text = replace(Regex("\\s+"), " ").trim()
+    return if (text.codePointCount(0, text.length) <= limit) text
+    else text.substring(0, text.offsetByCodePoints(0, limit)) + "..."
 }
 
 fun parseAgentLinkReceipt(data: JsonObject, expected: FollowedAgentLinkTask): AgentLinkReceipt {

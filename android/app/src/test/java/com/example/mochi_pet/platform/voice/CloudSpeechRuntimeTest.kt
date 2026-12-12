@@ -133,6 +133,34 @@ class CloudSpeechRuntimeTest {
         assertEquals("See the guide or", tts.lastSpokenText)
     }
 
+    @Test fun `remote briefing after recognition uses offline speech without cloud settings or capture`() {
+        val locale = AppLanguage.resolveContentLocale()
+        ShadowTextToSpeech.addLanguageAvailability(locale)
+        ShadowTextToSpeech.addVoice(Voice("offline", locale, 300, 300, false, emptySet()))
+        val voice = runtime(synthesizer = SpeechSynthesizer { _, _, _ -> error("Briefings must stay local") })
+        val tts = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
+        tts.onInitListener.onInit(TextToSpeech.SUCCESS)
+        idle()
+        voice.speak("Remote task ended.", SpeechPurpose.WAKE_BRIEFING)
+        idle()
+        assertEquals("Remote task ended.", tts.lastSpokenText)
+        assertEquals(0, settingsReads)
+        assertEquals(false, voice.state.value.isListening)
+    }
+
+    @Test fun `remote briefing without an offline speech engine fails explicitly instead of hanging`() {
+        val results = mutableListOf<SpeechPlaybackResult>()
+        val voice = runtime(synthesizer = SpeechSynthesizer { _, _, _ -> error("Briefings must stay local") })
+        val tts = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
+        tts.onInitListener.onInit(TextToSpeech.ERROR)
+        idle()
+        voice.speak("Remote task ended.", SpeechPurpose.WAKE_BRIEFING) { results += it }
+        idle()
+        assertEquals(listOf(SpeechPlaybackResult.FAILED), results)
+        assertTrue(voice.state.value.errorMessage != null)
+        assertEquals(0, settingsReads)
+    }
+
     @Test fun `preview uses the selected inactive account without switching normal speech`() {
         val configs = mutableListOf<SpeechRuntimeConfig.IFlytek>()
         val voice = runtime(synthesizer = SpeechSynthesizer { config, _, _ ->

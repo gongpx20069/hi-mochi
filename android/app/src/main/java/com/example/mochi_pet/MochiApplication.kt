@@ -159,7 +159,7 @@ class MochiApplication : Application() {
                         agentLinkResults.availability(false, "Remote results could not be read or saved. Check AgentLink and retry.")
                     }
                 }
-                delay(20_000)
+                delay(60_000)
             }
         }
     }

@@ -367,20 +367,28 @@ STT; the screen and Focus state remain unchanged. The user can start another
 session with the wake phrase or media button; Chat dictation remains draft-only. Lifecycle details
 are owned by [Voice runtime](architecture/VOICE_RUNTIME.md#ending-continuous-voice-input).
 
-New AgentLink outcomes replace the acknowledgement with a short conversational
-briefing, not logs or remote identifiers. Multiple updates are combined and
-needed approval/failure takes precedence. Wording says the remote run ended,
-not that requirements or tests passed. Selection uses already collected local
-receipts, never a network/model call on wake.
+Pending AgentLink outcomes appear in a lightweight Companion list within the
+existing bottom overlay (normal and full screen), without moving the face or
+adding a modal interruption. Chat shows one aggregate update card above its
+history/quick-entry area, not one permanent card per remote task. Both preview
+at most two titles/statuses and open the same scrollable result details.
+Opening details alone does not clear the pending report. History remains in Tasks.
 
-Input takes priority: supported cloud capture starts before local briefing
-playback and ordinary speech stops playback without discarding recorded audio.
-System STT, unavailable local models/voice or missing enabled echo cancellation
-skip the briefing; results stay pending. A second locally detected `Hi Mochi`
-during the briefing stops it, clears the batch's unread and pending-speech state,
-and keeps the task history. Ordinary interruption or failed playback does not
-acknowledge results. If that second wake contains no command, listening continues
-without requiring a third wake. Background/locked wake restrictions are unchanged.
+An explicit voice interaction listens first, then reports up to three pending
+updates before dispatching the captured command; a no-result listening window
+can also trigger the report. Follow-up listening does not repeat this step.
+The default behavior needs no setting. Approval/failure takes precedence, then
+newer updates. The localized report names each chat (up to 40 Unicode code points)
+and attributes an optional answer excerpt (up to 120 code points) to the remote
+Agent, without claiming independent verification. Remaining updates stay pending.
+Selection uses persisted receipts, never a network/model call on wake.
+
+Complete offline playback removes only the selected task revisions from both
+pending-update surfaces. It does not delete history or mark results viewed.
+Failed, interrupted or stale playback cannot clear results; a fresh wake
+interrupts the report without acknowledging it. Updates received during playback
+remain pending. The captured command proceeds after playback success or failure.
+Background/locked wake restrictions are unchanged.
 
 An app-wide compact pipeline card appears above the active surface, including
 Companion Face, during Listening, Queued, Skilling, Thinking, Delegating, Tool,
