@@ -4,11 +4,11 @@ This document defines the native Android implementation.
 
 ## 1. Stack
 
-| Concern | Target |
+| Concern | Implementation |
 | --- | --- |
 | Language | Kotlin |
 | UI | Jetpack Compose + Material 3 |
-| Navigation | Navigation Compose |
+| Navigation | Typed intents, `MochiNavigationReducer`, ViewModel-owned StateFlow |
 | State | ViewModel + StateFlow |
 | Concurrency | Coroutines and structured concurrency |
 | Persistence | Room |
@@ -21,11 +21,12 @@ This document defines the native Android implementation.
 | TTS | Android TextToSpeech by default; opt-in iFlytek/Azure Speech using existing speech credentials |
 
 The host declares Android 17's `ACCESS_LOCAL_NETWORK` runtime permission for
-user-configured local AI/MCP endpoints. Settings requests it only after an
+user-configured local AI endpoints. Settings requests it only after an
 explicit action and refreshes the OS grant when resumed. Denial remains visible
 with a link to app permissions; public Internet access is unaffected. The
 cloud-only Mi Home extension and the Termux IPC bridge do not request this
-permission. Existing Browser/REST public-address policies are not relaxed.
+permission. The grant does not relax the host's manual MCP, Browser or REST
+public-address policies; manual MCP still requires a public HTTPS endpoint.
 The optional WebDAV extension requests its own local-network permission only
 after its separate, default-off LAN setting is selected. It does not inherit
 the host's grant. HTTPS certificate and configured-root checks always apply.
@@ -116,17 +117,22 @@ excluded.
 ## 2. Runtime
 
 ```text
-Wake / mic / text
-  -> VoiceSessionController
-  -> selected STT path
-  -> AgentOrchestrator
-  -> PromptBuilder + BYOK LLM
-  -> ToolRegistry
-  -> Room / Android capability adapters / Agent Browser
-  -> validated AgentResponse
-  -> SurfaceNavigator
-  -> selected speech synthesis path
+Wake / explicit voice entry -> AndroidVoiceRuntime -> recognized text
+Typed text / recognized text -> MochiHomeViewModel -> ConversationRuntime
+Authorized Channel input -------------------------> ConversationRuntime
+  -> durable admission + LocalFirstQueue + execution lease
+  -> MochiAgentFactory -> AgentOrchestrator
+  -> AgentPromptBuilder + selected BYOK LLM + ToolRegistry
+  -> validated AgentResponse + atomic history/result publication
+  -> local completion/presentation/speech or original-route ChannelOutbox
 ```
+
+Local navigation uses `NavigationPolicy`, a typed `UiDirectiveSink`, and
+`MochiHomeViewModel.navigate`; Channel results do not navigate the local UI.
+Progress and validated local navigation may be emitted during the Tool loop;
+completion events follow durable history publication.
+Chat dictation only edits the draft until Send. Companion voice submission
+uses the same application-owned conversation queue as typed input.
 
 The Main Agent registry adds `delegate_agent` for each top-level run. Its
 request-scoped `SerialSubagentCoordinator` permits at most two delegations and
@@ -272,23 +278,23 @@ transient-exclusive for STT and transient-ducking for TTS. Wake AudioRecord
 enables platform acoustic echo cancellation when available so local keyword
 detection can remain active while Mochi speaks.
 
-Wake capture defaults to enabled and starts when the Activity reaches the
-resumed foreground state, after requesting required runtime permissions. The
+Wake capture defaults to enabled and runs only in visible, unlocked, resumed
+Companion after the required runtime permissions are granted. The
 preference is persisted so an explicit disable remains disabled. Deferring
 startup until resume also avoids consuming the initial attempt while Android is
 still presenting a secure lock screen.
 
 An active Android `MediaSession`, notification Talk action, headset media keys,
 and a lock-screen-visible wake notification all enter the same typed voice
-path. Background wake detection uses a user-mediated notification/PendingIntent
-instead of relying on Android-blocked background Activity launches. The
+path. Background voice entry uses a user-mediated notification/PendingIntent;
+background keyword detection does not run. The
 implementation deliberately does not use the legacy silent-loop playback hack
 to steal media-button ownership.
 
 Mochi does not retain microphone audio. Android's selected recognition service
 may process audio remotely depending on the device. Optional iFlytek/Azure STT
 uses app-private temporary audio that is deleted after transcription; fully
-local conversation STT remains future work.
+local conversation STT is not bundled.
 
 The Agent may return one optional `card_directive` with its final structured
 reply. `AgentOrchestrator` retains successful JSON Tool evidence for that run,
@@ -399,7 +405,7 @@ labels. This is output guidance, not a parser restriction or a change to Tool UR
 
 ## 3.1 Native agent loop
 
-The native implementation now includes:
+The Agent loop consists of:
 
 - serializable OpenAI-compatible chat messages, tool calls, and responses;
 - one OkHttp transport with Chat Completions and stateless Responses adapters,
@@ -588,6 +594,19 @@ surface, owner name, affinity, interaction count, or unlocked abilities.
 Provider Settings contain connection details only; `AGENTS.md` is the editable
 operational-instruction source.
 
+Fixed model instructions live in `agent_resource/prompts/`: actor policies,
+journal writing rules, trajectory summaries and translation prompts are Markdown;
+short repair, image, resume and diagnostic messages share `messages.json`,
+including their significant whitespace. `AgentPrompt` and `AgentPromptMessage`
+provide typed access through the existing indexed, digest-validated
+`AgentResourceCatalog`. The build validates and packages these English resources;
+missing or invalid resources fail explicitly without hardcoded fallbacks.
+Only fixed text is cached. `AgentPromptBuilder.kt` assembles fresh persona,
+memory, time and Skill metadata in the order above. Dynamic data encoding,
+permission checks, response validation and execution limits remain Kotlin
+contracts, not editable prompt policy. User-owned persona files retain their
+existing private storage and are not overwritten by bundled prompt updates.
+
 AppCompat application locales provide Follow system, Chinese, and English
 selection. Empty application locales follow Android resources: Chinese system
 locales resolve to Chinese while all other locales fall back to English.
@@ -603,7 +622,7 @@ are defined in [Memory design](MEMORY_DESIGN.md), together with explicit
 journal-guided recall, its permission boundaries and diagnostic instructions.
 
 Daily journal uses that document's [independent summary pipeline](MEMORY_DESIGN.md#17-daily-journal),
-not `AgentOrchestrator`, `PromptBuilder`, memory recall or a Tool/Skill.
+not `AgentOrchestrator`, `AgentPromptBuilder`, memory recall or a Tool/Skill.
 Its Worker shares only the configured Provider transport and cancellation
 coordinator; midnight processing never opens UI, emits speech or runs actions.
 
@@ -820,9 +839,9 @@ Store instants in UTC and preserve timezone IDs for display and recurrence.
 Date-only values use ISO `LocalDate`. Room migrations must be tested from every
 released schema version.
 
-Schema 6 adds revision-checked planner changes, completion and recurrence
-exceptions, durable `agent_schedule_runs` and `planner_reminder_receipts`.
-Existing events, todos, priority, completion and indefinite rules are preserved.
+Planner records support revision-checked changes, completion and recurrence
+exceptions. `agent_schedule_runs` and `planner_reminder_receipts` persist
+execution results and notification delivery independently of UI state.
 Occurrence IDs combine the series ID and original scheduled instant; moving a
 single occurrence retains its identity. Query expansion is bounded to 367 days.
 The supported RRULE subset is DAILY/WEEKLY/MONTHLY/YEARLY, INTERVAL, plain BYDAY,
@@ -879,7 +898,7 @@ Navigation is a local deterministic policy, not an unrestricted model action.
 6. Prefer Today for today's events and todos.
 7. Prefer Calendar Day for non-today dates.
 8. Prefer Todo for undated or cross-date task lists.
-7. Highlight only IDs returned by successful tools or present in local data.
+9. Highlight only IDs returned by successful tools or present in local data.
 
 ## 6. Tool safety
 

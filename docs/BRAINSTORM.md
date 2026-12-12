@@ -1,11 +1,8 @@
 # Mochi product ideas
 
 These are deferred ideas, not shipped features or a commitment to implement
-them next. Current requirements belong in `PRD.md`; delivery status belongs
-in `ROADMAP.md`.
-
-The current iteration implements the task center and configuration checks.
-The following ideas retain the other recommendations from that discussion.
+them next. Current requirements belong in [PRD](PRD.md); implemented capabilities
+and verification boundaries belong in [Implementation status](IMPLEMENTATION_STATUS.md).
 
 ## Voice and background reliability
 
@@ -58,5 +55,6 @@ deferred. Do not resume interrupted side effects by replaying a prompt.
 
 Favor repeatable daily usefulness and reliability over the number of optional
 extensions. Validate a small set of complete user journeys before expanding
-platform coverage. Promote an idea into the PRD, interaction contract and
-roadmap only after its scope and measurable acceptance conditions are agreed.
+platform coverage. Track future work in GitHub Issues. Promote an idea into the
+PRD and interaction contract only after its scope and measurable acceptance
+conditions are agreed; describe it in implementation status only when implemented.

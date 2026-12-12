@@ -1,0 +1,37 @@
+package com.example.mochi_pet.core.resources
+
+enum class AgentPrompt(fileName: String) {
+    MAIN("agent/main.md"),
+    RESEARCHER("agent/researcher.md"),
+    ANALYST("agent/analyst.md"),
+    JOURNAL_RULES("journal/rules.md"),
+    JOURNAL_FINAL_WRITING("journal/final.md"),
+    JOURNAL_INTERMEDIATE_WRITING("journal/intermediate.md"),
+    JOURNAL_OUTPUT_RULES("journal/output.md"),
+    TOOL_TRANSLATION("translation/tool-schema.md"),
+    SKILL_TRANSLATION("translation/skill.md"),
+    SUMMARY("context/summary.md"),
+    ;
+
+    val path: String = "prompts/$fileName"
+    val text: String by lazy { AgentResources.catalog.readText(path).removeSuffix("\n") }
+}
+
+enum class AgentPromptMessage {
+    MEMORY_CONTEXT,
+    SKILL_CATALOG,
+    FINAL_REPLY_REPAIR,
+    INPUT_IMAGE,
+    TOOL_IMAGE,
+    IMAGE_ANALYSIS,
+    IMAGE_OBSERVATIONS,
+    TRANSLATION_REPAIR,
+    SUMMARY_REPAIR,
+    SUMMARY_NOTICE,
+    RESUME_NOTICE,
+    DIAGNOSTIC_REPLY,
+    CONNECTION_CHECK,
+    ;
+
+    val text: String get() = AgentResources.catalog.promptMessages.getValue(name)
+}

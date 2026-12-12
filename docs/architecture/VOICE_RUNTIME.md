@@ -1,6 +1,6 @@
 # Native Android Wake Word
 
-## 1. Target
+## 1. Runtime
 
 The wake-word pipeline runs entirely in native Android:
 
@@ -8,13 +8,14 @@ The wake-word pipeline runs entirely in native Android:
 Foreground service
   -> AudioRecord worker
   -> sherpa-onnx KeywordSpotter
-  -> VoiceSessionController
+  -> AndroidWakeRuntime events -> MochiHomeViewModel
+  -> AndroidVoiceRuntime
   -> selected speech-to-text path
        -> Android SpeechRecognizer
        -> temporary PCM capture -> iFlytek / Azure Speech
 ```
 
-The native app now implements this pipeline with the pinned sherpa-onnx AAR,
+The pipeline uses the pinned sherpa-onnx AAR,
 quantized KWS model files, Silero VAD, `MochiForegroundService`, and typed wake state.
 The build downloads the AAR from the upstream release and verifies its pinned
 SHA-256 before use. Settings > Speech > Wake word defaults to **Follow system**:
@@ -72,10 +73,11 @@ conversion would invalidate its verified byte length.
 | Component | Responsibility |
 | --- | --- |
 | `MochiForegroundService` | foreground lifecycle and notification |
-| `WakeAudioController` | AudioRecord ownership and worker lifecycle |
-| `KeywordSpotterEngine` | model loading, stream processing, debounce |
-| `VoiceSessionController` | wake acceptance, cancellation, STT transition |
-| `AudioFocusCoordinator` | exclusive ownership across wake, STT, and TTS |
+| `SherpaWakeEngine` | AudioRecord worker, model loading, keyword processing and debounce |
+| `AndroidWakeRuntime` | saved wake preference, visibility gate, service commands and typed events |
+| `MochiHomeViewModel` | wake acceptance, interaction generations, cancellation and STT transition |
+| `AndroidVoiceRuntime` | speech recognition, synthesis, playback and callback lifecycle |
+| `AndroidAudioFocusCoordinator` | Android audio-focus requests for recognition and playback |
 
 `MochiForegroundService` also owns the active MediaSession and persistent
 notification. Notification actions and headset media keys enter the same voice

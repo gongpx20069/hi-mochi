@@ -36,21 +36,16 @@ or automatic copying of journal paragraphs into conversation history.
 
 Room schema 14 stores `agent_memories`, `agent_memory_fts`,
 `conversation_tasks`, `daily_journals`, `journal_search`, and
-`journal_settings` alongside other application data. Migration 9-to-10 adds
-the task table and nullable memory metadata without rewriting existing
-messages, their FTS entries, timestamps or scheduled-run provenance.
-Migration 10-to-11 adds task-query indexes and reply-part counters without
-rewriting conversation content or encrypted reply routes. Task UI uses bounded,
-credential-free summaries rather than decrypting retained receipts.
-Migration 11-to-12 adds role/date/ID and channel/role/date/ID indexes without
-rewriting any messages. Channel Messages reads bounded, filtered request previews
-from this same history and loads full request/reply content only on selection;
-receipt expiry does not remove that history. See [Channels](CHANNELS.md).
-Earlier migrations rebuild the journal index from retained content.
-Upgrades do not enable Daily journal.
+`journal_settings` alongside other application data. Indexed task summaries
+expose execution state and confirmed/total reply-part counts without decrypting
+reply routes. Role/date/ID and channel/role/date/ID indexes support bounded
+history previews; full request/reply content is loaded only on selection.
+Receipt expiry does not remove that history. See [Channels](CHANNELS.md).
+Explicit Room migrations preserve saved messages, provenance and journal
+settings; upgrading does not enable Daily journal.
 
-Migration 12-to-13 adds a nullable indexed `image_id` to existing message rows,
-without an attachment database or image bytes/Base64 in Room. Normalized user
+Message rows contain a nullable indexed `image_id`, not image bytes/Base64.
+Normalized user
 and phone-camera images live in backup-excluded app-private files under opaque
 UUID references; image headers retain dimensions/MIME without duplicate metadata
 tables. Admission saves the user image reference with the pending input.
@@ -66,9 +61,8 @@ Legacy workspace inbox images remain readable and are not cleaned.
 Accepted-message references survive receipt expiry. Drafts are process-local,
 not execution checkpoints or automatic Tool recovery.
 
-Migration 13-to-14 adds nullable `file_id` and separate attachment-delivery
-receipts without rewriting image/source history.
-User inputs retain file references on the same row as image/text. Generated
+Nullable `file_id` references share the user input row with image/text;
+`attachment_deliveries` stores separate delivery receipts. Generated
 local results use `file_msg` artifacts excluded from FTS and automatic model
 history; UI observes them alongside image cards. Current file input sends only
 name, real workspace path, MIME, size and version to the Agent, never full bytes.

@@ -16,6 +16,8 @@ import com.example.mochi_pet.core.agent.llm.OpenAiToolCall
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.model.MochiSurface
 import com.example.mochi_pet.core.resources.AgentResources
+import com.example.mochi_pet.core.resources.AgentPrompt
+import com.example.mochi_pet.core.resources.AgentPromptMessage
 import com.example.mochi_pet.core.skills.readiness
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
@@ -94,6 +96,14 @@ class AgentResourceSmokeTest {
     fun apkAssetsAndRuntimeLoaderUseTheSameValidatedResources() {
         val catalog = AgentResources.catalog
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        AgentPrompt.entries.forEach { prompt ->
+            val packaged = context.assets.open("agent_resource/${prompt.path}").bufferedReader().use { it.readText() }
+            assertEquals(packaged.removeSuffix("\n"), prompt.text)
+        }
+        val fragments = context.assets.open("agent_resource/prompts/messages.json").bufferedReader().use {
+            Json.decodeFromString<Map<String, String>>(it.readText())
+        }
+        AgentPromptMessage.entries.forEach { assertEquals(fragments.getValue(it.name), it.text) }
         val path = "skills/tencent-docs-knowledge/SKILL.md"
         val packaged = context.assets.open("agent_resource/$path").bufferedReader().use { it.readText() }
         assertEquals(packaged, catalog.readText(path))

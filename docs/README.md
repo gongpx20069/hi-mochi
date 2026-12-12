@@ -36,14 +36,14 @@ local-first cooperative scheduling and explicit Android availability limits.
 
 | Document | Purpose |
 | --- | --- |
-| [`ROADMAP.md`](ROADMAP.md) | Current implementation status and remaining work |
+| [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) | Current implementation map and validation boundaries |
 | [`DEVELOPMENT.md`](DEVELOPMENT.md) | Repository layout, local build, tests, and device installation |
 | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | Issue, Provider request, and pull-request guidance |
 
 ## Authority
 
 Product requirements override interaction details. Product documents override
-architecture documents, and architecture documents override roadmap status.
+architecture documents, and architecture documents override implementation-status summaries.
 Code and generated schemas must implement the contracts; they do not silently
 redefine them.
 
@@ -61,10 +61,11 @@ Separate LLM and speech setup in quick start and provider tables; recommend
 iFlytek for speech while retaining the built-in Android option. Put Tool
 connection links directly in the relevant capability rows.
 
-The planned all-extension setup flows live in `INTERACTION_DESIGN.md`.
+Extension setup flows live in `INTERACTION_DESIGN.md`.
 [`android/extensions/README.md`](../android/extensions/README.md) contains their
 shared visual tokens and measurable UI acceptance targets, including AgentLink
-handoffs. Keep proposed redesign criteria distinct from shipped behavior.
+handoffs. External companion pages and real-device acceptance are separate
+from the implemented Mochi-owned UI.
 
 When two documents conflict, fix the lower-authority document instead of
 adding an exception.

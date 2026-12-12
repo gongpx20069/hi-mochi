@@ -7,7 +7,7 @@ defined by the documents linked from [`docs/README.md`](README.md).
 
 ```text
 android/   Kotlin applications, shared extension API, and Gradle wrapper
-agent_resource/  Reviewable Skill packages and Tool definition/translation resources
+agent_resource/  Reviewable prompts, Skill packages and Tool definition/translation resources
 docs/      Product, architecture, delivery, and development documentation
 AGENTS.md  Harness entry point and documentation routing
 README.md  User-facing project introduction
@@ -145,6 +145,15 @@ separate acceptance work. The workflow and its emulator setup are in
 
 For a narrow iteration, run the smallest affected Gradle test or compile task
 before returning to the full gates.
+Prompt resource regressions use `:app:testDebugUnitTest --tests
+"*AgentOrchestratorTest" --tests "*SubagentsTest" --tests "*JournalGeneratorTest"
+--tests "*ContextManagementTest" --tests "*EnglishToolSchemasTest" --tests
+"*SkillResourcesTest"`. Synthetic model-message fixtures under
+`app/src/test/resources/prompts` pin message order, roles, text and boundaries,
+including repair and intermediate-summary calls. Review any fixture changes as
+model behavior changes rather than automatically regenerating expected output.
+`AgentResourceSmokeTest` checks packaged prompt bytes against runtime loading
+alongside the existing Skill/Tool asset checks.
 Native workspace/file changes use `:app:testDebugUnitTest --tests
 "*WorkspaceFilesTest" --tests "*UploadMaintenanceTest" --tests "*ChatFileStoreTest" --tests "*ChatImageStoreTest"
 --tests "*ToolDiscoveryTest" --tests "*BaseToolSchemasTest" --tests

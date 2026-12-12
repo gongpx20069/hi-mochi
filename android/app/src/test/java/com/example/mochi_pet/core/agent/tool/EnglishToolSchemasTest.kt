@@ -1,5 +1,6 @@
 package com.example.mochi_pet.core.agent.tool
 
+import com.example.mochi_pet.core.agent.assertPromptSnapshot
 import com.example.mochi_pet.core.agent.llm.OpenAiChatClient
 import com.example.mochi_pet.core.agent.llm.OpenAiChatMessage
 import com.example.mochi_pet.core.agent.llm.OpenAiChatRequest
@@ -200,6 +201,7 @@ class EnglishToolSchemasTest {
         assertEquals("$english\n\nEnglish annotation", prepared)
         assertEquals(1, requests.size)
         val request = requests.single()
+        assertPromptSnapshot("skill-translation", request.messages)
         assertEquals(listOf("system", "user"), request.messages.map { it.role })
         assertTrue(request.tools.isEmpty())
         assertFalse(request.messages.last().content!!.contains("https://example.invalid"))
@@ -284,6 +286,8 @@ class EnglishToolSchemasTest {
         }
         val prepared = resolver.prepareSchema(schema("读取记录", "记录值"))
         assertEquals(2, requests.size)
+        assertPromptSnapshot("tool-translation", requests.first().messages)
+        assertPromptSnapshot("tool-translation-repair", requests.last().messages)
         requests.forEach {
             assertEquals(listOf("system", "user"), it.messages.map { message -> message.role })
             assertTrue(it.tools.isEmpty())

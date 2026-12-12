@@ -1,5 +1,6 @@
 package com.example.mochi_pet.platform.channels
 
+import com.example.mochi_pet.core.resources.AgentPromptMessage
 import com.example.mochi_pet.MochiApplication
 import com.example.mochi_pet.createAgentRunner
 import com.example.mochi_pet.core.agent.AgentExecutionCheckpoint
@@ -392,8 +393,7 @@ class ConversationRuntime(
                             val intervening = completedLocal.filter { it.id !in completedLocalIds }
                             completedLocalIds = completedLocal.map { it.id }.toSet()
                             if (intervening.isEmpty()) emptyList() else listOf(OpenAiChatMessage(role = "user", content =
-                                "Application resume notice: other local requests have already completed. " +
-                                "Do not execute them again. Re-read any affected external state before mutations.\n" +
+                                AgentPromptMessage.RESUME_NOTICE.text +
                                 intervening.takeLast(10).joinToString("\n") { completed ->
                                     kotlinx.serialization.json.buildJsonObject {
                                         put("completed_task", kotlinx.serialization.json.JsonPrimitive(completed.id))

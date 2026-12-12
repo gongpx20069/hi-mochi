@@ -53,6 +53,9 @@ class SubagentsTest {
 
     @Test
     fun `subagent roles bound research to sufficient evidence and requested analysis`() {
+        SubagentType.entries.forEach {
+            assertPromptSnapshot(it.id, listOf(OpenAiChatMessage("system", it.instructions)))
+        }
         assertTrue(
             SubagentType.RESEARCHER.instructions.contains("evidence is sufficient"),
         )
@@ -91,6 +94,7 @@ class SubagentsTest {
         )
 
         assertEquals("No person is visible near the door.", result)
+        assertPromptSnapshot("analyst-image", client.request.messages)
         assertTrue(client.request.tools.isEmpty())
         assertEquals(
             1,

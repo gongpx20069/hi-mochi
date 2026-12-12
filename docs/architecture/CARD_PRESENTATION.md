@@ -232,9 +232,3 @@ The model's `agentlink_chat open` action can offer this UI path only after
 reading that chat; it cannot supply an intent, component, or arbitrary URI.
 Persisted links are explicitly not live task cards. Current task state must be
 read again through AgentLink, and remote text never becomes system instructions.
-
-## 9. Future extension
-
-If the Agent later moves to a server, AG-UI can transport run, Tool, state, and
-card events without replacing this Card Catalog. The trusted Android
-presentation model remains the rendering and safety boundary.

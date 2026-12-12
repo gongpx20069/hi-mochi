@@ -1,0 +1,67 @@
+# Current Implementation Status
+
+This is a map of implemented capabilities and their verification boundaries,
+not a release history or an ordered implementation plan. Product contracts
+belong in [PRD](PRD.md); deferred ideas remain separate in
+[Brainstorm](BRAINSTORM.md). Outstanding capability and real-environment
+acceptance work is tracked in [issue #25](https://github.com/gongpx20069/hi-mochi/issues/25).
+
+## Application structure
+
+The Android build contains the `app`, `extension-api`, `extension-ui`, Mi Home,
+Termux, WebDAV and Home Assistant modules. The host's core, feature, platform
+and UI code are packages inside `:app`, not separate modules.
+See [App architecture](architecture/APP_ARCHITECTURE.md) for the source layout,
+composition roots, execution path and state owners.
+
+| Area | Implemented behavior | Contract |
+| --- | --- | --- |
+| Native shell | Compose Chat/Companion, Planner, Channels, Skills, Tools and Settings; typed surface navigation; persisted language/appearance | [Interaction](INTERACTION_DESIGN.md) |
+| Interactive execution | Application-owned local/channel queue, local priority, cooperative pause, execution leases and explicit interruption | [Channels](architecture/CHANNELS.md) |
+| Agent | BYOK Chat Completions/Responses, typed Tool loop, progressive disclosure, on-demand Skills and serial scoped Subagents | [Technical](architecture/TECHNICAL.md), [Tool discovery](architecture/TOOL_DESIGN.md) |
+| Context and memory | Capacity discovery, bounded compaction/recovery, conversation history, lexical recall and opt-in independent Daily journal | [Context](architecture/AGENT_CONTEXT_MANAGEMENT.md), [Memory](architecture/MEMORY_DESIGN.md) |
+| Planner | Room calendar/todos, bounded recurrence, reminder receipts, finite Agent schedules and persisted execution results | [Planner](architecture/TECHNICAL.md#4-planner-storage) |
+| Voice | Foreground Companion wake, Android/iFlytek/Azure recognition and synthesis, Chat dictation, cancellation and audio focus | [Voice](architecture/VOICE_RUNTIME.md) |
+| Browser and device Tools | Per-turn WebView, semantic snapshots and user handoff; permission-gated app/media/location/camera capabilities | [Browser](architecture/AGENT_BROWSER.md), [Tool contracts](architecture/AGENT_TOOLS.md) |
+| Workspace and attachments | Versioned file operations, dated uploads, 30/60-day cleanup eligibility, immutable history and owner-bound attachment delivery | [Workspace](architecture/AGENT_TOOLS.md#native-workspace-files), [Channels](architecture/CHANNELS.md) |
+| Providers and extensions | Native Amap, selected MCP/custom REST, four signed extension APKs and separately authorized AgentLink | [Tools](architecture/AGENT_TOOLS.md), [Extensions](architecture/EXTENSIONS.md) |
+| Task visibility | Read-only aggregation of owned executions, exact Stop actions, provider checks and bounded local request telemetry | [Ownership](architecture/APP_ARCHITECTURE.md) |
+| Release tooling | Versioned signed ABI/universal host APKs, universal extensions, checksums and in-place Android updates | [Development](DEVELOPMENT.md) |
+
+## Verification boundaries
+
+`verifyNative` and `verifyRelease` cover the repository's architecture/formatting
+checks, Android Lint, JVM tests and APK assembly. The architecture check enforces
+selected import rules, not complete architectural isolation.
+
+CI runs the explicit device-smoke allowlist on API 29 and API 35. Protocol
+fixtures cover transport construction, cancellation, deduplication and uncertain
+delivery handling. They do not prove provider permissions, live-account delivery,
+external application behavior or OEM background reliability.
+
+Wake/audio quality, camera/background admission, permission recovery, process
+death, accessibility, battery use and long-running behavior require device
+acceptance. Xiaomi, Home Assistant, WebDAV and messaging integrations also need
+the user's actual service and authorization. Acceptance commands and fixture
+scope live in [Development](DEVELOPMENT.md); a passing fixture is not a blanket
+compatibility claim.
+
+## Current limits
+
+- There is no general persona/conversation/planner backup or restore flow.
+  Provider sharing and attachment Save/Share do not provide one.
+- Manual MCP requires public HTTPS endpoints; the host's Android LAN permission
+  does not override that policy. WebDAV and Home Assistant have separate grants.
+- PDF/DOCX/XLSX are storage/delivery-only. File paging uses weak metadata
+  validation; edits and delivery verify actual content hashes.
+- File listing/search enumerate and sort a directory before applying result
+  limits. Large directories therefore still have unbounded enumeration cost
+  relative to the requested page size.
+- Upload cleanup is not a total storage quota: history snapshots, generated
+  outputs and working files are retained independently.
+- Channel execution is owner-bound and process-dependent. Interrupted tasks
+  and uncertain deliveries are not automatically replayed; platform
+  acknowledgment does not establish human receipt.
+- UI state and Tool configuration have substantial ownership concentrated in
+  `MochiHomeViewModel` and `DataStoreToolCatalogRepository`; `MochiApp` retains
+  the application shell and surface routing.
