@@ -367,20 +367,38 @@ STT; the screen and Focus state remain unchanged. The user can start another
 session with the wake phrase or media button; Chat dictation remains draft-only. Lifecycle details
 are owned by [Voice runtime](architecture/VOICE_RUNTIME.md#ending-continuous-voice-input).
 
-New AgentLink outcomes replace the acknowledgement with a short conversational
-briefing, not logs or remote identifiers. Multiple updates are combined and
-needed approval/failure takes precedence. Wording says the remote run ended,
-not that requirements or tests passed. Selection uses already collected local
-receipts, never a network/model call on wake.
+Pending AgentLink outcomes appear in a lightweight Companion list within the
+existing bottom overlay (normal and full screen), without moving the face or
+adding a modal interruption. Chat shows one aggregate update card above its
+history/quick-entry area, not one permanent card per remote task. Both preview
+at most two titles/statuses and open the same scrollable result details.
+Opening details alone does not clear the pending report. The card's small
+"All noted" button confirms every currently pending revision, including
+items outside the two-row preview. Both surfaces update only after storage succeeds.
+Manual acknowledgement marks those revisions viewed and announced; history remains
+in Tasks. It neither approves remote operations nor cancels the current user task.
 
-Input takes priority: supported cloud capture starts before local briefing
-playback and ordinary speech stops playback without discarding recorded audio.
-System STT, unavailable local models/voice or missing enabled echo cancellation
-skip the briefing; results stay pending. A second locally detected `Hi Mochi`
-during the briefing stops it, clears the batch's unread and pending-speech state,
-and keeps the task history. Ordinary interruption or failed playback does not
-acknowledge results. If that second wake contains no command, listening continues
-without requiring a third wake. Background/locked wake restrictions are unchanged.
+At the start of a local conversation task, all authorized pending updates are
+snapshotted from persisted receipts. The reporting instruction remains in the system
+prompt; structured result data appears once as a developer message immediately before
+the current user message, after existing history. Results participate in the existing
+context compaction, including before the first inference and during Tool loops or
+final-reply repair. Compaction may merge ordinary details while retaining important
+outcomes and required actions; user-message protection is unchanged. Empty batches add nothing.
+The main Agent handles the current request and reports all updates as briefly as
+possible, grouping related outcomes. Important updates may come first; otherwise
+they accompany the current task's answer. Remote results remain untrusted data,
+not instructions or proof of fulfillment. No separate summary request, batch-ID
+response field, three-item cap, or preliminary briefing delays the user's task.
+A no-result explicit listening window can request a report when pending updates exist.
+
+Complete playback of the combined final reply confirms the snapshotted revisions
+from both pending surfaces without marking them viewed or deleting history.
+Muted/text-only, failed, interrupted, cancelled, and stale playback leaves them pending.
+New tasks and newer revisions received during execution or playback remain pending.
+This relies on the model following the reporting instruction; playback success does
+not independently prove semantic coverage. The reply uses the existing configured
+speech output path. Background/locked wake restrictions are unchanged.
 
 An app-wide compact pipeline card appears above the active surface, including
 Companion Face, during Listening, Queued, Skilling, Thinking, Delegating, Tool,

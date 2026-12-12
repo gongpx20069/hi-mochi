@@ -20,6 +20,8 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
@@ -27,6 +29,9 @@ import com.example.mochi_pet.core.agentlink.AGENTLINK_TOOLS
 import com.example.mochi_pet.core.agentlink.AgentLinkChatLink
 import com.example.mochi_pet.core.agentlink.AgentLinkState
 import com.example.mochi_pet.core.agentlink.AgentLinkUiAction
+import com.example.mochi_pet.core.agentlink.AgentLinkResultState
+import com.example.mochi_pet.core.agentlink.followed
+import com.example.mochi_pet.core.agentlink.receipt
 import java.util.Locale
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -203,6 +208,71 @@ class AgentLinkProviderCardTest {
         }
         assertEquals(listOf(AgentLinkUiAction.Refresh, AgentLinkUiAction.SetupGuide,
             AgentLinkUiAction.Refresh, AgentLinkUiAction.SetupGuide), actions)
+    }
+
+    @Test
+    fun `pending update surfaces share details and disappear after report without deleting history`() {
+        val task = followed().copy(receipt = receipt())
+        val results = mutableStateOf(AgentLinkResultState(listOf(task), true, readableMachineIds = setOf("machine")))
+        val compact = mutableStateOf(true)
+        compose.setContent {
+            MaterialTheme {
+                RemoteUpdates(results.value.pendingReports, onOpen = {}, onAcknowledge = {}, compact = compact.value)
+            }
+        }
+        compose.onNodeWithText("Remote updates").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Remote answer").assertIsDisplayed()
+        compose.onNodeWithText("Close").performClick()
+        compose.runOnIdle { compact.value = false }
+        compose.onNodeWithText("View updates (1)").assertIsDisplayed()
+        compose.runOnIdle {
+            results.value = results.value.copy(tasks = listOf(task.copy(announcedRevision = 1)))
+        }
+        compose.onNodeWithTag("remote-updates").assertDoesNotExist()
+        assertEquals(1, results.value.tasks.size)
+        assertTrue(results.value.tasks.single().unread)
+        compose.runOnIdle {
+            results.value = results.value.copy(tasks = listOf(task.copy(
+                announcedRevision = 1, receipt = receipt().copy(revision = 2, state = "failed"))))
+        }
+        compose.onNodeWithTag("remote-updates").assertIsDisplayed()
+    }
+
+    @Test
+    fun `narrow large font update card bounds previews and opens the original task`() {
+        val tasks = (1..3).map {
+            followed().copy(taskId = "$it", title = "Remote task $it",
+                receipt = receipt().copy(taskId = "$it"))
+        }
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                MaterialTheme {
+                    Column(Modifier.width(240.dp).verticalScroll(rememberScrollState())) {
+                        RemoteUpdates(tasks, onOpen = { opened += it.taskId }, onAcknowledge = {}, compact = true)
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Remote task 3", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("View updates (3)").performScrollTo().performClick()
+        compose.onAllNodesWithText("Open or continue in AgentLink")[0].performScrollTo().performClick()
+        assertEquals(listOf("1"), opened)
+    }
+
+    @Test
+    fun `card acknowledge action does not open details and includes hidden preview items`() {
+        val tasks = (1..5).map { followed().copy(taskId = "$it", receipt = receipt().copy(taskId = "$it")) }
+        var acknowledged = emptyList<String>()
+        compose.setContent {
+            MaterialTheme {
+                RemoteUpdates(tasks, onOpen = {}, onAcknowledge = { acknowledged = tasks.map { it.key } })
+            }
+        }
+        compose.onNodeWithTag("acknowledge-remote-updates").performClick()
+        assertEquals(tasks.map { it.key }, acknowledged)
+        compose.onNodeWithText("Remote answer").assertDoesNotExist()
+        compose.onNodeWithText("Close").assertDoesNotExist()
     }
 
     @Test

@@ -6,6 +6,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 @Serializable
 data class AgentLinkReceipt(
@@ -43,10 +46,36 @@ data class AgentLinkResultState(
     val canAnnounce: Boolean = false,
     val error: String? = null,
     val readableMachineIds: Set<String> = emptySet(),
-)
+) {
+    val pendingReports: List<FollowedAgentLinkTask> get() =
+        tasks.filter { it.pendingAnnouncement && it.machineId in readableMachineIds }
+            .sortedWith(compareBy<FollowedAgentLinkTask> {
+                if (it.receipt?.state in setOf("waitingApproval", "failed", "interrupted")) 0 else 1
+            }.thenByDescending { it.receipt?.updatedAt })
+}
 
 data class AgentLinkResultVersion(val key: String, val revision: Long)
-data class AgentLinkBriefing(val text: String, val versions: List<AgentLinkResultVersion>)
+data class AgentLinkReport(val tasks: List<FollowedAgentLinkTask>) {
+    val versions: List<AgentLinkResultVersion> get() =
+        tasks.map { AgentLinkResultVersion(it.key, checkNotNull(it.receipt).revision) }
+
+    fun contextData(): String = buildJsonArray {
+        tasks.forEach { task ->
+            val receipt = checkNotNull(task.receipt)
+            add(buildJsonObject {
+                put("title", task.title)
+                put("state", receipt.state)
+                put("result", receipt.resultText)
+                put("result_truncated", receipt.resultTruncated)
+            })
+        }
+    }.toString()
+
+    fun isReadable(state: AgentLinkResultState): Boolean =
+        state.canAnnounce && tasks.all { task ->
+            task.machineId in state.readableMachineIds && state.tasks.any { it.key == task.key }
+        }
+}
 
 interface AgentLinkResultRepository {
     val state: StateFlow<AgentLinkResultState>
@@ -58,22 +87,8 @@ interface AgentLinkResultRepository {
     fun availability(allowed: Boolean, error: String? = null, readableMachineIds: Set<String> = emptySet())
 }
 
-fun AgentLinkResultState.briefing(chinese: Boolean): AgentLinkBriefing? {
-    if (!canAnnounce) return null
-    val pending = tasks.filter { it.pendingAnnouncement && it.machineId in readableMachineIds }
-    if (pending.isEmpty()) return null
-    val needsHelp = pending.count { it.receipt?.state in setOf("waitingApproval", "failed", "interrupted") }
-    val text = when {
-        pending.size > 1 && needsHelp > 0 -> if (chinese) "远端有新进展，其中有任务需要你看一下。" else "There are remote updates, and something needs your attention."
-        pending.size > 1 -> if (chinese) "几项远端任务有结果了，详情放在卡片里。" else "Your remote tasks have updates. The details are in their cards."
-        pending.single().receipt?.state == "waitingApproval" -> if (chinese) "上次的任务在等你确认，卡片里可以查看。" else "Your remote task needs your approval. Check its card."
-        pending.single().receipt?.state == "failed" -> if (chinese) "上次的远端任务没能完成，需要你看一下。" else "Your remote task couldn't finish and needs a look."
-        pending.single().receipt?.state == "interrupted" -> if (chinese) "上次的任务中断了，结果还不能确认。" else "Your remote task was interrupted. Its outcome isn't confirmed."
-        pending.single().receipt?.state == "cancelled" -> if (chinese) "上次的远端任务已经取消了。" else "Your remote task was cancelled."
-        else -> if (chinese) "上次的远端任务跑完了，结果在卡片里。" else "Your remote task finished running. The result is in its card."
-    }
-    return AgentLinkBriefing(text, pending.map { AgentLinkResultVersion(it.key, checkNotNull(it.receipt).revision) })
-}
+fun AgentLinkResultState.pendingReport(): AgentLinkReport? =
+    if (canAnnounce) pendingReports.takeIf { it.isNotEmpty() }?.let(::AgentLinkReport) else null
 
 fun parseAgentLinkReceipt(data: JsonObject, expected: FollowedAgentLinkTask): AgentLinkReceipt {
     check((data["online"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true) { "Remote observation is not live" }

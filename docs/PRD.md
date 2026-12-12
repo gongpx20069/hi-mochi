@@ -141,9 +141,9 @@ blindly retried; real-account availability remains an external prerequisite.
 1. In Companion, wake with the selected phrase (`Hi Mochi` or `老莫老莫`),
    or use an explicit media-button trigger.
    A confirmed wake phrase normally receives a one-syllable acknowledgement.
-   New AgentLink outcomes may replace it with one short local task briefing.
-   User input takes priority; unsupported simultaneous input skips the briefing
-   and starts listening. This feedback is not conversation data.
+   Pending AgentLink outcomes join the current request as compactable developer data.
+   The reply briefly covers all updates, with important updates first or alongside
+   the current answer; no separate briefing delays execution.
 2. Recognize speech with Android `SpeechRecognizer` by default, or with an
    optional user-configured iFlytek/Azure Speech connection.
 3. Run the local agent loop against the user's BYOK model.
@@ -724,9 +724,19 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   Bounded encrypted results survive process restart, appear in the conversation
   and task center, and distinguish remote execution from verified fulfillment.
   No default unsolicited speech or new system completion notification is added.
-  Viewed and announced are independent. Repeating the selected wake phrase during
-  a briefing dismisses that batch's speech and unread markers, keeps its history,
-  and never cancels remote execution. Failed/ordinary-interrupted audio stays pending.
+  Companion shows a compact pending-update list; Chat shows one aggregate card,
+  including in quick entry. Both open the same bounded result details.
+  Local tasks include all currently authorized pending results as untrusted developer
+  data before the user message. Existing context compaction can summarize these results,
+  including before the first inference, without relaxing user-message protection.
+  The main Agent briefly reports all results naturally with the user's current
+  answer, without an extra model request or response batch ID. This sends the
+  receipt titles and results to the user's selected model provider; the combined
+  reply uses the configured speech output. Successful full playback acknowledges
+  that snapshot, not newer revisions. Muted, failed, interrupted or stale playback
+  leaves results pending. The card's "All noted" button explicitly
+  marks the current batch viewed and announced without deleting history or approving
+  remote actions. No new reporting preference or unsolicited speech is added.
 
 ### 3.12 Task center and configuration checks
 
@@ -763,7 +773,7 @@ available directly in its details.
   every five seconds without overlapping refreshes. AgentLink reads occur
   for general chat snapshots only on opening/manual refresh. Separately,
   application-owned receipt collection follows newly submitted Mochi tasks
-  while authorized: up to four pending receipts per pass, then a 20-second
+  while authorized: up to four pending receipts per pass, then a 60-second
   pause while the process lives; WorkManager supplies a 15-minute minimum,
   best-effort background cadence. Android power policy and offline computers
   can delay updates. Closing the page stops its own refresh work, not receipt

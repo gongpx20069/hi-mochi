@@ -125,7 +125,7 @@ outside the audio thread.
   input reserves queue priority until request admission or input termination;
   root/channel children yield only at safe round boundaries. Waking does not
   cancel a remote task. Active browser operations still expose a waiting reason.
-- Without new task results, after a confirmed selected-keyword detection, speak a fixed one-syllable
+- After a confirmed selected-keyword detection, speak a fixed one-syllable
   acknowledgement (the same bundled "嗯？" cue in every language) before STT starts. This
   acknowledgement is transient audio only and never enters conversation
   history or model context. Direct microphone and media-button triggers skip it.
@@ -136,7 +136,7 @@ outside the audio thread.
   play a bundled PCM cue through the existing cancellable audio-focus/playback
   path, bypassing speech settings, system TTS and cloud requests. Playback failure
   is explicit but still permits listening; it does not recommend installing TTS.
-  Dynamic next-wake briefings still require an installed offline Android voice.
+  Combined Agent replies use the configured reply-speech path.
 - Named saved speech profiles support multiple accounts per provider with
   independent encrypted credentials, voice and synthesis opt-in. The built-in
   Android profile remains selectable and cannot be deleted. Adding a profile
@@ -207,30 +207,27 @@ All UI languages and wake keywords use this same clip; no speech model or engine
 is bundled. Completion waits for PCM playback to drain;
 cancellation/focus loss releases playback and stale callbacks cannot start input.
 
-The ViewModel selects one factual, localized sentence from already persisted
-AgentLink receipt metadata. No model, remote read or cloud synthesis is awaited
-on wake. `startListeningWithBriefing` defaults to `SKIPPED` plus normal listening;
-Android system STT uses this conservative path.
+After explicit voice capture ends, the current command is submitted immediately.
+If there was no transcript but authorized pending updates exist, a synthetic request
+asks the main Agent to report them. There is no preliminary TTS briefing.
 
-For configured iFlytek/Azure input, the single STT AudioRecord starts first.
-Briefing playback requires the prewarmed local keyword detector and an enabled
-platform acoustic echo canceler on the voice-communication capture session.
-Unavailable capability skips speech, not input. After a 400 ms listening window,
-an installed offline Android voice plays the brief while that same capture keeps
-all PCM for STT. Local speech detection stops playback; focus remains owned by
-recognition. This path does not acquire another microphone or cloud TTS.
-The initial no-speech window is bounded to ten seconds when a briefing is attempted.
+At local task execution, all pending receipts are snapshotted into a compactable
+developer message before the current user message. The fixed English prompt asks the main Agent to
+cover the whole batch as briefly as possible: important updates first, others with
+the current answer. Tool loops and final-reply repair retain that block or its execution
+summary. The existing context compactor may summarize it even before the first inference;
+user-message protection remains unchanged. No separate summarizer or response batch-ID field is added.
+The combined reply uses normal configured speech output; remote receipt content is
+therefore shared with the selected model provider and, if enabled, speech provider.
+The pending list remains a projection of the encrypted repository, not a new queue.
 
-The same recorded samples feed local keyword detection while the briefing is
-pending/playing. A deliberate second keyword dismisses that selected result
-batch, clears its unread markers and leaves history/remote work intact. A
-recognized leading wake phrase is removed without removing the following
-command; wake-only input opens another listening window. Exact briefing echo is
-not dispatched as a user command. Ordinary interruption/failure keeps the batch
-pending; only complete audio acknowledges speech without marking it viewed.
-Version checks reject stale playback callbacks. Real-device AEC, echo rejection,
-keyword interruption and immediate speech acceptance are required acceptance
-gates; platform capability detection alone is not evidence of acoustic quality.
+Only completed combined-reply playback acknowledges the exact snapshot versions.
+Muted or unavailable speech, failure, cancellation, interruption, access loss and
+stale callbacks leave them pending. New arrivals and newer revisions survive an
+older completion. The whole-card acknowledgement action independently confirms the
+current list without cancelling the user task or its reply; it also marks that batch
+viewed. History is never deleted. Real-device playback, wake interruption and
+provider recognition remain hardware acceptance requirements.
 
 ### Ending continuous voice input
 

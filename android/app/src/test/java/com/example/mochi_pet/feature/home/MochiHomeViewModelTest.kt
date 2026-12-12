@@ -1,5 +1,7 @@
 package com.example.mochi_pet.feature.home
 
+import com.example.mochi_pet.core.agent.AgentRunRequest
+
 import androidx.lifecycle.SavedStateHandle
 import com.example.mochi_pet.core.agent.AgentReply
 import com.example.mochi_pet.core.agent.AgentRunner
@@ -37,7 +39,6 @@ import com.example.mochi_pet.core.voice.VoiceRuntime
 import com.example.mochi_pet.core.voice.SpeechPlaybackResult
 import com.example.mochi_pet.core.voice.SpeechPurpose
 import com.example.mochi_pet.core.voice.SpeechVoice
-import com.example.mochi_pet.core.voice.WakeBriefingResult
 import com.example.mochi_pet.core.agentlink.AgentLinkResultState
 import com.example.mochi_pet.core.agentlink.ResultsFake
 import com.example.mochi_pet.core.agentlink.followed
@@ -70,6 +71,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -976,44 +979,144 @@ class MochiHomeViewModelTest {
     }
 
     @Test
-    fun `wake briefing completion and deliberate dismissal acknowledge different states`() {
-        for (result in WakeBriefingResult.entries) {
-            val repository = ResultsFake(AgentLinkResultState(listOf(followed().copy(receipt = receipt())), true,
+    fun `wake passes all updates with the current request and clears only after successful reply playback`() {
+        for (result in SpeechPlaybackResult.entries) {
+            val tasks = (1..5).map { followed().copy(taskId = "$it", receipt = receipt().copy(taskId = "$it")) }
+            val repository = ResultsFake(AgentLinkResultState(tasks, true,
                 readableMachineIds = setOf("machine")))
             val voice = BriefingVoiceFake()
+            val requests = mutableListOf<AgentRunRequest>()
             val viewModel = MochiHomeViewModel(
                 plannerStore = PlannerStoreFake(), voiceRuntime = voice,
-                agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined,
+                providerSettingsRepository = ProviderSettingsRepositoryFake(),
+                agentRunnerBuilder = { _, _, _ -> AgentRunner { request ->
+                    requests += request
+                    AgentReply("Your calendar is clear. All five remote tasks returned their results.", "neutral")
+                } },
+                agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
             )
             viewModel.startVoiceInput(acknowledgeWake = true)
             assertEquals(1, voice.listenCount)
-            assertEquals(0, voice.acknowledgements)
+            assertEquals(1, voice.acknowledgements)
+            assertNull(voice.briefingResult)
+            assertEquals(5, viewModel.conversationState.value.pendingRemoteReports.size)
+            voice.onTranscript!!("Check my calendar")
+            assertEquals("Check my calendar", requests.single().query)
+            assertEquals(5, requests.single().pendingReport!!.tasks.size)
+            assertEquals(0, voice.separateBriefings)
             voice.briefingResult!!(result)
-            val task = repository.state.value.tasks.single()
-            assertEquals(result != WakeBriefingResult.DISMISSED, task.unread)
-            assertEquals(result !in setOf(WakeBriefingResult.COMPLETED, WakeBriefingResult.DISMISSED), task.pendingAnnouncement)
+            assertTrue(repository.state.value.tasks.all { it.unread })
+            assertTrue(repository.state.value.tasks.all { it.pendingAnnouncement == (result != SpeechPlaybackResult.COMPLETED) })
+            assertEquals(if (result == SpeechPlaybackResult.COMPLETED) 0 else 5,
+                viewModel.conversationState.value.pendingRemoteReports.size)
+            assertEquals(5, repository.state.value.tasks.size)
         }
     }
 
     @Test
-    fun `second wake dismisses current batch keeps history and starts listening without another brief`() {
+    fun `second wake interrupts without clearing results and stale playback cannot acknowledge`() {
         val repository = ResultsFake(AgentLinkResultState(listOf(followed().copy(receipt = receipt())), true,
             readableMachineIds = setOf("machine")))
         val voice = BriefingVoiceFake()
         val viewModel = MochiHomeViewModel(
             plannerStore = PlannerStoreFake(), voiceRuntime = voice,
-            agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined,
+            providerSettingsRepository = ProviderSettingsRepositoryFake(),
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { AgentReply("Remote update", "neutral") } },
+            agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
         )
         viewModel.startVoiceInput(acknowledgeWake = true)
+        voice.onNoResult!!()
         val oldCallback = voice.briefingResult!!
         viewModel.startVoiceInput(acknowledgeWake = true)
         assertEquals(2, voice.listenCount)
-        assertEquals(0, voice.acknowledgements)
+        assertEquals(2, voice.acknowledgements)
         assertEquals(1, repository.state.value.tasks.size)
-        assertFalse(repository.state.value.tasks.single().unread)
-        assertFalse(repository.state.value.tasks.single().pendingAnnouncement)
-        oldCallback(WakeBriefingResult.COMPLETED)
-        assertFalse(repository.state.value.tasks.single().unread)
+        assertTrue(repository.state.value.tasks.single().unread)
+        oldCallback(SpeechPlaybackResult.COMPLETED)
+        assertTrue(repository.state.value.tasks.single().pendingAnnouncement)
+    }
+
+    @Test
+    fun `new receipt during reply playback stays pending and current request runs without a separate briefing`() {
+        val task = followed().copy(receipt = receipt())
+        val repository = ResultsFake(AgentLinkResultState(listOf(task), true, readableMachineIds = setOf("machine")))
+        val voice = BriefingVoiceFake()
+        var runs = 0
+        val viewModel = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(), voiceRuntime = voice,
+            providerSettingsRepository = ProviderSettingsRepositoryFake(),
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { runs++; AgentReply("Done", "neutral") } },
+            agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+        )
+        viewModel.startVoiceInput(acknowledgeWake = true)
+        voice.onTranscript!!("Check my calendar")
+        assertEquals(1, runs)
+        kotlinx.coroutines.runBlocking {
+            repository.receive(task.key, receipt().copy(revision = 2, state = "failed"))
+            repository.follow(followed().copy(taskId = "new", receipt = receipt().copy(taskId = "new")))
+        }
+        voice.briefingResult!!(SpeechPlaybackResult.COMPLETED)
+        assertEquals(1, runs)
+        assertEquals(2, viewModel.conversationState.value.pendingRemoteReports.size)
+        assertTrue(repository.state.value.tasks.all { it.pendingAnnouncement })
+    }
+
+    @Test
+    fun `acknowledge all clears every pending item without deleting history or waiting for playback`() {
+        val tasks = (1..5).map { followed().copy(taskId = "$it", receipt = receipt().copy(taskId = "$it")) }
+        val repository = ResultsFake(AgentLinkResultState(tasks, true, readableMachineIds = setOf("machine")))
+        val viewModel = MochiHomeViewModel(plannerStore = PlannerStoreFake(),
+            agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined)
+        viewModel.acknowledgeAllRemoteUpdates()
+        assertTrue(viewModel.conversationState.value.pendingRemoteReports.isEmpty())
+        assertEquals(5, repository.state.value.tasks.size)
+        assertTrue(repository.state.value.tasks.all { !it.pendingAnnouncement && !it.unread })
+        kotlinx.coroutines.runBlocking {
+            repository.receive(tasks.first().key, tasks.first().receipt!!.copy(revision = 2))
+        }
+        assertEquals(1, viewModel.conversationState.value.pendingRemoteReports.size)
+    }
+
+    @Test
+    fun `failed whole-card acknowledgement preserves pending updates and reports storage failure`() {
+        val task = followed().copy(receipt = receipt())
+        val saved = ResultsFake(AgentLinkResultState(listOf(task), true, readableMachineIds = setOf("machine")))
+        val repository = object : com.example.mochi_pet.core.agentlink.AgentLinkResultRepository by saved {
+            override suspend fun acknowledge(
+                versions: List<com.example.mochi_pet.core.agentlink.AgentLinkResultVersion>,
+                viewed: Boolean,
+                announced: Boolean,
+            ) { throw java.io.IOException("Storage unavailable") }
+        }
+        val viewModel = MochiHomeViewModel(plannerStore = PlannerStoreFake(),
+            agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined)
+        viewModel.acknowledgeAllRemoteUpdates()
+        assertEquals(listOf(task), viewModel.conversationState.value.pendingRemoteReports)
+        assertEquals("Remote update acknowledgement could not be saved. Please try again.",
+            viewModel.conversationState.value.errorMessage)
+    }
+
+    @Test
+    fun `revocation stops report playback preserves pending result and does not lose captured input`() {
+        val repository = ResultsFake(AgentLinkResultState(listOf(followed().copy(receipt = receipt())), true,
+            readableMachineIds = setOf("machine")))
+        val voice = BriefingVoiceFake()
+        var runs = 0
+        val viewModel = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(), voiceRuntime = voice,
+            providerSettingsRepository = ProviderSettingsRepositoryFake(),
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { runs++; AgentReply("Done", "neutral") } },
+            agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+        )
+        viewModel.startVoiceInput()
+        voice.onTranscript!!("Check my calendar")
+        val callback = voice.briefingResult!!
+        repository.availability(false, null, emptySet())
+        assertEquals(1, runs)
+        assertTrue(viewModel.conversationState.value.pendingRemoteReports.isEmpty())
+        callback(SpeechPlaybackResult.COMPLETED)
+        assertTrue(repository.state.value.tasks.single().pendingAnnouncement)
+        assertEquals(1, runs)
     }
 
     @Test
@@ -2050,21 +2153,26 @@ private class BriefingVoiceFake : VoiceRuntime {
     override val state = MutableStateFlow(VoiceRuntimeState())
     var listenCount = 0
     var acknowledgements = 0
-    var briefingResult: ((WakeBriefingResult) -> Unit)? = null
-    override fun startListening(onFinalTranscript: (String) -> Unit, onNoResult: () -> Unit, manualEndpoint: Boolean) { listenCount++ }
-    override fun finishListening() = Unit
-    override fun startListeningWithBriefing(
-        text: String, onBriefingResult: (WakeBriefingResult) -> Unit,
-        onFinalTranscript: (String) -> Unit, onNoResult: () -> Unit,
-    ) {
-        briefingResult = onBriefingResult
+    var separateBriefings = 0
+    var briefingResult: ((SpeechPlaybackResult) -> Unit)? = null
+    var onTranscript: ((String) -> Unit)? = null
+    var onNoResult: (() -> Unit)? = null
+    override fun startListening(onFinalTranscript: (String) -> Unit, onNoResult: () -> Unit, manualEndpoint: Boolean) {
         listenCount++
+        onTranscript = onFinalTranscript
+        this.onNoResult = onNoResult
     }
+    override fun finishListening() = Unit
     override fun stopListening() = Unit
     override fun stopSpeaking() = Unit
     override fun speak(text: String, purpose: SpeechPurpose, previewVoiceId: String?, previewProfileId: String?, onCompleted: (SpeechPlaybackResult) -> Unit) {
-        acknowledgements++
-        onCompleted(SpeechPlaybackResult.COMPLETED)
+        if (purpose == SpeechPurpose.WAKE_ACKNOWLEDGEMENT) {
+            acknowledgements++
+            onCompleted(SpeechPlaybackResult.COMPLETED)
+        } else {
+            if (purpose == SpeechPurpose.WAKE_BRIEFING) separateBriefings++
+            briefingResult = onCompleted
+        }
     }
 }
 

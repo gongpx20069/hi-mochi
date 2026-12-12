@@ -22,7 +22,9 @@ Preserve these boundaries:
   and history/recall already selected for this run.
 - Child fixed input includes its role rules and the delegated task, constraints,
   and supplied material. It does not acquire the parent's conversation history.
-- Only same-task execution trajectory is eligible for summarization.
+- Same-task execution trajectory and the run's pending remote-update developer
+  message are eligible for summarization. The latter is untrusted receipt data,
+  not user input; fixed reporting instructions and user-message protection remain intact.
 - Stored conversations, Daily journals, and explicit recall are not rewritten.
 - Compaction never executes Tools, resets delegation/round counters, changes
   permissions, or replays completed operations.
@@ -188,7 +190,7 @@ No telemetry query or successful-request history list is needed.
 ## 6. Budget policies
 
 Let `W` be the context window, `I` the independent input limit, `E` the complete
-calibrated request estimate, and `H` the eligible complete old trajectory.
+calibrated request estimate, and `H` the eligible pending remote updates and complete old trajectory.
 Unknown constraints are omitted:
 
 ```text
@@ -237,8 +239,9 @@ assistant Tool-call response plus all matching results. Never split the pair or
 compact a block while some of its Tools are still executing.
 
 Evaluate the request before every inference, including final-response repair.
-Compaction happens only at a completed Tool boundary, outside Tool execution and
-user-assistance waiting. Prefer retaining the latest two complete blocks, but
+Pending remote updates can be compacted before the first inference, even without
+completed Tools. Later compaction happens at completed Tool boundaries, outside Tool
+execution and user-assistance waiting. Prefer retaining the latest two complete blocks, but
 allow older completed content within that preference to be summarized when a
 large result otherwise prevents progress.
 
@@ -255,11 +258,15 @@ as execution-reference data, never elevated system instructions.
 
 Build a candidate without changing the live context:
 
-1. Select complete old blocks and the previous summary.
+1. Select pending remote updates, eligible complete old blocks, and the previous summary.
 2. Generate and validate a replacement summary.
 3. Rebuild and re-estimate the complete outgoing request.
 4. Commit the replacement atomically only after it frees useful space and,
    for rejection recovery, meets the explicit retry target.
+
+Pending updates are replaced only after a successful commit; failed or cancelled
+compaction retains the original developer message. Its program-owned task/revision
+snapshot is never rewritten by compaction and still governs playback acknowledgement.
 
 Before calling a summarizer, estimate immutable protected input plus mandatory
 retained blocks. If this lower bound exceeds a recovery target, skip the

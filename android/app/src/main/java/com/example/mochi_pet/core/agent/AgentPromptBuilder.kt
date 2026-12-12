@@ -8,6 +8,14 @@ import java.time.Clock
 class AgentPromptBuilder(
     private val clock: Clock = Clock.systemDefaultZone(),
 ) {
+    fun pendingUpdates(request: AgentRunRequest): com.example.mochi_pet.core.agent.llm.OpenAiChatMessage? =
+        request.pendingReport?.takeIf { it.tasks.isNotEmpty() }?.let {
+            com.example.mochi_pet.core.agent.llm.OpenAiChatMessage(
+                role = "developer",
+                content = it.contextData(),
+            )
+        }
+
     fun build(request: AgentRunRequest): String {
         return buildString {
             request.personaSections.forEach { section ->
@@ -30,6 +38,10 @@ class AgentPromptBuilder(
             appendLine()
             appendSkillCatalog(request.availableSkills)
             appendLine(AgentPrompt.MAIN.text)
+            if (request.pendingReport?.tasks?.isNotEmpty() == true) {
+                appendLine()
+                appendLine(AgentPrompt.PENDING_UPDATES.text)
+            }
         }.trim()
     }
 

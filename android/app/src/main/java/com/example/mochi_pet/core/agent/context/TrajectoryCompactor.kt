@@ -43,7 +43,12 @@ data class TrajectorySummary(
     }
 }
 
-class AgentRunContext(val fixed: List<OpenAiChatMessage>) {
+class AgentRunContext(
+    val fixed: List<OpenAiChatMessage>,
+    pendingUpdates: OpenAiChatMessage? = null,
+) {
+    var pendingUpdates: OpenAiChatMessage? = pendingUpdates
+        private set
     val trajectory = mutableListOf<OpenAiChatMessage>()
     var summary: TrajectorySummary? = null
         private set
@@ -56,8 +61,10 @@ class AgentRunContext(val fixed: List<OpenAiChatMessage>) {
         if (message.role == "tool") completedTools++
     }
 
-    fun messages(extra: OpenAiChatMessage? = null): List<OpenAiChatMessage> =
-        fixed + listOfNotNull(summaryMessage) + trajectory + listOfNotNull(extra)
+    fun messages(extra: OpenAiChatMessage? = null): List<OpenAiChatMessage> {
+        val input = pendingUpdates?.let { fixed.dropLast(1) + it + fixed.takeLast(1) } ?: fixed
+        return input + listOfNotNull(summaryMessage) + trajectory + listOfNotNull(extra)
+    }
 
     fun candidate(summary: TrajectorySummary, tail: List<OpenAiChatMessage>, extra: OpenAiChatMessage?) =
         fixed + summaryMessage(summary) + tail + listOfNotNull(extra)
@@ -65,6 +72,7 @@ class AgentRunContext(val fixed: List<OpenAiChatMessage>) {
     fun commit(summary: TrajectorySummary, tail: List<OpenAiChatMessage>) {
         this.summary = summary
         summaryMessage = summaryMessage(summary)
+        pendingUpdates = null
         trajectory.clear()
         trajectory.addAll(tail)
     }
@@ -221,12 +229,12 @@ class ContextSession(
         val blocks = completeBlocks(context.trajectory)
         val protectedStart = blocks.indexOfFirst { block -> block.any { it.role == "user" } }
             .let { if (it < 0) blocks.size else max(0, it - 1) }
-        if (protectedStart == 0) return@withContext CompactionReason.TARGET_UNREACHABLE
+        if (protectedStart == 0 && context.pendingUpdates == null) return@withContext CompactionReason.TARGET_UNREACHABLE
         val protected = context.fixed + blocks.drop(protectedStart).flatten() + listOfNotNull(extra)
         if (recovery && calibration.predict(estimator.estimate(request(protected, tools)).tokens) > target) {
             return@withContext CompactionReason.TARGET_UNREACHABLE
         }
-        var selected = max(1, protectedStart - 2)
+        var selected = if (context.pendingUpdates != null) max(0, protectedStart - 2) else max(1, protectedStart - 2)
         while (selected < protectedStart) {
             val tail = blocks.drop(selected).flatten()
             val kept = estimator.estimate(request(context.fixed + tail + listOfNotNull(extra), tools))
@@ -234,7 +242,7 @@ class ContextSession(
             if (fits) break
             selected++
         }
-        val old = blocks.take(selected).flatten()
+        val old = listOfNotNull(context.pendingUpdates) + blocks.take(selected).flatten()
         val tail = blocks.drop(selected).flatten()
         compactions++
         compacting(true)

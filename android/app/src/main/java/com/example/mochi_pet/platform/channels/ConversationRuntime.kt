@@ -8,6 +8,8 @@ import com.example.mochi_pet.core.agent.AgentPipelineObserver
 import com.example.mochi_pet.core.agent.AgentPipelineStage
 import com.example.mochi_pet.core.agent.AgentReply
 import com.example.mochi_pet.core.agent.AgentRunRequest
+import com.example.mochi_pet.core.agentlink.AgentLinkReport
+import com.example.mochi_pet.core.agentlink.pendingReport
 import com.example.mochi_pet.core.agent.llm.OpenAiChatMessage
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.channels.ChannelConnection
@@ -62,7 +64,10 @@ data class ConversationProgress(
 sealed interface ConversationRuntimeEvent {
     data class Navigation(val decision: NavigationDecision) : ConversationRuntimeEvent
     data class Weather(val weather: CurrentWeather) : ConversationRuntimeEvent
-    data class Completed(val taskId: String, val reply: AgentReply, val followUp: Boolean) : ConversationRuntimeEvent
+    data class Completed(
+        val taskId: String, val reply: AgentReply, val followUp: Boolean,
+        val pendingReport: AgentLinkReport? = null,
+    ) : ConversationRuntimeEvent
 }
 
 class ConversationRuntime(
@@ -366,6 +371,7 @@ class ConversationRuntime(
             val settings = app.agentSettingsRepository.load()
             val persona = app.personaRepository.load()
             val history = app.agentMemoryRepository.loadContext(task.query, settings.recentConversationTurns)
+            val pendingReport = if (task.source.local) app.agentLinkResults.state.value.pendingReport() else null
             val reply = withContext(checkpoint) {
                 app.createAgentRunner(
                     sink = UiDirectiveSink { if (task.source.local) mutableEvents.emit(ConversationRuntimeEvent.Navigation(it)) },
@@ -386,6 +392,7 @@ class ConversationRuntime(
                     context = ToolExecutionContext(LocalDate.now(), input.surface, provider.imageInputEnabled),
                     history = history.recentMessages, personaSections = persona.sections,
                     recalledMemories = history.recalledLines,
+                    pendingReport = pendingReport,
                     resumedHistory = {
                         if (!resumed) emptyList() else {
                             resumed = false
@@ -410,7 +417,7 @@ class ConversationRuntime(
             store.complete(id, reply.reply)
             if (store.summary(id)?.status != ConversationTaskStatus.COMPLETED) return
             lease?.complete(notificationPreview(reply.reply))
-            if (task.source.local) mutableEvents.emit(ConversationRuntimeEvent.Completed(id, reply, input.followUp))
+            if (task.source.local) mutableEvents.emit(ConversationRuntimeEvent.Completed(id, reply, input.followUp, pendingReport))
             else scope.launch { outbox.deliver(id) }
         } catch (error: CancellationException) {
             withContext(NonCancellable) { store.updateStatus(id, ConversationTaskStatus.CANCELLED) }

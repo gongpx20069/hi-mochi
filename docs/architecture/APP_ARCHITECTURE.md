@@ -420,13 +420,28 @@ Task snapshots come from Room/WorkManager, the existing Termux task Tool and
 guarded AgentLink chat reads. General dashboard polling is limited to the resumed
 task page; quota-consuming model checks are never periodic. Separately, the
 application's mutex-serialized receipt monitor reads up to four exact pending
-Mochi operation IDs per pass, followed by a 20-second pause. WorkManager supplies
+Mochi operation IDs per pass, followed by a 60-second pause. WorkManager supplies
 best-effort collection at a 15-minute minimum interval after process death.
 Terminal receipts stop being polled. The provider/chat switch and fresh native
 read-granted machine set gate reads and voice eligibility; access generations reject
 in-flight replies after local switch/revoke changes. Each dashboard source
 refresh is bounded to 20 seconds and reports failure independently. Terminal
 Termux snapshots are retained without repeatedly reading output.
+
+Home projects pending AgentLink reports from actionable, unannounced revisions
+within the readable machine set. Companion's compact list and Chat's aggregate
+card share that projection; no additional queue, table, summary request or UI poll
+is introduced. `ConversationRuntime` snapshots a complete `AgentLinkReport` for
+local tasks only and carries its versions in the process-local completion event,
+not in the model response contract. The fallback Home runner uses the same contract.
+`AgentPromptBuilder` keeps the English reporting instruction in the system prompt.
+JSON receipt data enters as a developer message before the user input, separately
+from `AgentRunContext.fixed`. Existing compaction can replace it with an execution
+summary, including before the first inference, without changing user-message protection.
+The program-owned receipt versions remain unchanged. Channels do not receive this
+local reporting context. Successful combined-reply playback acknowledges only exact
+snapshot versions. Manual whole-card acknowledgement also marks them viewed.
+History and newer revisions survive; failed saves keep the card and expose an error.
 Configuration probes are separately bounded and return typed status/repair
 targets. UI translates those targets into existing navigation and platform
 permission/setup actions. No Composable invokes a Tool, LLM or repository.
