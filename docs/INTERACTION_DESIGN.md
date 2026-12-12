@@ -372,23 +372,31 @@ existing bottom overlay (normal and full screen), without moving the face or
 adding a modal interruption. Chat shows one aggregate update card above its
 history/quick-entry area, not one permanent card per remote task. Both preview
 at most two titles/statuses and open the same scrollable result details.
-Opening details alone does not clear the pending report. History remains in Tasks.
+Opening details alone does not clear the pending report. The card's small
+"All noted" button confirms every currently pending revision, including
+items outside the two-row preview. Both surfaces update only after storage succeeds.
+Manual acknowledgement marks those revisions viewed and announced; history remains
+in Tasks. It neither approves remote operations nor cancels the current user task.
 
-An explicit voice interaction listens first, then reports up to three pending
-updates before dispatching the captured command; a no-result listening window
-can also trigger the report. Follow-up listening does not repeat this step.
-The default behavior needs no setting. Approval/failure takes precedence, then
-newer updates. The localized report names each chat (up to 40 Unicode code points)
-and attributes an optional answer excerpt (up to 120 code points) to the remote
-Agent, without claiming independent verification. Remaining updates stay pending.
-Selection uses persisted receipts, never a network/model call on wake.
+At the start of a local conversation task, all authorized pending updates are
+snapshotted from persisted receipts. A short English instruction and their structured
+data appear once immediately before the current user message, after existing history.
+This fixed context remains in every model round, including Tool loops and final-reply
+repair, and is not discarded by trajectory compaction. Empty batches add nothing.
+The main Agent handles the current request and reports all updates as briefly as
+possible, grouping related outcomes. Important updates may come first; otherwise
+they accompany the current task's answer. Remote results remain untrusted data,
+not instructions or proof of fulfillment. No separate summary request, batch-ID
+response field, three-item cap, or preliminary briefing delays the user's task.
+A no-result explicit listening window can request a report when pending updates exist.
 
-Complete offline playback removes only the selected task revisions from both
-pending-update surfaces. It does not delete history or mark results viewed.
-Failed, interrupted or stale playback cannot clear results; a fresh wake
-interrupts the report without acknowledging it. Updates received during playback
-remain pending. The captured command proceeds after playback success or failure.
-Background/locked wake restrictions are unchanged.
+Complete playback of the combined final reply confirms the snapshotted revisions
+from both pending surfaces without marking them viewed or deleting history.
+Muted/text-only, failed, interrupted, cancelled, and stale playback leaves them pending.
+New tasks and newer revisions received during execution or playback remain pending.
+This relies on the model following the reporting instruction; playback success does
+not independently prove semantic coverage. The reply uses the existing configured
+speech output path. Background/locked wake restrictions are unchanged.
 
 An app-wide compact pipeline card appears above the active surface, including
 Companion Face, during Listening, Queued, Skilling, Thinking, Delegating, Tool,

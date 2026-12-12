@@ -141,9 +141,9 @@ blindly retried; real-account availability remains an external prerequisite.
 1. In Companion, wake with the selected phrase (`Hi Mochi` or `老莫老莫`),
    or use an explicit media-button trigger.
    A confirmed wake phrase normally receives a one-syllable acknowledgement.
-   Pending AgentLink outcomes are briefly reported after listening finishes,
-   before dispatching the captured request. This local feedback is not model
-   context and needs no additional opt-in.
+   Pending AgentLink outcomes join the current request's fixed model context.
+   The reply briefly covers all updates, with important updates first or alongside
+   the current answer; no separate briefing delays execution.
 2. Recognize speech with Android `SpeechRecognizer` by default, or with an
    optional user-configured iFlytek/Azure Speech connection.
 3. Run the local agent loop against the user's BYOK model.
@@ -726,12 +726,16 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   No default unsolicited speech or new system completion notification is added.
   Companion shows a compact pending-update list; Chat shows one aggregate card,
   including in quick entry. Both open the same bounded result details.
-  On explicit voice input, Mochi listens first, then reports up to three named
-  updates with attributed answer excerpts using offline speech before executing
-  the captured request. Silence can still trigger the report. Successful playback
-  clears only the reported revisions from both surfaces; history and unread state
-  remain independent. Interrupted/failed playback and newly arriving revisions stay
-  pending. No wake-reporting setting or per-result unsolicited speech is added.
+  Local tasks include all currently authorized pending results as untrusted fixed
+  context before the user message, retained across model/Tool rounds and compaction.
+  The main Agent briefly reports all results naturally with the user's current
+  answer, without an extra model request or response batch ID. This sends the
+  receipt titles and results to the user's selected model provider; the combined
+  reply uses the configured speech output. Successful full playback acknowledges
+  that snapshot, not newer revisions. Muted, failed, interrupted or stale playback
+  leaves results pending. The card's "All noted" button explicitly
+  marks the current batch viewed and announced without deleting history or approving
+  remote actions. No new reporting preference or unsolicited speech is added.
 
 ### 3.12 Task center and configuration checks
 

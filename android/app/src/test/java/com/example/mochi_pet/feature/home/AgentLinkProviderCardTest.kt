@@ -217,7 +217,7 @@ class AgentLinkProviderCardTest {
         val compact = mutableStateOf(true)
         compose.setContent {
             MaterialTheme {
-                RemoteUpdates(results.value.pendingReports, onOpen = {}, compact = compact.value)
+                RemoteUpdates(results.value.pendingReports, onOpen = {}, onAcknowledge = {}, compact = compact.value)
             }
         }
         compose.onNodeWithText("Remote updates").assertIsDisplayed().performClick()
@@ -249,7 +249,7 @@ class AgentLinkProviderCardTest {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
                 MaterialTheme {
                     Column(Modifier.width(240.dp).verticalScroll(rememberScrollState())) {
-                        RemoteUpdates(tasks, onOpen = { opened += it.taskId }, compact = true)
+                        RemoteUpdates(tasks, onOpen = { opened += it.taskId }, onAcknowledge = {}, compact = true)
                     }
                 }
             }
@@ -258,6 +258,21 @@ class AgentLinkProviderCardTest {
         compose.onNodeWithText("View updates (3)").performScrollTo().performClick()
         compose.onAllNodesWithText("Open or continue in AgentLink")[0].performScrollTo().performClick()
         assertEquals(listOf("1"), opened)
+    }
+
+    @Test
+    fun `card acknowledge action does not open details and includes hidden preview items`() {
+        val tasks = (1..5).map { followed().copy(taskId = "$it", receipt = receipt().copy(taskId = "$it")) }
+        var acknowledged = emptyList<String>()
+        compose.setContent {
+            MaterialTheme {
+                RemoteUpdates(tasks, onOpen = {}, onAcknowledge = { acknowledged = tasks.map { it.key } })
+            }
+        }
+        compose.onNodeWithTag("acknowledge-remote-updates").performClick()
+        assertEquals(tasks.map { it.key }, acknowledged)
+        compose.onNodeWithText("Remote answer").assertDoesNotExist()
+        compose.onNodeWithText("Close").assertDoesNotExist()
     }
 
     @Test

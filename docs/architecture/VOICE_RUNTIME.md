@@ -136,7 +136,7 @@ outside the audio thread.
   play a bundled PCM cue through the existing cancellable audio-focus/playback
   path, bypassing speech settings, system TTS and cloud requests. Playback failure
   is explicit but still permits listening; it does not recommend installing TTS.
-  Dynamic next-wake briefings still require an installed offline Android voice.
+  Combined Agent replies use the configured reply-speech path.
 - Named saved speech profiles support multiple accounts per provider with
   independent encrypted credentials, voice and synthesis opt-in. The built-in
   Android profile remains selectable and cannot be deleted. Adding a profile
@@ -207,30 +207,26 @@ All UI languages and wake keywords use this same clip; no speech model or engine
 is bundled. Completion waits for PCM playback to drain;
 cancellation/focus loss releases playback and stale callbacks cannot start input.
 
-After the initial explicit voice-input window finishes (with a transcript or no
-result), the ViewModel selects up to three named, actionable AgentLink updates
-from persisted receipts. Attention states precede completion; each report has a
-bounded title and attributed remote answer excerpt. No model or remote read runs
-to prepare it. The pending list is a projection of the encrypted result repository,
-not a second queue. There is no reporting preference.
+After explicit voice capture ends, the current command is submitted immediately.
+If there was no transcript but authorized pending updates exist, a synthetic request
+asks the main Agent to report them. There is no preliminary TTS briefing.
 
-The captured command waits while `speak(..., WAKE_BRIEFING)` plays through an
-installed offline Android voice, with normal speech audio focus. Recognition has
-already ended: system, iFlytek and Azure STT share this path without simultaneous
-capture or an echo-canceler prerequisite. Wake capture may resume under its existing
-foreground gate so a new wake can interrupt playback. Local input keeps its
-scheduler reservation until the command is dispatched or the interaction ends.
-Follow-up recognition does not drain another report batch.
+At local task execution, all pending receipts are snapshotted into fixed model
+context before the current user message. The English prompt asks the main Agent to
+cover the whole batch as briefly as possible: important updates first, others with
+the current answer. Tool loops, final-reply repair and context compaction retain that
+single context block. No separate summarizer or response batch-ID field is added.
+The combined reply uses normal configured speech output; remote receipt content is
+therefore shared with the selected model provider and, if enabled, speech provider.
+The pending list remains a projection of the encrypted repository, not a new queue.
 
-Only completed playback acknowledges the exact selected task/revision pairs.
-It clears their pending UI projection, not history or viewed state. Failure,
-interruption, access revocation and callbacks from an older interaction leave the
-results pending. New arrivals and newer revisions are not acknowledged by an older
-batch. Permission loss stops playback and still releases the captured command;
-a new interaction supersedes the old one. Missing offline speech exposes the normal
-speech error and continues the user request without clearing results.
-Real-device playback, wake interruption and provider recognition remain hardware
-acceptance requirements.
+Only completed combined-reply playback acknowledges the exact snapshot versions.
+Muted or unavailable speech, failure, cancellation, interruption, access loss and
+stale callbacks leave them pending. New arrivals and newer revisions survive an
+older completion. The whole-card acknowledgement action independently confirms the
+current list without cancelling the user task or its reply; it also marks that batch
+viewed. History is never deleted. Real-device playback, wake interruption and
+provider recognition remain hardware acceptance requirements.
 
 ### Ending continuous voice input
 

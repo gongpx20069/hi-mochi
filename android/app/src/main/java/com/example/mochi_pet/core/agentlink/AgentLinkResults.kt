@@ -6,6 +6,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 @Serializable
 data class AgentLinkReceipt(
@@ -52,7 +55,27 @@ data class AgentLinkResultState(
 }
 
 data class AgentLinkResultVersion(val key: String, val revision: Long)
-data class AgentLinkBriefing(val text: String, val versions: List<AgentLinkResultVersion>)
+data class AgentLinkReport(val tasks: List<FollowedAgentLinkTask>) {
+    val versions: List<AgentLinkResultVersion> get() =
+        tasks.map { AgentLinkResultVersion(it.key, checkNotNull(it.receipt).revision) }
+
+    fun contextData(): String = buildJsonArray {
+        tasks.forEach { task ->
+            val receipt = checkNotNull(task.receipt)
+            add(buildJsonObject {
+                put("title", task.title)
+                put("state", receipt.state)
+                put("result", receipt.resultText)
+                put("result_truncated", receipt.resultTruncated)
+            })
+        }
+    }.toString()
+
+    fun isReadable(state: AgentLinkResultState): Boolean =
+        state.canAnnounce && tasks.all { task ->
+            task.machineId in state.readableMachineIds && state.tasks.any { it.key == task.key }
+        }
+}
 
 interface AgentLinkResultRepository {
     val state: StateFlow<AgentLinkResultState>
@@ -64,43 +87,8 @@ interface AgentLinkResultRepository {
     fun availability(allowed: Boolean, error: String? = null, readableMachineIds: Set<String> = emptySet())
 }
 
-fun AgentLinkResultState.briefing(chinese: Boolean): AgentLinkBriefing? {
-    if (!canAnnounce) return null
-    val pending = pendingReports
-    if (pending.isEmpty()) return null
-    val batch = pending.take(3)
-    val text = buildString {
-        append(if (chinese) "先报个远端进展。" else "A quick remote update. ")
-        batch.forEach { task ->
-            val receipt = checkNotNull(task.receipt)
-            append(task.title.reportExcerpt(40))
-            append(if (chinese) "：" else ": ")
-            append(when (receipt.state) {
-                "waitingApproval" -> if (chinese) "需要你确认。" else "needs your approval. "
-                "failed" -> if (chinese) "执行失败。" else "failed. "
-                "interrupted" -> if (chinese) "执行中断，结果尚未确认。" else "was interrupted; the outcome is unconfirmed. "
-                "cancelled" -> if (chinese) "已取消。" else "was cancelled. "
-                else -> if (chinese) "远端执行已结束。" else "the remote run ended. "
-            })
-            if (receipt.resultText.isNotBlank()) {
-                append(if (chinese) "远端回复摘录：" else "Remote answer excerpt: ")
-                append(receipt.resultText.reportExcerpt(120))
-                append(if (chinese) "。" else ". ")
-            }
-        }
-        if (pending.size > batch.size) {
-            val remaining = pending.size - batch.size
-            append(if (chinese) "还有${remaining}项更新留在待汇报列表。" else "$remaining more updates remain in the list.")
-        }
-    }
-    return AgentLinkBriefing(text, batch.map { AgentLinkResultVersion(it.key, checkNotNull(it.receipt).revision) })
-}
-
-private fun String.reportExcerpt(limit: Int): String {
-    val text = replace(Regex("\\s+"), " ").trim()
-    return if (text.codePointCount(0, text.length) <= limit) text
-    else text.substring(0, text.offsetByCodePoints(0, limit)) + "..."
-}
+fun AgentLinkResultState.pendingReport(): AgentLinkReport? =
+    if (canAnnounce) pendingReports.takeIf { it.isNotEmpty() }?.let(::AgentLinkReport) else null
 
 fun parseAgentLinkReceipt(data: JsonObject, expected: FollowedAgentLinkTask): AgentLinkReceipt {
     check((data["online"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true) { "Remote observation is not live" }

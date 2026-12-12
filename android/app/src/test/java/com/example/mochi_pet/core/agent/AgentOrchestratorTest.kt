@@ -44,6 +44,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentOrchestratorTest {
+    @Test fun `all pending updates remain once before current input through tool rounds and reply repair`() = runBlocking {
+        val tasks = (1..5).map {
+            com.example.mochi_pet.core.agentlink.followed().copy(taskId = "$it",
+                receipt = com.example.mochi_pet.core.agentlink.receipt().copy(taskId = "$it", resultText = "Result $it"))
+        }
+        val pending = com.example.mochi_pet.core.agentlink.AgentLinkReport(tasks)
+        val client = QueueChatClient(
+            toolResponse("one", "echo", """{"value":"one"}"""),
+            toolResponse("two", "echo", """{"value":"two"}"""),
+            finalResponse("not valid JSON"),
+            finalResponse("""{"reply":"Current answer and all remote updates.","emotion":"neutral"}"""),
+        )
+        val input = request().copy(pendingReport = pending,
+            history = listOf(OpenAiChatMessage("user", "Earlier input"), OpenAiChatMessage("assistant", "Earlier reply")))
+        orchestrator(client, ToolRegistry(listOf(EchoTool()))).run(input)
+        assertEquals(4, client.requests.size)
+        val notice = AgentPromptBuilder().pendingUpdates(input)!!
+        for (round in client.requests) {
+            assertEquals(1, round.messages.count { it == notice })
+            val index = round.messages.indexOf(notice)
+            assertEquals("user", notice.role)
+            assertEquals(input.query, round.messages[index + 1].content)
+            tasks.forEach { assertTrue(notice.content!!.contains(it.receipt!!.resultText)) }
+        }
+        assertTrue(client.requests.last().messages.none { it.content.orEmpty().contains("reported_batch_id") })
+    }
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test fun `delegated rounds yield to voice without replaying completed child tools`() = kotlinx.coroutines.test.runTest {
         val events = mutableListOf<String>()

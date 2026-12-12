@@ -934,6 +934,8 @@ private val ZH_UI_TEXT = mapOf(
     "New result" to "新结果",
     "Remote updates" to "远端任务有更新",
     "View updates" to "查看更新",
+    "All noted" to "全部已知晓",
+    "Remote update acknowledgement could not be saved. Please try again." to "更新确认状态保存失败，请重试。",
     "Remote run ended" to "远端执行已结束",
     "Waiting for your approval" to "等待你确认",
     "Outcome unconfirmed" to "结果尚未确认",

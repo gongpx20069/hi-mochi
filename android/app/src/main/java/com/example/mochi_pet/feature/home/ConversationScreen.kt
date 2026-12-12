@@ -80,6 +80,7 @@ internal fun ConversationSurface(
     onOpenSpeechSettings: () -> Unit,
     onCardAction: (CardPresentation, CardAction) -> Unit,
     onRemoteTask: (com.example.mochi_pet.core.agentlink.FollowedAgentLinkTask) -> Unit,
+    onAcknowledgeRemoteUpdates: () -> Unit = {},
     onCancelTask: (String) -> Unit = {},
     onSource: (String) -> Unit = {},
     imageActions: ConversationImageActions? = null,
@@ -132,7 +133,7 @@ internal fun ConversationSurface(
                 )
             }
         }
-        RemoteUpdates(state.pendingRemoteReports, onRemoteTask, briefing = state.remoteBriefing)
+        RemoteUpdates(state.pendingRemoteReports, onRemoteTask, onAcknowledgeRemoteUpdates)
         ConversationEntryLayout(
             quickEntry = state.quickEntry,
             dictating = dictating,

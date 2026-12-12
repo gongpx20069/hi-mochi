@@ -74,6 +74,27 @@ class ContextManagementTest {
         assertTrue(requests.all { it.tools.isEmpty() })
     }
 
+    @Test fun `compaction preserves the whole pending report before the user message`() = runBlocking {
+        val pending = com.example.mochi_pet.core.agentlink.AgentLinkReport(listOf(
+            com.example.mochi_pet.core.agentlink.followed().copy(receipt = com.example.mochi_pet.core.agentlink.receipt()),
+        ))
+        val request = AgentRunRequest(provider, "Current task", "neutral",
+            ToolExecutionContext(LocalDate.now(), MochiSurface.Conversation), pendingReport = pending)
+        val notice = com.example.mochi_pet.core.agent.AgentPromptBuilder().pendingUpdates(request)!!
+        val original = context()
+        val context = AgentRunContext(original.fixed.dropLast(1) + notice + original.fixed.last())
+        original.trajectory.forEach(context::append)
+        val requests = mutableListOf<OpenAiChatRequest>()
+        session(client {
+            requests += it
+            response(if (isSummary(it)) summary else """{"reply":"Done"}""")
+        }).complete(context, emptyList())
+        assertNotNull(context.summary)
+        val inference = requests.last().messages
+        assertEquals(1, inference.count { it == notice })
+        assertEquals("Current task", inference[inference.indexOf(notice) + 1].content)
+    }
+
     @Test fun `invalid proactive summary leaves original context intact and inference proceeds`() = runBlocking {
         val context = context()
         val before = context.messages()

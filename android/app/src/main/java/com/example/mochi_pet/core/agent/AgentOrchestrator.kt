@@ -53,6 +53,7 @@ data class AgentRunRequest(
     val contextSnapshot: ContextSnapshot? = null,
     val resumedHistory: suspend () -> List<OpenAiChatMessage> = { emptyList() },
     val inputImage: ModelImageAttachment? = null,
+    val pendingReport: com.example.mochi_pet.core.agentlink.AgentLinkReport? = null,
 )
 
 data class AgentReply(
@@ -207,6 +208,7 @@ class AgentOrchestrator(
                 ),
             )
             fixedMessages += request.history
+            promptBuilder.pendingUpdates(promptRequest)?.let { fixedMessages += it }
             fixedMessages += OpenAiChatMessage(role = "user", content = query)
             val runContext = AgentRunContext(fixedMessages.toList())
             val contextSession = promptRequest.contextSnapshot?.let { snapshot ->

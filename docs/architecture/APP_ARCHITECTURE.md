@@ -430,10 +430,16 @@ Termux snapshots are retained without repeatedly reading output.
 
 Home projects pending AgentLink reports from actionable, unannounced revisions
 within the readable machine set. Companion's compact list and Chat's aggregate
-card share that projection; no additional queue, table, model request or UI poll
-is introduced. A bounded offline report runs after explicit voice capture and
-before command dispatch. Successful playback acknowledges only its selected
-versions; history, viewed state, newer revisions and remaining reports survive.
+card share that projection; no additional queue, table, summary request or UI poll
+is introduced. `ConversationRuntime` snapshots a complete `AgentLinkReport` for
+local tasks only and carries its versions in the process-local completion event,
+not in the model response contract. The fallback Home runner uses the same contract.
+`AgentPromptBuilder` inserts the English reporting instruction and JSON receipt
+data before the user input in `AgentRunContext.fixed`; every inference round retains
+it through Tool execution, repair and compaction. Channels do not receive this
+local reporting context. Successful combined-reply playback acknowledges only exact
+snapshot versions. Manual whole-card acknowledgement also marks them viewed.
+History and newer revisions survive; failed saves keep the card and expose an error.
 Configuration probes are separately bounded and return typed status/repair
 targets. UI translates those targets into existing navigation and platform
 permission/setup actions. No Composable invokes a Tool, LLM or repository.

@@ -25,35 +25,30 @@ class AgentLinkResultsTest {
         }
     }
 
-    @Test fun `briefing is factual local and viewed is separate from announced`() {
+    @Test fun `report snapshot excludes unavailable and announced results but not viewed results`() {
         val task = followed().copy(receipt = receipt(), viewedRevision = 1)
         assertTrue(task.pendingAnnouncement)
         val state = AgentLinkResultState(listOf(task), canAnnounce = true, readableMachineIds = setOf("machine"))
-        assertTrue(state.briefing(true)!!.text.contains("远端执行已结束"))
-        assertTrue(state.briefing(false)!!.text.contains(task.title))
-        assertTrue(state.briefing(false)!!.text.contains("Remote answer excerpt: Remote answer"))
-        assertFalse(state.briefing(true)!!.text.contains("通过"))
-        assertEquals(null, state.copy(canAnnounce = false).briefing(false))
-        assertEquals(null, state.copy(readableMachineIds = setOf("different-machine")).briefing(false))
-        assertEquals(null, state.copy(tasks = listOf(task.copy(announcedRevision = 1))).briefing(true))
-        val waiting = task.copy(taskId = "second", receipt = receipt().copy(taskId = "second", state = "waitingApproval"))
-        assertTrue(state.copy(tasks = listOf(task, waiting)).briefing(true)!!.text.contains("需要你"))
+        assertEquals(listOf(task), state.pendingReport()!!.tasks)
+        assertEquals(null, state.copy(canAnnounce = false).pendingReport())
+        assertEquals(null, state.copy(readableMachineIds = setOf("different-machine")).pendingReport())
+        assertEquals(null, state.copy(tasks = listOf(task.copy(announcedRevision = 1))).pendingReport())
     }
 
-    @Test fun `briefing bounds excerpts and acknowledges only the named batch with attention first`() {
+    @Test fun `report includes every pending result without truncating content and keeps attention first`() {
         val tasks = (1..5).map { index ->
             followed().copy(taskId = "$index", title = "Title $index " + "😀".repeat(80),
                 receipt = receipt().copy(taskId = "$index", state = if (index == 5) "waitingApproval" else "completed",
                     updatedAt = index.toLong(), resultText = "😀".repeat(300)))
         }
         val state = AgentLinkResultState(tasks, true, readableMachineIds = setOf("machine"))
-        val brief = state.briefing(false)!!
-        assertEquals(listOf("5", "4", "3"), state.pendingReports.take(3).map { it.taskId })
-        assertEquals(state.pendingReports.take(3).map { it.key }, brief.versions.map { it.key })
-        assertTrue(brief.text.contains("2 more updates remain"))
-        assertTrue(brief.text.codePointCount(0, brief.text.length) < 800)
-        assertFalse(brief.text.contains("Title 2"))
-        assertFalse(brief.text.contains("\uFFFD"))
+        val report = state.pendingReport()!!
+        assertEquals(listOf("5", "4", "3", "2", "1"), report.tasks.map { it.taskId })
+        assertEquals(state.pendingReports.map { it.key }, report.versions.map { it.key })
+        val data = Json.parseToJsonElement(report.contextData()) as kotlinx.serialization.json.JsonArray
+        assertEquals(5, data.size)
+        assertTrue(report.contextData().contains("😀".repeat(300)))
+        assertFalse(report.contextData().contains("\"machineId\""))
         assertEquals(emptyList<FollowedAgentLinkTask>(), state.copy(readableMachineIds = emptySet()).pendingReports)
     }
 

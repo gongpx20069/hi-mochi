@@ -759,6 +759,7 @@ private fun MochiAppContent(
             onSetMediaAppPackages = viewModel::setMediaAppPackages,
             onManageBrowser = { showBrowserManager = true },
             onAgentLinkAction = viewModel::onAgentLinkAction,
+            onAcknowledgeRemoteUpdates = viewModel::acknowledgeAllRemoteUpdates,
             onInstallMijia = viewModel::installMijiaExtension,
             onConfigureMijia = viewModel::configureMijiaExtension,
             onDisconnectMijia = viewModel::disconnectMijia,
@@ -827,7 +828,8 @@ private fun MochiAppContent(
                         taskQueue = {
                             CompanionTaskUpdates(conversationState,
                                 onOpen = { viewModel.onAgentLinkAction(AgentLinkUiAction.OpenChat(it.link)) },
-                                onCancel = viewModel::cancelQueuedTask)
+                                onCancel = viewModel::cancelQueuedTask,
+                                onAcknowledge = viewModel::acknowledgeAllRemoteUpdates)
                         },
                         onExit = {
                             focusStandby = false
@@ -941,7 +943,8 @@ private fun MochiAppContent(
                             taskQueue = {
                                 CompanionTaskUpdates(conversationState,
                                     onOpen = { viewModel.onAgentLinkAction(AgentLinkUiAction.OpenChat(it.link)) },
-                                    onCancel = viewModel::cancelQueuedTask)
+                                    onCancel = viewModel::cancelQueuedTask,
+                                    onAcknowledge = viewModel::acknowledgeAllRemoteUpdates)
                             },
                         ) {
                             renderSurface(Modifier.fillMaxSize())
@@ -1111,6 +1114,7 @@ private fun SurfaceContent(
     onSetAppControlEnabled: (Boolean) -> Unit,
     onManageBrowser: () -> Unit,
     onAgentLinkAction: (AgentLinkUiAction) -> Unit,
+    onAcknowledgeRemoteUpdates: () -> Unit,
     onInstallMijia: () -> Unit,
     onConfigureMijia: () -> Unit,
     onDisconnectMijia: () -> Unit,
@@ -1188,6 +1192,7 @@ private fun SurfaceContent(
                 },
                 onCardAction = onCardAction,
                 onRemoteTask = { onAgentLinkAction(AgentLinkUiAction.OpenChat(it.link)) },
+                onAcknowledgeRemoteUpdates = onAcknowledgeRemoteUpdates,
             )
             MochiSurface.Settings -> ProviderSettingsSurface(
                 journalSettings = journalSettings,

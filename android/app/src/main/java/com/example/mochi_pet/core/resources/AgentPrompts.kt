@@ -2,6 +2,7 @@ package com.example.mochi_pet.core.resources
 
 enum class AgentPrompt(fileName: String) {
     MAIN("agent/main.md"),
+    PENDING_UPDATES("agent/pending-updates.md"),
     RESEARCHER("agent/researcher.md"),
     ANALYST("agent/analyst.md"),
     JOURNAL_RULES("journal/rules.md"),
@@ -30,6 +31,7 @@ enum class AgentPromptMessage {
     SUMMARY_NOTICE,
     RESUME_NOTICE,
     DIAGNOSTIC_REPLY,
+    PENDING_UPDATES_REQUEST,
     CONNECTION_CHECK,
     ;
 

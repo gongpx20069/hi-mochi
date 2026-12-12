@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -22,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -34,9 +36,10 @@ internal fun CompanionTaskUpdates(
     state: ConversationUiState,
     onOpen: (FollowedAgentLinkTask) -> Unit,
     onCancel: (String) -> Unit,
+    onAcknowledge: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        RemoteUpdates(state.pendingRemoteReports, onOpen, compact = true, briefing = state.remoteBriefing)
+        RemoteUpdates(state.pendingRemoteReports, onOpen, onAcknowledge, compact = true)
         CompanionTaskQueue(state, onCancel)
     }
 }
@@ -45,8 +48,8 @@ internal fun CompanionTaskUpdates(
 internal fun RemoteUpdates(
     tasks: List<FollowedAgentLinkTask>,
     onOpen: (FollowedAgentLinkTask) -> Unit,
+    onAcknowledge: () -> Unit,
     compact: Boolean = false,
-    briefing: String? = null,
 ) {
     if (tasks.isEmpty()) return
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -59,7 +62,13 @@ internal fun RemoteUpdates(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = .3f)),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Remote updates", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.secondary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Remote updates", modifier = Modifier.weight(1f),
+                    fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.secondary)
+                TextButton(onClick = onAcknowledge, modifier = Modifier.testTag("acknowledge-remote-updates")) {
+                    Text("All noted", style = MaterialTheme.typography.labelMedium)
+                }
+            }
             tasks.take(2).forEach { task ->
                 MaterialText(
                     "${task.title} · ${localizeUiText(remoteUpdateStatus(task))}",
@@ -74,10 +83,6 @@ internal fun RemoteUpdates(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.secondary,
                 )
-            }
-            briefing?.let {
-                MaterialText(it, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall)
             }
         }
     }

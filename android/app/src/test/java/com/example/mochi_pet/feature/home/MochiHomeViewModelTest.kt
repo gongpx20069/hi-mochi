@@ -1,5 +1,7 @@
 package com.example.mochi_pet.feature.home
 
+import com.example.mochi_pet.core.agent.AgentRunRequest
+
 import androidx.lifecycle.SavedStateHandle
 import com.example.mochi_pet.core.agent.AgentReply
 import com.example.mochi_pet.core.agent.AgentRunner
@@ -977,30 +979,37 @@ class MochiHomeViewModelTest {
     }
 
     @Test
-    fun `wake listens first then reports and clears only successfully delivered updates`() {
+    fun `wake passes all updates with the current request and clears only after successful reply playback`() {
         for (result in SpeechPlaybackResult.entries) {
-            val repository = ResultsFake(AgentLinkResultState(listOf(followed().copy(receipt = receipt())), true,
+            val tasks = (1..5).map { followed().copy(taskId = "$it", receipt = receipt().copy(taskId = "$it")) }
+            val repository = ResultsFake(AgentLinkResultState(tasks, true,
                 readableMachineIds = setOf("machine")))
             val voice = BriefingVoiceFake()
+            val requests = mutableListOf<AgentRunRequest>()
             val viewModel = MochiHomeViewModel(
                 plannerStore = PlannerStoreFake(), voiceRuntime = voice,
+                providerSettingsRepository = ProviderSettingsRepositoryFake(),
+                agentRunnerBuilder = { _, _, _ -> AgentRunner { request ->
+                    requests += request
+                    AgentReply("Your calendar is clear. All five remote tasks returned their results.", "neutral")
+                } },
                 agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
             )
             viewModel.startVoiceInput(acknowledgeWake = true)
             assertEquals(1, voice.listenCount)
             assertEquals(1, voice.acknowledgements)
             assertNull(voice.briefingResult)
-            assertEquals(1, viewModel.conversationState.value.pendingRemoteReports.size)
-            voice.onNoResult!!()
-            assertNotNull(viewModel.conversationState.value.remoteBriefing)
+            assertEquals(5, viewModel.conversationState.value.pendingRemoteReports.size)
+            voice.onTranscript!!("Check my calendar")
+            assertEquals("Check my calendar", requests.single().query)
+            assertEquals(5, requests.single().pendingReport!!.tasks.size)
+            assertEquals(0, voice.separateBriefings)
             voice.briefingResult!!(result)
-            val task = repository.state.value.tasks.single()
-            assertTrue(task.unread)
-            assertEquals(result != SpeechPlaybackResult.COMPLETED, task.pendingAnnouncement)
-            assertEquals(if (result == SpeechPlaybackResult.COMPLETED) 0 else 1,
+            assertTrue(repository.state.value.tasks.all { it.unread })
+            assertTrue(repository.state.value.tasks.all { it.pendingAnnouncement == (result != SpeechPlaybackResult.COMPLETED) })
+            assertEquals(if (result == SpeechPlaybackResult.COMPLETED) 0 else 5,
                 viewModel.conversationState.value.pendingRemoteReports.size)
-            assertNull(viewModel.conversationState.value.remoteBriefing)
-            assertEquals(1, repository.state.value.tasks.size)
+            assertEquals(5, repository.state.value.tasks.size)
         }
     }
 
@@ -1011,6 +1020,8 @@ class MochiHomeViewModelTest {
         val voice = BriefingVoiceFake()
         val viewModel = MochiHomeViewModel(
             plannerStore = PlannerStoreFake(), voiceRuntime = voice,
+            providerSettingsRepository = ProviderSettingsRepositoryFake(),
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { AgentReply("Remote update", "neutral") } },
             agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
         )
         viewModel.startVoiceInput(acknowledgeWake = true)
@@ -1023,11 +1034,10 @@ class MochiHomeViewModelTest {
         assertTrue(repository.state.value.tasks.single().unread)
         oldCallback(SpeechPlaybackResult.COMPLETED)
         assertTrue(repository.state.value.tasks.single().pendingAnnouncement)
-        assertNull(viewModel.conversationState.value.remoteBriefing)
     }
 
     @Test
-    fun `new receipt during briefing stays pending while the captured request runs after playback`() {
+    fun `new receipt during reply playback stays pending and current request runs without a separate briefing`() {
         val task = followed().copy(receipt = receipt())
         val repository = ResultsFake(AgentLinkResultState(listOf(task), true, readableMachineIds = setOf("machine")))
         val voice = BriefingVoiceFake()
@@ -1040,7 +1050,7 @@ class MochiHomeViewModelTest {
         )
         viewModel.startVoiceInput(acknowledgeWake = true)
         voice.onTranscript!!("Check my calendar")
-        assertEquals(0, runs)
+        assertEquals(1, runs)
         kotlinx.coroutines.runBlocking {
             repository.receive(task.key, receipt().copy(revision = 2, state = "failed"))
             repository.follow(followed().copy(taskId = "new", receipt = receipt().copy(taskId = "new")))
@@ -1052,7 +1062,42 @@ class MochiHomeViewModelTest {
     }
 
     @Test
-    fun `revocation stops briefing preserves pending result and does not lose captured input`() {
+    fun `acknowledge all clears every pending item without deleting history or waiting for playback`() {
+        val tasks = (1..5).map { followed().copy(taskId = "$it", receipt = receipt().copy(taskId = "$it")) }
+        val repository = ResultsFake(AgentLinkResultState(tasks, true, readableMachineIds = setOf("machine")))
+        val viewModel = MochiHomeViewModel(plannerStore = PlannerStoreFake(),
+            agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined)
+        viewModel.acknowledgeAllRemoteUpdates()
+        assertTrue(viewModel.conversationState.value.pendingRemoteReports.isEmpty())
+        assertEquals(5, repository.state.value.tasks.size)
+        assertTrue(repository.state.value.tasks.all { !it.pendingAnnouncement && !it.unread })
+        kotlinx.coroutines.runBlocking {
+            repository.receive(tasks.first().key, tasks.first().receipt!!.copy(revision = 2))
+        }
+        assertEquals(1, viewModel.conversationState.value.pendingRemoteReports.size)
+    }
+
+    @Test
+    fun `failed whole-card acknowledgement preserves pending updates and reports storage failure`() {
+        val task = followed().copy(receipt = receipt())
+        val saved = ResultsFake(AgentLinkResultState(listOf(task), true, readableMachineIds = setOf("machine")))
+        val repository = object : com.example.mochi_pet.core.agentlink.AgentLinkResultRepository by saved {
+            override suspend fun acknowledge(
+                versions: List<com.example.mochi_pet.core.agentlink.AgentLinkResultVersion>,
+                viewed: Boolean,
+                announced: Boolean,
+            ) { throw java.io.IOException("Storage unavailable") }
+        }
+        val viewModel = MochiHomeViewModel(plannerStore = PlannerStoreFake(),
+            agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined)
+        viewModel.acknowledgeAllRemoteUpdates()
+        assertEquals(listOf(task), viewModel.conversationState.value.pendingRemoteReports)
+        assertEquals("Remote update acknowledgement could not be saved. Please try again.",
+            viewModel.conversationState.value.errorMessage)
+    }
+
+    @Test
+    fun `revocation stops report playback preserves pending result and does not lose captured input`() {
         val repository = ResultsFake(AgentLinkResultState(listOf(followed().copy(receipt = receipt())), true,
             readableMachineIds = setOf("machine")))
         val voice = BriefingVoiceFake()
@@ -2108,6 +2153,7 @@ private class BriefingVoiceFake : VoiceRuntime {
     override val state = MutableStateFlow(VoiceRuntimeState())
     var listenCount = 0
     var acknowledgements = 0
+    var separateBriefings = 0
     var briefingResult: ((SpeechPlaybackResult) -> Unit)? = null
     var onTranscript: ((String) -> Unit)? = null
     var onNoResult: (() -> Unit)? = null
@@ -2120,10 +2166,12 @@ private class BriefingVoiceFake : VoiceRuntime {
     override fun stopListening() = Unit
     override fun stopSpeaking() = Unit
     override fun speak(text: String, purpose: SpeechPurpose, previewVoiceId: String?, previewProfileId: String?, onCompleted: (SpeechPlaybackResult) -> Unit) {
-        if (purpose == SpeechPurpose.WAKE_BRIEFING) briefingResult = onCompleted
-        else {
-            if (purpose == SpeechPurpose.WAKE_ACKNOWLEDGEMENT) acknowledgements++
+        if (purpose == SpeechPurpose.WAKE_ACKNOWLEDGEMENT) {
+            acknowledgements++
             onCompleted(SpeechPlaybackResult.COMPLETED)
+        } else {
+            if (purpose == SpeechPurpose.WAKE_BRIEFING) separateBriefings++
+            briefingResult = onCompleted
         }
     }
 }
