@@ -400,7 +400,8 @@ and generated summaries never enter logs, exports, or catalog requests.
 - Parent/child tests prove independent contexts, bounded partial-result errors,
   unchanged delegation counts, and cancellation/stale-callback behavior.
 - Protocol coverage includes pending camera inputs, one-shot relay, opaque
-  Responses continuation, final JSON repair, and trusted-card evidence.
+  Responses continuation, empty/oversized final-reply repair, and same-run
+  Companion card evidence.
 - Real Android measurements verify single-encoding packaging, lazy/off-Main work,
   latency, memory, and repeated-run retention. Report actual APK deltas rather
   than substituting JAR sizes.

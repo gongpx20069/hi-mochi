@@ -1406,7 +1406,7 @@ class MochiHomeViewModelTest {
     }
 
     @Test
-    fun `Home card reply opens generated Home presentation`() {
+    fun `companion card tool opens Home without attaching a card to final history`() {
         val card = CardPresentation(
             type = CardType.INSIGHT,
             placement = CardPlacement.HOME,
@@ -1417,16 +1417,14 @@ class MochiHomeViewModelTest {
             plannerStore = PlannerStoreFake(),
             providerSettingsRepository = ProviderSettingsRepositoryFake(),
             agentRunnerBuilder = { _, _, _ ->
-                AgentRunner {
-                    AgentReply(
-                        reply = "Keep the next step small.",
-
-                        card = card,
-                    )
+                AgentRunner { request ->
+                    assertTrue(requireNotNull(request.presentCard)(card))
+                    AgentReply(reply = "Keep the next step small.")
                 }
             },
             clock = fixedClock(),
             ioDispatcher = Dispatchers.Unconfined,
+            mainDispatcher = Dispatchers.Unconfined,
         )
 
         viewModel.sendConversation("Give me one insight")
@@ -1434,28 +1432,20 @@ class MochiHomeViewModelTest {
         assertEquals(MochiSurface.Card, viewModel.surface.value)
         assertEquals(card, viewModel.homeCard.value)
         assertEquals(
-            card,
+            null,
             viewModel.conversationState.value.messages.last().card,
         )
     }
 
     @Test
-    fun `inline card stays attached to assistant message`() {
-        val card = CardPresentation(
-            type = CardType.RESEARCH_SUMMARY,
-            placement = CardPlacement.INLINE,
-            title = "Research",
-        )
+    fun `chat request has no card presenter and retains ordinary assistant text`() {
         val viewModel = MochiHomeViewModel(
             plannerStore = PlannerStoreFake(),
             providerSettingsRepository = ProviderSettingsRepositoryFake(),
             agentRunnerBuilder = { _, _, _ ->
-                AgentRunner {
-                    AgentReply(
-                        reply = "Here is the research.",
-
-                        card = card,
-                    )
+                AgentRunner { request ->
+                    assertEquals(null, request.presentCard)
+                    AgentReply(reply = "Here is the research.")
                 }
             },
             clock = fixedClock(),
@@ -1467,38 +1457,72 @@ class MochiHomeViewModelTest {
 
         assertEquals(MochiSurface.Conversation, viewModel.surface.value)
         assertEquals(
-            card,
+            null,
             viewModel.conversationState.value.messages.last().card,
         )
     }
 
     @Test
-    fun `inline card expands to Home without creating another card`() {
+    fun `switching away from companion rejects an in-flight card without changing the screen`() {
+        val resume = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var displayed: Boolean? = null
+        val viewModel = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(),
+            providerSettingsRepository = ProviderSettingsRepositoryFake(),
+            agentRunnerBuilder = { _, _, _ ->
+                AgentRunner { request ->
+                    val presenter = requireNotNull(request.presentCard)
+                    resume.await()
+                    displayed = presenter(CardPresentation(type = CardType.INSIGHT,
+                        placement = CardPlacement.HOME, title = "Late result", body = "Advice"))
+                    AgentReply("Advice")
+                }
+            },
+            clock = fixedClock(),
+            ioDispatcher = Dispatchers.Unconfined,
+            mainDispatcher = Dispatchers.Unconfined,
+        )
+        viewModel.sendConversation("Give me advice")
+        viewModel.navigate(MochiNavigationIntent.ShowConversation)
+        resume.complete(Unit)
+        assertEquals(false, displayed)
+        assertEquals(MochiSurface.Conversation, viewModel.surface.value)
+        assertEquals(null, viewModel.homeCard.value)
+    }
+
+    @Test
+    fun `closing a card before final does not redisplay it when final arrives`() {
+        val finish = kotlinx.coroutines.CompletableDeferred<Unit>()
         val card = CardPresentation(
             type = CardType.INSIGHT,
-            placement = CardPlacement.INLINE,
+            placement = CardPlacement.HOME,
             title = "One card",
             body = "Shared content.",
         )
-        val viewModel = cardViewModel(card)
-        viewModel.navigate(MochiNavigationIntent.ShowConversation)
+        val viewModel = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(),
+            providerSettingsRepository = ProviderSettingsRepositoryFake(),
+            agentRunnerBuilder = { _, _, _ ->
+                AgentRunner { request ->
+                    assertTrue(requireNotNull(request.presentCard)(card))
+                    finish.await()
+                    AgentReply("Final answer.")
+                }
+            },
+            clock = fixedClock(),
+            ioDispatcher = Dispatchers.Unconfined,
+            mainDispatcher = Dispatchers.Unconfined,
+        )
         viewModel.sendConversation("Show this")
-
+        assertEquals(MochiSurface.Card, viewModel.surface.value)
         viewModel.performCardAction(
             card = card,
-            action = CardAction(
-                type = CardActionType.EXPAND,
-                label = "Full screen",
-            ),
+            action = CardAction(type = CardActionType.DISMISS, label = "Dismiss"),
         )
-
-        assertEquals(MochiSurface.Card, viewModel.surface.value)
-        assertEquals(card.id, viewModel.homeCard.value?.id)
-        assertEquals(CardPlacement.HOME, viewModel.homeCard.value?.placement)
-        assertEquals(
-            card.id,
-            viewModel.conversationState.value.messages.last().card?.id,
-        )
+        finish.complete(Unit)
+        assertEquals(MochiSurface.Face, viewModel.surface.value)
+        assertEquals(null, viewModel.homeCard.value)
+        assertEquals("Final answer.", viewModel.conversationState.value.messages.last().text)
     }
 
     @Test
@@ -2137,16 +2161,14 @@ private fun cardViewModel(
         plannerStore = plannerStore,
         providerSettingsRepository = ProviderSettingsRepositoryFake(),
         agentRunnerBuilder = { _, _, _ ->
-            AgentRunner {
-                AgentReply(
-                    reply = card.body ?: card.title,
-
-                    card = card,
-                )
+            AgentRunner { request ->
+                assertTrue(requireNotNull(request.presentCard)(card))
+                AgentReply(reply = card.body ?: card.title)
             }
         },
         clock = fixedClock(),
         ioDispatcher = Dispatchers.Unconfined,
+        mainDispatcher = Dispatchers.Unconfined,
     )
 
 private class BriefingVoiceFake : VoiceRuntime {

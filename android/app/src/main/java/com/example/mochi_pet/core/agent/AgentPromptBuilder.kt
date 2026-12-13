@@ -36,6 +36,8 @@ class AgentPromptBuilder(
             appendLine()
             appendSkillCatalog(request.availableSkills)
             appendLine(AgentPrompt.MAIN.text)
+            appendLine()
+            appendLine(if (request.presentCard != null) AgentPrompt.COMPANION_RESPONSE.text else AgentPrompt.CHAT_RESPONSE.text)
         }.trim()
     }
 

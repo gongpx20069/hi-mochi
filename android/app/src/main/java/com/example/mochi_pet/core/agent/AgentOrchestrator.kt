@@ -23,22 +23,14 @@ import com.example.mochi_pet.core.agent.tool.ToolRegistry
 import com.example.mochi_pet.core.agent.tool.ToolDiscovery
 import com.example.mochi_pet.core.agent.tool.ToolDisclosurePolicy
 import com.example.mochi_pet.core.navigation.NavigationDecision
-import com.example.mochi_pet.core.navigation.NavigationPolicy
 import com.example.mochi_pet.core.navigation.UiDirective
-import com.example.mochi_pet.core.navigation.UiDirectiveSink
-import com.example.mochi_pet.core.navigation.MochiNavigationIntent
-import com.example.mochi_pet.core.navigation.parseUiDirectiveRequest
 import com.example.mochi_pet.core.presentation.CardPresentation
-import com.example.mochi_pet.core.presentation.CardPresentationPolicy
 import com.example.mochi_pet.core.presentation.CardToolEvidence
-import com.example.mochi_pet.core.presentation.parseCardDirective
+import com.example.mochi_pet.core.presentation.PresentCardTool
 import com.example.mochi_pet.core.skills.AgentSkillMetadata
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.CancellationException
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
 
 data class AgentRunRequest(
@@ -54,12 +46,12 @@ data class AgentRunRequest(
     val resumedHistory: suspend () -> List<OpenAiChatMessage> = { emptyList() },
     val inputImage: ModelImageAttachment? = null,
     val pendingReport: com.example.mochi_pet.core.agentlink.AgentLinkReport? = null,
+    val presentCard: (suspend (CardPresentation) -> Boolean)? = null,
 )
 
 data class AgentReply(
     val reply: String,
     val uiDirective: UiDirective? = null,
-    val card: CardPresentation? = null,
 )
 
 enum class AgentPipelineStage {
@@ -124,11 +116,7 @@ class AgentToolRoundLimitException(maxToolRounds: Int) :
 class AgentOrchestrator(
     private val chatClient: OpenAiChatClient,
     private val toolRegistry: ToolRegistry,
-    private val navigationPolicy: NavigationPolicy,
-    private val uiDirectiveSink: UiDirectiveSink,
     private val appliedNavigationDecision: () -> NavigationDecision? = { null },
-    private val cardPresentationPolicy: CardPresentationPolicy =
-        CardPresentationPolicy(),
     private val promptBuilder: AgentPromptBuilder = AgentPromptBuilder(),
     private val skillCatalogProvider:
         suspend () -> List<AgentSkillMetadata> = { emptyList() },
@@ -178,10 +166,12 @@ class AgentOrchestrator(
         } else {
             preparedRequest
         }
-        val activeToolRegistry =
+        val registry =
             toolRegistryProvider?.invoke(promptRequest) ?: toolRegistry
+        val activeToolRegistry = request.presentCard?.let { registry.withTool(PresentCardTool(it)) } ?: registry
         val skillNames = promptRequest.availableSkills.take(AgentPromptBuilder.MAX_AVAILABLE_SKILLS).mapTo(mutableSetOf()) { it.name }
-        val discovery = ToolDiscovery(activeToolRegistry, baseToolNames, skillProvider = { name ->
+        val initialNames = if (request.presentCard != null) baseToolNames + PresentCardTool.NAME else baseToolNames
+        val discovery = ToolDiscovery(activeToolRegistry, initialNames, skillProvider = { name ->
             if (name in skillNames) skillProvider(name) else null
         })
         val runStartedAt = elapsedRealtimeMillis()
@@ -285,8 +275,6 @@ class AgentOrchestrator(
                     val reply = try {
                         parseFinalReply(
                             content = assistantMessage.content,
-                            context = request.context,
-                            evidence = cardEvidence,
                         )
                     } catch (error: AgentProtocolException) {
                         if (finalReplyRepairAttempted) {
@@ -356,6 +344,7 @@ class AgentOrchestrator(
                                 modelImageInputAllowed =
                                     request.context.modelImageInputAllowed &&
                                         !modelImageConsumed,
+                                cardEvidence = if (toolCall.function.name == PresentCardTool.NAME) cardEvidence else emptyList(),
                             ),
                         )
                     } catch (error: Throwable) {
@@ -417,7 +406,9 @@ class AgentOrchestrator(
                         modelImageConsumed = true
                     }
 
-                    if (result.status == "ok" && toolCall.function.name != ToolDisclosurePolicy.SEARCH_NAME) {
+                    if (request.presentCard != null && result.status == "ok" &&
+                        toolCall.function.name !in setOf(ToolDisclosurePolicy.SEARCH_NAME, PresentCardTool.NAME)
+                    ) {
                         (result.data as? JsonObject)?.let { data ->
                             cardEvidence += CardToolEvidence(
                                 toolName = toolCall.function.name,
@@ -504,66 +495,19 @@ class AgentOrchestrator(
             ),
         )
 
-    private suspend fun parseFinalReply(
+    private fun parseFinalReply(
         content: String?,
-        context: ToolExecutionContext,
-        evidence: List<CardToolEvidence>,
     ): AgentReply {
-        val raw = content?.trim().orEmpty()
-        if (raw.isEmpty()) {
-            throw AgentProtocolException("Provider returned an empty final reply")
-        }
-        val payload = try {
-            AgentToolJson.format.decodeFromString(
-                FinalAgentPayload.serializer(),
-                raw,
-            )
-        } catch (error: SerializationException) {
-            throw AgentProtocolException(
-                "Provider final reply was not valid Mochi JSON",
-            )
-        }
-        val reply = payload.reply.trim()
+        val reply = content?.trim().orEmpty()
         if (reply.isEmpty() || reply.length > MAX_REPLY_CHARS) {
             throw AgentProtocolException(
                 "Provider final reply text was empty or too long",
             )
         }
 
-        val finalNavigationDecision: NavigationDecision? =
-            payload.uiDirective?.let { directiveJson ->
-            val request = parseUiDirectiveRequest(
-                arguments = directiveJson,
-                operationField = "surface",
-            )
-            navigationPolicy.decide(request, context)
-        }
-        val effectiveNavigationDecision =
-            finalNavigationDecision?.takeUnless {
-                it.intent == MochiNavigationIntent.EndVoiceSession
-            } ?: appliedNavigationDecision()
-        val card = payload.cardDirective
-            ?.let { directive ->
-                runCatching {
-                    parseCardDirective(
-                        arguments = directive,
-                        evidence = evidence,
-                        reply = reply,
-                    )
-                }.getOrNull()
-            }
-            ?.let {
-                cardPresentationPolicy.resolve(
-                    card = it,
-                    currentSurface = context.currentSurface,
-                    uiDirective = effectiveNavigationDecision?.directive,
-                )
-            }
-        finalNavigationDecision?.let { uiDirectiveSink.apply(it) }
         return AgentReply(
             reply = reply,
-            uiDirective = effectiveNavigationDecision?.directive,
-            card = card,
+            uiDirective = appliedNavigationDecision()?.directive,
         )
     }
 
@@ -595,12 +539,3 @@ class AgentOrchestrator(
         const val MAX_TOOL_RESULT_CHARS = 1_000_000
     }
 }
-
-@Serializable
-private data class FinalAgentPayload(
-    val reply: String,
-    @SerialName("ui_directive")
-    val uiDirective: JsonObject? = null,
-    @SerialName("card_directive")
-    val cardDirective: JsonObject? = null,
-)

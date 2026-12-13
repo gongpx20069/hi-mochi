@@ -2,6 +2,8 @@ package com.example.mochi_pet.core.resources
 
 enum class AgentPrompt(fileName: String) {
     MAIN("agent/main.md"),
+    CHAT_RESPONSE("agent/chat-response.md"),
+    COMPANION_RESPONSE("agent/companion-response.md"),
     PENDING_UPDATES("agent/pending-updates.md"),
     RESEARCHER("agent/researcher.md"),
     ANALYST("agent/analyst.md"),

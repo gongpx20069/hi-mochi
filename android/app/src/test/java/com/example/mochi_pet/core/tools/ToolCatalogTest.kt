@@ -70,6 +70,15 @@ class ToolCatalogTest {
     // The fake MCP client performs no HTTP; this literal keeps URL validation DNS-free.
     private val manualEndpoint = "https://203.0.113.1/mcp"
 
+    @Test fun `card presentation has no user setting or catalog availability`() = runBlocking {
+        assertTrue(repository.loadSummary().builtInTools.none { it.name == "present_card" })
+        assertFalse(repository.isToolAvailable("present_card"))
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.setBuiltInEnabled("present_card", true) }
+        }
+        Unit
+    }
+
     @Test fun `availability batches read one catalog and one extension snapshot without retaining permission`() = runBlocking {
         repository.configureAmap("synthetic-key", "")
         repository.configureTencentDocs("synthetic-token")

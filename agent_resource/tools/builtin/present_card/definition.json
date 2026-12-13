@@ -1,0 +1,42 @@
+{
+  "type": "function",
+  "function": {
+    "name": "present_card",
+    "description": "Show a completed-result card just before your final reply.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["content", "insight"],
+          "default": "content",
+          "description": "Use insight for advice, not external facts."
+        },
+        "title": {"type": "string", "minLength": 1, "maxLength": 80},
+        "body": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "items": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {"type": "string", "minLength": 1, "maxLength": 160},
+              "detail": {"type": "string", "maxLength": 320}
+            },
+            "required": ["title"],
+            "additionalProperties": false
+          }
+        },
+        "evidence_tools": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {"type": "string"},
+          "description": "Successful same-run tools supporting factual content."
+        }
+      },
+      "required": ["title", "body"],
+      "additionalProperties": false
+    }
+  }
+}

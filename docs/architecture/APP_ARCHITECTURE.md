@@ -387,6 +387,13 @@ imports in Composable source files; it does not prove all ownership rules.
 - App-private `files/persona/SOUL.md`, `USER.md`, and `AGENTS.md` are seeded
   from bundled assets and updated atomically. Persona is intentionally not a
   Room model, and there is no HEARTBEAT file.
+  An unchanged previous bundled AGENTS document is atomically upgraded to
+  remove its obsolete shared card rule; customized documents are preserved.
+- A local Companion request owns its card presentation callback. The
+  Orchestrator derives its response prompt and internal initial `present_card`
+  Tool from that capability; channels, scheduled work and children do not
+  inherit it. The Home ViewModel validates current Companion state on Main
+  before applying a card. Final reply delivery never stages or replays cards.
 - DataStore owns Focus standby enablement and its validated idle-delay choice.
   The default is enabled after 30 seconds; no Room migration is involved.
   The same Agent settings store owns Chat-only mute (default off). Its UI

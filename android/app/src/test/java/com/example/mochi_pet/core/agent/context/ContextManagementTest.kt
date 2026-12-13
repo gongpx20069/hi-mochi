@@ -63,7 +63,7 @@ class ContextManagementTest {
         val requests = mutableListOf<OpenAiChatRequest>()
         val session = session(client { request ->
             requests += request
-            response(if (isSummary(request)) summary else """{"reply":"done"}""")
+            response(if (isSummary(request)) summary else "done")
         })
         session.complete(context, emptyList())
         assertEquals(original, context.fixed)
@@ -87,7 +87,7 @@ class ContextManagementTest {
         val requests = mutableListOf<OpenAiChatRequest>()
         session(client {
             requests += it
-            response(if (isSummary(it)) summary else """{"reply":"Done"}""")
+            response(if (isSummary(it)) summary else "Done")
         }).complete(context, emptyList())
         assertNotNull(context.summary)
         val inference = requests.last().messages
@@ -224,7 +224,7 @@ class ContextManagementTest {
                 normal++
                 assertSame(image, request.messages.last())
                 if (normal == 1) throw ProviderContextLimitException()
-                response("""{"reply":"done"}""")
+                response("done")
             }
         }, snapshot = ContextSnapshot())
         session.complete(context, emptyList(), image)
@@ -327,9 +327,10 @@ class ContextManagementTest {
                         "assistant", toolCalls = listOf(OpenAiToolCall("call-$normal",
                             function = OpenAiFunctionCall(tool.name, "{}"))),
                     ))))
-                } else response("""{"reply":"done"}""")
+                } else response("done")
             },
-            ToolRegistry(listOf(tool)), NavigationPolicy(), {},
+            ToolRegistry(listOf(tool)),
+            baseToolNames = setOf(tool.name),
             contextManagement = ContextManagement(Knowledge(ContextSnapshot(limits = ModelLimits(context = 10_000)))),
         )
         val result = runner.run(AgentRunRequest(provider, "Find weather",

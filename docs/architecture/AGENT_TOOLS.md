@@ -679,16 +679,14 @@ This tool does not mutate planner data. The executor applies
 Focus operations require `reason=explicit_ui_request` and reject planner
 arguments. They set an explicit boolean, never toggle: entering preserves the
 current Home presentation or opens Face from a non-Home page; exiting preserves
-the current page. The result includes `focus_mode`. The same operation names
-are accepted in final `ui_directive.surface` requests. Returning from a selected
+the current page. The result includes `focus_mode`. Returning from a selected
 external app uses `app_navigate return`, not Mochi UI navigation, so the existing
 presentation and Focus state are preserved.
 
 `end_voice_session` requires `reason=explicit_ui_request` and rejects planner
 arguments. It returns `follow_up_listening=false`: the current reply still
 finishes, but automatic follow-up STT is suppressed for that interaction.
-It preserves the screen, Focus and earlier navigation decisions. The same
-operation is accepted in final `ui_directive.surface`; it is a session control,
+It preserves the screen, Focus and earlier navigation decisions. It is a session control,
 not a new surface. See [Voice runtime](VOICE_RUNTIME.md#ending-continuous-voice-input)
 for lifecycle and wake behavior.
 
@@ -697,18 +695,22 @@ rejected, current time/date prefers the Home date-time presentation, current
 weather prefers the Home weather presentation, today's planner context prefers
 Today, and non-today date context prefers Calendar Day.
 
-The final response contract requires current local time/date requests to return
-`surface=date_time` with `reason=current_time_date`. Current local weather,
-temperature, or humidity requests must call `get_current_weather` and return
-`surface=weather` with `reason=current_weather`. These deterministic Home
-presentations use `ui_directive`, never a generic `card_directive`.
+Companion current local time/date requests call `navigate_mochi_ui` with
+`operate=show_date_time`, `reason=current_time_date`. Current local weather,
+temperature or humidity uses `get_current_weather`, then navigation with
+`operate=show_weather`, `reason=current_weather`. Generic questions, other
+dates and destination forecasts do not trigger these automatic view rules.
+Both tools are discovered on demand. Final answers are ordinary content,
+not navigation or card envelopes.
 
-The final Agent payload may also contain a `card_directive`. It is not a Tool:
-the Orchestrator binds it only to successful Tool evidence from the same run,
-then Android resolves Home, inline, or deferred placement and renders a trusted
-Compose card. Typed weather/calendar/todo cards remain deterministic; external
-web and MCP evidence can use a bounded general content card selected by the
-model. See `CARD_PRESENTATION.md`.
+### `present_card`
+
+Internal Companion-only Tool, supplied initially with no user-facing setting.
+Mochi decides when a visual result is useful and calls just before its final
+reply. Valid calls display immediately; no programmatic final gate exists.
+Chat, channels, scheduled runs and children cannot discover or call it.
+Bounded content, same-run evidence and the native close action are defined in
+[Card presentation](CARD_PRESENTATION.md).
 
 ### Amap Maps provider
 
@@ -893,8 +895,7 @@ response are saved to Agent Memory, so they appear in Conversation with their
 stored timestamps. Completion posts a notification and persists the outcome; intervals calculate
 their next occurrence from completion. One-time schedules stop after reservation.
 
-The final model response may instead include the same data as `ui_directive`.
-The app uses one validator and one navigation path for both forms.
+Navigation is performed only through `navigate_mochi_ui`, not final text.
 
 ## 5. Sandboxed JavaScript
 
@@ -1237,16 +1238,17 @@ sensitive personal attributes from an image.
 ## 8. Agent loop
 
 1. Send schemas allowed by current settings and permissions.
-2. Execute tool calls through typed Kotlin executors.
+2. Execute tool calls, including validated navigation and Companion presentation,
+   through typed Kotlin executors.
 3. Append normalized tool results.
 4. Stop at a configured maximum number of rounds.
-5. Parse the final structured reply.
-6. Validate and apply UI navigation.
+5. Accept bounded nonempty final message content without interpreting JSON
+   as presentation instructions.
 
 Tool execution and navigation are traceable by interaction ID. Secrets and
 private content are excluded from logs.
 
 The native `AgentOrchestrator` implements this multi-round loop. It returns
 unknown-tool and invalid-argument envelopes to the model for recovery, enforces
-tool-round and payload limits, propagates cancellation, and rejects malformed
-final JSON instead of treating it as a successful reply.
+tool-round and payload limits, propagates cancellation, and attempts one
+Tool-disabled repair for empty or oversized final replies.

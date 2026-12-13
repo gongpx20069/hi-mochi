@@ -77,7 +77,11 @@ class ConversationRuntime(
     val store: ConversationTaskStore,
     private val transports: OfficialChannelTransports = OfficialChannelTransports(),
 ) {
-    private data class LocalInput(val surface: MochiSurface, val followUp: Boolean)
+    private data class LocalInput(
+        val surface: MochiSurface,
+        val followUp: Boolean,
+        val presentCard: (suspend (com.example.mochi_pet.core.presentation.CardPresentation) -> Boolean)? = null,
+    )
     private val ready = CompletableDeferred<Unit>()
     private val mutableLinks = MutableStateFlow<Map<String, ChannelLinkState>>(emptyMap())
     val links = mutableLinks.asStateFlow()
@@ -136,7 +140,8 @@ class ConversationRuntime(
     fun reserveLocalInput(): AutoCloseable = queue.reserveLocalInput()
 
     suspend fun submitLocal(query: String, surface: MochiSurface, followUp: Boolean,
-        imageId: String? = null, fileId: String? = null): String {
+        imageId: String? = null, fileId: String? = null,
+        presentCard: (suspend (com.example.mochi_pet.core.presentation.CardPresentation) -> Boolean)? = null): String {
         ready.await()
         if (imageId != null) check(app.providerSettingsRepository.loadRuntimeConfig().imageInputEnabled) {
             "Enable image input in the active AI connection first."
@@ -145,7 +150,7 @@ class ConversationRuntime(
             if (fileId != null) app.chatFiles.describe(fileId)
             store.admit(query, ConversationSource(messageId = UUID.randomUUID().toString()), imageId, fileId)
         }
-        localInputs[task.id] = LocalInput(surface, followUp)
+        localInputs[task.id] = LocalInput(surface, followUp, presentCard)
         enqueue(task)
         return task.id
     }
@@ -156,6 +161,7 @@ class ConversationRuntime(
         if (task.status !in unfinished) return
         store.updateStatus(id, ConversationTaskStatus.CANCELLED)
         queue.cancel(id)
+        localInputs.remove(id)
     }
 
     suspend fun retryDelivery(id: String) {
@@ -301,13 +307,13 @@ class ConversationRuntime(
     }
 
     private suspend fun execute(id: String) {
+        val input = localInputs.remove(id) ?: LocalInput(MochiSurface.Conversation, false)
         val task = store.get(id) ?: return
         if (task.status != ConversationTaskStatus.QUEUED) return
         if (System.currentTimeMillis() - task.createdAt > 30 * 60_000) {
             store.updateStatus(id, ConversationTaskStatus.EXPIRED, error = "Request expired before execution.")
             return
         }
-        val input = localInputs[id] ?: LocalInput(MochiSurface.Conversation, false)
         val owner = currentCoroutineContext().job
         var lease: ExecutionLease? = null
         var browserOwned = false
@@ -394,6 +400,7 @@ class ConversationRuntime(
                     history = history.recentMessages, personaSections = persona.sections,
                     recalledMemories = history.recalledLines,
                     pendingReport = pendingReport,
+                    presentCard = input.presentCard,
                     resumedHistory = {
                         if (!resumed) emptyList() else {
                             resumed = false
@@ -430,7 +437,6 @@ class ConversationRuntime(
             android.util.Log.w("MochiChannels", "Task failed: ${error.javaClass.simpleName}")
         } finally {
             withContext(NonCancellable) { release() }
-            localInputs.remove(id)
         }
     }
 

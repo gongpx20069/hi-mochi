@@ -37,21 +37,31 @@ authorized to execute are different states.
 No Room/DataStore migration, additional network dependency, or change to the
 foreground model-request deadline is required.
 
-## 2. Base Tools
+## 2. Initial disclosure
 
-The Main Agent base allowlist has **17 entries including `tool_search`**.
+The shared initial allowlist has **10 entries including `tool_search`**.
 Only entries actually available in the calling registry are disclosed.
 
-| Purpose | Base Tools |
+| Purpose | Initial Tools |
 | --- | --- |
 | Discovery and instructions | `tool_search`, `load_skill` |
 | User assistance | `request_user_assistance` |
-| Memory and Mochi navigation | `recall_memory`, `navigate_mochi_ui` |
-| Personal planning | `manage_mochi_calendar`, `manage_mochi_schedule` |
-| Local context | `get_current_location`, `get_current_weather` |
-| Phone camera | `camera_capture` (default on; local and authorized channel Main Agent requests) |
+| Local context | `get_current_location` |
 | Browser | `browser_read`, `browser_navigate`, `browser_click`, `browser_input`, `browser_scroll` |
-| Computation and delegation | `run_sandboxed_javascript`, `delegate_agent` |
+| Delegation | `delegate_agent` |
+
+Local Companion requests additionally receive `present_card`, for up to **11**
+initial schemas. It is internal, has no user Tool setting, and is absent from
+Chat, channels, scheduled runs and Subagents, including their search results.
+See [Card presentation](CARD_PRESENTATION.md) for its immediate-display contract.
+
+The system prompt contains a **Mochi capability index**, not another schema
+list: `recall_memory`, `navigate_mochi_ui`, `manage_mochi_calendar`,
+`manage_mochi_schedule`, `get_current_weather`, `camera_capture`, and
+`run_sandboxed_javascript`. These seven schemas are deferred. They retain
+their existing Skill associations, settings and execution permissions.
+The shared initial Tools are not repeated in that index. Search covers every
+authorized Tool, not just the index.
 
 This list does **not** enable disabled groups, grant Android permissions, install
 extensions, create logins, or change actor scope. In particular, memory still
@@ -104,7 +114,7 @@ sequenceDiagram
     Host-->>User: Verified result or honest limitation
 ```
 
-Base Tools can be called immediately, skipping search. Browser remains a base
+Initially disclosed Tools can be called immediately, skipping search. Browser remains an initial
 group. App and Media workflows use the existing `app-assistant` Skill directory
 and `tool_search`; all nine Tools are optional Skill associations. A missing
 schema means undisclosed, not necessarily disabled or absent. Only live

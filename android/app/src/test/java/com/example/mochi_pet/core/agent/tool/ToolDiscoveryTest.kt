@@ -22,6 +22,22 @@ import org.junit.Test
 class ToolDiscoveryTest {
     private val context = ToolExecutionContext(LocalDate.of(2026, 11, 17), MochiSurface.Face)
 
+    @Test fun `capability index tools are deferred until discovered and still obey revocation`() = runBlocking {
+        val names = listOf("recall_memory", "navigate_mochi_ui", "manage_mochi_calendar", "manage_mochi_schedule",
+            "get_current_weather", "camera_capture", "run_sandboxed_javascript")
+        var enabled = true
+        val discovery = ToolDiscovery(ToolRegistry(names.map { fixture(it, "Capability") }, isAvailable = { enabled }))
+        assertEquals(setOf("tool_search"), discovery.names())
+        for (name in names) {
+            assertEquals("PERMISSION_DENIED", discovery.execute(name, "{}", context, discovery.names()).code)
+            assertEquals("ok", search(discovery, """{"query":"$name","limit":1}""").status)
+            assertTrue(name in discovery.names())
+        }
+        enabled = false
+        assertEquals("PERMISSION_DENIED", discovery.execute(names.first(), "{}", context, names.toSet()).code)
+        assertEquals(setOf("tool_search"), discovery.names())
+    }
+
     @Test fun `base preparation and matched definitions are cached per run without preparing siblings`() = runBlocking {
         val tools = listOf(fixture("browser_read", "Read page"), fixture("remote_read", "Read remote"), fixture("remote_write", "Write remote"))
         val prepared = mutableListOf<String>()

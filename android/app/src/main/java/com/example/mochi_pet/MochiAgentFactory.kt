@@ -187,8 +187,6 @@ suspend fun MochiApplication.createAgentRunner(
         telemetry = modelTelemetry,
         toolRegistry = ToolRegistry(tools, ::availableAgentToolNames, englishToolSchemas::prepareSchema,
             channelDestinations::describe) { isAgentToolAvailable(it) },
-        navigationPolicy = navigationPolicy,
-        uiDirectiveSink = recordingSink,
         appliedNavigationDecision = { appliedNavigation },
         skillCatalogProvider = { availableSkills },
         skillProvider = skillRepository::loadEnabledSkill,
@@ -296,8 +294,6 @@ private suspend fun MochiApplication.executeSubagent(
             toolRegistry = ToolRegistry(enabledTools, ::availableAgentToolNames, englishToolSchemas::prepareSchema) {
                 isAgentToolAvailable(it)
             },
-            navigationPolicy = NavigationPolicy(),
-            uiDirectiveSink = UiDirectiveSink { },
             skillCatalogProvider = { availableSkills },
             skillProvider = skillRepository::loadEnabledSkill,
             pipelineObserver = AgentPipelineObserver { stage, detail ->

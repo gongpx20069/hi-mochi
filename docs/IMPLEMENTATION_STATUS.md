@@ -19,6 +19,7 @@ composition roots, execution path and state owners.
 | Native shell | Compose Chat/Companion, Planner, Channels, Skills, Tools and Settings; typed surface navigation; persisted language/appearance | [Interaction](INTERACTION_DESIGN.md) |
 | Interactive execution | Application-owned local/channel queue, local priority, cooperative pause, execution leases and explicit interruption | [Channels](architecture/CHANNELS.md) |
 | Agent | BYOK Chat Completions/Responses, typed Tool loop, progressive disclosure, on-demand Skills and serial scoped Subagents | [Technical](architecture/TECHNICAL.md), [Tool discovery](architecture/TOOL_DESIGN.md) |
+| Mode-specific responses | Direct Chat content and concise Companion speech; 10 shared initial schemas, Companion-only internal `present_card`, seven indexed capabilities discovered on demand | [Card presentation](architecture/CARD_PRESENTATION.md), [Tool discovery](architecture/TOOL_DESIGN.md) |
 | Context and memory | Capacity discovery, bounded compaction/recovery, compact direction/source history, lexical recall and opt-in independent Daily journal | [Context](architecture/AGENT_CONTEXT_MANAGEMENT.md), [Memory](architecture/MEMORY_DESIGN.md) |
 | Planner | Room calendar/todos, bounded recurrence, reminder receipts, finite Agent schedules and persisted execution results | [Planner](architecture/TECHNICAL.md#4-planner-storage) |
 | Voice | Foreground Companion wake, Android/iFlytek/Azure recognition and synthesis, Chat dictation, cancellation and audio focus | [Voice](architecture/VOICE_RUNTIME.md) |

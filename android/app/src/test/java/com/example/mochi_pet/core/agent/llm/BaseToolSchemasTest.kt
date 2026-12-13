@@ -68,11 +68,16 @@ class BaseToolSchemasTest {
         assertEquals(4, media.size)
         assertEquals(25, all.map(AgentTool::name).distinct().size)
         val search = ToolDisclosurePolicy.searchSchema
-        assertEquals(ToolDisclosurePolicy.baseNames, (previousBase + camera).map(AgentTool::name).toSet() + ToolDisclosurePolicy.SEARCH_NAME)
-        val chatSchemas = (previousBase + camera).map(AgentTool::schema) + search
+        val chatSchemas = all.filter { it.name in ToolDisclosurePolicy.baseNames }.map(AgentTool::schema) + search
+        assertEquals(10, chatSchemas.size)
+        assertEquals(ToolDisclosurePolicy.baseNames, chatSchemas.map(com.example.mochi_pet.core.agent.tool.ToolDiscovery::schemaName).toSet())
+        val companionSchemas = chatSchemas + com.example.mochi_pet.core.presentation.PresentCardTool {
+            error("Unexpected card presentation")
+        }.schema
+        assertEquals(11, companionSchemas.size)
         assertTrue("Base Chat schemas exceed 32 KiB", bytes(chatSchemas) <= ToolDisclosurePolicy.BASE_REGRESSION_BYTES)
         assertTrue("Base Responses schemas exceed 32 KiB",
-            bytes(responses(chatSchemas)) <= ToolDisclosurePolicy.BASE_REGRESSION_BYTES)
+            bytes(responses(companionSchemas)) <= ToolDisclosurePolicy.BASE_REGRESSION_BYTES)
         val rows = all.map { tool ->
             buildJsonObject {
                 put("name", tool.name)
@@ -92,9 +97,11 @@ class BaseToolSchemasTest {
             put("existing_15_responses_array", bytes(responses(previousBase.map(AgentTool::schema))))
             put("existing_25_responses_array", bytes(responses(all.map(AgentTool::schema))))
             put("base_16_chat_array", bytes(previousBase.map(AgentTool::schema) + search))
-            put("base_17_chat_array", bytes(chatSchemas))
+            put("chat_initial_array", bytes(chatSchemas))
+            put("companion_initial_array", bytes(companionSchemas))
             put("base_16_responses_array", bytes(responses(previousBase.map(AgentTool::schema) + search)))
-            put("base_17_responses_array", bytes(responses(chatSchemas)))
+            put("chat_initial_responses_array", bytes(responses(chatSchemas)))
+            put("companion_initial_responses_array", bytes(responses(companionSchemas)))
             put("app_chat_array", bytes(apps.map(AgentTool::schema)))
             put("media_chat_array", bytes(media.map(AgentTool::schema)))
             put("search_chat_item", bytes(search))
@@ -108,6 +115,7 @@ class BaseToolSchemasTest {
             put("totals", totals)
             put("tools", JsonArray(rows))
             put("chat_schemas", JsonArray(chatSchemas))
+            put("companion_schemas", JsonArray(companionSchemas))
             put("map_schemas", JsonArray(com.example.mochi_pet.core.maps.amapMapTools(
                 com.example.mochi_pet.core.maps.AmapMapsClient(),
                 com.example.mochi_pet.core.maps.AmapCredentials("non-secret-unused-fixture"),

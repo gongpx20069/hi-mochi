@@ -550,9 +550,6 @@ class MochiHomeViewModel(
     val locationPermissionRequest: StateFlow<Boolean> =
         locationPermissionGate?.request
             ?: unavailableLocationPermissionRequest.asStateFlow()
-
-    private val sharedCards = java.util.concurrent.ConcurrentHashMap<String, CardPresentation>()
-
     init {
         observeSharedConversation()
         agentSettingsRepository?.let { repository ->
@@ -634,7 +631,6 @@ class MochiHomeViewModel(
                         id = message.id,
                         role = if (message.role == "assistant") ConversationRole.ASSISTANT else ConversationRole.USER,
                         text = message.content, sentAt = message.createdAt,
-                        card = if (message.role == "assistant") message.taskId?.let { sharedCards[it] } else null,
                         sourceName = connections.firstOrNull { it.id == message.sourceConnectionId }?.name ?: message.sourceName,
                         sourcePlatform = message.sourcePlatform, sourceConnectionId = message.sourceConnectionId,
                         taskId = message.taskId,
@@ -675,19 +671,9 @@ class MochiHomeViewModel(
                     }
                     is com.example.mochi_pet.platform.channels.ConversationRuntimeEvent.Weather -> showWeather(event.weather)
                     is com.example.mochi_pet.platform.channels.ConversationRuntimeEvent.Completed -> {
-                        event.reply.card?.let { card ->
-                            sharedCards[event.taskId] = card
-                            if (sharedCards.size > 64) sharedCards.keys.firstOrNull { it != event.taskId }?.let(sharedCards::remove)
-                            mutableConversationState.update { state ->
-                                state.copy(messages = state.messages.map { message ->
-                                    if (message.taskId == event.taskId && message.role == ConversationRole.ASSISTANT)
-                                        message.copy(card = card) else message
-                                })
-                            }
-                        }
                         if (!voiceState.value.isListening && mutableConversationState.value.dictation == DictationPhase.IDLE) {
                             deliverAssistantReply(interactionVersion, mutableSurface.value == MochiSurface.Conversation,
-                                event.reply.reply, event.reply.card, event.followUp, persisted = true,
+                                event.reply.reply, event.followUp, persisted = true,
                                 pendingReport = event.pendingReport)
                         }
                     }
@@ -1372,6 +1358,7 @@ class MochiHomeViewModel(
             return
         }
         showConversationHistory()
+        val submittedSurface = mutableSurface.value
         conversationRuntime?.let { runtime ->
             replyPlaybackVersion++
             voiceRuntime?.stopSpeaking()
@@ -1380,8 +1367,9 @@ class MochiHomeViewModel(
             val reservation = if (continueListeningAfterReply) takeLocalInputReservation() else null
             viewModelScope.launch(ioDispatcher) {
                 try {
-                    val taskId = runtime.submitLocal(trimmed, mutableSurface.value,
-                        continueListeningAfterReply, imageId = image?.id, fileId = file?.id)
+                    val taskId = runtime.submitLocal(trimmed, submittedSurface,
+                        continueListeningAfterReply, imageId = image?.id, fileId = file?.id,
+                        presentCard = if (submittedSurface.isHomePresentation()) { card -> presentAgentCard(card) } else null)
                     pipelinePresentation.submissionAccepted(taskId)
                     mutableConversationState.update {
                         it.copy(
@@ -1489,6 +1477,9 @@ class MochiHomeViewModel(
                             recalledMemories =
                                 memoryContext?.recalledLines.orEmpty(),
                             pendingReport = pendingReport,
+                            presentCard = if (submittedSurface.isHomePresentation()) { card ->
+                                presentAgentCard(card) { version == interactionVersion }
+                            } else null,
                         ),
                     )
                 } finally {
@@ -1511,7 +1502,6 @@ class MochiHomeViewModel(
                     version = version,
                     chatReply = chatReply,
                     text = deliveredText,
-                    card = reply.card,
                     continueListeningAfterReply = continueListeningAfterReply,
                     pendingReport = pendingReport,
                 )
@@ -1567,7 +1557,6 @@ class MochiHomeViewModel(
                             version = version,
                             chatReply = chatReply,
                             text = fallbackReply,
-                            card = null,
                             continueListeningAfterReply =
                                 continueListeningAfterReply,
                         )
@@ -1593,26 +1582,25 @@ class MochiHomeViewModel(
         }
     }
 
+    private suspend fun presentAgentCard(
+        card: CardPresentation,
+        isCurrent: () -> Boolean = { true },
+    ): Boolean = withContext(mainDispatcher) {
+        currentCoroutineContext().ensureActive()
+        if (!viewModelScope.isActive || !isCurrent() || !mutableSurface.value.isHomePresentation()) return@withContext false
+        mutableHomeCard.value = card
+        navigate(MochiNavigationIntent.ShowCard)
+        true
+    }
+
     private fun deliverAssistantReply(
         version: Long,
         chatReply: Boolean,
         text: String,
-        card: CardPresentation?,
         continueListeningAfterReply: Boolean,
         persisted: Boolean = false,
         pendingReport: AgentLinkReport? = null,
     ) {
-        when (card?.placement) {
-            CardPlacement.HOME -> {
-                mutableHomeCard.value = card
-                navigate(MochiNavigationIntent.ShowCard)
-            }
-            CardPlacement.INLINE,
-            CardPlacement.DEFERRED,
-            CardPlacement.AUTO,
-            null,
-            -> Unit
-        }
         mutableConversationState.update {
             it.copy(
                 messages = if (persisted) it.messages else it.messages + ConversationMessage(
@@ -1620,7 +1608,6 @@ class MochiHomeViewModel(
                     role = ConversationRole.ASSISTANT,
                     text = text,
                     sentAt = clock.instant(),
-                    card = card,
                 ),
                 isSending = if (persisted) it.isSending else false,
                 errorMessage = null,

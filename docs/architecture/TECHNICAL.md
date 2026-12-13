@@ -296,22 +296,13 @@ may process audio remotely depending on the device. Optional iFlytek/Azure STT
 uses app-private temporary audio that is deleted after transcription; fully
 local conversation STT is not bundled.
 
-The Agent may return one optional `card_directive` with its final structured
-reply. `AgentOrchestrator` retains successful JSON Tool evidence for that run,
-binds typed local card fields from the evidence, and permits bounded general
-content fields for successful web and MCP evidence. Invalid optional card
-requests are discarded without discarding the text reply.
-`CardPresentationPolicy` resolves Home, inline, or deferred placement before
-the ViewModel updates Compose state. The Android renderer is a trusted local
-catalog rather than model-generated Compose, HTML, or script. The complete
-contract is documented in `CARD_PRESENTATION.md`.
-
-Home and inline use the same `CardPresentation` and typed Action renderer. For
-an individual message with a valid card, the card replaces that message's text
-bubble; messages without cards remain normal text replies. Card reply text
-remains the TTS, history, and rendering-failure fallback. Action targets are
-bound to same-run evidence, and state changes are applied to every placement
-sharing the card ID.
+Only local Companion requests receive the internal `present_card` Tool and
+collect successful same-run evidence for cards. Calls validate bounded content
+and display immediately through the current Home presenter; Mochi chooses the
+timing. There is no final-response card field or deferred final commit.
+Chat, channels, scheduled runs and Subagents have no card presenter or Tool.
+The renderer remains native, with no model-generated Compose, HTML or script.
+See `CARD_PRESENTATION.md` for evidence, bounds, closing and lifecycle behavior.
 
 ## 2.1 Optional extension runtime
 
@@ -382,25 +373,16 @@ evidence; it is never added wholesale to the system prompt.
 
 ## 3. Agent response
 
-```json
-{
-  "reply": "下周三是 8 月 5 日，你有两个待办。",
-  "ui_directive": {
-    "surface": "calendar_day",
-    "reason": "other_date",
-    "date": "2026-08-05",
-    "section": "agenda",
-    "highlight_ids": ["todo_123"]
-  }
-}
-```
+Both modes return the answer directly as message content, not a JSON envelope.
+Chat permits useful Markdown; Companion requests concise, natural spoken
+language. Both use Markdown links with short labels. JSON requested by the
+user remains ordinary answer content, never an implicit UI instruction.
+Empty or over-20,000-character answers receive one no-Tool repair attempt.
 
-`ui_directive` is optional and treated as untrusted model output. The app
-validates enum values, ISO dates, referenced IDs, and transition policy before
-changing the UI.
-
-The system prompt asks `reply` prose to use Markdown links with short, non-URL
-labels. This is output guidance, not a parser restriction or a change to Tool URL fields.
+Model-requested navigation uses `navigate_mochi_ui`, retaining enum, date, ID
+and transition validation. Internal `AgentReply.uiDirective` records an already
+applied navigation receipt for downstream behavior; it is not parsed from final
+text. Card presentation uses the Companion-only Tool described above.
 
 ## 3.1 Native agent loop
 
@@ -410,10 +392,9 @@ The Agent loop consists of:
 - one OkHttp transport with Chat Completions and stateless Responses adapters,
   cancellation and bounded responses;
 - `AgentOrchestrator` with up to 100 Tool rounds per Main, scheduled or child run;
-- one bounded, Tool-disabled repair round when a provider final response does
-  not satisfy the Mochi JSON contract;
+- one bounded, Tool-disabled repair round for empty or oversized final content;
 - ToolRegistry execution and `role="tool"` continuation messages;
-- strict final JSON parsing and NavigationPolicy application;
+- direct final content and Tool-owned validated navigation;
 - bounded query, history, tool-result, and final-reply sizes.
 
 Base Tool selection, run-local progressive disclosure and the ordinary-function

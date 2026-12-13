@@ -23,11 +23,9 @@ object ToolDisclosurePolicy {
     const val MAX_VISIBLE_BYTES = 128 * 1024
     const val BASE_REGRESSION_BYTES = 32 * 1024
     val baseNames = setOf(
-        SEARCH_NAME, "load_skill", "request_user_assistance", "recall_memory",
-        "navigate_mochi_ui", "manage_mochi_calendar", "manage_mochi_schedule",
-        "get_current_location", "get_current_weather", "camera_capture",
+        SEARCH_NAME, "load_skill", "request_user_assistance", "get_current_location",
         "browser_read", "browser_navigate", "browser_click", "browser_input", "browser_scroll",
-        "run_sandboxed_javascript", "delegate_agent",
+        "delegate_agent",
     )
 
     val searchSchema: JsonObject by lazy { AgentResources.toolDefinition(SEARCH_NAME) }

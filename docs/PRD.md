@@ -213,8 +213,9 @@ service or account authorization.
 Mochi owns its calendar and todo data in Room.
 
 - Home can transform into current date-time or local weather presentations.
-- Trusted Agent cards can transform Home or render inline in Talk without
-  allowing model-generated code or arbitrary UI components.
+- Companion can show trusted result cards when a brief spoken answer is
+  insufficient or visuals help, without model-generated code or arbitrary UI.
+  Chat uses ordinary answer content without the card Tool or a card setting.
 - Planner has two visible categories: **User schedules** and **Mochi scheduled
   tasks**. The executor, not the creator, determines the category.
 - Planner is one date agenda, not separate Today/Calendar tabs. A compact week

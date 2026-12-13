@@ -57,9 +57,9 @@ class ResponsesAdapterTest {
             server.enqueue(response(call("search", "tool_search", """"{\"query\":\"fixture\",\"skill_name\":\"fixture-skill\"}"""")))
             server.enqueue(response(call("execute", "fixture", """"{}"""")))
             server.enqueue(response(if (protocol == ApiProtocol.RESPONSES) FINAL else
-                """{"choices":[{"message":{"role":"assistant","content":"{\"reply\":\"ok\"}"}}]}"""))
+                """{"choices":[{"message":{"role":"assistant","content":"ok"}}]}"""))
             val runner = AgentOrchestrator(
-                client, ToolRegistry(listOf(fixture)), NavigationPolicy(), {},
+                client, ToolRegistry(listOf(fixture)),
                 skillCatalogProvider = { listOf(AgentSkillMetadata("fixture-skill", "Fixture", "builtin://fixture-skill")) },
                 skillProvider = {
                     MochiSkill(
@@ -139,7 +139,7 @@ class ResponsesAdapterTest {
             first.copy(role = "assistant"),
             OpenAiChatMessage("tool", """{"value":"ok"}""", toolCallId = "call_fixture"),
         ))).choices.single().message
-        assertEquals("""{"reply":"ok"}""", final.content)
+        assertEquals("ok", final.content)
         val input = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["input"]!!.jsonArray
         assertEquals(first.responsesOutput!!.toList(), input.drop(1).dropLast(1))
         assertEquals("function_call_output", input.last().jsonObject["type"]!!.jsonPrimitive.content)
@@ -220,7 +220,7 @@ class ResponsesAdapterTest {
     }
 
     private companion object {
-        const val FINAL = """{"status":"completed","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"{\"reply\":\"ok\"}"}]}]}"""
+        const val FINAL = """{"status":"completed","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"ok"}]}]}"""
         const val TOOL = """{"status":"completed","output":[{"type":"reasoning","id":"rs_fixture","summary":[],"encrypted_content":"opaque-fixture"},{"type":"message","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"Checking."}]},{"type":"function_call","id":"fc_fixture","call_id":"call_fixture","name":"fixture","arguments":"{}","status":"completed"}]}"""
     }
 }

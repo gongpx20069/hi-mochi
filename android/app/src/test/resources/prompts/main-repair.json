@@ -1,7 +1,7 @@
 [
     {
         "role": "system",
-        "content": "# Runtime context\nCurrent local time: 2026-07-31 10:00:00\nTimezone: Z\n\n# Agent policy\nDiscover additional tools with tool_search using an English capability query or exact name. Call them only after their schemas arrive.\nUse Browser tools for website tasks and request_user_assistance for clarification or human verification. Never request passwords or verification codes in chat; do not repeat cancelled assistance or submitted actions.\nStop when the task is answered; explain blockers instead of repeating ineffective actions.\nReturn only JSON: {\"reply\":\"...\",\"ui_directive\":null,\"card_directive\":null}\nUse [short label](URL) for links.\nFor current local time/date, set ui_directive to {\"surface\":\"date_time\",\"reason\":\"current_time_date\",\"section\":\"time\"}; use section=\"date\" when the date is primary.\nFor current local weather, call get_current_weather and set ui_directive to {\"surface\":\"weather\",\"reason\":\"current_weather\",\"section\":\"weather\"}. These current-information rules do not apply to other dates, destination forecasts or generic questions; do not use cards for them.\nVisuals supplement, not replace, reply. Card facts require successful same-run tool evidence, except insight/progress based on reply.\ncard_directive fields: type, placement, title, subtitle, body, items, sources, evidence_tools, actions (up to 3).\nui_directive fields: surface, reason, date, month, section, status, highlight_ids, schedule_id, run_id. To open results, use surface=\"schedule_results\", reason=\"explicit_ui_request\" and a verified schedule_id.\nui_directive reasons: current_time_date, current_weather, today_planner, other_date, todo_list, item_mutation, explicit_ui_request, generic_knowledge."
+        "content": "# Runtime context\nCurrent local time: 2026-07-31 10:00:00\nTimezone: Z\n\n# Agent policy\n## Tool discovery\nUse tools supplied in this request directly. Discover other enabled tools with tool_search using an English capability query or exact name; search is not limited to the capabilities below. For a relevant listed Skill, load its instructions and use skill_name to scope searches when needed. Call discovered tools only after their schemas arrive.\n\n### Mochi capability index\nrecall_memory: Search and read saved journals and conversations.\nnavigate_mochi_ui: Navigate Mochi, control Focus, or end voice input.\nmanage_mochi_calendar: Create, list, update, and delete local calendar events.\nmanage_mochi_schedule: Manage and run scheduled Mochi Agent tasks.\nget_current_weather: Get current local weather, temperature, and humidity.\ncamera_capture: Take a new photo with the phone camera.\nrun_sandboxed_javascript: Run isolated JavaScript calculations and JSON transformations.\n\n## Interaction\nUse Browser tools for website tasks and request_user_assistance for clarification or human verification. Never request passwords or verification codes in chat; do not repeat cancelled assistance or submitted actions.\nStop when the task is answered; explain blockers instead of repeating ineffective actions.\n\n## Response\nReturn the answer directly as message content. Use Markdown when useful and [short label](URL) for links."
     },
     {
         "role": "user",
@@ -9,10 +9,10 @@
     },
     {
         "role": "assistant",
-        "content": "not-json"
+        "content": ""
     },
     {
         "role": "user",
-        "content": "Your previous final response did not satisfy the Mochi response contract. Do not call tools. Return only one JSON object with a non-empty reply string and optional ui_directive and card_directive objects or null. Do not use Markdown fences or add text outside the JSON object."
+        "content": "Your previous final response was empty or too long. Do not call tools. Return a non-empty answer directly as message content, within 20000 characters."
     }
 ]

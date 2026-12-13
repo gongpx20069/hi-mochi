@@ -522,15 +522,14 @@ The visual transition never replaces the spoken response. Mochi's reply must
 explicitly contain the displayed local date/time or weather facts, and
 The selected speech-output path reads that same reply.
 
-Trusted generated cards use one data model and Action renderer in both Home and
-Talk. On each message, a valid card replaces only that message's duplicate
-assistant bubble; messages without cards retain their normal text bubbles. Card
-reply text remains available for speech, history, and fallback. Home cards
-participate in the same morph and Focus behavior. Settings and Skills are
-protected from automatic card navigation; cards requested there are deferred to
-the conversation message. Weather, calendar, and todo cards remain typed;
-external web and MCP results use the bounded general content card when the
-model includes a `card_directive`.
+Companion's internal `present_card` Tool shows a bounded result card when a
+brief answer is unclear or visuals help. Mochi is guided to call just before
+its final reply; the app displays successful calls immediately rather than
+waiting for final. Cards participate in Home morph and Focus behavior and have
+a native Dismiss action returning to Mochi. Final reply delivery does not reopen
+a dismissed card. Leaving Companion rejects new card presentation instead of
+interrupting another page. Chat receives ordinary answer content, no card Tool
+and no card enable/disable setting. Speech and history retain the final answer.
 
 If weather retrieval succeeds but the remaining Agent turn fails, Mochi uses
 the structured weather result to produce a deterministic spoken summary, then
@@ -1347,7 +1346,7 @@ death, or attachment expiry releases the image.
 When a Browser Tool runs while Home is selected, Home transforms into a trusted
 `BrowserSessionCard` containing the live WebView, origin, loading state, current
 Agent action, and Stop Agent. This runtime card is not a
-model `card_directive` and is not persisted.
+model-generated result cards and is not persisted.
 
 Browser observation windows default to 30 seconds per call and may be changed
 by the Agent. An expired window is not a failed page load: keep the live page
