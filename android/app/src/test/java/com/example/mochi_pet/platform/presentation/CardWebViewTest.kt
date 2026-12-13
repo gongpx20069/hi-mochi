@@ -18,6 +18,51 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class CardWebViewTest {
+    @Test fun `only the host main document is served from validated memory`() {
+        val html = CardHtml.parse("<p>Card</p>")
+        val card = CardWebView(ApplicationProvider.getApplicationContext()).apply {
+            show(html, 0, {}, { fail("Unexpected failure") })
+        }
+        try {
+            assertEquals(CardWebView.ORIGIN, shadowOf(card).lastLoadedUrl)
+            val response = card.webViewClient.shouldInterceptRequest(card, request(CardWebView.ORIGIN))!!
+            assertEquals(200, response.statusCode)
+            assertEquals("text/html", response.mimeType)
+            assertEquals(html.document(0), response.data.bufferedReader().use { it.readText() })
+            for (request in listOf(
+                request(CardWebView.ORIGIN, mainFrame = false),
+                request(CardWebView.ORIGIN, method = "POST"),
+                request("${CardWebView.ORIGIN}?other"),
+            )) {
+                assertEquals(403, card.webViewClient.shouldInterceptRequest(card, request)!!.statusCode)
+                assertTrue(card.webViewClient.shouldOverrideUrlLoading(card, request))
+            }
+        } finally {
+            card.release()
+        }
+    }
+
+    @Test fun `main frame HTTP errors fail once and cannot report visual readiness`() {
+        var failures = 0
+        var ready = 0
+        val card = CardWebView(ApplicationProvider.getApplicationContext()).apply {
+            show(CardHtml.parse("<p>Card</p>"), 0, { ready++ }, { failures++ })
+        }
+        try {
+            val client = card.webViewClient
+            val response = client.shouldInterceptRequest(card, request("https://example.com"))!!
+            client.onReceivedHttpError(card, request("https://example.com", mainFrame = false), response)
+            assertEquals(0, failures)
+            client.onReceivedHttpError(card, request(CardWebView.ORIGIN), response)
+            client.onReceivedHttpError(card, request(CardWebView.ORIGIN), response)
+            client.onPageFinished(card, CardWebView.ORIGIN)
+            assertEquals(1, failures)
+            assertEquals(0, ready)
+        } finally {
+            card.release()
+        }
+    }
+
     @Test fun `card blocks active capabilities requests and navigation without changing Browser cookies`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val browser = WebView(context)
@@ -68,12 +113,12 @@ class CardWebViewTest {
         assertTrue(shadowOf(card).wasDestroyCalled())
     }
 
-    private fun request(url: String) = object : WebResourceRequest {
+    private fun request(url: String, mainFrame: Boolean = true, method: String = "GET") = object : WebResourceRequest {
         override fun getUrl() = Uri.parse(url)
-        override fun isForMainFrame() = true
+        override fun isForMainFrame() = mainFrame
         override fun isRedirect() = false
         override fun hasGesture() = false
-        override fun getMethod() = "GET"
+        override fun getMethod() = method
         override fun getRequestHeaders() = emptyMap<String, String>()
     }
 }

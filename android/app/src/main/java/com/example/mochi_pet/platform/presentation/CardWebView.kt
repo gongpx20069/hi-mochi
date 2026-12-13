@@ -17,6 +17,7 @@ import com.example.mochi_pet.core.presentation.CardHtml
 internal class CardWebView(context: Context) : WebView(context) {
     private var released = false
     private var loaded = false
+    private var failed = false
 
     init {
         setBackgroundColor(Color.TRANSPARENT)
@@ -39,9 +40,24 @@ internal class CardWebView(context: Context) : WebView(context) {
     fun show(html: CardHtml, accent: Int, onReady: () -> Unit, onFailure: () -> Unit) {
         check(!released && !loaded) { "A card WebView belongs to one presentation" }
         loaded = true
+        val document = html.document(accent).toByteArray(Charsets.UTF_8)
+        fun fail(message: String) {
+            if (!released && !failed) {
+                failed = true
+                Log.w(TAG, message)
+                onFailure()
+            }
+        }
         webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
-                blockedResource()
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
+                if (request.isForMainFrame && request.method == "GET" && request.url.toString() == ORIGIN) {
+                    WebResourceResponse(
+                        "text/html", "UTF-8", 200, "OK", mapOf("Cache-Control" to "no-store"),
+                        document.inputStream(),
+                    )
+                } else {
+                    blockedResource()
+                }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
 
@@ -49,32 +65,30 @@ internal class CardWebView(context: Context) : WebView(context) {
             override fun shouldOverrideUrlLoading(view: WebView, url: String) = true
 
             override fun onPageFinished(view: WebView, url: String) {
-                if (!released && url == ORIGIN) {
+                if (!released && !failed && url == ORIGIN) {
                     postVisualStateCallback(0, object : VisualStateCallback() {
                         override fun onComplete(requestId: Long) {
-                            if (!released) onReady()
+                            if (!released && !failed) onReady()
                         }
                     })
                 }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (!released && request.isForMainFrame) {
-                    Log.w(TAG, "Card page failed: ${error.errorCode}")
-                    onFailure()
-                }
+                if (request.isForMainFrame) fail("Card page failed: ${error.errorCode}")
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+                if (request.isForMainFrame) fail("Card page failed: HTTP ${errorResponse.statusCode}")
             }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                if (!released) {
-                    Log.w(TAG, "Card renderer terminated")
-                    release()
-                    onFailure()
-                }
+                fail("Card renderer terminated")
+                release()
                 return true
             }
         }
-        loadDataWithBaseURL(ORIGIN, html.document(accent), "text/html", "UTF-8", null)
+        loadUrl(ORIGIN)
     }
 
     fun release() {

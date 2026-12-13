@@ -68,9 +68,11 @@ Host classes `grid`, `row`, `panel`, `metric`, `muted`, `badge` and variables
 `--accent`, `--text`, `--muted`, `--surface` avoid repeated CSS. The host supplies
 responsive defaults and follows Android font scaling.
 
-`CardWebView` is created only for expanded HTML content, loads reconstructed
-markup under `https://mochi-card.invalid/`, and denies all additional resources
-and navigations. JavaScript, DOM storage, file/content access, network loads,
+`CardWebView` is created only for expanded HTML content. It serves reconstructed
+markup from memory for the exact main-frame GET at `https://mochi-card.invalid/`;
+all other resource requests and navigations are denied. Main-frame HTTP or
+load failures show the native fallback and cannot report visual readiness.
+JavaScript, DOM storage, file/content access, network loads,
 mixed content, third-party cookies and multiple windows are disabled. A fixed
 CSP precedes the fragment; there is no native bridge, asset/file handler,
 Browser runtime reuse, chart library or model-controlled URL.
