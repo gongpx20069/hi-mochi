@@ -21,7 +21,7 @@ definitions after search. Being registered, enabled, model-visible, and
 authorized to execute are different states.
 
 - `ToolCatalogRepository` owns configuration and live availability.
-- `ToolRegistry` owns immutable source definitions, a preparation callback,
+- `ToolRegistry` owns immutable source definitions, preparation and discovery-context callbacks,
   argument dispatch and availability checks; executors retain their existing
   live revision/permission checks. Prepared model definitions belong to the
   run's disclosure state, not the original provider catalog.
@@ -180,9 +180,15 @@ optimization caches live enablement.
 No error silently falls back to global search. Exact names also obey the
 scope; the model must make a separate broader search if appropriate. Scope
 does not hide previously loaded Tools or replace execution-time authorization.
-Results include `candidate_count` and, when specified, `skill_name`; names of
-matches are returned once, without repeating descriptions already supplied in
-the next request's full schemas.
+Results include `candidate_count` and, when specified, `skill_name`; each
+`loaded_tools` entry contains its `name` and optional structured `context`,
+without repeating descriptions supplied in the next request's full schema.
+Context is fetched only for selected, budget-fitting Tools, refreshed on each
+search and revalidated against live Tool/Skill availability before publication.
+It is result data, not a schema annotation or English-translation input.
+The result data has the same 128 KiB ceiling as the schema budget; an oversized
+result fails explicitly without truncation or adding newly visible definitions.
+Channel destination data follows [Channels](CHANNELS.md#explicit-text-delivery).
 
 ### Skill Tool directories
 

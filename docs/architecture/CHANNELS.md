@@ -218,10 +218,15 @@ requested message to an enabled, owner-bound channel with existing reply context
 Ordinary final replies still use the source task's immutable route; model-facing
 `(from/to platform)` labels are context, not routing commands.
 
-Both delivery Tools receive the enabled destination IDs, platforms and JSON-quoted
-display names in `connection_id.description` when their schemas are first disclosed.
-The directory is not a system-prompt block, enum or separate Tool. It omits private
-account/owner IDs and reply context; execution revalidates current authorization.
+When `tool_search` returns either delivery Tool, its `loaded_tools` entry includes
+`context.available_destinations`: objects with `connection_id`, `platform` and
+`name`, assembled by the shared `ChannelDestinations` query. Names remain
+original-language JSON data, never schema annotations or translation inputs.
+Repeated searches refresh the directory; ordinary model rounds reuse the
+unchanged English schema. No directory is injected into initial requests,
+unrelated search results or system prompts. Empty directories are explicit arrays.
+The directory omits private account/owner IDs and reply context; execution
+revalidates current authorization.
 
 Text is limited to 20,000 characters and split on UTF-8 boundaries by the existing
 channel sender. `message_deliveries` stores a unique source-task/connection/revision/

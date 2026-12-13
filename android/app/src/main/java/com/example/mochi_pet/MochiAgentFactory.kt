@@ -186,7 +186,7 @@ suspend fun MochiApplication.createAgentRunner(
         contextManagement = contextManagement,
         telemetry = modelTelemetry,
         toolRegistry = ToolRegistry(tools, ::availableAgentToolNames, englishToolSchemas::prepareSchema,
-            channelDestinations::describe) { isAgentToolAvailable(it) },
+            channelDestinations::discoveryContext) { isAgentToolAvailable(it) },
         appliedNavigationDecision = { appliedNavigation },
         skillCatalogProvider = { availableSkills },
         skillProvider = skillRepository::loadEnabledSkill,
@@ -210,7 +210,7 @@ suspend fun MochiApplication.createAgentRunner(
                 },
             )
             ToolRegistry(tools + DelegateAgentTool(coordinator), ::availableAgentToolNames, englishToolSchemas::prepareSchema,
-                channelDestinations::describe) {
+                channelDestinations::discoveryContext) {
                 isAgentToolAvailable(it)
             }
         },

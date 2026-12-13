@@ -147,7 +147,7 @@ class ToolRegistry(
     tools: List<AgentTool>,
     private val availableNames: (suspend (Set<String>) -> Set<String>)? = null,
     val prepareSchema: suspend (JsonObject) -> JsonObject = { it },
-    val appendSchemaContext: suspend (JsonObject) -> JsonObject = { it },
+    val discoveryContext: suspend (String) -> JsonObject? = { null },
     private val isAvailable: suspend (String) -> Boolean = { true },
 ) {
     private val toolsByName: Map<String, AgentTool>
@@ -175,7 +175,7 @@ class ToolRegistry(
             (availableNames?.invoke(existing) ?: existing.filterTo(mutableSetOf()) { isAvailable(it) }) + tool.name
         },
         prepareSchema = prepareSchema,
-        appendSchemaContext = appendSchemaContext,
+        discoveryContext = discoveryContext,
         isAvailable = { it == tool.name || isAvailable(it) },
     )
 

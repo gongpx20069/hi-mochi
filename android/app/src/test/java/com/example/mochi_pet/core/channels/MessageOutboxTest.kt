@@ -3,12 +3,30 @@ package com.example.mochi_pet.core.channels
 import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.mochi_pet.core.agent.AgentOrchestrator
+import com.example.mochi_pet.core.agent.AgentRunRequest
+import com.example.mochi_pet.core.agent.llm.OpenAiChatClient
+import com.example.mochi_pet.core.agent.llm.OpenAiChatMessage
+import com.example.mochi_pet.core.agent.llm.OpenAiChatRequest
+import com.example.mochi_pet.core.agent.llm.OpenAiChatResponse
+import com.example.mochi_pet.core.agent.llm.OpenAiChoice
+import com.example.mochi_pet.core.agent.llm.OpenAiFunctionCall
+import com.example.mochi_pet.core.agent.llm.OpenAiProviderConfig
+import com.example.mochi_pet.core.agent.llm.OpenAiToolCall
+import com.example.mochi_pet.core.agent.tool.AgentTool
+import com.example.mochi_pet.core.agent.tool.ToolDiscovery
 import com.example.mochi_pet.core.agent.tool.ToolDisclosurePolicy
+import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
+import com.example.mochi_pet.core.agent.tool.ToolRegistry
+import com.example.mochi_pet.core.agent.tool.ToolResultEnvelope
+import com.example.mochi_pet.core.agent.tool.ToolSchemaLanguage
 import com.example.mochi_pet.core.database.MochiDatabase
 import com.example.mochi_pet.core.database.entity.MessageDeliveryEntity
+import com.example.mochi_pet.core.model.MochiSurface
 import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.core.settings.ApiKeyCipher
 import com.example.mochi_pet.core.settings.EncryptedSecret
+import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -17,6 +35,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
@@ -156,42 +176,112 @@ class MessageOutboxTest {
         assertTrue(outbox.deliver(local.id, "connection", "Hello") { true }.message!!.startsWith("DELIVERY_UNKNOWN"))
     }
 
-    @Test fun `schema exposes only enabled authorized routes without private routing data`() = runBlocking {
+    @Test fun `discovery context exposes only enabled authorized routes without changing schemas`() = runBlocking {
         val destinations = ChannelDestinations(database, connections, tasks)
         val schema = AgentResources.toolDefinition("deliver_message_to_channel")
-        assertTrue(destinations.describe(schema).toString().contains("No destinations"))
+        assertTrue(destinations.discoveryContext("deliver_message_to_channel")!!
+            .getValue("available_destinations").jsonArray.isEmpty())
+        assertNull(destinations.discoveryContext("browser_read"))
         tasks.admit("Owner context", source)
         connections.connections.value = listOf(connections.connection.copy(name = "微信\"\nlabel"),
             connections.connection.copy(id = "no-route", name = "No route"))
-        var preparations = 0
+        var lookups = 0
         val tool = DeliverMessageToChannelTool(outbox { _, _, _ -> error("Discovery must not send") }, null) { true }
-        val discovery = com.example.mochi_pet.core.agent.tool.ToolDiscovery(
-            com.example.mochi_pet.core.agent.tool.ToolRegistry(listOf(tool), appendSchemaContext = {
-                preparations++
-                destinations.describe(it)
+        val discovery = ToolDiscovery(
+            ToolRegistry(listOf(tool), discoveryContext = {
+                lookups++
+                destinations.discoveryContext(it)
             }),
         )
-        assertEquals(listOf("tool_search"), discovery.schemas().map { com.example.mochi_pet.core.agent.tool.ToolDiscovery.schemaName(it) })
-        assertEquals(0, preparations)
+        assertEquals(listOf("tool_search"), discovery.schemas().map(ToolDiscovery::schemaName))
+        assertEquals(0, lookups)
         val result = discovery.execute("tool_search", """{"query":"deliver_message_to_channel","limit":1}""",
-            com.example.mochi_pet.core.agent.tool.ToolExecutionContext(java.time.LocalDate.now(),
-                com.example.mochi_pet.core.model.MochiSurface.Conversation), setOf("tool_search"))
+            ToolExecutionContext(LocalDate.now(), MochiSurface.Conversation), setOf("tool_search"))
         assertEquals("ok", result.status)
-        assertTrue(discovery.schemas().toString().contains("微信"))
+        val destination = result.data!!.jsonObject.getValue("loaded_tools").jsonArray.single().jsonObject
+            .getValue("context").jsonObject.getValue("available_destinations").jsonArray.single().jsonObject
+        assertEquals("微信\"\nlabel", destination.getValue("name").jsonPrimitive.content)
+        assertEquals("connection", destination.getValue("connection_id").jsonPrimitive.content)
+        assertEquals(schema, discovery.schemas().single { ToolDiscovery.schemaName(it) == tool.name })
+        discovery.schemas().forEach(ToolSchemaLanguage::requireEnglish)
         discovery.schemas()
-        assertEquals(1, preparations)
+        assertEquals(1, lookups)
         for (name in listOf("deliver_file", "deliver_message_to_channel")) {
-            val described = destinations.describe(AgentResources.toolDefinition(name)).toString()
-            assertTrue(described.contains("Available destinations"))
+            val described = destinations.discoveryContext(name).toString()
+            assertTrue(described.contains("available_destinations"))
             assertFalse(described.contains("No route"))
             assertFalse(described.contains("private-context"))
             assertFalse(described.contains("\"owner\""))
             assertFalse(name in ToolDisclosurePolicy.baseNames)
         }
         connections.connections.value = listOf(connections.connection.copy(enabled = false))
-        assertTrue(destinations.describe(schema).toString().contains("No destinations"))
+        assertTrue(destinations.discoveryContext(tool.name)!!.getValue("available_destinations").jsonArray.isEmpty())
         connections.connections.value = listOf(connections.connection.copy(revision = 3))
-        assertTrue(destinations.describe(schema).toString().contains("No destinations"))
+        assertTrue(destinations.discoveryContext(tool.name)!!.getValue("available_destinations").jsonArray.isEmpty())
+    }
+
+    @Test fun `Chinese destination names survive discovery execution and final model rounds for both delivery tools`() = runBlocking {
+        tasks.admit("Owner context", source)
+        val channelName = "我的微信\"\nlabel🙂"
+        connections.connections.value = listOf(connections.connection.copy(name = channelName))
+        val destinations = ChannelDestinations(database, connections, tasks)
+        for (toolName in listOf("deliver_file", "deliver_message_to_channel")) {
+            var executions = 0
+            val tool = object : AgentTool {
+                override val name = toolName
+                override val schema = AgentResources.toolDefinition(name)
+                override suspend fun execute(arguments: JsonObject, context: ToolExecutionContext): ToolResultEnvelope {
+                    assertEquals("connection", arguments.getValue("connection_id").jsonPrimitive.content)
+                    executions++
+                    return ToolResultEnvelope.success()
+                }
+            }
+            var rounds = 0
+            val client = object : OpenAiChatClient {
+                override suspend fun complete(config: OpenAiProviderConfig, request: OpenAiChatRequest): OpenAiChatResponse {
+                    request.tools.forEach(ToolSchemaLanguage::requireEnglish)
+                    assertFalse(request.tools.toString().contains(channelName))
+                    val message = when (++rounds) {
+                        1 -> {
+                            assertEquals(listOf("tool_search"), request.tools.map(ToolDiscovery::schemaName))
+                            OpenAiChatMessage("assistant", toolCalls = listOf(OpenAiToolCall("search",
+                                function = OpenAiFunctionCall("tool_search", """{"query":"$toolName","limit":1}"""))))
+                        }
+                        2 -> {
+                            assertTrue(request.tools.any { ToolDiscovery.schemaName(it) == toolName })
+                            val result = parseObject(request.messages.single { it.toolCallId == "search" }.content!!)
+                            val entry = result.getValue("data").jsonObject.getValue("loaded_tools").jsonArray.single().jsonObject
+                            assertEquals(toolName, entry.getValue("name").jsonPrimitive.content)
+                            val destination = entry.getValue("context").jsonObject
+                                .getValue("available_destinations").jsonArray.single().jsonObject
+                            assertEquals(channelName, destination.getValue("name").jsonPrimitive.content)
+                            assertEquals("WECHAT", destination.getValue("platform").jsonPrimitive.content)
+                            val arguments = if (toolName == "deliver_file") {
+                                """{"connection_id":"connection","path":"outputs/report.txt","version":"fixture"}"""
+                            } else """{"connection_id":"connection","text":"Hello"}"""
+                            OpenAiChatMessage("assistant", toolCalls = listOf(OpenAiToolCall("delivery",
+                                function = OpenAiFunctionCall(toolName, arguments))))
+                        }
+                        3 -> {
+                            assertEquals("ok", parseObject(request.messages.single { it.toolCallId == "delivery" }.content!!).string("status"))
+                            OpenAiChatMessage("assistant", "Done")
+                        }
+                        else -> error("Unexpected model round")
+                    }
+                    return OpenAiChatResponse(listOf(OpenAiChoice(message)))
+                }
+            }
+            val reply = AgentOrchestrator(client,
+                ToolRegistry(listOf(tool), discoveryContext = destinations::discoveryContext),
+            ).run(AgentRunRequest(
+                provider = OpenAiProviderConfig(endpoint = "https://example.com/v1", apiKey = "fixture", model = "fixture"),
+                query = "Send the result to my channel",
+                context = ToolExecutionContext(LocalDate.now(), MochiSurface.Conversation),
+            ))
+            assertEquals("Done", reply.reply)
+            assertEquals(3, rounds)
+            assertEquals(1, executions)
+        }
     }
 
     private fun outbox(send: suspend (ChannelInbound, String, suspend () -> Unit) -> Unit): MessageOutbox =

@@ -22,6 +22,56 @@ import org.junit.Test
 class ToolDiscoveryTest {
     private val context = ToolExecutionContext(LocalDate.of(2026, 11, 17), MochiSurface.Face)
 
+    @Test fun `context is returned only for selected tools and refreshed without changing English schemas`() = runBlocking {
+        val tools = listOf(fixture("browser_read", "Read page"), fixture("delivery", "Deliver result"))
+        val lookups = mutableListOf<String>()
+        var label = "我的微信"
+        val registry = ToolRegistry(tools, discoveryContext = {
+            lookups += it
+            if (it == "delivery") buildJsonObject { put("name", label) } else null
+        }).withTool(fixture("present_card", "Display card"))
+        val discovery = ToolDiscovery(registry)
+        discovery.schemas()
+        assertTrue(lookups.isEmpty())
+        val browser = search(discovery, """{"query":"browser_read","limit":1}""")
+        assertFalse(browser.data!!.jsonObject.getValue("loaded_tools").jsonArray.single().jsonObject.containsKey("context"))
+        assertEquals(listOf("browser_read"), lookups)
+        repeat(2) {
+            val result = search(discovery, """{"query":"delivery","limit":1}""")
+            assertEquals(label, result.data!!.jsonObject.getValue("loaded_tools").jsonArray.single().jsonObject
+                .getValue("context").jsonObject.getValue("name").jsonPrimitive.content)
+            assertEquals(tools.last().schema, discovery.schemas().single { ToolDiscovery.schemaName(it) == "delivery" })
+            discovery.schemas().forEach(ToolSchemaLanguage::requireEnglish)
+            label = "新名称"
+        }
+        assertEquals(listOf("browser_read", "delivery", "delivery"), lookups)
+    }
+
+    @Test fun `revocation during context lookup cannot disclose a tool or its data`() = runBlocking {
+        var enabled = true
+        val discovery = ToolDiscovery(ToolRegistry(
+            listOf(fixture("delivery", "Deliver result")),
+            discoveryContext = {
+                enabled = false
+                buildJsonObject { put("name", "我的微信") }
+            },
+            isAvailable = { enabled },
+        ))
+        val result = search(discovery, """{"query":"delivery"}""")
+        assertEquals("PERMISSION_DENIED", result.code)
+        assertFalse(result.data.toString().contains("我的微信"))
+        assertEquals(setOf("tool_search"), discovery.names())
+    }
+
+    @Test fun `oversized context fails explicitly without publishing partial definitions`() = runBlocking {
+        val discovery = ToolDiscovery(ToolRegistry(
+            listOf(fixture("delivery", "Deliver result")),
+            discoveryContext = { buildJsonObject { put("name", "x".repeat(ToolDisclosurePolicy.MAX_VISIBLE_BYTES)) } },
+        ))
+        assertEquals("CONFLICT", search(discovery, """{"query":"delivery"}""").code)
+        assertEquals(setOf("tool_search"), discovery.names())
+    }
+
     @Test fun `capability index tools are deferred until discovered and still obey revocation`() = runBlocking {
         val names = listOf("recall_memory", "navigate_mochi_ui", "manage_mochi_calendar", "manage_mochi_schedule",
             "get_current_weather", "camera_capture", "run_sandboxed_javascript")

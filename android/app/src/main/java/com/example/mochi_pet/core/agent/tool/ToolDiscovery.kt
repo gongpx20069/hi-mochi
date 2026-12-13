@@ -117,11 +117,7 @@ class ToolDiscovery(
     private suspend fun prepare(source: JsonObject): JsonObject {
         val name = schemaName(source)
         prepared[name]?.let { return it }
-        return registry.appendSchemaContext(prepareChecked(source)).also {
-            currentCoroutineContext().ensureActive()
-            check(schemaName(it) == name) { "Tool context changed the schema name" }
-            prepared[name] = it
-        }
+        return prepareChecked(source).also { prepared[name] = it }
     }
 
     private suspend fun prepareChecked(source: JsonObject): JsonObject =
@@ -200,7 +196,15 @@ class ToolDiscovery(
                 bytes += additionalBytes
             }
         }
-        // Preparation can suspend for translation; do not publish a revoked Tool or stale Skill.
+        val discovered = selected.associate { schema ->
+            val name = schemaName(schema)
+            val context = registry.discoveryContext(name)
+            name to buildJsonObject {
+                put("name", name)
+                context?.let { put("context", it) }
+            }
+        }
+        // Preparation and context lookup can suspend; revalidate before publishing.
         val liveSkill = skillName?.let { skillProvider(it) }
         val live = registry.availableSchemas().mapTo(mutableSetOf(), ::schemaName)
         if (skillName != null &&
@@ -220,18 +224,19 @@ class ToolDiscovery(
                 } else "Matching tools became unavailable. Check connection and Tool settings.",
             ).copy(data = buildJsonObject { put("omitted_for_budget", JsonArray(omitted)) })
         }
-        loaded += accepted.map(::schemaName)
-        return ToolResultEnvelope.success(buildJsonObject {
+        val result = ToolResultEnvelope.success(buildJsonObject {
             scopeData.forEach { (key, value) -> put(key, value) }
-            put("loaded_tools", JsonArray(accepted.map { schema ->
-                buildJsonObject {
-                    put("name", schemaName(schema))
-                }
-            }))
+            put("loaded_tools", JsonArray(accepted.map { discovered.getValue(schemaName(it)) }))
             put("omitted_for_budget", JsonArray(omitted))
             put("more_matches", ranked.size > limit)
             put("notice", "Use loaded tools in the next request.")
         })
+        if (result.data.toString().toByteArray(Charsets.UTF_8).size > maxVisibleBytes) {
+            return ToolResultEnvelope.error(ToolErrorCode.CONFLICT,
+                "Tool discovery context exceeds the $maxVisibleBytes-byte result budget; no additional definitions were loaded.")
+        }
+        loaded += accepted.map(::schemaName)
+        return result
     }
 
     companion object {

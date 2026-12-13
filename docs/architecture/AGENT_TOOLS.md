@@ -83,7 +83,7 @@ unused apps catch up on next use, so this is not an exact deletion deadline.
 `deliver_file` checks the version and streams bytes into a private immutable
 history attachment. Chat defaults to local attachment; Channel tasks default
 to their original route. Explicit `connection_id` accepts an exact authorized
-connection ID listed in the parameter description and requires an existing bound-owner
+connection ID listed in the Tool's `tool_search` context and requires an existing bound-owner
 message for reply context. It never accepts arbitrary contacts. A separate
 durable receipt binds immutable source task, delivery route, file version and
 attachment ID. Upload preparation precedes the final pre-send claim; failures
@@ -94,8 +94,9 @@ allowlist. Tool errors state that nothing was sent for pre-send failures.
 
 `deliver_message_to_channel` is a separate foreground-only, default-on deferred
 Tool under Mochi Built-ins. It requires `text` (1-20,000 characters) and
-`connection_id`. Both delivery Tools populate the latter's description with
-enabled, owner-bound destinations only when disclosed; they revalidate routes
+`connection_id`. Both delivery Tools share the `context.available_destinations`
+structure in their `tool_search` result entry, containing enabled, owner-bound
+IDs, platforms and original-language names; they revalidate routes
 at execution. Text delivery uses durable claims and explicit Sent/Failed/Unknown
 outcomes, never arbitrary contacts. See [Channels](CHANNELS.md#explicit-text-delivery).
 
