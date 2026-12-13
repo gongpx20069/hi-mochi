@@ -19,7 +19,6 @@ enum class AgentPrompt(fileName: String) {
 }
 
 enum class AgentPromptMessage {
-    MEMORY_CONTEXT,
     SKILL_CATALOG,
     FINAL_REPLY_REPAIR,
     INPUT_IMAGE,

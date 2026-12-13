@@ -154,7 +154,7 @@ class ToolSearchDiagnosticTest {
                     put("result_with_descriptions_bytes", duplicatedDescriptions.toString().toByteArray(Charsets.UTF_8).size)
                     (envelope["data"] as? JsonObject)?.get("candidate_count")?.let { put("candidate_count", it) }
                 }
-                return response(OpenAiChatMessage("assistant", """{"reply":"diagnostic","emotion":"neutral"}"""))
+                return response(OpenAiChatMessage("assistant", """{"reply":"diagnostic"}"""))
             }
         }
         suspend fun createRunner() = app.createAgentRunner(
@@ -358,8 +358,7 @@ class ToolSearchDiagnosticTest {
     }
 
     private fun runRequest(config: OpenAiProviderConfig, query: String) = AgentRunRequest(
-        provider = config, query = query, currentEmotion = "neutral",
-        context = ToolExecutionContext(LocalDate.now(), MochiSurface.Conversation),
+        provider = config, query = query, context = ToolExecutionContext(LocalDate.now(), MochiSurface.Conversation),
     )
 
     private fun response(message: OpenAiChatMessage) = OpenAiChatResponse(listOf(OpenAiChoice(message)))

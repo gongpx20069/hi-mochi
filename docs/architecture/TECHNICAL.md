@@ -385,7 +385,6 @@ evidence; it is never added wholesale to the system prompt.
 ```json
 {
   "reply": "下周三是 8 月 5 日，你有两个待办。",
-  "emotion": "neutral",
   "ui_directive": {
     "surface": "calendar_day",
     "reason": "other_date",
@@ -589,7 +588,7 @@ superseded interactions.
 The prompt builder assembles, in order: app-private `SOUL.md`, `USER.md`, and
 `AGENTS.md`; direct SQLite memory recall; factual local date/time/timezone;
 enabled Skill metadata; compact Tool/navigation/Card policy; and the final
-structured-response contract. It does not inject synthetic emotion, current
+structured-response contract. It does not inject current
 surface, owner name, affinity, interaction count, or unlocked abilities.
 Provider Settings contain connection details only; `AGENTS.md` is the editable
 operational-instruction source.

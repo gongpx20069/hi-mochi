@@ -124,7 +124,7 @@ class MochiHomeViewModelTest {
         val model = MochiHomeViewModel(
             plannerStore = PlannerStoreFake(), voiceRuntime = voice, wakeRuntime = WakeRuntimeFake(),
             providerSettingsRepository = ProviderSettingsRepositoryFake(),
-            agentRunnerBuilder = { _, _, _ -> AgentRunner { AgentReply("Done", "neutral") } },
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { AgentReply("Done") } },
             reserveLocalInput = { reservations++; AutoCloseable { reservations-- } },
             ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
         )
@@ -190,7 +190,7 @@ class MochiHomeViewModelTest {
         assertTrue(model.conversationState.value.isSending)
         assertEquals("Keep my draft", model.conversationState.value.draft)
         assertEquals(com.example.mochi_pet.core.settings.AppAppearance.LIGHT, settings.load().appearance)
-        reply.complete(AgentReply("Answer", "neutral"))
+        reply.complete(AgentReply("Answer"))
         model.setAppearance(com.example.mochi_pet.core.settings.AppAppearance.SYSTEM)
         assertEquals(ChatPipelineStage.SPEAKING, model.pipelineState.value.stage)
         voice.speechCallbacks.single()(SpeechPlaybackResult.COMPLETED)
@@ -598,7 +598,7 @@ class MochiHomeViewModelTest {
         viewModel.onAppVisibilityChanged(false)
         viewModel.onAppVisibilityChanged(true)
         assertFalse(viewModel.conversationState.value.quickEntry)
-        reply.complete(AgentReply("Answer", "neutral"))
+        reply.complete(AgentReply("Answer"))
         assertFalse(viewModel.conversationState.value.quickEntry)
         assertEquals("Answer", viewModel.conversationState.value.messages.last().text)
     }
@@ -635,7 +635,7 @@ class MochiHomeViewModelTest {
         val viewModel = MochiHomeViewModel(
             plannerStore = PlannerStoreFake(), voiceRuntime = voice, agentSettingsRepository = preferences,
             providerSettingsRepository = ProviderSettingsRepositoryFake(),
-            agentRunnerBuilder = { _, _, _ -> AgentRunner { AgentReply("Reply", "neutral") } },
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { AgentReply("Reply") } },
             ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
         )
         viewModel.navigate(MochiNavigationIntent.ShowConversation)
@@ -671,7 +671,7 @@ class MochiHomeViewModelTest {
         viewModel.navigate(MochiNavigationIntent.ShowConversation)
         viewModel.sendConversation("Pending")
         viewModel.setChatMuted(true)
-        reply.complete(AgentReply("First", "neutral"))
+        reply.complete(AgentReply("First"))
         assertTrue(voice.spokenTexts.isEmpty())
         viewModel.navigate(MochiNavigationIntent.ShowConversation)
         viewModel.setChatMuted(false)
@@ -836,7 +836,7 @@ class MochiHomeViewModelTest {
             savedStateHandle = saved, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
             agentRunnerBuilder = { sink, _, _ -> AgentRunner {
                 sink.apply(NavigationDecision(UiDirective("date_time", focusMode = true), MochiNavigationIntent.SetFocusMode(true)))
-                AgentReply("Done.", "neutral")
+                AgentReply("Done.")
             } },
         )
         assertTrue(viewModel.focusMode.value)
@@ -962,7 +962,7 @@ class MochiHomeViewModelTest {
                 agentRunnerBuilder = { _, _, _ ->
                     AgentRunner { request ->
                         timeouts += request.provider.timeoutSeconds
-                        AgentReply("Done.", "neutral")
+                        AgentReply("Done.")
                     }
                 },
                 voiceRuntime = VoiceRuntimeFake("Hello"),
@@ -991,7 +991,7 @@ class MochiHomeViewModelTest {
                 providerSettingsRepository = ProviderSettingsRepositoryFake(),
                 agentRunnerBuilder = { _, _, _ -> AgentRunner { request ->
                     requests += request
-                    AgentReply("Your calendar is clear. All five remote tasks returned their results.", "neutral")
+                    AgentReply("Your calendar is clear. All five remote tasks returned their results.")
                 } },
                 agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
             )
@@ -1021,7 +1021,7 @@ class MochiHomeViewModelTest {
         val viewModel = MochiHomeViewModel(
             plannerStore = PlannerStoreFake(), voiceRuntime = voice,
             providerSettingsRepository = ProviderSettingsRepositoryFake(),
-            agentRunnerBuilder = { _, _, _ -> AgentRunner { AgentReply("Remote update", "neutral") } },
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { AgentReply("Remote update") } },
             agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
         )
         viewModel.startVoiceInput(acknowledgeWake = true)
@@ -1045,7 +1045,7 @@ class MochiHomeViewModelTest {
         val viewModel = MochiHomeViewModel(
             plannerStore = PlannerStoreFake(), voiceRuntime = voice,
             providerSettingsRepository = ProviderSettingsRepositoryFake(),
-            agentRunnerBuilder = { _, _, _ -> AgentRunner { runs++; AgentReply("Done", "neutral") } },
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { runs++; AgentReply("Done") } },
             agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
         )
         viewModel.startVoiceInput(acknowledgeWake = true)
@@ -1105,7 +1105,7 @@ class MochiHomeViewModelTest {
         val viewModel = MochiHomeViewModel(
             plannerStore = PlannerStoreFake(), voiceRuntime = voice,
             providerSettingsRepository = ProviderSettingsRepositoryFake(),
-            agentRunnerBuilder = { _, _, _ -> AgentRunner { runs++; AgentReply("Done", "neutral") } },
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { runs++; AgentReply("Done") } },
             agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
         )
         viewModel.startVoiceInput()
@@ -1258,7 +1258,7 @@ class MochiHomeViewModelTest {
             agentRunnerBuilder = { _, _, _ ->
                 AgentRunner { request ->
                     permissions += request.context.modelImageInputAllowed
-                    AgentReply("Done", "neutral")
+                    AgentReply("Done")
                 }
             },
             clock = fixedClock(),
@@ -1384,7 +1384,7 @@ class MochiHomeViewModelTest {
                             intent = MochiNavigationIntent.ShowToday,
                         ),
                     )
-                    AgentReply("Here is today.", "happy")
+                    AgentReply("Here is today.")
                 }
             },
             clock = fixedClock(),
@@ -1402,7 +1402,7 @@ class MochiHomeViewModelTest {
             "Here is today.",
             viewModel.conversationState.value.messages.last().text,
         )
-        assertEquals("happy", viewModel.conversationState.value.emotion)
+
     }
 
     @Test
@@ -1420,7 +1420,7 @@ class MochiHomeViewModelTest {
                 AgentRunner {
                     AgentReply(
                         reply = "Keep the next step small.",
-                        emotion = "neutral",
+
                         card = card,
                     )
                 }
@@ -1453,7 +1453,7 @@ class MochiHomeViewModelTest {
                 AgentRunner {
                     AgentReply(
                         reply = "Here is the research.",
-                        emotion = "neutral",
+
                         card = card,
                     )
                 }
@@ -1568,7 +1568,7 @@ class MochiHomeViewModelTest {
                     if (request.query == "first") {
                         awaitCancellation()
                     }
-                    AgentReply("second reply", "neutral")
+                    AgentReply("second reply")
                 }
             },
             clock = fixedClock(),
@@ -1594,7 +1594,7 @@ class MochiHomeViewModelTest {
             plannerStore = PlannerStoreFake(),
             providerSettingsRepository = ProviderSettingsRepositoryFake(),
             agentRunnerBuilder = { _, _, _ ->
-                AgentRunner { AgentReply("Opening tomorrow.", "neutral") }
+                AgentRunner { AgentReply("Opening tomorrow.") }
             },
             voiceRuntime = voiceRuntime,
             wakeRuntime = wakeRuntime,
@@ -1649,7 +1649,7 @@ class MochiHomeViewModelTest {
                         }
                         sink.apply(NavigationDecision(UiDirective("date_time"), MochiNavigationIntent.ShowDateTime))
                     }
-                    AgentReply("Call me when you need me.", "neutral")
+                    AgentReply("Call me when you need me.")
                 } },
             )
             viewModel.navigate(MochiNavigationIntent.ShowDateTime)
@@ -1699,7 +1699,7 @@ class MochiHomeViewModelTest {
             plannerStore = PlannerStoreFake(),
             providerSettingsRepository = ProviderSettingsRepositoryFake(),
             agentRunnerBuilder = { _, _, _ ->
-                AgentRunner { AgentReply("Done.", "neutral") }
+                AgentRunner { AgentReply("Done.") }
             },
             voiceRuntime = voiceRuntime,
             wakeRuntime = wakeRuntime,
@@ -1721,7 +1721,7 @@ class MochiHomeViewModelTest {
         val viewModel = MochiHomeViewModel(
             plannerStore = PlannerStoreFake(),
             providerSettingsRepository = ProviderSettingsRepositoryFake(),
-            agentRunnerBuilder = { _, _, _ -> AgentRunner { AgentReply("Done.", "neutral") } },
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { AgentReply("Done.") } },
             voiceRuntime = voice, wakeRuntime = WakeRuntimeFake(),
             ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
         )
@@ -1775,7 +1775,7 @@ class MochiHomeViewModelTest {
         val viewModel = MochiHomeViewModel(
             plannerStore = PlannerStoreFake(),
             providerSettingsRepository = ProviderSettingsRepositoryFake(),
-            agentRunnerBuilder = { _, _, _ -> AgentRunner { AgentReply("Answer", "neutral") } },
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { AgentReply("Answer") } },
             voiceRuntime = voice, wakeRuntime = wake,
             ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
         )
@@ -1811,7 +1811,7 @@ class MochiHomeViewModelTest {
             viewModel.setCompanionVisible(false, endVoiceSession = false)
             if (background) viewModel.onAppVisibilityChanged(false)
             viewModel.setCompanionVisible(true)
-            reply.complete(AgentReply("Photo captured", "neutral"))
+            reply.complete(AgentReply("Photo captured"))
             assertEquals(listOf("Photo captured"), voice.spokenTexts)
             voice.speechCallbacks.single()(SpeechPlaybackResult.COMPLETED)
             assertEquals(if (background) 1 else 2, voice.listenCount)
@@ -1833,7 +1833,7 @@ class MochiHomeViewModelTest {
         viewModel.startVoiceInput()
         viewModel.setCompanionVisible(false)
         assertTrue(viewModel.conversationState.value.isSending)
-        reply.complete(AgentReply("Completed in background", "neutral"))
+        reply.complete(AgentReply("Completed in background"))
         assertFalse(viewModel.conversationState.value.isSending)
         assertEquals(listOf("Question", "Completed in background"), viewModel.conversationState.value.messages.map { it.text })
         assertEquals(listOf("Completed in background"), voice.spokenTexts)
@@ -1850,7 +1850,7 @@ class MochiHomeViewModelTest {
             plannerStore = PlannerStoreFake(),
             providerSettingsRepository = ProviderSettingsRepositoryFake(),
             agentRunnerBuilder = { _, _, _ ->
-                AgentRunner { AgentReply("Done.", "neutral") }
+                AgentRunner { AgentReply("Done.") }
             },
             voiceRuntime = voiceRuntime,
             wakeRuntime = WakeRuntimeFake(),
@@ -1883,7 +1883,7 @@ class MochiHomeViewModelTest {
             plannerStore = PlannerStoreFake(),
             providerSettingsRepository = ProviderSettingsRepositoryFake(),
             agentRunnerBuilder = { _, _, _ ->
-                AgentRunner { AgentReply("A long spoken reply", "neutral") }
+                AgentRunner { AgentReply("A long spoken reply") }
             },
             voiceRuntime = voiceRuntime,
             wakeRuntime = wakeRuntime,
@@ -2140,7 +2140,7 @@ private fun cardViewModel(
             AgentRunner {
                 AgentReply(
                     reply = card.body ?: card.title,
-                    emotion = "neutral",
+
                     card = card,
                 )
             }

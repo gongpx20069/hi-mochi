@@ -77,7 +77,7 @@ class ConversationRuntime(
     val store: ConversationTaskStore,
     private val transports: OfficialChannelTransports = OfficialChannelTransports(),
 ) {
-    private data class LocalInput(val surface: MochiSurface, val emotion: String, val followUp: Boolean)
+    private data class LocalInput(val surface: MochiSurface, val followUp: Boolean)
     private val ready = CompletableDeferred<Unit>()
     private val mutableLinks = MutableStateFlow<Map<String, ChannelLinkState>>(emptyMap())
     val links = mutableLinks.asStateFlow()
@@ -106,6 +106,7 @@ class ConversationRuntime(
             try {
                 store.recoverInterrupted()
                 app.fileOutbox.recover()
+                app.messageOutbox.recover()
                 connections.load()
                 store.queued().forEach { queue.submit(it.id, it.local) { execute(it.id) } }
                 ready.complete(Unit)
@@ -134,7 +135,7 @@ class ConversationRuntime(
 
     fun reserveLocalInput(): AutoCloseable = queue.reserveLocalInput()
 
-    suspend fun submitLocal(query: String, surface: MochiSurface, emotion: String, followUp: Boolean,
+    suspend fun submitLocal(query: String, surface: MochiSurface, followUp: Boolean,
         imageId: String? = null, fileId: String? = null): String {
         ready.await()
         if (imageId != null) check(app.providerSettingsRepository.loadRuntimeConfig().imageInputEnabled) {
@@ -144,7 +145,7 @@ class ConversationRuntime(
             if (fileId != null) app.chatFiles.describe(fileId)
             store.admit(query, ConversationSource(messageId = UUID.randomUUID().toString()), imageId, fileId)
         }
-        localInputs[task.id] = LocalInput(surface, emotion, followUp)
+        localInputs[task.id] = LocalInput(surface, followUp)
         enqueue(task)
         return task.id
     }
@@ -306,7 +307,7 @@ class ConversationRuntime(
             store.updateStatus(id, ConversationTaskStatus.EXPIRED, error = "Request expired before execution.")
             return
         }
-        val input = localInputs[id] ?: LocalInput(MochiSurface.Conversation, "neutral", false)
+        val input = localInputs[id] ?: LocalInput(MochiSurface.Conversation, false)
         val owner = currentCoroutineContext().job
         var lease: ExecutionLease? = null
         var browserOwned = false
@@ -387,7 +388,7 @@ class ConversationRuntime(
                     cameraTaskId = task.id,
                 ).run(AgentRunRequest(
                     provider = provider, query = listOfNotNull(task.query, app.chatFiles.inputMetadata(id)).joinToString("\n"),
-                    currentEmotion = input.emotion,
+                    source = task.source.platform,
                     inputImage = inputImage,
                     context = ToolExecutionContext(LocalDate.now(), input.surface, provider.imageInputEnabled),
                     history = history.recentMessages, personaSections = persona.sections,

@@ -48,7 +48,7 @@ class AgentResourceSmokeTest {
                     ))),
                 ) else OpenAiChatMessage(
                     role = "assistant",
-                    content = """{"reply":"Fixture complete","emotion":"neutral"}""",
+                    content = """{"reply":"Fixture complete"}""",
                 )
                 check(calls <= 3) { "Unexpected model continuation" }
                 return OpenAiChatResponse(listOf(OpenAiChoice(message)))
@@ -67,7 +67,7 @@ class AgentResourceSmokeTest {
                     endpoint = "https://invalid.invalid", apiKey = "test-only", model = "fixture", timeoutSeconds = 1,
                 ),
                 query = "Run the fixture.",
-                currentEmotion = "neutral",
+
                 context = ToolExecutionContext(LocalDate.now(), MochiSurface.Conversation),
             ))
         }

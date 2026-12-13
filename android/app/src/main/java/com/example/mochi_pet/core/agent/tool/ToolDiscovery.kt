@@ -119,7 +119,11 @@ class ToolDiscovery(
     private suspend fun prepare(source: JsonObject): JsonObject {
         val name = schemaName(source)
         prepared[name]?.let { return it }
-        return prepareChecked(source).also { prepared[name] = it }
+        return registry.appendSchemaContext(prepareChecked(source)).also {
+            currentCoroutineContext().ensureActive()
+            check(schemaName(it) == name) { "Tool context changed the schema name" }
+            prepared[name] = it
+        }
     }
 
     private suspend fun prepareChecked(source: JsonObject): JsonObject =

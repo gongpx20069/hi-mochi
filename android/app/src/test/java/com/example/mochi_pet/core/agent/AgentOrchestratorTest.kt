@@ -54,7 +54,7 @@ class AgentOrchestratorTest {
             toolResponse("one", "echo", """{"value":"one"}"""),
             toolResponse("two", "echo", """{"value":"two"}"""),
             finalResponse("not valid JSON"),
-            finalResponse("""{"reply":"Current answer and all remote updates.","emotion":"neutral"}"""),
+            finalResponse("""{"reply":"Current answer and all remote updates."}"""),
         )
         val input = request().copy(pendingReport = pending,
             history = listOf(OpenAiChatMessage("user", "Earlier input"), OpenAiChatMessage("assistant", "Earlier reply")))
@@ -65,7 +65,7 @@ class AgentOrchestratorTest {
             assertEquals(1, round.messages.count { it == notice })
             val index = round.messages.indexOf(notice)
             assertEquals("developer", notice.role)
-            assertEquals(input.query, round.messages[index + 1].content)
+            assertEquals("(from local) ${input.query}", round.messages[index + 1].content)
             tasks.forEach { assertTrue(notice.content!!.contains(it.receipt!!.resultText)) }
         }
         assertTrue(client.requests.last().messages.none { it.content.orEmpty().contains("reported_batch_id") })
@@ -84,13 +84,13 @@ class AgentOrchestratorTest {
             }
         }
         val child = QueueChatClient(toolResponse("child-write", "echo", """{"value":"written"}"""),
-            finalResponse("""{"reply":"Found","emotion":"neutral"}"""))
+            finalResponse("""{"reply":"Found"}"""))
         val delegate = DelegateAgentTool(SerialSubagentCoordinator(SubagentExecutor { _, _, _, _ ->
             orchestrator(child, ToolRegistry(listOf(echo))).run(request()).reply
         }))
         val parent = QueueChatClient(
             toolResponse("delegate", "delegate_agent", """{"agent":"researcher","task":"Investigate"}"""),
-            finalResponse("""{"reply":"Done","emotion":"neutral"}"""),
+            finalResponse("""{"reply":"Done"}"""),
         )
         queue.submit("remote", false) {
             kotlinx.coroutines.withContext(AgentExecutionCheckpoint {
@@ -143,7 +143,7 @@ class AgentOrchestratorTest {
     @Test fun `resume checkpoint preserves completed tools and adds history only between rounds`() = runBlocking {
         val client = QueueChatClient(
             toolResponse("call", "echo", """{"value":"written"}"""),
-            finalResponse("""{"reply":"Done","emotion":"neutral"}"""),
+            finalResponse("""{"reply":"Done"}"""),
         )
         var boundaries = 0
         var historyAdded = false
@@ -165,7 +165,7 @@ class AgentOrchestratorTest {
     @Test fun `search cannot resolve a Skill absent from this actors visible metadata`() = runBlocking {
         val client = QueueChatClient(
             toolResponse("search", "tool_search", """{"query":"document","skill_name":"other-actor"}"""),
-            finalResponse("""{"reply":"Unavailable","emotion":"neutral"}"""),
+            finalResponse("""{"reply":"Unavailable"}"""),
         )
         val runner = AgentOrchestrator(client, ToolRegistry(emptyList()), NavigationPolicy(), {},
             skillProvider = { error("An unlisted Skill must not be resolved") })
@@ -181,7 +181,7 @@ class AgentOrchestratorTest {
             override suspend fun execute(arguments: JsonObject, context: ToolExecutionContext): ToolResultEnvelope =
                 error("Unprepared tool must not execute")
         }
-        val client = QueueChatClient(finalResponse("""{"reply":"Done","emotion":"neutral"}"""))
+        val client = QueueChatClient(finalResponse("""{"reply":"Done"}"""))
         assertThrows(com.example.mochi_pet.core.agent.tool.ToolSchemaTranslationException::class.java) {
             runBlocking { orchestrator(client, ToolRegistry(listOf(tool))).run(request()) }
         }
@@ -226,7 +226,7 @@ class AgentOrchestratorTest {
                 OpenAiToolCall("speculative", function = OpenAiFunctionCall("remote_document", "{}"))))
         })
         val client = QueueChatClient(speculative, toolResponse("real", "remote_document", "{}"),
-            finalResponse("""{"reply":"Done","emotion":"neutral"}"""))
+            finalResponse("""{"reply":"Done"}"""))
         val runner = AgentOrchestrator(client, ToolRegistry(listOf(remote)), NavigationPolicy(), {})
         assertEquals("Done", runner.run(request()).reply)
         assertEquals(1, executions)
@@ -245,7 +245,7 @@ class AgentOrchestratorTest {
         val client = QueueChatClient(
             continued(toolResponse("call_fixture", "echo", """{"value":"fixture"}""")),
             continued(finalResponse("not valid JSON")),
-            finalResponse("""{"reply":"Done","emotion":"neutral"}"""),
+            finalResponse("""{"reply":"Done"}"""),
         )
         assertEquals("Done", orchestrator(client, ToolRegistry(listOf(EchoTool()))).run(request()).reply)
         assertEquals(continuation, client.requests[1].messages.first { it.role == "assistant" }.responsesOutput)
@@ -278,7 +278,7 @@ class AgentOrchestratorTest {
                     "# Agent Rules\nNever invent tool results.",
                 ),
                 recalledMemories = listOf(
-                    "- [2026-07-20T17:30:00+08:00] User: " +
+                    "- [2026-07-20T17:30:00] User: (from local) " +
                         "Project Mochi uses Kotlin.",
                 ),
                 availableSkills = listOf(
@@ -294,30 +294,17 @@ class AgentOrchestratorTest {
         assertPromptSnapshot("main-context", listOf(OpenAiChatMessage("system", prompt)))
         assertTrue(prompt.contains("# Mochi"))
         assertTrue(prompt.contains("# Relevant memories"))
-        assertTrue(prompt.contains("NOTE:Asia/Shanghai"))
+        assertTrue(!prompt.contains("NOTE:"))
         assertTrue(
             prompt.contains(
-                "distinguish past context from the current conversation",
+                "[2026-07-20T17:30:00]",
             ),
-        )
-        assertTrue(
-            prompt.contains(
-                "[2026-07-20T17:30:00+08:00]",
-            ),
-        )
-        assertTrue(
-            !prompt.substringAfter("NOTE:Asia/Shanghai")
-                .substringBefore("# Runtime context")
-                .contains("[Asia/Shanghai]"),
         )
         assertTrue(prompt.contains("Timezone: Asia/Shanghai"))
         assertTrue(prompt.contains("<name>browser</name>"))
         assertTrue(prompt.contains("Call load_skill"))
-        assertTrue(prompt.contains("Handle simple lookups directly"))
-        assertTrue(prompt.contains("Stop when reliable evidence answers the requested scope"))
-        assertTrue(prompt.contains("Reuse existing findings"))
-        assertTrue(prompt.contains("Read pending pages rather than reopening them"))
-        assertTrue(prompt.contains("visual presentation never replaces"))
+        assertTrue(prompt.contains("Stop when the task is answered"))
+        assertTrue(prompt.contains("Visuals supplement, not replace, reply"))
         assertTrue(
             prompt.contains(
                 """{"surface":"date_time","reason":"current_time_date","section":"time"}""",
@@ -330,10 +317,10 @@ class AgentOrchestratorTest {
         )
         assertTrue(
             prompt.contains(
-                "Do not apply those current-information directives",
+                "These current-information rules do not apply",
             ),
         )
-        assertTrue(prompt.contains("Valid ui_directive reasons:"))
+        assertTrue(prompt.contains("ui_directive reasons:"))
         assertTrue(prompt.contains("card_directive"))
         assertTrue(!prompt.contains("Current surface:"))
         assertTrue(!prompt.contains("Current emotion:"))
@@ -356,7 +343,7 @@ class AgentOrchestratorTest {
 
             assertTrue(prompt.contains("# Agent Rules"))
             assertTrue(prompt.contains("# Runtime context"))
-            assertTrue(prompt.contains("# Android presentation policy"))
+            assertTrue(prompt.contains("# Agent policy"))
             assertTrue(prompt.contains("Return only JSON"))
         } finally {
             Locale.setDefault(previous)
@@ -366,14 +353,14 @@ class AgentOrchestratorTest {
     @Test
     fun `returns structured final reply`() = runBlocking {
         val client = QueueChatClient(
-            finalResponse("""{"reply":"Hello","emotion":"happy"}"""),
+            finalResponse("""{"reply":"Hello"}"""),
         )
         val orchestrator = orchestrator(client)
 
         val result = orchestrator.run(request())
 
         assertEquals("Hello", result.reply)
-        assertEquals("happy", result.emotion)
+
         assertEquals(1, client.requests.size)
     }
 
@@ -381,7 +368,7 @@ class AgentOrchestratorTest {
     fun `executes tool and continues with tool response message`() = runBlocking {
         val client = QueueChatClient(
             toolResponse("call_1", "echo", """{"value":"calendar"}"""),
-            finalResponse("""{"reply":"Done","emotion":"neutral"}"""),
+            finalResponse("""{"reply":"Done"}"""),
         )
         val registry = ToolRegistry(listOf(EchoTool()))
         val orchestrator = orchestrator(client, registry)
@@ -404,7 +391,7 @@ class AgentOrchestratorTest {
         val client = QueueChatClient(
             toolResponse("call_1", "camera_image", "{}"),
             toolResponse("call_2", "camera_image", "{}"),
-            finalResponse("""{"reply":"Done","emotion":"neutral"}"""),
+            finalResponse("""{"reply":"Done"}"""),
         )
         val input = request().copy(
             provider = OpenAiProviderConfig(endpoint = "https://example.com/v1", apiKey = "test-key",
@@ -449,7 +436,7 @@ class AgentOrchestratorTest {
             val client = QueueChatClient(
                 toolResponse("call_1", "camera_image", "{}"),
                 toolResponse("call_2", "camera_image", "{}"),
-                finalResponse("""{"reply":"I see it","emotion":"neutral"}"""),
+                finalResponse("""{"reply":"I see it"}"""),
             )
             val orchestrator = orchestrator(
                 client,
@@ -510,7 +497,7 @@ class AgentOrchestratorTest {
         runBlocking {
             val client = QueueChatClient(
                 toolResponse("call_1", "camera_image", "{}"),
-                finalResponse("""{"reply":"Shown locally","emotion":"neutral"}"""),
+                finalResponse("""{"reply":"Shown locally"}"""),
             )
             val orchestrator = orchestrator(
                 client,
@@ -565,7 +552,7 @@ class AgentOrchestratorTest {
                     name = "delegate_agent",
                     arguments = delegateArguments,
                 ),
-                finalResponse("""{"reply":"Done","emotion":"neutral"}"""),
+                finalResponse("""{"reply":"Done"}"""),
             )
             val orchestrator = orchestrator(
                 client,
@@ -603,7 +590,7 @@ class AgentOrchestratorTest {
         val stages = mutableListOf<Pair<AgentPipelineStage, String?>>()
         val client = QueueChatClient(
             toolResponse("call_1", "echo", "{}"),
-            finalResponse("""{"reply":"Done","emotion":"neutral"}"""),
+            finalResponse("""{"reply":"Done"}"""),
         )
         val orchestrator = orchestrator(
             client = client,
@@ -632,7 +619,7 @@ class AgentOrchestratorTest {
         val times = ArrayDeque(listOf(100L, 110L, 125L, 150L))
         val client = QueueChatClient(
             toolResponse("call_1", "echo", """{"secret":"private"}"""),
-            finalResponse("""{"reply":"Done","emotion":"neutral"}"""),
+            finalResponse("""{"reply":"Done"}"""),
         )
         val orchestrator = orchestrator(
             client = client,
@@ -683,7 +670,7 @@ class AgentOrchestratorTest {
         }
         val client = QueueChatClient(
             toolResponse("call_1", tool.name, """{"url":"https://example.com/?private=fixture"}"""),
-            finalResponse("""{"reply":"Try another approach","emotion":"neutral"}"""),
+            finalResponse("""{"reply":"Try another approach"}"""),
         )
         val reply = orchestrator(
             client, ToolRegistry(listOf(tool)),
@@ -709,7 +696,7 @@ class AgentOrchestratorTest {
     fun `unknown tool result is returned to provider for recovery`() = runBlocking {
         val client = QueueChatClient(
             toolResponse("call_1", "missing_tool", "{}"),
-            finalResponse("""{"reply":"I cannot do that","emotion":"neutral"}"""),
+            finalResponse("""{"reply":"I cannot do that"}"""),
         )
         val orchestrator = orchestrator(client)
 
@@ -730,7 +717,6 @@ class AgentOrchestratorTest {
                 """
                 {
                   "reply":"Tomorrow is ready",
-                  "emotion":"neutral",
                   "ui_directive":{
                     "surface":"calendar_day",
                     "reason":"other_date",
@@ -759,7 +745,6 @@ class AgentOrchestratorTest {
                 """
                 {
                   "reply":"Keep the next step small.",
-                  "emotion":"neutral",
                   "card_directive":{
                     "type":"insight",
                     "placement":"home",
@@ -789,7 +774,6 @@ class AgentOrchestratorTest {
                 """
                 {
                   "reply":"I found an official source.",
-                  "emotion":"neutral",
                   "card_directive":{
                     "type":"research_summary",
                     "placement":"inline",
@@ -821,7 +805,6 @@ class AgentOrchestratorTest {
                 """
                 {
                   "reply":"The text answer remains available.",
-                  "emotion":"neutral",
                   "card_directive":{
                     "type":"insight",
                     "actions":[
@@ -856,7 +839,6 @@ class AgentOrchestratorTest {
                 """
                 {
                   "reply":"Today is ready.",
-                  "emotion":"neutral",
                   "card_directive":{
                     "type":"insight",
                     "placement":"home"
@@ -887,7 +869,6 @@ class AgentOrchestratorTest {
             """
             {
               "reply":"Your plan is ready. Call me when you need me.",
-              "emotion":"neutral",
               "ui_directive":{"surface":"end_voice_session","reason":"explicit_ui_request"},
               "card_directive":{"type":"insight","placement":"home"}
             }
@@ -913,7 +894,7 @@ class AgentOrchestratorTest {
     fun `repairs one malformed final response without tools`() = runBlocking {
         val client = QueueChatClient(
             finalResponse("not-json"),
-            finalResponse("""{"reply":"Recovered","emotion":"neutral"}"""),
+            finalResponse("""{"reply":"Recovered"}"""),
         )
         val orchestrator = orchestrator(client)
 
@@ -963,7 +944,7 @@ class AgentOrchestratorTest {
     fun `default budget executes one hundred tool rounds and accepts final response`() = runBlocking {
         val client = QueueChatClient(*(
             (1..100).map { toolResponse("call_$it", "echo", "{}") } +
-                finalResponse("""{"reply":"Done","emotion":"neutral"}""")
+                finalResponse("""{"reply":"Done"}""")
         ).toTypedArray())
         val registry = ToolRegistry(listOf(EchoTool()))
         val agent = AgentOrchestrator(
@@ -1020,7 +1001,7 @@ class AgentOrchestratorTest {
         }
         val client = QueueChatClient(
             toolResponse("question_1", tool.name, "{}"),
-            finalResponse("""{"reply":"Continuing with Paris","emotion":"happy"}"""),
+            finalResponse("""{"reply":"Continuing with Paris"}"""),
         )
         val agent = orchestrator(client, ToolRegistry(listOf(tool)))
         val run = async(start = CoroutineStart.UNDISPATCHED) { agent.run(request()) }
@@ -1070,7 +1051,7 @@ class AgentOrchestratorTest {
         AgentRunRequest(
             provider = provider,
             query = "Hello Mochi",
-            currentEmotion = "neutral",
+
             context = context,
         )
 }

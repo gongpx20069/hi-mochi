@@ -243,7 +243,6 @@ data class ConversationUiState(
     val messages: List<ConversationMessage> = emptyList(),
     val isSending: Boolean = false,
     val errorMessage: String? = null,
-    val emotion: String = "neutral",
     val pendingRemoteReports: List<FollowedAgentLinkTask> = emptyList(),
     val draft: String = "",
     val draftImage: com.example.mochi_pet.platform.images.ChatImage? = null,
@@ -686,11 +685,9 @@ class MochiHomeViewModel(
                                 })
                             }
                         }
-                        if (voiceState.value.isListening || mutableConversationState.value.dictation != DictationPhase.IDLE) {
-                            mutableConversationState.update { it.copy(emotion = event.reply.emotion) }
-                        } else {
+                        if (!voiceState.value.isListening && mutableConversationState.value.dictation == DictationPhase.IDLE) {
                             deliverAssistantReply(interactionVersion, mutableSurface.value == MochiSurface.Conversation,
-                                event.reply.reply, event.reply.emotion, event.reply.card, event.followUp, persisted = true,
+                                event.reply.reply, event.reply.card, event.followUp, persisted = true,
                                 pendingReport = event.pendingReport)
                         }
                     }
@@ -1383,7 +1380,7 @@ class MochiHomeViewModel(
             val reservation = if (continueListeningAfterReply) takeLocalInputReservation() else null
             viewModelScope.launch(ioDispatcher) {
                 try {
-                    val taskId = runtime.submitLocal(trimmed, mutableSurface.value, mutableConversationState.value.emotion,
+                    val taskId = runtime.submitLocal(trimmed, mutableSurface.value,
                         continueListeningAfterReply, imageId = image?.id, fileId = file?.id)
                     pipelinePresentation.submissionAccepted(taskId)
                     mutableConversationState.update {
@@ -1481,8 +1478,6 @@ class MochiHomeViewModel(
                         AgentRunRequest(
                             provider = provider,
                             query = trimmed,
-                            currentEmotion =
-                                mutableConversationState.value.emotion,
                             context = ToolExecutionContext(
                                 currentDate = LocalDate.now(clock),
                                 currentSurface = mutableSurface.value,
@@ -1516,7 +1511,6 @@ class MochiHomeViewModel(
                     version = version,
                     chatReply = chatReply,
                     text = deliveredText,
-                    emotion = reply.emotion,
                     card = reply.card,
                     continueListeningAfterReply = continueListeningAfterReply,
                     pendingReport = pendingReport,
@@ -1573,7 +1567,6 @@ class MochiHomeViewModel(
                             version = version,
                             chatReply = chatReply,
                             text = fallbackReply,
-                            emotion = "neutral",
                             card = null,
                             continueListeningAfterReply =
                                 continueListeningAfterReply,
@@ -1604,7 +1597,6 @@ class MochiHomeViewModel(
         version: Long,
         chatReply: Boolean,
         text: String,
-        emotion: String,
         card: CardPresentation?,
         continueListeningAfterReply: Boolean,
         persisted: Boolean = false,
@@ -1632,7 +1624,6 @@ class MochiHomeViewModel(
                 ),
                 isSending = if (persisted) it.isSending else false,
                 errorMessage = null,
-                emotion = emotion,
             )
         }
         val runtime = voiceRuntime

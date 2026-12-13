@@ -101,8 +101,8 @@ class AgentMemoryRepositoryTest {
                 context.recalledLines.any { it.contains("西湖路线") },
             )
             assertEquals(
-                "- [1970-01-01T08:00:00.001+08:00] " +
-                    "User: 我准备去杭州旅行",
+                "- [1970-01-01 08:00:00] " +
+                    "User: (from unknown) 我准备去杭州旅行",
                 context.recalledLines.first(),
             )
             assertTrue(
@@ -289,7 +289,7 @@ class AgentMemoryRepositoryTest {
 
             assertEquals(
                 (1..5).flatMap { block ->
-                    listOf("context $block-1", "needle $block", "context $block-3")
+                    listOf("(to unknown) context $block-1", "(from unknown) needle $block", "(to unknown) context $block-3")
                 },
                 context.recalledLines.map { it.substringAfter(": ", "") },
             )
@@ -317,11 +317,11 @@ class AgentMemoryRepositoryTest {
             )
 
             assertEquals(
-                listOf("context", "hotel first", "hotel second"),
+                listOf("(from unknown) context", "(to unknown) hotel first", "(from unknown) hotel second"),
                 context.recalledLines.map { it.substringAfter(": ", "") },
             )
             assertEquals(
-                listOf("hotel recent", "recent response"),
+                listOf("(from unknown) hotel recent", "(to unknown) recent response"),
                 context.recentMessages.map { it.content },
             )
         }

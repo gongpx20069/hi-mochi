@@ -43,7 +43,6 @@ global pipeline indicator.
 ```json
 {
   "reply": "You have two meetings and three active tasks today.",
-  "emotion": "neutral",
   "ui_directive": null,
   "card_directive": {
     "type": "daily_briefing",

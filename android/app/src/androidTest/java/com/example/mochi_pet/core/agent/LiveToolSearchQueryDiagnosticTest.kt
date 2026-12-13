@@ -222,7 +222,7 @@ class LiveToolSearchQueryDiagnosticTest {
                                 "Do not ask for IDs, location or missing business arguments, and do not search for prerequisite operations: " +
                                 "this is capability discovery only. If no dedicated integration exists, report that instead of a workaround.\n$query"
                         } else query,
-                        currentEmotion = "neutral",
+
                         context = ToolExecutionContext(LocalDate.now(), MochiSurface.Conversation),
                     ))
                 }

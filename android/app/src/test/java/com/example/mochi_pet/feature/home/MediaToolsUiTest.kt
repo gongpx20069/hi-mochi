@@ -70,7 +70,10 @@ class MediaToolsUiTest {
         lateinit var titleStyle: TextStyle
         lateinit var summaryStyle: TextStyle
         val catalog = ToolCatalogSummary(
-            builtInTools = listOf(BuiltInToolSummary("recall_memory", "Memory Recall", "Recall fixture", false)),
+            builtInTools = BUILT_IN_TOOLS.filter {
+                it.name in com.example.mochi_pet.core.files.FILE_TOOL_NAMES ||
+                    it.name in setOf("recall_memory", "deliver_message_to_channel")
+            }.map { BuiltInToolSummary(it.name, it.displayName, it.description, true) },
             servers = listOf("Tencent Docs", "Feishu", "Notion", "Custom MCP").map {
                 com.example.mochi_pet.core.tools.McpServerSummary(
                     it, it, "https://example.test/mcp", false, false, false,
@@ -110,11 +113,12 @@ class MediaToolsUiTest {
             assertEquals("$text weight", expected.fontWeight, actual.fontWeight)
             assertEquals("$text color", expected.color, actual.color)
         }
-        listOf("Mochi Built-ins", "Agent Browser", "App Control", "Media Control", "Amap Maps",
+        listOf("Mochi Built-ins", "File Management", "Agent Browser", "App Control", "Media Control", "Amap Maps",
             "Tencent Docs", "Feishu", "Notion", "Custom MCP", "Fixture REST",
             "Mi Home", "Termux", "WebDAV Files", "AgentLink").forEach { check(it, titleStyle) }
         listOf(
-            "Memory recall, schedules, camera, weather, navigation, and sandbox · 1 tools",
+            "Memory, schedules, camera, weather, navigation, sandbox, and channel messages · 2 tools",
+            "Browse, search, read, write, and deliver files · 5 tools",
             "Private per-turn WebView · 0 tools", "Read and operate the apps you explicitly allow.",
             "Control playback, request songs and adjust media volume.", "Web Service Key required",
             "Foreground conversations only. Not included in sharing or scheduled Agents.",

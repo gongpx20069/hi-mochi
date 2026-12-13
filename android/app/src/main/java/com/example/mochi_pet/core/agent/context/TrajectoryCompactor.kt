@@ -49,6 +49,7 @@ class AgentRunContext(
 ) {
     var pendingUpdates: OpenAiChatMessage? = pendingUpdates
         private set
+    private val hasPendingUpdates = pendingUpdates != null
     val trajectory = mutableListOf<OpenAiChatMessage>()
     var summary: TrajectorySummary? = null
         private set
@@ -96,8 +97,8 @@ class AgentRunContext(
     }
 
     private fun summaryMessage(summary: TrajectorySummary) = OpenAiChatMessage(
-        "assistant",
-        AgentPromptMessage.SUMMARY_NOTICE.text +
+        if (hasPendingUpdates) "developer" else "assistant",
+        (if (hasPendingUpdates) AgentPrompt.PENDING_UPDATES.text + "\n\n" else "") + AgentPromptMessage.SUMMARY_NOTICE.text +
             Json.encodeToString(TrajectorySummary.serializer(), summary),
     )
 }

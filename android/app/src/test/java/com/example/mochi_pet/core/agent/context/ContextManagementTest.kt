@@ -78,7 +78,7 @@ class ContextManagementTest {
         val pending = com.example.mochi_pet.core.agentlink.AgentLinkReport(listOf(
             com.example.mochi_pet.core.agentlink.followed().copy(receipt = com.example.mochi_pet.core.agentlink.receipt()),
         ))
-        val request = AgentRunRequest(provider, "Current task", "neutral",
+        val request = AgentRunRequest(provider, "Current task",
             ToolExecutionContext(LocalDate.now(), MochiSurface.Conversation), pendingReport = pending)
         val notice = com.example.mochi_pet.core.agent.AgentPromptBuilder().pendingUpdates(request)!!
         val original = context()
@@ -93,6 +93,8 @@ class ContextManagementTest {
         val inference = requests.last().messages
         assertEquals(original.fixed, inference.take(original.fixed.size))
         assertFalse(inference.contains(notice))
+        val compacted = inference.single { it.role == "developer" }
+        assertTrue(compacted.content!!.startsWith(com.example.mochi_pet.core.resources.AgentPrompt.PENDING_UPDATES.text))
         assertTrue(requests.first { isSummary(it) }.messages.last().content!!.contains(notice.content!!))
         assertEquals(pending, request.pendingReport)
     }
@@ -325,12 +327,12 @@ class ContextManagementTest {
                         "assistant", toolCalls = listOf(OpenAiToolCall("call-$normal",
                             function = OpenAiFunctionCall(tool.name, "{}"))),
                     ))))
-                } else response("""{"reply":"done","emotion":"neutral"}""")
+                } else response("""{"reply":"done"}""")
             },
             ToolRegistry(listOf(tool)), NavigationPolicy(), {},
             contextManagement = ContextManagement(Knowledge(ContextSnapshot(limits = ModelLimits(context = 10_000)))),
         )
-        val result = runner.run(AgentRunRequest(provider, "Find weather", "neutral",
+        val result = runner.run(AgentRunRequest(provider, "Find weather",
             ToolExecutionContext(LocalDate.of(2026, 12, 1), MochiSurface.Face)))
         assertEquals("done", result.reply)
         assertEquals(3, executions)

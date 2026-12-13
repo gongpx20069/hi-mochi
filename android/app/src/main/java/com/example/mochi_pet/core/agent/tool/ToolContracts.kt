@@ -146,6 +146,7 @@ class ToolRegistry(
     tools: List<AgentTool>,
     private val availableNames: (suspend (Set<String>) -> Set<String>)? = null,
     val prepareSchema: suspend (JsonObject) -> JsonObject = { it },
+    val appendSchemaContext: suspend (JsonObject) -> JsonObject = { it },
     private val isAvailable: suspend (String) -> Boolean = { true },
 ) {
     private val toolsByName: Map<String, AgentTool>

@@ -61,7 +61,7 @@ Scheduled/child runs use the intersection with their existing scoped registry.
 `load_skill` exists only when that registry has usable Skills.
 
 Every other authorized Tool is deferred: the five App Control and four Media
-Control Tools, the five native Workspace Files Tools, Amap, document-provider MCP Tools,
+Control Tools, the five native Workspace Files Tools, `deliver_message_to_channel`, Amap, document-provider MCP Tools,
 AgentLink, optional extensions, custom MCP and custom REST. Their individual
 names and supported operations belong only in the executor/provider documents.
 New Tools are deferred unless explicitly added to this base policy.
@@ -227,7 +227,12 @@ program-owned state, not reconstructed from summaries.
 ### Model-facing language and preparation
 
 Tool descriptions and schema text annotations presented to the Agent are
-English. UI/catalog source metadata remains separate and unchanged. Protocol
+English. Quoted channel display names appended to delivery parameter descriptions
+are application data: they retain their original language after English instruction
+validation, without a translation/model request. This context is prepared once per
+disclosed Tool per run, included in schema byte budgets, and never added to the
+search index or initial base-only request. UI/catalog source metadata remains
+separate and unchanged. Protocol
 identifiers, property names, required lists, enum/const/default/example values,
 references and validation constraints are preserved, including Chinese literals
 required by an upstream API. This policy concerns instructions in schemas,

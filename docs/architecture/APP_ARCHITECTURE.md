@@ -204,10 +204,12 @@ imports in Composable source files; it does not prove all ownership rules.
 
 ## 5. Persistence
 
-- `MochiDatabase` uses Room schema 14. Message rows contain nullable image/file
+- `MochiDatabase` uses Room schema 15. Message rows contain nullable image/file
   references and immutable source/task metadata. The database includes
   `attachment_deliveries` with unique source/route/version and attachment
-  indexes. File receipts retain no credentials or reply-context copies:
+  indexes, and `message_deliveries` with unique source/connection/revision/content
+  hashes and confirmed/total part counts. Delivery receipts retain no text,
+  credentials or reply-context copies:
   the route references the existing encrypted conversation receipt. Files remain outside
   Room in backup-excluded private storage; database rows contain opaque IDs,
   not bytes or provider URLs. File cards are not automatically expanded into

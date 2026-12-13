@@ -17,6 +17,8 @@ never grant Android permissions or bypass provider connection requirements.
 
 The foreground Main Agent registers exactly five default-on native deferred
 Tools: `list_files`, `search_files`, `read_file`, `write_file`, `deliver_file`.
+Settings groups all five under File Management with independent switches;
+they remain separate schemas and executors.
 Scheduled and child Agents do not inherit them. Every call checks the live
 individual switch, with another check before committing a write or delivery.
 They do not grant Android permissions or ask per-file confirmation.
@@ -81,7 +83,7 @@ unused apps catch up on next use, so this is not an exact deletion deadline.
 `deliver_file` checks the version and streams bytes into a private immutable
 history attachment. Chat defaults to local attachment; Channel tasks default
 to their original route. Explicit `connection_id` accepts an exact authorized
-connection ID or unique configured name and requires an existing bound-owner
+connection ID listed in the parameter description and requires an existing bound-owner
 message for reply context. It never accepts arbitrary contacts. A separate
 durable receipt binds immutable source task, delivery route, file version and
 attachment ID. Upload preparation precedes the final pre-send claim; failures
@@ -89,6 +91,13 @@ after claim are Unknown, not safe retries. See [Channels](CHANNELS.md).
 WeChat/Feishu support HTML file delivery; DingTalk's documented file template
 rejects HTML/text and supports only PDF/DOCX/XLSX plus JPEG/PNG within this
 allowlist. Tool errors state that nothing was sent for pre-send failures.
+
+`deliver_message_to_channel` is a separate foreground-only, default-on deferred
+Tool under Mochi Built-ins. It requires `text` (1-20,000 characters) and
+`connection_id`. Both delivery Tools populate the latter's description with
+enabled, owner-bound destinations only when disclosed; they revalidate routes
+at execution. Text delivery uses durable claims and explicit Sent/Failed/Unknown
+outcomes, never arbitrary contacts. See [Channels](CHANNELS.md#explicit-text-delivery).
 
 The 20 MiB per-file transport limit is independent of paging. Filesystem and
 Android access failures return typed envelopes without raw OS paths/errors.

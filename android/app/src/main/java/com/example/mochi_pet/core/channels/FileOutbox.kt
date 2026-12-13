@@ -28,6 +28,7 @@ class FileOutbox(
     private val transport: (ChannelKind) -> ChannelTransport,
 ) {
     private val receipts = database.attachmentDeliveryDao()
+    private val destinations = ChannelDestinations(database, connections, tasks)
 
     suspend fun recover() {
         receipts.recover()
@@ -38,13 +39,7 @@ class FileOutbox(
         receipts.existing(sourceTaskId, routeTaskId, version)?.let(::result)
 
     suspend fun route(sourceTaskId: String?, destination: String?): ConversationTask? {
-        val source = sourceTaskId?.let { tasks.get(it) }
-        if (destination == null) return source?.takeUnless { it.source.local }
-        val connection = connections.connections.value.filter { it.id == destination || it.name == destination }.singleOrNull()
-            ?: throw IllegalArgumentException("Select one uniquely named authorized Channel; arbitrary contacts are not supported.")
-        val routeId = database.conversationTaskDao().latestRoute(connection.id, connection.revision)
-            ?: throw IllegalArgumentException("Send a message from the bound owner first; no authorized reply context is available.")
-        return checkNotNull(tasks.get(routeId)) { "Reply context expired; send a new owner message first." }
+        return destinations.route(sourceTaskId, destination)
     }
 
     suspend fun deliver(
@@ -52,9 +47,10 @@ class FileOutbox(
         route: ConversationTask,
         attachmentId: String,
         file: ChannelFile,
+        requireEnabled: Boolean = false,
         authorized: suspend () -> Boolean,
     ): ToolResultEnvelope {
-        val connection = validate(route.source)
+        val connection = destinations.validate(route.source, requireEnabled)
         val previous = receipts.existing(sourceTaskId, route.id, file.version)
         if (previous != null) return result(previous)
         receipts.prune(System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000)
@@ -72,7 +68,7 @@ class FileOutbox(
                 route.source.senderId, route.query, route.source.replyContext)
             transport(connection.kind).sendFile(connection, credentials, message, file, receipt.id) {
                 currentCoroutineContext().ensureActive()
-                validate(route.source)
+                destinations.validate(route.source, requireEnabled)
                 check(authorized()) { "File delivery was disabled." }
                 val source = tasks.get(sourceTaskId)
                 check(source != null && source.status in setOf(ConversationTaskStatus.RUNNING, ConversationTaskStatus.PAUSED,
@@ -96,12 +92,6 @@ class FileOutbox(
                 else "DELIVERY_FAILED: no message was sent. Check the authorized connection and platform capabilities.")
         }
     }
-
-    private fun validate(source: ConversationSource): ChannelConnection =
-        checkNotNull(connections.connections.value.singleOrNull {
-            it.id == source.connectionId && it.revision == source.connectionRevision &&
-                it.accountId == source.accountId && it.ownerId == source.senderId
-        }) { "Channel authorization changed." }
 
     private fun result(receipt: AttachmentDeliveryEntity): ToolResultEnvelope =
         ToolResultEnvelope.success(buildJsonObject {

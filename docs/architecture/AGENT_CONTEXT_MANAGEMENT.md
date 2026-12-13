@@ -267,6 +267,9 @@ Build a candidate without changing the live context:
 Pending updates are replaced only after a successful commit; failed or cancelled
 compaction retains the original developer message. Its program-owned task/revision
 snapshot is never rewritten by compaction and still governs playback acknowledgement.
+When the run includes pending updates, its replacement summary remains one
+developer message prefixed by the same 150-word reporting instruction. Runs
+without pending updates retain the ordinary assistant execution summary.
 
 Before calling a summarizer, estimate immutable protected input plus mandatory
 retained blocks. If this lower bound exceeds a recovery target, skip the

@@ -60,9 +60,9 @@ receipt alone does not cancel already accepted work or prevent its reply.
 
 ## Admission and shared history
 
-Room schema 14 stores indexed conversation tasks, encrypted reply routes,
+Room schema 15 stores indexed conversation tasks, encrypted reply routes,
 confirmed/total reply-part counts, message image/file references and separate
-attachment-delivery receipts. History indexes support bounded role/date/channel
+attachment/text-delivery receipts. History indexes support bounded role/date/channel
 queries. Admission
 atomically records the task and source-tagged user message. Duplicates are keyed
 by immutable connection/account/conversation/message identity, not user names.
@@ -175,8 +175,8 @@ are not moved or removed.
 
 Native `deliver_file` first freezes the selected content/version, outside the
 model's write boundary. It defaults to a local result for Chat or the original
-route for a Channel task. An explicit connection ID or unique user-configured
-name can select a different bound-owner Channel; source task/provenance remains
+route for a Channel task. An exact connection ID from the parameter's available
+destination list can select a different bound-owner Channel; source task/provenance remains
 unchanged. A previous owner message with the current authorization revision
 must supply the route context. There is no arbitrary-contact recipient API.
 Context expiry is an explicit platform failure, never a fallback destination.
@@ -209,6 +209,30 @@ The shared file limit is 20 MiB, subordinate to platform limits; empty outbound
 files are rejected where the official service requires nonempty content.
 No transfer follows redirects, blindly retries POSTs, sends platform tokens to
 a CDN download URL, or logs media keys/context URLs.
+
+### Explicit text delivery
+
+The foreground-only, default-on `deliver_message_to_channel(text, connection_id)`
+Tool is deferred behind `tool_search`, not a base Tool. It sends only an explicitly
+requested message to an enabled, owner-bound channel with existing reply context.
+Ordinary final replies still use the source task's immutable route; model-facing
+`(from/to platform)` labels are context, not routing commands.
+
+Both delivery Tools receive the enabled destination IDs, platforms and JSON-quoted
+display names in `connection_id.description` when their schemas are first disclosed.
+The directory is not a system-prompt block, enum or separate Tool. It omits private
+account/owner IDs and reply context; execution revalidates current authorization.
+
+Text is limited to 20,000 characters and split on UTF-8 boundaries by the existing
+channel sender. `message_deliveries` stores a unique source-task/connection/revision/
+content-hash receipt, route reference and confirmed part count, never the message
+body or credentials. Dispatch checks the live Tool switch, enabled connection,
+authorization and source-task lifecycle before each part. An atomic claim precedes
+the first POST. Failure/cancellation after claim is Unknown; repeated same-task
+calls cannot resend the same content. Recovery marks Sending as Unknown and
+Pending as Failed without replay. Retention is 30 days/5,000 receipts.
+Feishu text UUIDs include the delivery receipt ID so independent explicit sends
+of identical text are not mistaken for retries.
 
 | Platform | Official media path | Initial boundaries |
 | --- | --- | --- |

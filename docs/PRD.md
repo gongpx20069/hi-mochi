@@ -58,7 +58,7 @@ consent, delivery and Android availability boundaries.
 ### 3.1 Mochi face
 
 - Full-screen animated Mochi face.
-- Listening, thinking, speaking, and emotional states.
+- Listening, thinking, and speaking states.
 - Touch and gesture navigation remain available alongside voice navigation.
 - Bottom navigation has **Planner / Channels / Mochi / Skills / Tools**, with a
   compact earless Mochi face on a warm circular background at the center. This is a navigation tab, not a voice
@@ -128,13 +128,16 @@ Image input requires the selected model's vision gate. Files enter prompts as
 metadata only.
 
 `deliver_file` defaults to local results for Chat or the original Channel route
-for Channel tasks. Explicit delivery selects a uniquely named authorized
-connection, never arbitrary contacts; an existing owner message is required to
+for Channel tasks. Explicit delivery selects an authorized connection ID from
+the Tool parameter description, never arbitrary contacts; an existing owner message is required to
 establish reply context. Source provenance does not change. WeChat and Feishu
 can send generated HTML as a true file; DingTalk's official bot templates only
 support PDF/DOCX/XLSX and JPEG/PNG within Mochi's initial allowlist.
 Platform acknowledgment is distinct from human receipt. Unknown sends are not
 blindly retried; real-account availability remains an external prerequisite.
+The deferred `deliver_message_to_channel` Tool sends explicitly requested text
+to the same authorized channel directory. It belongs to Mochi Built-ins; the
+five file Tools share a separate File Management settings group.
 
 ### 3.2 Voice interaction
 
@@ -845,12 +848,12 @@ The agent uses:
   [Memory design](architecture/MEMORY_DESIGN.md#1-current-design);
 - current local date, time, locale, and timezone;
 - explicit tool schemas;
-- structured final output containing reply, emotion, and optional UI directive.
+- structured final output containing reply and optional UI/Card directives.
 
 SOUL, USER, AGENTS, and conversation-context settings are local configuration.
 They remain editable and saveable before any LLM provider is connected.
 
-The prompt does not include synthetic current emotion, current app surface,
+The prompt does not include current app surface,
 owner name, affinity, interaction count, or unlocked abilities. There is no
 HEARTBEAT persona file and no separate optional system prompt.
 

@@ -44,8 +44,8 @@ import kotlinx.serialization.json.JsonObject
 data class AgentRunRequest(
     val provider: OpenAiProviderConfig,
     val query: String,
-    val currentEmotion: String,
     val context: ToolExecutionContext,
+    val source: String = "local",
     val history: List<OpenAiChatMessage> = emptyList(),
     val personaSections: List<String> = emptyList(),
     val recalledMemories: List<String> = emptyList(),
@@ -58,7 +58,6 @@ data class AgentRunRequest(
 
 data class AgentReply(
     val reply: String,
-    val emotion: String,
     val uiDirective: UiDirective? = null,
     val card: CardPresentation? = null,
 )
@@ -208,7 +207,8 @@ class AgentOrchestrator(
                 ),
             )
             fixedMessages += request.history
-            fixedMessages += OpenAiChatMessage(role = "user", content = query)
+            fixedMessages += OpenAiChatMessage(role = "user",
+                content = "(from ${com.example.mochi_pet.core.memory.modelSource(request.source)}) $query")
             val runContext = AgentRunContext(fixedMessages.toList(), promptBuilder.pendingUpdates(promptRequest))
             val contextSession = promptRequest.contextSnapshot?.let { snapshot ->
                 contextManagement?.session(request.provider, snapshot, chatClient,
@@ -524,15 +524,9 @@ class AgentOrchestrator(
             )
         }
         val reply = payload.reply.trim()
-        val emotion = payload.emotion.trim().lowercase()
         if (reply.isEmpty() || reply.length > MAX_REPLY_CHARS) {
             throw AgentProtocolException(
                 "Provider final reply text was empty or too long",
-            )
-        }
-        if (!EMOTION_PATTERN.matches(emotion)) {
-            throw AgentProtocolException(
-                "Provider returned an invalid emotion",
             )
         }
 
@@ -568,7 +562,6 @@ class AgentOrchestrator(
         finalNavigationDecision?.let { uiDirectiveSink.apply(it) }
         return AgentReply(
             reply = reply,
-            emotion = emotion,
             uiDirective = effectiveNavigationDecision?.directive,
             card = card,
         )
@@ -600,14 +593,12 @@ class AgentOrchestrator(
         const val MAX_HISTORY_MESSAGES = 100
         const val MAX_TOOL_ROUNDS = 100
         const val MAX_TOOL_RESULT_CHARS = 1_000_000
-        val EMOTION_PATTERN = Regex("[a-z][a-z0-9_]{0,31}")
     }
 }
 
 @Serializable
 private data class FinalAgentPayload(
     val reply: String,
-    val emotion: String = "neutral",
     @SerialName("ui_directive")
     val uiDirective: JsonObject? = null,
     @SerialName("card_directive")

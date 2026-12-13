@@ -4,6 +4,7 @@ import com.example.mochi_pet.core.resources.AgentPrompt
 import com.example.mochi_pet.core.resources.AgentPromptMessage
 import com.example.mochi_pet.core.skills.AgentSkillMetadata
 import java.time.Clock
+import java.time.format.DateTimeFormatter
 
 class AgentPromptBuilder(
     private val clock: Clock = Clock.systemDefaultZone(),
@@ -12,7 +13,7 @@ class AgentPromptBuilder(
         request.pendingReport?.takeIf { it.tasks.isNotEmpty() }?.let {
             com.example.mochi_pet.core.agent.llm.OpenAiChatMessage(
                 role = "developer",
-                content = it.contextData(),
+                content = AgentPrompt.PENDING_UPDATES.text.trim() + "\n\nPending updates:\n" + it.contextData(),
             )
         }
 
@@ -24,24 +25,17 @@ class AgentPromptBuilder(
             }
             if (request.recalledMemories.isNotEmpty()) {
                 appendLine("# Relevant memories")
-                appendLine("NOTE:${clock.zone.id}")
-                appendLine(AgentPromptMessage.MEMORY_CONTEXT.text)
                 request.recalledMemories
                     .take(MAX_RECALLED_MEMORY_LINES)
                     .forEach { appendLine(it.take(MAX_MEMORY_LINE_CHARS)) }
                 appendLine()
             }
             appendLine("# Runtime context")
-            appendLine("Local date: ${request.context.currentDate}")
-            appendLine("Current instant: ${clock.instant()}")
+            appendLine("Current local time: ${clock.instant().atZone(clock.zone).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))}")
             appendLine("Timezone: ${clock.zone.id}")
             appendLine()
             appendSkillCatalog(request.availableSkills)
             appendLine(AgentPrompt.MAIN.text)
-            if (request.pendingReport?.tasks?.isNotEmpty() == true) {
-                appendLine()
-                appendLine(AgentPrompt.PENDING_UPDATES.text)
-            }
         }.trim()
     }
 

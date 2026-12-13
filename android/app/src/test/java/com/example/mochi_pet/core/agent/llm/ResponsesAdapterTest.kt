@@ -72,7 +72,7 @@ class ResponsesAdapterTest {
                 },
             )
             val result = runner.run(AgentRunRequest(
-                config(protocol = protocol), "Use the fixture", "neutral",
+                config(protocol = protocol), "Use the fixture",
                 ToolExecutionContext(
                     LocalDate.of(2026, 11, 17), MochiSurface.Face,
                 ),

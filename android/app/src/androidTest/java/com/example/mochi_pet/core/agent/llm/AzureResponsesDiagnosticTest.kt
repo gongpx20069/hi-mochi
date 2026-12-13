@@ -83,8 +83,7 @@ class AzureResponsesDiagnosticTest {
         )
         val reply = withTimeout(90_000) {
             agent.run(AgentRunRequest(
-                provider = config, currentEmotion = "neutral",
-                query = "Call mochi_protocol_fixture exactly once with value fixture. After its result, return the required JSON with reply exactly responses-ok and emotion neutral. Do not navigate.",
+                provider = config, query = "Call mochi_protocol_fixture exactly once with value fixture. After its result, return the required JSON with reply exactly responses-ok. Do not navigate.",
                 context = ToolExecutionContext(LocalDate.of(2026, 10, 23), MochiSurface.Conversation),
             ))
         }

@@ -59,7 +59,7 @@ class FileOutboxTest {
         }
 
         assertNull(outbox.route(local.id, null))
-        assertEquals(route.id, outbox.route(local.id, "My WeChat")?.id)
+        assertEquals(route.id, outbox.route(local.id, "connection")?.id)
         val result = outbox.deliver(local.id, route, "attachment", file) { true }
         assertEquals("SENT", result.data!!.jsonObject["delivery"]!!.jsonPrimitive.content)
         assertTrue(tasks.get(local.id)!!.source.local)
@@ -99,7 +99,7 @@ class FileOutboxTest {
                 assertEquals("ok", written.status)
                 val version = written.data!!.jsonObject["version"]!!.jsonPrimitive.content
                 val delivered = registry.execute("deliver_file",
-                    """{"path":"outputs/report.html","version":"$version","connection_id":"My WeChat"}""", execution)
+                    """{"path":"outputs/report.html","version":"$version","connection_id":"connection"}""", execution)
                 assertEquals("SENT", delivered.data!!.jsonObject["delivery"]!!.jsonPrimitive.content)
                 assertTrue(tasks.get(local.id)!!.source.local)
                 assertEquals(ownerRoute.id, database.attachmentDeliveryDao().existing(local.id, ownerRoute.id, version)!!.routeTaskId)
@@ -168,17 +168,21 @@ class FileOutboxTest {
     }
 
     @Test fun `revocation or disabled tool prevents final dispatch after upload preparation`() = runBlocking {
-        for (revoke in listOf(false, true)) {
+        for (revoke in listOf("tool", "connection", "receive")) {
             connections.connections.value = listOf(connections.connection)
             val route = tasks.admit("Owner context", source.copy(messageId = "message-$revoke"))
             tasks.updateStatus(route.id, ConversationTaskStatus.RUNNING)
             var enabled = true
             var sends = 0
             val outbox = outbox { _, claim ->
-                if (revoke) connections.connections.value = emptyList() else enabled = false
+                when (revoke) {
+                    "connection" -> connections.connections.value = emptyList()
+                    "receive" -> connections.connections.value = listOf(connections.connection.copy(enabled = false))
+                    else -> enabled = false
+                }
                 claim(); sends++
             }
-            val result = outbox.deliver(route.id, route, "attachment", file) { enabled }
+            val result = outbox.deliver(route.id, route, "attachment", file, requireEnabled = true) { enabled }
             assertTrue(result.message!!.startsWith("DELIVERY_FAILED"))
             assertEquals("FAILED", database.attachmentDeliveryDao().existing(route.id, route.id, file.version)!!.state)
             assertEquals(0, sends)
