@@ -21,6 +21,7 @@ local-first cooperative scheduling and explicit Android availability limits.
 | Document | Purpose |
 | --- | --- |
 | [`architecture/TECHNICAL.md`](architecture/TECHNICAL.md) | Runtime, providers, Skills, and platform design |
+| [`architecture/PROMPT_ARCHITECTURE.md`](architecture/PROMPT_ARCHITECTURE.md) | Prompt source links, packaging, request assembly and mode-specific response policy |
 | [`architecture/CHANNELS.md`](architecture/CHANNELS.md) | Messaging connections, shared queue/history, owner binding and reply delivery |
 | [`architecture/AGENT_CONTEXT_MANAGEMENT.md`](architecture/AGENT_CONTEXT_MANAGEMENT.md) | Automatic capacity discovery, token estimation, trajectory compaction and bounded overflow recovery |
 | [`architecture/APP_ARCHITECTURE.md`](architecture/APP_ARCHITECTURE.md) | Modules, state ownership, persistence, and dependencies |
@@ -73,6 +74,8 @@ adding an exception.
 ## Maintenance rules
 
 - Keep one authoritative definition and link to it elsewhere.
+- Keep prompt wording in its source resources. Prompt architecture documents
+  describe ownership and assembly and link to those files, without copying prompt bodies.
 - Describe only the current implementation in implementation documents; keep
   proposals in the designated planning documents.
 - Delete superseded designs and historical implementation narratives. Do not

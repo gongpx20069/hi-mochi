@@ -375,16 +375,12 @@ evidence; it is never added wholesale to the system prompt.
 
 ## 3. Agent response
 
-Both modes return the answer directly as message content, not a JSON envelope.
-Chat permits useful Markdown; Companion requests concise, natural spoken
-language. Both use Markdown links with short labels. JSON requested by the
-user remains ordinary answer content, never an implicit UI instruction.
-Empty or over-20,000-character answers receive one no-Tool repair attempt.
-
-Model-requested navigation uses `navigate_mochi_ui`, retaining enum, date, ID
-and transition validation. Internal `AgentReply.uiDirective` records an already
-applied navigation receipt for downstream behavior; it is not parsed from final
-text. Card presentation uses the Companion-only Tool described above.
+[Prompt architecture](PROMPT_ARCHITECTURE.md#4-response-policy-and-presentation-capability)
+owns direct-answer policy, mode selection and repair behavior.
+Model-requested navigation uses `navigate_mochi_ui` with enum, date, ID and
+transition validation. Internal `AgentReply.uiDirective` records an applied
+navigation receipt for downstream behavior. Visual result execution belongs to
+[Card presentation](CARD_PRESENTATION.md).
 
 ## 3.1 Native agent loop
 
@@ -565,39 +561,20 @@ or Tool-execution deadline. Timing out fails the request without an application
 retry or replay of previous Tool actions. The stored Provider setting and
 Provider-share data are unchanged; Settings explains the foreground cap.
 The native Conversation surface sends text through `AgentOrchestrator`, applies
-validated UI directives, supports cancellation, and rejects stale results from
+validated Tool navigation, supports cancellation, and rejects stale results from
 superseded interactions.
 
-The prompt builder assembles, in order: app-private `SOUL.md`, `USER.md`, and
-`AGENTS.md`; direct SQLite memory recall; factual local date/time/timezone;
-enabled Skill metadata; compact Tool/navigation/Card policy; and the final
-structured-response contract. It does not inject current
-surface, owner name, affinity, interaction count, or unlocked abilities.
-Provider Settings contain connection details only; `AGENTS.md` is the editable
-operational-instruction source.
-
-Fixed model instructions live in `agent_resource/prompts/`: actor policies,
-journal writing rules, trajectory summaries and translation prompts are Markdown;
-short repair, image, resume and diagnostic messages share `messages.json`,
-including their significant whitespace. `AgentPrompt` and `AgentPromptMessage`
-provide typed access through the existing indexed, digest-validated
-`AgentResourceCatalog`. The build validates and packages these English resources;
-missing or invalid resources fail explicitly without hardcoded fallbacks.
-Only fixed text is cached. `AgentPromptBuilder.kt` assembles fresh persona,
-memory, time and Skill metadata in the order above. Dynamic data encoding,
-permission checks, response validation and execution limits remain Kotlin
-contracts, not editable prompt policy. User-owned persona files retain their
-existing private storage and are not overwritten by bundled prompt updates.
+Prompt source links, resource packaging, persona ownership, assembly order
+and pending-update message roles are defined in
+[Prompt architecture](PROMPT_ARCHITECTURE.md).
 
 AppCompat application locales provide Follow system, Chinese, and English
 selection. Empty application locales follow Android resources: Chinese system
 locales resolve to Chinese while all other locales fall back to English.
 The resolved UI locale also drives STT, TTS, notifications, and date
-presentation. Prompt assembly and seeded SOUL/USER/AGENTS documents remain
-English and are independent of the UI locale.
-SOUL, USER, AGENTS, and conversation-context settings are also persisted
-independently of LLM provider configuration and do not require a provider
-connection to edit or save.
+presentation. Model instruction language and persona persistence follow
+[Prompt architecture](PROMPT_ARCHITECTURE.md#2-packaging-and-loading),
+independently of UI locale and Provider configuration.
 
 Conversation persistence, recent-context settings, retrieval and prompt evidence
 are defined in [Memory design](MEMORY_DESIGN.md), together with explicit

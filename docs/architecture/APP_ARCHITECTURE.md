@@ -388,8 +388,9 @@ imports in Composable source files; it does not prove all ownership rules.
 - App-private `files/persona/SOUL.md`, `USER.md`, and `AGENTS.md` are seeded
   from bundled assets and updated atomically. Persona is intentionally not a
   Room model, and there is no HEARTBEAT file.
-  An unchanged previous bundled AGENTS document is atomically upgraded to
-  remove its obsolete shared card rule; customized documents are preserved.
+  Stock-document compatibility updates use exact content matching and preserve
+  customized documents. [Prompt architecture](PROMPT_ARCHITECTURE.md) owns
+  instruction sources and assembly.
 - A local Companion request owns its card presentation callback. The
   Orchestrator derives its response prompt and internal initial `present_card`
   Tool from that capability; channels, scheduled work and children do not
@@ -444,10 +445,9 @@ card share that projection; no additional queue, table, summary request or UI po
 is introduced. `ConversationRuntime` snapshots a complete `AgentLinkReport` for
 local tasks only and carries its versions in the process-local completion event,
 not in the model response contract. The fallback Home runner uses the same contract.
-`AgentPromptBuilder` keeps the English reporting instruction in the system prompt.
-JSON receipt data enters as a developer message before the user input, separately
-from `AgentRunContext.fixed`. Existing compaction can replace it with an execution
-summary, including before the first inference, without changing user-message protection.
+Reporting policy and JSON receipt data share a developer message; its placement
+and compaction contract are defined in
+[Prompt architecture](PROMPT_ARCHITECTURE.md#3-interactive-request-assembly).
 The program-owned receipt versions remain unchanged. Channels do not receive this
 local reporting context. Successful combined-reply playback acknowledges only exact
 snapshot versions. Manual whole-card acknowledgement also marks them viewed.
@@ -487,8 +487,9 @@ Skill discovery follows the same runtime enablement boundary. Only enabled
 Skills enter the compact `<available_skills>` catalog. Full `SKILL.md` content
 is loaded on demand, and activation must fail explicitly when the Skill is
 disabled or when its required Tool/provider is unavailable. Tool parameters
-remain in function schemas; the system prompt contains only compact global
-Tool, navigation, and Card policy.
+remain in function schemas; shared and mode-specific instructions follow
+[Prompt architecture](PROMPT_ARCHITECTURE.md), while schema visibility follows
+[Tool discovery](TOOL_DESIGN.md).
 
 The Tools Compose surface never executes a Tool directly. It sends typed events
 to `MochiHomeViewModel`, which updates `ToolCatalogRepository`. Notion OAuth

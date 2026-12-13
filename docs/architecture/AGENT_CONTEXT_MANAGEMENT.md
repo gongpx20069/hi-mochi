@@ -24,7 +24,9 @@ Preserve these boundaries:
   and supplied material. It does not acquire the parent's conversation history.
 - Same-task execution trajectory and the run's pending remote-update developer
   message are eligible for summarization. The latter is untrusted receipt data,
-  not user input; fixed reporting instructions and user-message protection remain intact.
+  not user input; the reporting policy is retained in its replacement summary,
+  and user-message protection remains intact. Initial message assembly belongs
+  to [Prompt architecture](PROMPT_ARCHITECTURE.md#3-interactive-request-assembly).
 - Stored conversations, Daily journals, and explicit recall are not rewritten.
 - Compaction never executes Tools, resets delegation/round counters, changes
   permissions, or replays completed operations.

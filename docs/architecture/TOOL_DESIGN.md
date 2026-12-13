@@ -4,14 +4,16 @@ This is the single authority for **which Tools the model sees, how
 `tool_search` loads them, and how the model/tool loop continues**.
 [Tool contracts](AGENT_TOOLS.md) owns individual executor schemas, provider
 allowlists, permissions and side effects. [Technical design](TECHNICAL.md)
-owns Provider transport and Skill document format. Do not copy their inventories
+owns Provider transport and Skill document format.
+[Prompt architecture](PROMPT_ARCHITECTURE.md) owns instruction sources and
+request assembly. Do not copy their inventories
 or execution policies here.
 
 ## 1. Scope and ownership
 
 The implementation uses an ordinary function named **`tool_search`** on both
-Chat Completions and Responses. There is no new connection setting, model-name
-heuristic, automatic protocol switch, or remote search service.
+Chat Completions and Responses. Search is local; Provider protocol selection
+follows the connection configuration.
 
 The complete, enabled, actor-scoped `ToolRegistry` remains local. A separate
 run-owned disclosure state starts with the base set below and adds selected
@@ -34,8 +36,8 @@ authorized to execute are different states.
 - Skill readiness uses the full authorized registry, not the disclosed subset.
   Reading a Skill never enables a Tool or automatically loads a whole provider.
 
-No Room/DataStore migration, additional network dependency, or change to the
-foreground model-request deadline is required.
+Disclosure and search state are run-local. The runtime owns the foreground
+model-request deadline independently of discovery.
 
 ## 2. Initial disclosure
 
@@ -58,8 +60,8 @@ See [Card presentation](CARD_PRESENTATION.md) for its immediate-display contract
 The system prompt contains a **Mochi capability index**, not another schema
 list: `recall_memory`, `navigate_mochi_ui`, `manage_mochi_calendar`,
 `manage_mochi_schedule`, `get_current_weather`, `camera_capture`, and
-`run_sandboxed_javascript`. These seven schemas are deferred. They retain
-their existing Skill associations, settings and execution permissions.
+`run_sandboxed_javascript`. These seven schemas are deferred. Skill
+associations, settings and execution permissions apply independently of disclosure.
 The shared initial Tools are not repeated in that index. Search covers every
 authorized Tool, not just the index.
 
@@ -135,11 +137,8 @@ letters/digits with single separating hyphens. It is a hard candidate filter,
 not a ranking hint, authorization grant or request to load every associated
 schema. Omission searches all currently available actor-owned Tools.
 
-The English parameter description tells the model when and how to scope:
-
-> Optional exact Skill name from Available Skills (same as load_skill), to narrow
-> capability searches. Omit for exact Tool-name lookups or cross-Skill/unknown
-> workflows. No global fallback. Does not require load_skill.
+The English parameter description is maintained in the
+[tool_search schema](../../agent_resource/tools/builtin/tool_search/definition.json).
 
 Exact-name lookups already rank first and do not need a Skill lookup; omitting
 redundant scope avoids extra arguments and repository reads. If supplied anyway,

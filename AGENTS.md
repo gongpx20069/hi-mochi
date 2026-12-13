@@ -11,6 +11,7 @@ smallest relevant authoritative documents before changing the repository.
 | Screens, navigation, or voice UX | `docs/INTERACTION_DESIGN.md` |
 | Modules, state, storage, or dependencies | `docs/architecture/APP_ARCHITECTURE.md` |
 | Runtime, providers, or Skills | `docs/architecture/TECHNICAL.md` |
+| Prompts, persona assembly, or response policies | `docs/architecture/PROMPT_ARCHITECTURE.md` |
 | Context windows, token estimation, or compaction | `docs/architecture/AGENT_CONTEXT_MANAGEMENT.md` |
 | Memory, retrieval, latency, or event-based evolution | `docs/architecture/MEMORY_DESIGN.md` |
 | Tool discovery, base Tools, model visibility | `docs/architecture/TOOL_DESIGN.md` |

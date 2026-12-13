@@ -5,27 +5,24 @@
 Generated result cards are an optional Companion-only visual supplement.
 Chat, channels, scheduled runs, and Subagents return ordinary message content
 without a card Tool. Companion also returns ordinary content, written as a
-concise spoken answer. Neither mode uses final `card_directive` or
-`ui_directive` envelopes.
+concise spoken answer. Response policy and source links belong to
+[Prompt architecture](PROMPT_ARCHITECTURE.md).
 
 Android owns the outer frame, title, text summary, sources and closing actions.
 Optional validated HTML/CSS/SVG provides flexible layouts and static charts
 inside that frame; ordinary cards still use Compose without a WebView.
 Scripts, external resources and model-defined actions are not supported.
 Speech and persisted final replies use the final answer, not card markup.
-Generated cards are transient Home state, not Chat attachments. This does not
-change the existing retention of Tool-call arguments.
+Generated cards are transient Home state, not Chat attachments. Card state is
+separate from the runtime's Tool-call history.
 
 ## 2. `present_card`
 
 This internal Tool is supplied in the first Companion request. It has no
-user-facing Tool row or enable/disable switch. Its description is:
-
-> Show a completed-result card just before your final reply.
-
-Companion prompt guidance is:
-
-> Use present_card only when a brief reply is unclear or visuals help.
+user-facing Tool row or enable/disable switch. Its model-facing definition is
+the [Tool schema](../../agent_resource/tools/builtin/present_card/definition.json);
+visual-use guidance lives in the
+[Companion response policy](../../agent_resource/prompts/agent/companion-response.md).
 
 Mochi decides when to call. Successful execution displays the card immediately;
 there is no pending-card buffer, final-response gate or automatic update loop.
@@ -96,7 +93,7 @@ The local Companion request carries a presentation callback. The Orchestrator
 adds the Tool to a run-owned registry and initial disclosure only for that
 request. Other requests do not receive or discover it, and delegation does not
 inherit the callback. User Tool switches, live availability and schema
-preparation for other Tools remain unchanged.
+preparation retain their separate owners in [Tool discovery](TOOL_DESIGN.md).
 
 The Orchestrator collects successful JSON Tool results only for runs with a
 card presenter. Each card call receives earlier evidence from that run, never
