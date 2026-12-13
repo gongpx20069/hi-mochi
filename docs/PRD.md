@@ -93,7 +93,8 @@ cannot capture. Mi Home images share processing but retain ephemeral storage.
 Chat's existing attachment dropdown also offers **Upload file**, using Android's
 document picker. One file, one image and optional text can form a single task;
 draft removal does not remove other attachments. Files have history cards with
-explicit Save and Share actions. HTML is never executed inside Mochi.
+explicit Save and Share actions. HTML attachments remain inert file data;
+they are not loaded into WebViews.
 
 The default-on native file Tools are deferred, not base: `list_files`,
 `search_files`, `read_file`, `write_file`, and `deliver_file`. The concise
@@ -187,7 +188,10 @@ replies, without muting Companion,
 dictation or explicit voice previews. Text responses remain available.
 Ordinary assistant replies render selectable native Markdown, including tables
 and code, without executing HTML or fetching remote images. User messages stay
-plain text and trusted cards retain their validated presentation. Speech reads
+plain text. Companion result cards optionally display validated offline
+HTML/CSS/SVG for layouts and static charts, with native summary, sources and
+Dismiss; scripts, external resources and webpage actions are not permitted.
+Chat does not gain HTML rendering or the card Tool. Speech reads
 the reply's meaningful text and link labels, omits URLs, and refers code blocks
 to the screen rather than reading their contents.
 Settings > Speech and wake defaults to **Follow system**: Chinese device languages

@@ -49,6 +49,7 @@ class CardPresentationTest {
         for (arguments in listOf(
             """{"type":"insight","title":" ","body":"Answer"}""",
             """{"type":"insight","title":"Title","body":12}""",
+            """{"type":"insight","title":"Title","body":"Answer","html":null}""",
             """{"type":"progress","title":"Title","body":"Answer"}""",
             """{"type":"insight","title":"Title","body":"Answer","actions":[{"type":"dismiss"}]}""",
             """{"type":"insight","title":"Title","body":"Answer","items":[{"title":"x","url":"https://example.com"}]}""",
@@ -77,6 +78,27 @@ class CardPresentationTest {
             }
         }
         Unit
+    }
+
+    @Test fun `HTML is validated before presentation and preserves summary and same-run evidence`() = runBlocking {
+        val shown = mutableListOf<CardPresentation>()
+        val registry = ToolRegistry(listOf(PresentCardTool { shown += it; true }))
+        fun arguments(html: String, items: Boolean = false) = buildJsonObject {
+            put("title", "Comparison")
+            put("body", "Text summary")
+            put("html", html)
+            if (items) put("items", buildJsonArray {})
+        }.toString()
+        val valid = arguments("<svg viewBox='0 0 100 100'><rect width='40' height='80'/></svg>")
+        assertEquals("INVALID_ARGS", registry.execute("present_card", valid, context).code)
+        assertEquals("ok", registry.execute("present_card", valid, context.copy(cardEvidence = listOf(evidence))).status)
+        assertNotNull(shown.single().html)
+        assertEquals("Text summary", shown.single().body)
+        assertEquals("https://example.com", shown.single().sources.single().url)
+        for (invalid in listOf(arguments("<script>x</script>"), arguments("<p>x</p>", items = true))) {
+            assertEquals("INVALID_ARGS", registry.execute("present_card", invalid, context.copy(cardEvidence = listOf(evidence))).code)
+        }
+        assertEquals(1, shown.size)
     }
 
     @Test fun `source extraction ignores unsafe links and bounds nested unique sources`() {

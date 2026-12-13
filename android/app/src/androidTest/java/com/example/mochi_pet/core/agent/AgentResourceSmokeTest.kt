@@ -48,7 +48,7 @@ class AgentResourceSmokeTest {
                     ))),
                 ) else OpenAiChatMessage(
                     role = "assistant",
-                    content = """{"reply":"Fixture complete"}""",
+                    content = "Fixture complete",
                 )
                 check(calls <= 3) { "Unexpected model continuation" }
                 return OpenAiChatResponse(listOf(OpenAiChoice(message)))

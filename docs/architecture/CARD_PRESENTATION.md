@@ -8,10 +8,13 @@ without a card Tool. Companion also returns ordinary content, written as a
 concise spoken answer. Neither mode uses final `card_directive` or
 `ui_directive` envelopes.
 
-Android owns native components, styles, layout and actions. The model cannot
-generate Compose, HTML, scripts, colors, dimensions, remote images or arbitrary
-buttons. Speech and persisted conversation history use the final answer, not
-card contents. Generated cards are transient Home state, not Chat attachments.
+Android owns the outer frame, title, text summary, sources and closing actions.
+Optional validated HTML/CSS/SVG provides flexible layouts and static charts
+inside that frame; ordinary cards still use Compose without a WebView.
+Scripts, external resources and model-defined actions are not supported.
+Speech and persisted final replies use the final answer, not card markup.
+Generated cards are transient Home state, not Chat attachments. This does not
+change the existing retention of Tool-call arguments.
 
 ## 2. `present_card`
 
@@ -35,13 +38,57 @@ Parameters:
 | --- | --- |
 | `type` | `content` (default) or `insight` |
 | `title` | Nonblank, at most 80 characters |
-| `body` | Nonblank, at most 2,000 characters |
-| `items` | Optional, at most 8 title/detail pairs; title nonblank and at most 160 characters, detail at most 320 |
+| `body` | Nonblank text summary/fallback, at most 2,000 characters; remains visible outside HTML |
+| `items` | Optional, at most 8 title/detail pairs; title nonblank and at most 160 characters, detail at most 320; mutually exclusive with `html` |
+| `html` | Optional nonblank fragment, at most 32 KiB UTF-8, 500 nodes and depth 20 |
 | `evidence_tools` | Optional, at most 16 distinct names of successful same-run Tools |
 
 Unknown fields, other types, custom actions/placements, malformed values and
 oversized content return `INVALID_ARGS` without changing the UI. A successful
 receipt contains `data.presentation="displayed"`, not a promise of later display.
+For HTML this acknowledges publishing the card surface, not completed WebView
+painting. Local loading, render errors and the ten-second visual-readiness
+timeout are shown in that surface without removing the text summary.
+
+### HTML subset
+
+`CardHtml` parses with jsoup and reconstructs only approved elements/attributes.
+It rejects unsupported markup rather than removing executable parts silently.
+Supported content includes sections, text, lists, tables, figures, details/summary,
+and inline SVG groups, rect/circle/ellipse/line/polyline/polygon/path/text.
+SVG supports `viewBox`, coordinate/paint attributes, titles and accessible labels.
+Links, images, forms, frames, stylesheets, scripts, event attributes, foreignObject,
+SVG references, filters and animations are excluded.
+
+Inline CSS accepts a bounded property/value grammar for flex/grid, spacing,
+dimensions, typography, borders, solid colors and SVG paint. There are no
+positioning, animation, URL, escape, comment or custom-property definitions.
+Only rgb/rgba/hsl/hsla/var/repeat/minmax functions and the host's four variables
+are supported. Styles are at most 2,048 characters, values 256, function nesting
+three, repeat counts 1-12, relative dimensions at most 64, and numeric geometry
+at most 10,000 in magnitude / 1,024 numbers per attribute or value.
+Host classes `grid`, `row`, `panel`, `metric`, `muted`, `badge` and variables
+`--accent`, `--text`, `--muted`, `--surface` avoid repeated CSS. The host supplies
+responsive defaults and follows Android font scaling.
+
+`CardWebView` is created only for expanded HTML content, loads reconstructed
+markup under `https://mochi-card.invalid/`, and denies all additional resources
+and navigations. JavaScript, DOM storage, file/content access, network loads,
+mixed content, third-party cookies and multiple windows are disabled. A fixed
+CSP precedes the fragment; there is no native bridge, asset/file handler,
+Browser runtime reuse, chart library or model-controlled URL.
+The WebView is not claimed to have a separate process/profile: Android's default
+WebView storage may be shared, but the card cannot navigate to Browser origins
+or access their storage. Cleanup never changes global Cookie/storage settings,
+clears Browser data or pauses global WebView timers.
+
+Native title, summary, sources and close controls stay outside the bounded,
+internally scrolling HTML viewport. Replacement/disposal destroys the owned
+view; stale callbacks are ignored. Renderer termination destroys it and shows
+an explicit fallback message. Compact previews remain native summaries.
+HTML generation costs additional output tokens and WebView startup/memory;
+no device performance improvement is assumed. Numeric SVG correctness remains
+the model's responsibility, not a consequence of provenance validation.
 
 ## 3. Ownership and evidence
 

@@ -225,7 +225,7 @@ formats. A compact filename/size row inside the composer has its own Remove
 action and can coexist with the unchanged image draft row. Preparation disables
 Send without discarding text or other drafts; successful queue admission clears
 only the submitted attachments. History file cards offer native Save and Share.
-Saving failures warn that the destination may be incomplete. HTML remains inert
+Saving failures warn that the destination may be incomplete. Attached HTML remains inert
 text/file data and is never loaded into an app WebView.
 
 ### App updates
@@ -530,6 +530,12 @@ a native Dismiss action returning to Mochi. Final reply delivery does not reopen
 a dismissed card. Leaving Companion rejects new card presentation instead of
 interrupting another page. Chat receives ordinary answer content, no card Tool
 and no card enable/disable setting. Speech and history retain the final answer.
+Cards normally stay native. Optional validated HTML/CSS/SVG provides flexible
+layouts and static charts in a bounded scrolling viewport, with native title,
+text summary, source links and close controls outside it. Loading or renderer
+failure never removes the summary or close control. There are no scripts,
+external resources, embedded links, forms or automatic updates. Compact
+previews use only native text. See [Card presentation](architecture/CARD_PRESENTATION.md).
 
 If weather retrieval succeeds but the remaining Agent turn fails, Mochi uses
 the structured weather result to produce a deterministic spoken summary, then

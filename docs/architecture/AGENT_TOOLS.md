@@ -709,7 +709,9 @@ Internal Companion-only Tool, supplied initially with no user-facing setting.
 Mochi decides when a visual result is useful and calls just before its final
 reply. Valid calls display immediately; no programmatic final gate exists.
 Chat, channels, scheduled runs and children cannot discover or call it.
-Bounded content, same-run evidence and the native close action are defined in
+Optional `html` replaces `items` with bounded offline HTML/CSS/SVG; `body`
+remains the native summary/fallback. Scripts, links and external resources
+are rejected. Bounded content, same-run evidence and the native close action are defined in
 [Card presentation](CARD_PRESENTATION.md).
 
 ### Amap Maps provider

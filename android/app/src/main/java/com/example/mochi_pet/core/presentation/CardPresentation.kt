@@ -63,6 +63,7 @@ data class CardPresentation(
     val items: List<CardItem> = emptyList(),
     val sources: List<CardSourceLink> = emptyList(),
     val actions: List<CardAction> = emptyList(),
+    val html: CardHtml? = null,
 )
 
 data class CardAction(

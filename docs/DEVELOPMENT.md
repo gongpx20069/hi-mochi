@@ -145,6 +145,11 @@ separate acceptance work. The workflow and its emulator setup are in
 
 For a narrow iteration, run the smallest affected Gradle test or compile task
 before returning to the full gates.
+Companion HTML card regressions use `:app:testDebugUnitTest --tests
+"*CardHtmlTest" --tests "*CardPresentationTest" --tests "*CardWebViewTest"`.
+`HtmlCardSmokeTest` runs in the isolated API 29/35 suite and verifies real
+offline SVG painting and view disposal; JVM tests cover markup/CSS rejection,
+size limits, evidence, blocked resources/navigation and Browser-cookie preservation.
 Prompt resource regressions use `:app:testDebugUnitTest --tests
 "*AgentOrchestratorTest" --tests "*SubagentsTest" --tests "*JournalGeneratorTest"
 --tests "*ContextManagementTest" --tests "*EnglishToolSchemasTest" --tests

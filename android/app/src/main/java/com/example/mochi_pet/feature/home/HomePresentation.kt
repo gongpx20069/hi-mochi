@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
@@ -45,6 +46,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.mochi_pet.core.model.MochiSurface
 import com.example.mochi_pet.core.navigation.MochiNavigationIntent
@@ -300,6 +302,22 @@ private fun MochiGeneratedCard(
             accent = accent,
             onRestoreFace = onRestoreFace,
         )
+        if (card.html != null) {
+            Column(
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MaterialText(card.title, color = Color(0xFF352832), style = MaterialTheme.typography.headlineSmall)
+                Column(Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState())) {
+                    MaterialText(card.body.orEmpty(), color = Color(0xFF594650), style = MaterialTheme.typography.bodyMedium)
+                }
+                HtmlCardContent(card.html, accent, Modifier.fillMaxWidth().weight(1f))
+                Column(Modifier.fillMaxWidth().heightIn(max = 144.dp).verticalScroll(rememberScrollState())) {
+                    CardPresentationFooter(card, accent, compact = false, onAction = onAction)
+                }
+            }
+            return@HomeInfoBackground
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -492,6 +510,17 @@ private fun CardPresentationContent(
             }
         }
     }
+    CardPresentationFooter(card, accent, compact, onAction)
+}
+
+@Composable
+private fun CardPresentationFooter(
+    card: CardPresentation,
+    accent: Color,
+    compact: Boolean,
+    onAction: (CardAction) -> Unit,
+) {
+    val context = LocalContext.current
     if (card.sources.isNotEmpty()) {
         Text(
             text = "Sources",
@@ -502,6 +531,7 @@ private fun CardPresentationContent(
         card.sources.take(if (compact) 3 else 6).forEach { source ->
             MaterialText(
                 text = "\u2022 ${source.title}",
+                modifier = Modifier.clickable { openExternalPage(context, source.url) },
                 color = if (compact) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {

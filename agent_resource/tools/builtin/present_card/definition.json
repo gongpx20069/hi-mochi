@@ -13,7 +13,13 @@
           "description": "Use insight for advice, not external facts."
         },
         "title": {"type": "string", "minLength": 1, "maxLength": 80},
-        "body": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "body": {"type": "string", "minLength": 1, "maxLength": 2000, "description": "Text summary and fallback."},
+        "html": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32768,
+          "description": "Optional HTML fragment with inline CSS and SVG, instead of items. No scripts, links or external resources. Max 32 KiB, 500 nodes, depth 20. Host classes: grid, row, panel, metric, muted, badge. CSS vars: --accent, --text, --muted, --surface."
+        },
         "items": {
           "type": "array",
           "maxItems": 8,

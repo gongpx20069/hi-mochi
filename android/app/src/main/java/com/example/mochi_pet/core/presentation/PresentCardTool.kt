@@ -30,6 +30,9 @@ class PresentCardTool(
         require(input.items.size <= 8 && input.items.all {
             it.title.isNotBlank() && it.title.length <= 160 && it.detail.length <= 320
         }) { "items must contain at most 8 bounded title/detail pairs" }
+        require(!arguments.containsKey("html") || input.html != null) { "html must be a string when supplied" }
+        require(input.html == null || !arguments.containsKey("items")) { "html and items are mutually exclusive" }
+        val html = input.html?.let(CardHtml::parse)
         require(input.evidenceTools.size <= 16 && input.evidenceTools.distinct().size == input.evidenceTools.size &&
             input.evidenceTools.all { name -> context.cardEvidence.any { it.toolName == name } }
         ) { "evidence_tools must reference distinct successful tools from this run" }
@@ -46,6 +49,7 @@ class PresentCardTool(
             body = input.body.trim(),
             items = input.items.map { CardItem(title = it.title.trim(), detail = it.detail.trim().ifEmpty { null }) },
             sources = if (input.type == "content") cardSources(evidence) else emptyList(),
+            html = html,
         )
         currentCoroutineContext().ensureActive()
         if (!present(card)) {
@@ -62,6 +66,7 @@ class PresentCardTool(
         val body: String,
         val type: String = "content",
         val items: List<Item> = emptyList(),
+        val html: String? = null,
         @SerialName("evidence_tools") val evidenceTools: List<String> = emptyList(),
     )
 

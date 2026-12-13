@@ -301,7 +301,9 @@ collect successful same-run evidence for cards. Calls validate bounded content
 and display immediately through the current Home presenter; Mochi chooses the
 timing. There is no final-response card field or deferred final commit.
 Chat, channels, scheduled runs and Subagents have no card presenter or Tool.
-The renderer remains native, with no model-generated Compose, HTML or script.
+The frame and ordinary cards remain native. Optional bounded HTML/CSS/SVG
+fragments use an on-demand, scriptless, offline WebView; arbitrary web pages,
+remote resources and native bridges remain unavailable.
 See `CARD_PRESENTATION.md` for evidence, bounds, closing and lifecycle behavior.
 
 ## 2.1 Optional extension runtime

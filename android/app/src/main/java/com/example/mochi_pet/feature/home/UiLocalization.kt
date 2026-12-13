@@ -344,6 +344,8 @@ private val ZH_UI_TEXT = mapOf(
     "%s (%s)" to "%s（%s）",
     "Recommended" to "推荐",
     "Configured" to "已配置",
+    "Could not display the visual card. The text summary is shown above." to "图形卡片显示失败，请阅读上方文字摘要。",
+    "Loading card..." to "正在加载卡片…",
     "Could not load connections" to "连接配置读取失败",
     "Start with free inference" to "从免费推理体验开始",
     "Retry" to "重试",
