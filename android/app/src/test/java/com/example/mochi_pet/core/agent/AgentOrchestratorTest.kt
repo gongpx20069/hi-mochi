@@ -44,6 +44,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentOrchestratorTest {
+    @Test fun `both response modes keep source labels as context rather than reply prefixes`() = runBlocking {
+        for (companion in listOf(false, true)) {
+            val client = QueueChatClient(finalResponse("Ready."))
+            val input = request().copy(
+                source = if (companion) "local" else "wechat",
+                history = listOf(OpenAiChatMessage("assistant", "(to local) Earlier reply.")),
+                presentCard = if (companion) { { _ -> true } } else null,
+            )
+            orchestrator(client).run(input)
+            val messages = client.requests.single().messages
+            val policy = messages.first().content.orEmpty()
+            assertTrue(policy.contains("`(from ...)` and `(to ...)` are context-only source labels."))
+            assertTrue(policy.contains("Never prefix replies or outgoing messages with them."))
+            assertTrue(policy.indexOf("`(from ...)`") > policy.indexOf("[short label](URL) for links."))
+            assertEquals("(to local) Earlier reply.", messages[1].content)
+            assertEquals("(from ${input.source}) ${input.query}", messages.last().content)
+        }
+    }
+
     @Test fun `all pending updates remain once before current input through tool rounds and reply repair`() = runBlocking {
         val tasks = (1..5).map {
             com.example.mochi_pet.core.agentlink.followed().copy(taskId = "$it",

@@ -104,6 +104,10 @@ not a navigation or rendering command. Empty or over-20,000-character answers
 receive at most one Tool-disabled repair request. Navigation and card display
 are executed through typed Tools, not final-answer parsing.
 
+Both response policies keep source labels confined to input context rather
+than reply or outgoing-message prefixes. History and recall retain their
+source metadata; the host does not strip text from generated answers.
+
 Card-use guidance is model policy; the host applies valid calls when received,
 without a final-response timing gate. The card schema and executor define
 evidence, HTML validation and presentation bounds. Native lifecycle checks,
