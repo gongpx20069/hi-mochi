@@ -9,12 +9,17 @@ import com.example.mochi_pet.core.channels.ConversationTaskSummary
 import com.example.mochi_pet.core.channels.CompletedLocalReply
 import kotlinx.coroutines.flow.Flow
 
+data class ChannelRouteAvailability(val connectionId: String, val connectionRevision: Long)
+
 private const val SUMMARY_COLUMNS = "id, connectionId, connectionName, createdAt, status, delivery, " +
     "COALESCE(error, deliveryError) AS error, step, deliveryPartsSent, deliveryPartsTotal, " +
     "substr(`query`, 1, 160) AS requestPreview"
 
 @Dao
 interface ConversationTaskDao {
+    @Query("SELECT DISTINCT connectionId, connectionRevision FROM conversation_tasks WHERE connectionId IS NOT NULL AND replyCiphertext IS NOT NULL")
+    suspend fun availableRoutes(): List<ChannelRouteAvailability>
+
     @Query("SELECT id FROM conversation_tasks WHERE connectionId=:connectionId AND connectionRevision=:revision ORDER BY createdAt DESC,id DESC LIMIT 1")
     suspend fun latestRoute(connectionId: String, revision: Long): String?
 

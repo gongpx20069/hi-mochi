@@ -1,234 +1,154 @@
 # Card Presentation Architecture
 
-## 1. Purpose
+## 1. Scope
 
-Mochi cards are trusted native visualizations of an Agent reply. For each
-individual assistant message, a valid card replaces only that message's
-duplicate text bubble. Messages without a card use the normal text bubble. The
-accepted reply text remains available for speech synthesis, conversation history,
-and fallback.
+Generated result cards are an optional Companion-only visual supplement.
+Chat, channels, scheduled runs, and Subagents return ordinary message content
+without a card Tool. Companion also returns ordinary content, written as a
+concise spoken answer. Response policy and source links belong to
+[Prompt architecture](PROMPT_ARCHITECTURE.md).
 
-Ordinary assistant bubbles use the shared native Markdown renderer; this does
-not expand the trusted card catalog or permit model-authored HTML, scripts,
-remote images, or arbitrary UI. Speech uses the shared readable plaintext
-conversion of the accepted reply, not the card's visual content.
+Android owns the outer frame, title, text summary, sources and closing actions.
+Optional validated HTML/CSS/SVG provides flexible layouts and static charts
+inside that frame; ordinary cards still use Compose without a WebView.
+Scripts, external resources and model-defined actions are not supported.
+Speech and persisted final replies use the final answer, not card markup.
+Generated cards are transient Home state, not Chat attachments. Card state is
+separate from the runtime's Tool-call history.
 
-The implementation is intentionally smaller than a general server-driven UI
-engine. The model cannot generate Kotlin, Compose, HTML, JavaScript, colors,
-dimensions, or arbitrary actions. Android owns the component catalog, styling,
-responsive layout, Focus behavior, and navigation policy.
+## 2. `present_card`
 
-## 2. Separation of responsibilities
+This internal Tool is supplied in the first Companion request. It has no
+user-facing Tool row or enable/disable switch. Its model-facing definition is
+the [Tool schema](../../agent_resource/tools/builtin/present_card/definition.json);
+visual-use guidance lives in the
+[Companion response policy](../../agent_resource/prompts/agent/companion-response.md).
 
-| Layer | Responsibility |
+Mochi decides when to call. Successful execution displays the card immediately;
+there is no pending-card buffer, final-response gate or automatic update loop.
+An early call displays early. The final answer neither replays nor reopens the
+card, including when the user closed it before that answer arrived.
+
+Parameters:
+
+| Field | Contract |
 | --- | --- |
-| Tool | Return factual structured data |
-| LLM | Select one card template, placement, title, evidence sources, and optional actions |
-| Orchestrator | Retain successful Tool evidence and bind it to the request |
-| Presentation policy | Resolve Home, inline, or deferred placement |
-| Android renderer | Render only the trusted Compose catalog |
+| `type` | `content` (default) or `insight` |
+| `title` | Nonblank, at most 80 characters |
+| `body` | Nonblank text summary/fallback, at most 2,000 characters; remains visible outside HTML |
+| `items` | Optional, at most 8 title/detail pairs; title nonblank and at most 160 characters, detail at most 320; mutually exclusive with `html` |
+| `html` | Optional nonblank fragment, at most 32 KiB UTF-8, 500 nodes and depth 20 |
+| `evidence_tools` | Optional, at most 16 distinct names of successful same-run Tools |
 
-`card_directive` is part of the final Agent response. It is not a Tool because
-presentation has no external side effect and should not add another Tool round.
+Unknown fields, other types, custom actions/placements, malformed values and
+oversized content return `INVALID_ARGS` without changing the UI. A successful
+receipt contains `data.presentation="displayed"`, not a promise of later display.
+For HTML this acknowledges publishing the card surface, not completed WebView
+painting. Local loading, render errors and the ten-second visual-readiness
+timeout are shown in that surface without removing the text summary.
 
-`BrowserSessionCard` is a separate runtime-only Home presentation. It is owned
-by the native Agent Browser controller, contains a live WebView, cannot be
-requested through `card_directive`, and is never stored as an assistant-message
-card. Talk, Planner, Settings, Skills, and Tools do not render it; those
-surfaces retain their content and show Browser Tool work only through the
-global pipeline indicator.
+### HTML subset
 
-## 3. Agent response
+`CardHtml` parses with jsoup and reconstructs only approved elements/attributes.
+It rejects unsupported markup rather than removing executable parts silently.
+Supported content includes sections, text, lists, tables, figures, details/summary,
+and inline SVG groups, rect/circle/ellipse/line/polyline/polygon/path/text.
+SVG supports `viewBox`, coordinate/paint attributes, titles and accessible labels.
+Links, images, forms, frames, stylesheets, scripts, event attributes, foreignObject,
+SVG references, filters and animations are excluded.
 
-```json
-{
-  "reply": "You have two meetings and three active tasks today.",
-  "emotion": "neutral",
-  "ui_directive": null,
-  "card_directive": {
-    "type": "daily_briefing",
-    "placement": "home",
-    "title": "Today at a glance",
-    "sources": ["weather", "calendar", "todos"]
-  }
-}
-```
+Inline CSS accepts a bounded property/value grammar for flex/grid, spacing,
+dimensions, typography, borders, solid colors and SVG paint. There are no
+positioning, animation, URL, escape, comment or custom-property definitions.
+Only rgb/rgba/hsl/hsla/var/repeat/minmax functions and the host's four variables
+are supported. Styles are at most 2,048 characters, values 256, function nesting
+three, repeat counts 1-12, relative dimensions at most 64, and numeric geometry
+at most 10,000 in magnitude / 1,024 numbers per attribute or value.
+Host classes `grid`, `row`, `panel`, `metric`, `muted`, `badge` and variables
+`--accent`, `--text`, `--muted`, `--surface` avoid repeated CSS. The host supplies
+responsive defaults and follows Android font scaling.
 
-Supported card types:
+`CardWebView` is created only for expanded HTML content. It serves reconstructed
+markup from memory for the exact main-frame GET at `https://mochi-card.invalid/`;
+all other resource requests and navigations are denied. Main-frame HTTP or
+load failures show the native fallback and cannot report visual readiness.
+JavaScript, DOM storage, file/content access, network loads,
+mixed content, third-party cookies and multiple windows are disabled. A fixed
+CSP precedes the fragment; there is no native bridge, asset/file handler,
+Browser runtime reuse, chart library or model-controlled URL.
+The WebView is not claimed to have a separate process/profile: Android's default
+WebView storage may be shared, but the card cannot navigate to Browser origins
+or access their storage. Cleanup never changes global Cookie/storage settings,
+clears Browser data or pauses global WebView timers.
 
-- `daily_briefing`
-- `agenda_timeline`
-- `todo_focus`
-- `content`
-- `research_summary`
-- `comparison`
-- `insight`
-- `progress`
-- `camera_snapshot` (deterministic extension attachment only)
+Native title, summary, sources and close controls stay outside the bounded,
+internally scrolling HTML viewport. Replacement/disposal destroys the owned
+view; stale callbacks are ignored. Renderer termination destroys it and shows
+an explicit fallback message. Compact previews remain native summaries.
+HTML generation costs additional output tokens and WebView startup/memory;
+no device performance improvement is assumed. Numeric SVG correctness remains
+the model's responsibility, not a consequence of provenance validation.
 
-Supported requested placements:
+## 3. Ownership and evidence
 
-- `auto`
-- `home`
-- `inline`
+The local Companion request carries a presentation callback. The Orchestrator
+adds the Tool to a run-owned registry and initial disclosure only for that
+request. Other requests do not receive or discover it, and delegation does not
+inherit the callback. User Tool switches, live availability and schema
+preparation retain their separate owners in [Tool discovery](TOOL_DESIGN.md).
 
-Supported evidence sources:
+For runs with a card presenter, the Orchestrator immediately reduces each
+successful JSON Tool result to its Tool name and at most six distinct source
+links. Evidence retains no original JSON payload and preserves successful-call
+order, including results without public links. Each card call receives earlier
+evidence from that run, never prior conversation history or another run.
+`tool_search` and `present_card` receipts are not collected as evidence.
+Discovery, Skill loading, navigation, and assistance receipts cannot substantiate
+a content card.
 
-- `weather` -> `get_current_weather`
-- `calendar` -> `manage_mochi_calendar`
-- `todos` -> `manage_mochi_calendar` (the same receipt may contain both events and dated items)
-- `browser` -> successful same-run Agent Browser evidence
+`content` requires successful evidence. `evidence_tools`, when provided,
+restricts the selected evidence; every named Tool must exist in that run's
+successful results. Public source links come only from those results, never
+from model-supplied action URLs. One-time extraction accepts HTTPS and bounds
+nesting to eight levels. Card presentation merges the selected snapshots in
+call order, keeps the first occurrence of each URL and stops after six distinct
+sources without revisiting Tool payloads.
 
-`content` is the general external-content card for web, Notion, Tencent Docs,
-and other MCP or Tool results. The model may omit `type` because `content` is
-the default, provide bounded `body` and `items`, and optionally select exact
-successful Tool names through `evidence_tools`. Returning no `card_directive`
-keeps the normal text bubble.
+`insight` supports advice without external evidence and must not claim external
+facts. Schema and provenance validation do not prove the semantic accuracy of
+model-authored summaries. The model remains responsible for faithful content.
 
-Unknown types, placements, sources, malformed fields, invalid actions, or cards
-without required Tool evidence are ignored. The valid text reply still succeeds
-and is rendered as the normal assistant bubble.
+## 4. UI lifecycle and navigation
 
-`camera_snapshot` is not model-authored general content. A successful
-foreground `mijia_get_latest_camera_event_image` result creates it
-deterministically after the host validates same-run evidence and an attachment
-from the official extension. The renderer prioritizes the image inside the
-available portrait or landscape viewport. Event provenance, metadata,
-model-input state, and Dismiss are overlaid on the image so the photo remains
-the primary card content. It shows only:
+The Home ViewModel applies cards on the main dispatcher only while Companion
+is still the current presentation and the owning request is active. A revoked
+or unavailable presenter returns an explicit Tool error. Ordinary coroutine
+cancellation and stale-interaction guards still apply; they are not final
+timing gates. Successful presentation is not rolled back if later model work
+fails.
 
-- the locally decoded image;
-- camera name;
-- home and room;
-- event type when available;
-- event capture time;
-- a clear **latest event / not live** label.
+Full-screen cards automatically include the native Dismiss action. Closing
+returns to Mochi without changing final reply history. The native renderer's
+compact variant supplies Expand; the model does not configure those controls.
 
-The card permits Dismiss and the existing placement/expand behavior, but no
-Save, Share, or Open source action. It states whether the normalized image is
-available only inside the current foreground run, including at most one
-explicit Subagent handoff under the provider's permission, or stayed
-device-only. The card and image are never persisted.
-Expired, cancelled, stale, oversized, malformed, or undecodable attachments
-discard the card while preserving the text reply.
+`navigate_mochi_ui` alone handles model-requested navigation and voice-session
+control. Companion current-time/date answers use the native DateTime view;
+current local weather uses `get_current_weather` and the native Weather view.
+These are not generic result cards, and the rules do not apply to destination
+forecasts, other dates or generic knowledge.
 
-## 4. Evidence binding
+## 5. Separate runtime presentations
 
-The Orchestrator retains successful JSON Tool results for the current run only.
-Typed local cards reference logical source names, and Android binds temperature,
-humidity, event titles, and todo content directly from retained Tool results.
-General content cards allow the model to summarize retained external evidence
-into bounded text and item fields. Android still validates the schema and binds
-source links only from successful Tool results.
+`BrowserSessionCard` is owned by the native Browser runtime, contains a live
+WebView, and is neither model-authored nor a persisted message card.
 
-This prevents a card from displaying facts that differ from the Tool output.
-Evidence is bounded before rendering:
+Camera-event snapshots from `mijia_get_latest_camera_event_image` remain
+deterministic extension presentations. The host validates the official
+extension attachment and shows a locally decoded image with camera/home/room,
+event metadata, a **latest event / not live** label, model-input status and
+Dismiss. There is no Save, Share or Open source action.
 
-- up to four metrics;
-- up to eight list items;
-- up to six public sources;
-- bounded title, subtitle, and body text.
-
-Card evidence is not added to conversation history. Later turns receive the
-normal assistant text history and must call Tools again when current facts are
-required.
-
-## 5. Presentation policy
-
-`ui_directive` controls page navigation. `card_directive` controls visual
-content. They are resolved together with these priorities:
-
-1. Explicit validated `ui_directive`.
-2. Protected-surface rules.
-3. Current Home or Conversation surface.
-4. Requested card placement.
-5. Safe default placement.
-
-Rules:
-
-| Situation | Result |
-| --- | --- |
-| Explicit UI navigation plus a card | UI navigation wins; card is deferred |
-| Explicit Conversation navigation plus non-Home card | Inline card |
-| Any valid card while a Home presentation is active | Home card |
-| `home` while not in Settings or Skills | Home card |
-| `inline` while in Conversation | Inline card |
-| `inline` on another non-Home surface | Deferred card |
-| `auto` in Conversation | Inline card |
-| `auto` in Settings or Skills | Deferred card |
-| Other `auto` requests | Home card |
-
-Deferred cards remain attached to the assistant conversation message. They do
-not interrupt Settings or Skills and become visible when the user opens Talk.
-
-Current date/time and current weather remain deterministic exceptions:
-
-- date/time uses the existing live DateTime Home presentation without a Tool;
-- weather uses `get_current_weather` and the existing Weather presentation;
-- the final response must include the matching validated `ui_directive`;
-- the model must not request a generic card for either case.
-
-## 6. Rendering
-
-Home and inline are placements of the same `CardPresentation`, not different
-card kinds. Both use the same trusted content and Action renderer. Home cards use
-the existing Home transition, bottom-navigation selection, Focus mode, rotation
-persistence, and responsive full-area layout. Restoring Mochi returns to Face.
-
-Inline cards replace the duplicate assistant bubble in Talk. The accepted reply
-text is still spoken and retained as fallback. Expanding an inline card reuses
-the same card ID and content on Home:
-
-- title and subtitle;
-- hero value;
-- metrics;
-- bounded list items;
-- source labels;
-- explanatory body text.
-
-Supported actions are Android-owned enum values:
-
-- `open_today`;
-- `open_calendar` with a validated ISO date;
-- `open_talk`;
-- `complete_todo` with an ID from same-run todo evidence;
-- `open_source` with a zero-based index into retained source evidence;
-- `expand`;
-- `dismiss`.
-
-The model may request at most three actions. It cannot provide executable code
-or a raw action URL. Android adds contextual Expand and Dismiss controls when
-needed, opens only retained HTTPS sources, and updates all placements sharing
-the card ID after a state-changing action.
-
-## 7. Chat pipeline
-
-```text
-Listening
-  -> Skilling / Planning
-  -> Tool execution
-  -> successful Tool evidence collection
-  -> final reply + optional directives
-  -> directive validation
-  -> evidence binding
-  -> placement resolution
-  -> atomic navigation/state update
-  -> Compose presentation
-  -> selected speech synthesis
-  -> follow-up Listening or wake capture
-```
-
-The spoken reply is always the accepted assistant text, except for the existing
-deterministic date/time and weather normalization that guarantees displayed
-facts are also spoken.
-
-## 8. AgentLink trusted linked-chat controls
-
-The AgentLink Tools provider card shows non-secret machine/chat/task links
-recorded from validated successful Tool evidence. These are native buttons,
-not model-authored card actions or source URLs. Opening one dispatches a typed
-ViewModel event and an application-owned explicit AgentLink component.
-The model's `agentlink_chat open` action can offer this UI path only after
-reading that chat; it cannot supply an intent, component, or arbitrary URI.
-Persisted links are explicitly not live task cards. Current task state must be
-read again through AgentLink, and remote text never becomes system instructions.
+Images remain ephemeral and are never persisted as generated cards. Expired,
+cancelled, stale, oversized, malformed or undecodable attachments are rejected.
+Provider-permitted image input and single-use Subagent handoff retain their
+separate attachment contracts; `present_card` does not grant image access.

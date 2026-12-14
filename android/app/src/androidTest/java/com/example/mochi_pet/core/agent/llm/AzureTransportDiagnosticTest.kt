@@ -172,8 +172,7 @@ class AzureTransportDiagnosticTest {
         )
         try {
             runner.run(AgentRunRequest(
-                provider = config, query = "Collect transport fixture schemas only.", currentEmotion = "neutral",
-                context = ToolExecutionContext(LocalDate.now(), MochiSurface.Conversation),
+                provider = config, query = "Collect transport fixture schemas only.", context = ToolExecutionContext(LocalDate.now(), MochiSurface.Conversation),
             ))
             error("Schema capture must stop before a real model or business call")
         } catch (_: SchemasCaptured) {

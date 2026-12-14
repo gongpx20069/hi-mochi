@@ -65,7 +65,7 @@ complete supplied/returned URLs. Missing Tools block only dependent operations.
 
 - Compare at most five useful options; include sources and retrieval time/timezone.
 - Prices/availability are transient, not held, and may change before provider confirmation.
-- Use bounded `comparison`, `research_summary` or `content` cards when clearer.
+- Use concise comparisons and cite the supporting sources.
 - Separate Amap route/weather from ticket evidence; neither promises a protected
   connection or booking.
 

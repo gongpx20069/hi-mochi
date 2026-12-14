@@ -58,7 +58,7 @@ consent, delivery and Android availability boundaries.
 ### 3.1 Mochi face
 
 - Full-screen animated Mochi face.
-- Listening, thinking, speaking, and emotional states.
+- Listening, thinking, and speaking states.
 - Touch and gesture navigation remain available alongside voice navigation.
 - Bottom navigation has **Planner / Channels / Mochi / Skills / Tools**, with a
   compact earless Mochi face on a warm circular background at the center. This is a navigation tab, not a voice
@@ -93,7 +93,8 @@ cannot capture. Mi Home images share processing but retain ephemeral storage.
 Chat's existing attachment dropdown also offers **Upload file**, using Android's
 document picker. One file, one image and optional text can form a single task;
 draft removal does not remove other attachments. Files have history cards with
-explicit Save and Share actions. HTML is never executed inside Mochi.
+explicit Save and Share actions. HTML attachments remain inert file data;
+they are not loaded into WebViews.
 
 The default-on native file Tools are deferred, not base: `list_files`,
 `search_files`, `read_file`, `write_file`, and `deliver_file`. The concise
@@ -128,22 +129,25 @@ Image input requires the selected model's vision gate. Files enter prompts as
 metadata only.
 
 `deliver_file` defaults to local results for Chat or the original Channel route
-for Channel tasks. Explicit delivery selects a uniquely named authorized
-connection, never arbitrary contacts; an existing owner message is required to
+for Channel tasks. Explicit delivery selects an authorized connection ID from
+the Tool parameter description, never arbitrary contacts; an existing owner message is required to
 establish reply context. Source provenance does not change. WeChat and Feishu
 can send generated HTML as a true file; DingTalk's official bot templates only
 support PDF/DOCX/XLSX and JPEG/PNG within Mochi's initial allowlist.
 Platform acknowledgment is distinct from human receipt. Unknown sends are not
 blindly retried; real-account availability remains an external prerequisite.
+The deferred `deliver_message_to_channel` Tool sends explicitly requested text
+to the same authorized channel directory. It belongs to Mochi Built-ins; the
+five file Tools share a separate File Management settings group.
 
 ### 3.2 Voice interaction
 
 1. In Companion, wake with the selected phrase (`Hi Mochi` or `老莫老莫`),
    or use an explicit media-button trigger.
    A confirmed wake phrase normally receives a one-syllable acknowledgement.
-   New AgentLink outcomes may replace it with one short local task briefing.
-   User input takes priority; unsupported simultaneous input skips the briefing
-   and starts listening. This feedback is not conversation data.
+   Pending AgentLink outcomes join the current request as compactable developer data.
+   The reply briefly covers all updates, with important updates first or alongside
+   the current answer; no separate briefing delays execution.
 2. Recognize speech with Android `SpeechRecognizer` by default, or with an
    optional user-configured iFlytek/Azure Speech connection.
 3. Run the local agent loop against the user's BYOK model.
@@ -184,7 +188,10 @@ replies, without muting Companion,
 dictation or explicit voice previews. Text responses remain available.
 Ordinary assistant replies render selectable native Markdown, including tables
 and code, without executing HTML or fetching remote images. User messages stay
-plain text and trusted cards retain their validated presentation. Speech reads
+plain text. Companion result cards optionally display validated offline
+HTML/CSS/SVG for layouts and static charts, with native summary, sources and
+Dismiss; scripts, external resources and webpage actions are not permitted.
+Chat does not gain HTML rendering or the card Tool. Speech reads
 the reply's meaningful text and link labels, omits URLs, and refers code blocks
 to the screen rather than reading their contents.
 Settings > Speech and wake defaults to **Follow system**: Chinese device languages
@@ -210,8 +217,9 @@ service or account authorization.
 Mochi owns its calendar and todo data in Room.
 
 - Home can transform into current date-time or local weather presentations.
-- Trusted Agent cards can transform Home or render inline in Talk without
-  allowing model-generated code or arbitrary UI components.
+- Companion can show trusted result cards when a brief spoken answer is
+  insufficient or visuals help, without model-generated code or arbitrary UI.
+  Chat uses ordinary answer content without the card Tool or a card setting.
 - Planner has two visible categories: **User schedules** and **Mochi scheduled
   tasks**. The executor, not the creator, determines the category.
 - Planner is one date agenda, not separate Today/Calendar tabs. A compact week
@@ -724,9 +732,22 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   Bounded encrypted results survive process restart, appear in the conversation
   and task center, and distinguish remote execution from verified fulfillment.
   No default unsolicited speech or new system completion notification is added.
-  Viewed and announced are independent. Repeating the selected wake phrase during
-  a briefing dismisses that batch's speech and unread markers, keeps its history,
-  and never cancels remote execution. Failed/ordinary-interrupted audio stays pending.
+  Companion shows a compact pending-update list; Chat shows one aggregate card,
+  including in quick entry. Both open the same bounded result details.
+  Local tasks include authorized pending results as untrusted developer
+  data before the user message. Affordable backlogs retain all results; only
+  a provider-aware summary-work safety fallback selects a smaller complete batch,
+  explicitly reports how many remain pending, and leaves that remainder
+  for a later interaction. Existing context compaction can summarize the selected results,
+  including before the first inference, without relaxing user-message protection.
+  The main Agent briefly reports all selected results naturally with the user's current
+  answer, without an extra model request or response batch ID. This sends the
+  receipt titles and results to the user's selected model provider; the combined
+  reply uses the configured speech output. Successful full playback acknowledges
+  that selected snapshot, not the remainder or newer revisions. Muted, failed, interrupted or stale playback
+  leaves results pending. The card's "All noted" button explicitly
+  marks the current batch viewed and announced without deleting history or approving
+  remote actions. No new reporting preference or unsolicited speech is added.
 
 ### 3.12 Task center and configuration checks
 
@@ -763,7 +784,7 @@ available directly in its details.
   every five seconds without overlapping refreshes. AgentLink reads occur
   for general chat snapshots only on opening/manual refresh. Separately,
   application-owned receipt collection follows newly submitted Mochi tasks
-  while authorized: up to four pending receipts per pass, then a 20-second
+  while authorized: up to four pending receipts per pass, then a 60-second
   pause while the process lives; WorkManager supplies a 15-minute minimum,
   best-effort background cadence. Android power policy and offline computers
   can delay updates. Closing the page stops its own refresh work, not receipt
@@ -835,12 +856,12 @@ The agent uses:
   [Memory design](architecture/MEMORY_DESIGN.md#1-current-design);
 - current local date, time, locale, and timezone;
 - explicit tool schemas;
-- structured final output containing reply, emotion, and optional UI directive.
+- structured final output containing reply and optional UI/Card directives.
 
 SOUL, USER, AGENTS, and conversation-context settings are local configuration.
 They remain editable and saveable before any LLM provider is connected.
 
-The prompt does not include synthetic current emotion, current app surface,
+The prompt does not include current app surface,
 owner name, affinity, interaction count, or unlocked abilities. There is no
 HEARTBEAT persona file and no separate optional system prompt.
 

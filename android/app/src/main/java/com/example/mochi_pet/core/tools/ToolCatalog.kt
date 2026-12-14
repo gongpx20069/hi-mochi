@@ -2827,6 +2827,10 @@ private fun sha256UrlSafe(value: String): String =
 
 val BUILT_IN_TOOLS = listOf(
     BuiltInToolDescriptor(
+        name = "deliver_message_to_channel", displayName = "Send Channel Message",
+        description = "Send text to an authorized WeChat, Feishu or DingTalk channel.", defaultEnabled = true,
+    ),
+    BuiltInToolDescriptor(
         name = "list_files", displayName = "List Files",
         description = "Browse the private workspace and Android-accessible user directories.", defaultEnabled = true,
     ),

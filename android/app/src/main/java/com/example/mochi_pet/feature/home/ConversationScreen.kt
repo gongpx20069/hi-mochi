@@ -80,6 +80,7 @@ internal fun ConversationSurface(
     onOpenSpeechSettings: () -> Unit,
     onCardAction: (CardPresentation, CardAction) -> Unit,
     onRemoteTask: (com.example.mochi_pet.core.agentlink.FollowedAgentLinkTask) -> Unit,
+    onAcknowledgeRemoteUpdates: () -> Unit = {},
     onCancelTask: (String) -> Unit = {},
     onSource: (String) -> Unit = {},
     imageActions: ConversationImageActions? = null,
@@ -132,6 +133,7 @@ internal fun ConversationSurface(
                 )
             }
         }
+        RemoteUpdates(state.pendingRemoteReports, onRemoteTask, onAcknowledgeRemoteUpdates)
         ConversationEntryLayout(
             quickEntry = state.quickEntry,
             dictating = dictating,
@@ -166,35 +168,6 @@ internal fun ConversationSurface(
                             onCancelTask = onCancelTask,
                             progress = state.taskProgress?.takeIf { it.taskId == message.taskId },
                         )
-                    }
-                    items(state.remoteTasks, key = { "remote:${it.key}" }) { task ->
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = .3f)),
-                        ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("AgentLink", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                Text(task.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                if (task.unread) Text("New result", color = MaterialTheme.colorScheme.secondary)
-                                Text(when (task.receipt?.state) {
-                                    "completed" -> "Remote run ended"
-                                    "waitingApproval" -> "Waiting for your approval"
-                                    "failed" -> "Failed"
-                                    "cancelled" -> "Cancelled"
-                                    "interrupted" -> "Outcome unconfirmed"
-                                    "running" -> "Running"
-                                    "starting", "queued" -> "Queued"
-                                    else -> "Remote status not checked"
-                                })
-                                task.receipt?.resultText?.takeIf(String::isNotBlank)?.let {
-                                    Text(it, maxLines = 5, overflow = TextOverflow.Ellipsis)
-                                }
-                                Text("Remote run state is not verification that your request was fulfilled.",
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                TextButton({ onRemoteTask(task) }) { Text("Open or continue in AgentLink") }
-                            }
-                        }
                     }
                 }
             },

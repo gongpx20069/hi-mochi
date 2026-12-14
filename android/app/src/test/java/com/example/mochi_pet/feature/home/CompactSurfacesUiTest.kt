@@ -91,6 +91,33 @@ class CompactSurfacesUiTest {
     @Before fun english() { Locale.setDefault(Locale.ENGLISH) }
     @After fun restore() { Locale.setDefault(locale) }
 
+    @Test fun `HTML card keeps native summary and close outside the web viewport at large font size`() {
+        val card = com.example.mochi_pet.core.presentation.CardPresentation(
+            type = com.example.mochi_pet.core.presentation.CardType.INSIGHT,
+            placement = com.example.mochi_pet.core.presentation.CardPlacement.HOME,
+            title = "Visual result", body = "Native summary",
+            html = com.example.mochi_pet.core.presentation.CardHtml.parse("<p>Visual content</p>"),
+        )
+        var restored = false
+        compose.setContent {
+            MochiTheme {
+                CompositionLocalProvider(LocalDensity provides Density(1f, 1.8f)) {
+                    HomePresentationSurface(
+                        surface = MochiSurface.Card, pipelineState = ChatPipelineUiState(),
+                        wakeState = com.example.mochi_pet.core.wake.WakeRuntimeState(),
+                        focusMode = false, weatherState = WeatherUiState(), card = card,
+                        cameraSnapshot = null,
+                        onNavigate = { restored = it == MochiNavigationIntent.ShowFace },
+                        onCardAction = { _, _ -> }, onDismissCameraSnapshot = {}, onFocus = {},
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("Native summary").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Restore Mochi's face").assertIsDisplayed().performClick()
+        assertTrue(restored)
+    }
+
     @Test fun `changing chat appearance preserves draft source status and expanded task details`() {
         state.value = state.value.copy(queueEnabled = true, isSending = true,
             messages = listOf(ConversationMessage("user", ConversationRole.USER, "Request",

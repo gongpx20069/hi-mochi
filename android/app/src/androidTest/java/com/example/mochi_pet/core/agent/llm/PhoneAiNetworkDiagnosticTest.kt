@@ -167,7 +167,7 @@ class PhoneAiNetworkDiagnosticTest {
                         runner.run(AgentRunRequest(
                             provider = config,
                             query = "\u67e5\u770bswitch2\u4ef7\u683c",
-                            currentEmotion = "neutral",
+
                             context = ToolExecutionContext(LocalDate.now(), MochiSurface.Conversation),
                             personaSections = listOf(
                                 "This is an authorized read-only public price lookup. Delegate the lookup to researcher. " +

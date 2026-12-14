@@ -159,7 +159,7 @@ class MochiApplication : Application() {
                         agentLinkResults.availability(false, "Remote results could not be read or saved. Check AgentLink and retry.")
                     }
                 }
-                delay(20_000)
+                delay(60_000)
             }
         }
     }
@@ -284,6 +284,15 @@ class MochiApplication : Application() {
     val fileOutbox by lazy {
         val transports = com.example.mochi_pet.core.channels.OfficialChannelTransports()
         com.example.mochi_pet.core.channels.FileOutbox(database, channelConnections, conversationTasks, transports::forKind)
+    }
+
+    val channelDestinations by lazy {
+        com.example.mochi_pet.core.channels.ChannelDestinations(database, channelConnections, conversationTasks)
+    }
+
+    val messageOutbox by lazy {
+        val transports = com.example.mochi_pet.core.channels.OfficialChannelTransports()
+        com.example.mochi_pet.core.channels.MessageOutbox(database, channelConnections, conversationTasks, transports::forKind)
     }
 
     val agentScheduleStore: AgentScheduleStore by lazy {
@@ -521,7 +530,7 @@ class MochiApplication : Application() {
                     AgentRunRequest(
                         provider = provider,
                         query = schedule.prompt,
-                        currentEmotion = "neutral",
+                        source = "scheduled",
                         context = ToolExecutionContext(
                             currentDate = LocalDate.now(),
                             currentSurface = MochiSurface.Today,

@@ -194,10 +194,10 @@ private fun TelemetryPanel(
         DiagnosticLine("Independent input limit", tokenNumber(context?.limits?.input))
         DiagnosticLine("Estimated input capacity", tokenNumber(budget?.input))
         DiagnosticLine("Compaction trigger", tokenNumber(budget?.trigger))
-        DiagnosticLine("Post-compaction soft target", tokenNumber(budget?.target))
+        DiagnosticLine("Summary soft target", "30% of selected old content")
         DiagnosticLine("Capacity source", capacitySource(context?.limits?.source))
         DiagnosticLine("Metadata freshness", context?.metadataState ?: "unknown")
-        Text("Input capacity is the smaller known context window or independent input limit. Compaction starts at 90%, with a 30% soft target. Unknown capacity does not trigger proactive compaction. These are estimates, not provider guarantees.",
+        Text("Input capacity is the smaller known context window or independent input limit. Compaction starts at 90%. The summary aims for 30% of selected old content, not 30% of the window. The complete request must fit its input or recovery budget. Unknown capacity does not trigger proactive compaction. These are estimates, not provider guarantees.",
             style = MaterialTheme.typography.bodySmall)
     }
     if (clear) AlertDialog(

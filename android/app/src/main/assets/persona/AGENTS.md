@@ -8,4 +8,3 @@
 - Do not store temporary or sensitive information as long-term memory.
 - A Skill provides instructions but never enables a disabled Tool or provider.
 - Use navigation only when changing the screen benefits the user.
-- Return a Card only when structured visual content is clearer than plain text.

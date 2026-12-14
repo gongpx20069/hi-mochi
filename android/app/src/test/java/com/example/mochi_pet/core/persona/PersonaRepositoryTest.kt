@@ -53,4 +53,16 @@ class PersonaRepositoryTest {
         assertTrue(updated.user.contains("Prefers Kotlin"))
         assertEquals(initial.soul, updated.soul)
     }
+
+    @Test fun `upgrade removes obsolete card rule only from unchanged bundled persona`() = runBlocking {
+        val repository = FilePersonaRepository(context)
+        val current = repository.load()
+        val old = current.agents + "\n- Return a Card only when structured visual content is clearer than plain text."
+        File(directory, "AGENTS.md").writeText("$old\n")
+        assertEquals(current.agents, repository.load().agents)
+        assertEquals(current.agents, File(directory, "AGENTS.md").readText().trim())
+        val customized = "$old\n- Prefer short answers."
+        File(directory, "AGENTS.md").writeText(customized)
+        assertEquals(customized, repository.load().agents)
+    }
 }

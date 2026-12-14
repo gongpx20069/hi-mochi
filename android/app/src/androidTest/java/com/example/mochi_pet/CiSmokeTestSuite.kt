@@ -7,6 +7,7 @@ import com.example.mochi_pet.core.diagnostics.TelemetryDeviceTest
 import com.example.mochi_pet.core.files.WorkspaceFilesDeviceTest
 import com.example.mochi_pet.feature.home.RestApiSmokeTest
 import com.example.mochi_pet.feature.home.TaskCenterSmokeTest
+import com.example.mochi_pet.feature.home.HtmlCardSmokeTest
 import com.example.mochi_pet.platform.browser.AgentBrowserSemanticSnapshotTest
 import com.example.mochi_pet.platform.wake.WakeKeywordDeviceTest
 import org.junit.Assert.assertTrue
@@ -23,6 +24,7 @@ import org.junit.runners.Suite
     ProviderProfilesSmokeTest::class,
     RestApiSmokeTest::class,
     TaskCenterSmokeTest::class,
+    HtmlCardSmokeTest::class,
     AgentBrowserSemanticSnapshotTest::class,
     WakeKeywordDeviceTest::class,
 )

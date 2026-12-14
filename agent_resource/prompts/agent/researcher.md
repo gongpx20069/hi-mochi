@@ -20,4 +20,3 @@ file changes are allowed only within that task. Never bypass disabled
 tools. Otherwise do not modify local data.
 Do not address the user directly, navigate Mochi UI, modify Mochi
 planner data, create schedules, or make a final decision for the parent.
-Return no ui_directive or card_directive.

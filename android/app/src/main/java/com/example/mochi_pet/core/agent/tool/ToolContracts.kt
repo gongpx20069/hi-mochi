@@ -123,6 +123,7 @@ data class ToolExecutionContext(
     val modelImageInputAllowed: Boolean = false,
     val modelImageRelay: ModelImageRelay = ModelImageRelay(),
     val toolDirectory: ToolDirectorySnapshot? = null,
+    val cardEvidence: List<com.example.mochi_pet.core.presentation.CardToolEvidence> = emptyList(),
 )
 
 data class ToolDirectorySnapshot(
@@ -146,6 +147,7 @@ class ToolRegistry(
     tools: List<AgentTool>,
     private val availableNames: (suspend (Set<String>) -> Set<String>)? = null,
     val prepareSchema: suspend (JsonObject) -> JsonObject = { it },
+    val discoveryContext: suspend (String) -> JsonObject? = { null },
     private val isAvailable: suspend (String) -> Boolean = { true },
 ) {
     private val toolsByName: Map<String, AgentTool>
@@ -165,6 +167,17 @@ class ToolRegistry(
     val schemas: List<JsonObject> = sourceSchemas.values.toList()
 
     val names: Set<String> = toolsByName.keys
+
+    internal fun withTool(tool: AgentTool): ToolRegistry = ToolRegistry(
+        toolsByName.values + tool,
+        availableNames = { requested ->
+            val existing = requested - tool.name
+            (availableNames?.invoke(existing) ?: existing.filterTo(mutableSetOf()) { isAvailable(it) }) + tool.name
+        },
+        prepareSchema = prepareSchema,
+        discoveryContext = discoveryContext,
+        isAvailable = { it == tool.name || isAvailable(it) },
+    )
 
     suspend fun availableSchemas(): List<JsonObject> {
         currentCoroutineContext().ensureActive()

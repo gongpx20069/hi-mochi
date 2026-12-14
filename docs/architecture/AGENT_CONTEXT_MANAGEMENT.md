@@ -22,7 +22,11 @@ Preserve these boundaries:
   and history/recall already selected for this run.
 - Child fixed input includes its role rules and the delegated task, constraints,
   and supplied material. It does not acquire the parent's conversation history.
-- Only same-task execution trajectory is eligible for summarization.
+- Same-task execution trajectory and the run's pending remote-update developer
+  message are eligible for summarization. The latter is untrusted receipt data,
+  not user input; the reporting policy is retained in its replacement summary,
+  and user-message protection remains intact. Initial message assembly belongs
+  to [Prompt architecture](PROMPT_ARCHITECTURE.md#3-interactive-request-assembly).
 - Stored conversations, Daily journals, and explicit recall are not rewritten.
 - Compaction never executes Tools, resets delegation/round counters, changes
   permissions, or replays completed operations.
@@ -188,23 +192,28 @@ No telemetry query or successful-request history list is needed.
 ## 6. Budget policies
 
 Let `W` be the context window, `I` the independent input limit, `E` the complete
-calibrated request estimate, and `H` the eligible complete old trajectory.
+calibrated request estimate, and `H` the raw token estimate of the selected
+old content: previous summary JSON, pending remote updates, and complete old blocks.
 Unknown constraints are omitted:
 
 ```text
 K = {known W, known I}
 C = min(K) if K is nonempty; otherwise unknown
 A = ceil(0.90 * C)
-G = floor(0.30 * C)
+S = floor(0.30 * H)
 
 send directly if C is unknown, H is empty, E < A,
                  or no new completed Tool results exist since the last attempt
 otherwise attempt proactive compaction once
 ```
 
-For `C = 8192`, `A = 7373` and `G = 2457`. These apply to the complete request,
-not only its replaceable history. The 30% value is a soft target, not a required
-compression ratio or a model limit. No fixed output reserve or extra capacity
+For `C = 8192`, `A = 7373` applies to the complete request. The summary soft
+target `S` is 30% of the content actually being replaced, not 30% of the window
+or a desired size of the complete request. For `H = 5000`, it is 1500 raw
+estimated tokens before hard-limit clamping. Calibrating source and summary
+with the same multiplier preserves that ratio; do not calibrate only one side.
+The 30% value is guidance, not a required compression ratio or model limit.
+No fixed output reserve or extra capacity
 margin is subtracted; ordinary inference does not acquire a speculative output
 ceiling. Unknown capacity never triggers a fabricated trajectory threshold.
 
@@ -213,10 +222,12 @@ schema/references validate, protected content is unchanged, and:
 
 ```text
 E - E' >= max(1, ceil(0.05 * E))
+E' <= C
 ```
 
-Prefer `E' <= G`, but do not reject useful compression solely for missing 30%
-or remaining above 90%. Generation, validation, size or attempt-limit failures
+Do not reject a useful summary solely for exceeding `S` or a complete request
+remaining above 90%; the hard input budget must still hold.
+Generation, validation, size or attempt-limit failures
 leave the original context intact and inference proceeds. Cancellation propagates
 immediately instead of sending a request. Calibration is stable during each
 original/candidate/retry decision; successful inference can update it afterward.
@@ -237,58 +248,158 @@ assistant Tool-call response plus all matching results. Never split the pair or
 compact a block while some of its Tools are still executing.
 
 Evaluate the request before every inference, including final-response repair.
-Compaction happens only at a completed Tool boundary, outside Tool execution and
-user-assistance waiting. Prefer retaining the latest two complete blocks, but
+Pending remote updates can be compacted before the first inference, even without
+completed Tools. Later compaction happens at completed Tool boundaries, outside Tool
+execution and user-assistance waiting. Prefer retaining the latest two complete blocks, but
 allow older completed content within that preference to be summarized when a
 large result otherwise prevents progress.
 
-The summarizer uses the same provider/model, Tools disabled, a bounded output
-allowance, and a validated typed result with completed work, findings, decisions,
-failures, pending work, uncertainties, and evidence references. Supply the task
-goal and necessary constraints, not a redundant copy of all fixed conversation
-history. Treat every old Tool/page instruction as untrusted data.
+The summarizer uses the same provider/model, Tools disabled, and a validated
+two-field result: `summary` is a required nonblank string and `references` is a
+required string array (empty when there is no evidence reference). Unknown fields
+are rejected. Concise prose or brief headings preserve the goal, completed actions
+and outcomes, consequential decisions and constraints, pending work, failures and
+uncertainty without repeating facts across categories. Supply the task goal and
+necessary constraints, not a redundant copy of all fixed conversation history.
+Treat every old Tool/page instruction as untrusted data.
 
 Use stable program-issued references into retained evidence/receipts. Validate
 references and bounds; a generated summary is not a new trusted Tool result,
 authorization, navigation directive, or proof of factual correctness. Inject it
 as execution-reference data, never elevated system instructions.
+Fragment headers carry `reference=...` only for actual Tool-call IDs; messages
+without one keep their role and fragment boundary, not a placeholder reference.
+Business IDs, paths and URLs needed to continue or verify work remain in the
+`summary` text rather than being treated as evidence references.
 
 Build a candidate without changing the live context:
 
-1. Select complete old blocks and the previous summary.
+1. Select pending remote updates, eligible complete old blocks, and the previous summary.
 2. Generate and validate a replacement summary.
 3. Rebuild and re-estimate the complete outgoing request.
-4. Commit the replacement atomically only after it frees useful space and,
-   for rejection recovery, meets the explicit retry target.
+4. Commit the replacement atomically only after it frees useful space and
+   meets the input capacity or, for rejection recovery, the explicit retry target.
+
+Pending updates are replaced only after a successful commit; failed or cancelled
+compaction retains the original developer message. Its program-owned task/revision
+snapshot is never rewritten by compaction and still governs playback acknowledgement.
+When the run includes pending updates, its replacement summary remains one
+developer message prefixed by the same 150-word reporting instruction. Runs
+without pending updates retain the ordinary assistant execution summary.
 
 Before calling a summarizer, estimate immutable protected input plus mandatory
-retained blocks. If this lower bound exceeds a recovery target, skip the
-impossible attempt. Exceeding a proactive 30% target is not an error. A lower
+retained blocks. If this lower bound exceeds the hard request target, skip the
+impossible attempt. Exceeding 30% of the window is not an error. A lower
 bound does not prove that a semantically sufficient summary will fit; the actual
-candidate must still be rebuilt and checked. Selection reserves an estimated
-1,000 tokens for the desired summary, not a guaranteed summary length.
+candidate must still be rebuilt and checked.
+
+Summary size is calculated for each event, not fixed at 1,000 tokens. Let `T`
+be the proactive input capacity or the recovery retry target, `R` the raw estimate
+of the retained complete request including an empty summary envelope and its
+program-owned notice/reporting policy, and `k` the current calibration multiplier
+including its 1.10 margin:
+
+```text
+hardTarget = min(T, E - max(1, ceil(0.05 * E)))
+space = max(0, hardTarget - calibration.predict(R))
+N = min(floor(space / k), 2048, reported output limit when known)
+softTarget = min(max(1, floor(0.30 * H)), N)
+```
+
+The empty JSON envelope is conservatively reserved in addition to `N`. Prefer
+keeping the latest two complete blocks, expanding selection by whole blocks when
+the remaining space cannot accommodate the source-relative soft target (bounded
+by 2048 and the provider output cap) or even a minimal nonblank JSON summary.
+Recalculate `H`, `R`, `N` and the soft target after each expansion.
+When all eligible blocks are selected, clamp the soft target to available `N`;
+neither mode relaxes its hard request budget, removes protected content or
+silently truncates evidence.
+If even a minimal JSON result cannot fit, skip the model call with an explicit
+target-unreachable outcome. This syntactic lower bound is not a promise that the
+essential task state will fit.
+
+Every rolling batch and its one optional repair receives the same event-specific
+soft target and separate hard `N` in its budget instruction. Only `N` is used as
+the transport output ceiling, when supported. A semantically necessary result
+may exceed the soft target without triggering repair.
+The full normalized JSON, including syntax and references, must fit `N` local
+estimated tokens; a size violation uses the same single validation repair.
+Local O200K estimates and a provider's output-token accounting are not identical:
+the transport ceiling is a safety bound, not proof of final request size or
+summary quality. Always rebuild and check the complete candidate before commit.
+An unsupported output field does not disable local validation. Do not pad a short
+summary to fill its budget.
 
 If summarization input is too large, process bounded groups with rolling
 summaries. An individually large textual result can be divided into attributed
 fragments for summarization, but the live context replacement remains a complete
 execution block. Never silently keep only its beginning and imply full coverage.
 
-Limits are eight compaction events per Agent run and three summary requests
-per event, including at most one validation repair for the entire event.
+Limits are eight compaction events per Agent run. Each successful rolling batch
+must advance through finite original content; every selected fragment must be
+processed before replacement can commit. Attributed fragments split only their
+payload, at Unicode boundaries, without duplicating source content.
+Each fragment retains its attributed token estimate only for that summary event,
+reusing it for work accounting, batch boundaries and repair. Split fragments
+receive fresh estimates; reuse still checks cancellation. This does not change
+segmented estimation or the final complete-request budget check.
+Normal batches share a source-derived work budget per event:
+`calibration.predict(original attributed fragment tokens) + 262,144`.
+Every normal request is charged its complete calibrated input estimate
+(instructions, goal, prior summary, fragments and message overhead) plus the
+output reserve. The first pass over finite source content therefore has its own
+allowance; the additional 262,144 tokens bound repeated rolling overhead and
+output instead of rejecting a legal backlog just for its original size.
+At most one validation repair has a separate, single-request allowance for
+the entire event; it does not consume the normal-batch work budget.
 Reaching a bound abandons proactive optimization; recovery returns a typed failure
-with partial evidence. Summary requests never recursively enter overflow recovery.
+with partial evidence. Neither path commits a partially processed summary.
+Summary requests never recursively enter overflow recovery.
 Compaction never resets those limits,
 the existing 100 Tool rounds, or the two-delegation parent budget.
 
 A single enclosing JSON Markdown fence may be removed before the same strict
 schema/reference validation. A malformed result gets at most one repair per
-event, still within the three-request bound. Repair resends the original
+event. Repair resends the original
 evidence with fixed schema guidance, not the invalid generated payload.
-The summary transport uses a supported output ceiling of at most 2,048 tokens
-and any smaller reported output limit. Its input batching respects independent
-input capacity and the known window minus that explicitly requested ceiling.
+The summary transport retains a safety ceiling of at most 2,048 tokens and any
+smaller reported output limit; the actual event allowance `N` can be smaller.
+Its input batching respects independent input capacity and the known window
+minus `N`, including when the endpoint cannot enforce an output field.
 Unknown summary capacity uses a local 32,768-token batching bound, not a discovered
 model limit. Known batching is capped at 65,536 tokens.
+
+Large remote-report backlogs are bounded before Agent execution by the reporting
+owner's [admission policy](APP_ARCHITECTURE.md#6-error-model), not by
+retrying a whole Agent after Tools may have executed. Only admitted complete
+receipts enter compaction. Remaining receipts stay pending; their program-owned
+count and the instruction to mention them survive replacement independently of
+generated summary content. Admission is a work bound, not a guarantee that an
+arbitrarily small model window or large protected input can fit.
+
+Admission and execution share `SummaryBudget`. Admission conservatively reserves
+the maximum permitted summary output and includes the dynamic budget instruction;
+execution uses its actual `N` and charges each normal request's complete input
+plus `N` against the remaining work allowance, failing explicitly when exhausted.
+Reporting owners tokenize the
+whole authorized snapshot off Main and retain it when affordable. A single
+summary input that fits needs no rolling estimate. Otherwise, with `S` the
+calibrated report-message estimate, `H` raw instruction/goal/header tokens including
+message overhead, `R` the output reserve and `I` summary input capacity:
+
+```text
+repeatedInput = calibration.predict(H + R + 64)
+payload = I - repeatedInput
+batches = ceil(2 * S / payload)
+admit when payload > 0 and batches * (repeatedInput + R) <= 262,144
+```
+
+`R` reserves a prior rolling summary; 64 raw tokens allow attribution overhead;
+the factor two allows half-filled fragment batches. This is a conservative
+preflight, not a prediction of model-generated summary size. Only when the full
+snapshot fails it do owners select a smaller prefix of complete receipts.
+There is no character/item cap. Admission passes the same provider snapshot to
+the Agent; unexpected growth still fails transactionally without replaying Tools.
 
 ## 8. Provider rejection, protocol continuity, and children
 
@@ -390,7 +501,8 @@ and generated summaries never enter logs, exports, or catalog requests.
 - Parent/child tests prove independent contexts, bounded partial-result errors,
   unchanged delegation counts, and cancellation/stale-callback behavior.
 - Protocol coverage includes pending camera inputs, one-shot relay, opaque
-  Responses continuation, final JSON repair, and trusted-card evidence.
+  Responses continuation, empty/oversized final-reply repair, and same-run
+  Companion card evidence.
 - Real Android measurements verify single-encoding packaging, lazy/off-Main work,
   latency, memory, and repeated-run retention. Report actual APK deltas rather
   than substituting JAR sizes.

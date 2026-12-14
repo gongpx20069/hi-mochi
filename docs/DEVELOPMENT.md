@@ -62,6 +62,14 @@ download failures at most three times, and checks the digest on cache hits too.
 A failed download or checksum fails the build; no alternate unpinned artifact
 or skipped speech dependency is allowed.
 
+CI Gradle builds retry dependency HTTP 429/500/502/503/504 downloads at most
+twice, after 30 and 60 seconds, preserving successfully cached dependencies.
+Do not refresh the whole dependency graph for a single failed download.
+Compilation, lint and test failures are not retried. A persistent download
+failure remains a failed gate; no dependency or verification task is skipped.
+The standard-library fixtures in `.github/scripts/test_run_gradle.py` verify
+these retry boundaries and exit-status propagation.
+
 ## Build and verify
 
 The standby clock bundles the unmodified Fredoka variable font from
@@ -145,6 +153,11 @@ separate acceptance work. The workflow and its emulator setup are in
 
 For a narrow iteration, run the smallest affected Gradle test or compile task
 before returning to the full gates.
+Companion HTML card regressions use `:app:testDebugUnitTest --tests
+"*CardHtmlTest" --tests "*CardPresentationTest" --tests "*CardWebViewTest"`.
+`HtmlCardSmokeTest` runs in the isolated API 29/35 suite and verifies real
+offline SVG painting and view disposal; JVM tests cover markup/CSS rejection,
+size limits, evidence, blocked resources/navigation and Browser-cookie preservation.
 Prompt resource regressions use `:app:testDebugUnitTest --tests
 "*AgentOrchestratorTest" --tests "*SubagentsTest" --tests "*JournalGeneratorTest"
 --tests "*ContextManagementTest" --tests "*EnglishToolSchemasTest" --tests
@@ -204,7 +217,8 @@ API 29/35 smoke suite. Packaged-tokenizer benchmarks and explicitly authorized
 synthetic Chat/Responses acceptance use the separate
 [`ContextManagementAcceptanceTest`](architecture/AGENT_CONTEXT_MANAGEMENT.md#device-acceptance),
 not the network-isolated CI suite.
-Context regressions include the exact 8K trigger, unreachable 30% soft targets,
+Context regressions include the exact 8K trigger, source-relative 30% soft targets,
+separate hard request/output budgets, complete-block expansion and atomic rollback,
 unknown-capacity direct sends, root-shared recovery without telemetry, maximum
 success sample isolation/expiry, nonblocking cache persistence, and final HTTP
 output-field serialization. Device smoke also measures synthetic warm request

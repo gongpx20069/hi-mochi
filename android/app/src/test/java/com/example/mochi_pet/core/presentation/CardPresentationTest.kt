@@ -1,374 +1,165 @@
 package com.example.mochi_pet.core.presentation
 
+import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
+import com.example.mochi_pet.core.agent.tool.ToolRegistry
 import com.example.mochi_pet.core.model.MochiSurface
-import com.example.mochi_pet.core.navigation.UiDirective
-import com.example.mochi_pet.core.agent.tool.ToolInputException
+import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
+import org.junit.Assert.*
 import org.junit.Test
 
 class CardPresentationTest {
-    @Test
-    fun `research card binds only retained web evidence`() {
-        val card = parseCardDirective(
-            arguments = buildJsonObject {
-                put("type", "research_summary")
-                put("placement", "inline")
-                put(
-                    "sources",
-                    buildJsonArray { add(JsonPrimitive("web_search")) },
-                )
-            },
-            evidence = listOf(
-                CardToolEvidence(
-                    toolName = "browser_navigate",
-                    data = buildJsonObject {
-                        put(
-                            "results",
-                            buildJsonArray {
-                                add(
-                                    buildJsonObject {
-                                        put("title", "Official source")
-                                        put("url", "https://example.com/source")
-                                        put("snippet", "Evidence")
-                                        put("source", "bing")
-                                    },
-                                )
-                            },
-                        )
-                    },
-                ),
-            ),
-            reply = "The evidence supports the answer.",
-        )
+    private val context = ToolExecutionContext(LocalDate.of(2026, 12, 13), MochiSurface.Face)
+    private val evidence = CardToolEvidence.from("browser_read", json("""{"title":"Official","url":"https://example.com"}"""))
 
-        requireNotNull(card)
-        assertEquals(CardPlacement.INLINE, card.placement)
-        assertEquals("The evidence supports the answer.", card.body)
-        assertEquals("Official source", card.sources.single().title)
+    @Test fun `content requires same-run facts and binds only selected successful source links`() = runBlocking {
+        val shown = mutableListOf<CardPresentation>()
+        val registry = ToolRegistry(listOf(PresentCardTool { shown += it; true }))
+        val arguments = """{"title":"Result","body":"A verified result","evidence_tools":["browser_read"]}"""
+        assertEquals("INVALID_ARGS", registry.execute("present_card", arguments, context).code)
+        assertTrue(shown.isEmpty())
+        assertEquals("ok", registry.execute("present_card", arguments, context.copy(cardEvidence = listOf(
+            evidence, CardToolEvidence.from("other_read", json("""{"url":"https://other.example"}""")),
+        ))).status)
+        assertEquals(CardPlacement.HOME, shown.single().placement)
+        assertEquals("https://example.com", shown.single().sources.single().url)
+        assertEquals("A verified result", shown.single().body)
     }
 
-    @Test
-    fun `evidence card is omitted when required tool result is absent`() {
-        val card = parseCardDirective(
-            arguments = buildJsonObject {
-                put("type", "agenda_timeline")
-            },
-            evidence = emptyList(),
-            reply = "No retained calendar evidence.",
-        )
-
-        assertNull(card)
+    @Test fun `advice needs no external source and supports bounded list items`() = runBlocking {
+        var card: CardPresentation? = null
+        val registry = ToolRegistry(listOf(PresentCardTool { card = it; true }))
+        assertEquals("ok", registry.execute("present_card",
+            """{"type":"insight","title":"Next step","body":"Start small.","items":[{"title":"One step","detail":"Try this"}]}""",
+            context).status)
+        assertEquals(CardType.INSIGHT, card?.type)
+        assertEquals("Try this", card?.items?.single()?.detail)
+        assertTrue(card?.sources.orEmpty().isEmpty())
     }
 
-    @Test
-    fun `content card uses selected MCP evidence and bounded fields`() {
-        val card = parseCardDirective(
-            arguments = buildJsonObject {
-                put("title", "Project notes")
-                put("body", "The latest decision is ready.")
-                put(
-                    "evidence_tools",
-                    buildJsonArray {
-                        add(JsonPrimitive("notion_search"))
-                    },
-                )
-                put(
-                    "items",
-                    buildJsonArray {
-                        add(
-                            buildJsonObject {
-                                put("title", "Decision")
-                                put("detail", "Use a general content card.")
-                            },
-                        )
-                    },
-                )
-            },
-            evidence = listOf(
-                CardToolEvidence(
-                    toolName = "notion_search",
-                    data = buildJsonObject {
-                        put("title", "Project page")
-                        put("url", "https://notion.so/project")
-                    },
-                ),
-            ),
-            reply = "Spoken fallback.",
-        )
-
-        requireNotNull(card)
-        assertEquals(CardType.CONTENT, card.type)
-        assertEquals("The latest decision is ready.", card.body)
-        assertEquals("Decision", card.items.single().title)
-        assertEquals("Project page", card.sources.single().title)
-    }
-
-    @Test
-    fun `content card rejects missing selected evidence`() {
-        val card = parseCardDirective(
-            arguments = buildJsonObject {
-                put("type", "content")
-                put(
-                    "evidence_tools",
-                    buildJsonArray {
-                        add(JsonPrimitive("tencent_docs_get_content"))
-                    },
-                )
-            },
-            evidence = listOf(
-                CardToolEvidence(
-                    toolName = "notion_search",
-                    data = buildJsonObject {
-                        put("url", "https://notion.so/project")
-                    },
-                ),
-            ),
-            reply = "No matching evidence.",
-        )
-
-        assertNull(card)
-    }
-
-    @Test
-    fun `auto card is inline in conversation`() {
-        val resolved = CardPresentationPolicy().resolve(
-            card = presentation(CardPlacement.AUTO),
-            currentSurface = MochiSurface.Conversation,
-            uiDirective = null,
-        )
-
-        assertEquals(CardPlacement.INLINE, resolved.placement)
-    }
-
-    @Test
-    fun `inline request becomes Home card while Home is active`() {
-        val resolved = CardPresentationPolicy().resolve(
-            card = presentation(CardPlacement.INLINE),
-            currentSurface = MochiSurface.Face,
-            uiDirective = null,
-        )
-
-        assertEquals(CardPlacement.HOME, resolved.placement)
-    }
-
-    @Test
-    fun `explicit navigation defers a competing card`() {
-        val resolved = CardPresentationPolicy().resolve(
-            card = presentation(CardPlacement.HOME),
-            currentSurface = MochiSurface.Conversation,
-            uiDirective = UiDirective(surface = "today"),
-        )
-
-        assertEquals(CardPlacement.DEFERRED, resolved.placement)
-    }
-
-    @Test
-    fun `settings protects against automatic Home card navigation`() {
-        val resolved = CardPresentationPolicy().resolve(
-            card = presentation(CardPlacement.AUTO),
-            currentSurface = MochiSurface.Settings,
-            uiDirective = null,
-        )
-
-        assertEquals(CardPlacement.DEFERRED, resolved.placement)
-    }
-
-    @Test
-    fun `tools protects against automatic Home card navigation`() {
-        val resolved = CardPresentationPolicy().resolve(
-            card = presentation(CardPlacement.AUTO),
-            currentSurface = MochiSurface.Tools,
-            uiDirective = null,
-        )
-
-        assertEquals(CardPlacement.DEFERRED, resolved.placement)
-    }
-
-    @Test
-    fun `invalid explicit placement rejects optional card`() {
-        assertThrows(ToolInputException::class.java) {
-            parseCardDirective(
-                arguments = buildJsonObject {
-                    put("type", "insight")
-                    put("placement", "deferred")
-                },
-                evidence = emptyList(),
-                reply = "Text remains valid.",
-            )
+    @Test fun `invalid shapes sizes actions and fabricated evidence never reach presentation`() = runBlocking {
+        val registry = ToolRegistry(listOf(PresentCardTool { fail("Invalid card reached UI"); true }))
+        for (arguments in listOf(
+            """{"type":"insight","title":" ","body":"Answer"}""",
+            """{"type":"insight","title":"Title","body":12}""",
+            """{"type":"insight","title":"Title","body":"Answer","html":null}""",
+            """{"type":"progress","title":"Title","body":"Answer"}""",
+            """{"type":"insight","title":"Title","body":"Answer","actions":[{"type":"dismiss"}]}""",
+            """{"type":"insight","title":"Title","body":"Answer","items":[{"title":"x","url":"https://example.com"}]}""",
+            """{"title":"Title","body":"Answer","evidence_tools":["missing"]}""",
+            """{"title":"Title","body":"Answer","evidence_tools":["browser_read","browser_read"]}""",
+            """{"type":"insight","title":"${"x".repeat(81)}","body":"Answer"}""",
+            """{"type":"insight","title":"Title","body":"${"x".repeat(2001)}"}""",
+        )) {
+            assertEquals(arguments.take(120), "INVALID_ARGS",
+                registry.execute("present_card", arguments, context.copy(cardEvidence = listOf(evidence))).code)
+        }
+        for (name in listOf("tool_search", "load_skill", "present_card", "navigate_mochi_ui", "request_user_assistance")) {
+            assertEquals("INVALID_ARGS", registry.execute("present_card", """{"title":"Title","body":"Answer"}""",
+                context.copy(cardEvidence = listOf(evidence.copy(toolName = name)))).code)
         }
     }
 
-    @Test
-    fun `multiple results from one tool remain available`() {
-        val evidence = listOf("one", "two").map { suffix ->
-            CardToolEvidence(
-                toolName = "browser_navigate",
-                data = buildJsonObject {
-                    put(
-                        "results",
-                        buildJsonArray {
-                            add(
-                                buildJsonObject {
-                                    put("title", "Source $suffix")
-                                    put("url", "https://example.com/$suffix")
-                                    put("source", "bing")
-                                },
-                            )
-                        },
-                    )
-                },
-            )
+    @Test fun `unavailable presentation fails explicitly and cancellation propagates`() = runBlocking {
+        val arguments = """{"type":"insight","title":"Title","body":"Answer"}"""
+        assertEquals("PERMISSION_DENIED",
+            ToolRegistry(listOf(PresentCardTool { false })).execute("present_card", arguments, context).code)
+        assertThrows(CancellationException::class.java) {
+            runBlocking {
+                ToolRegistry(listOf(PresentCardTool { throw CancellationException() }))
+                    .execute("present_card", arguments, context)
+            }
         }
-
-        val card = parseCardDirective(
-            arguments = buildJsonObject {
-                put("type", "research_summary")
-            },
-            evidence = evidence,
-            reply = "Two sources.",
-        )
-
-        assertEquals(2, card?.sources?.size)
+        Unit
     }
 
-    @Test
-    fun `inline placement preserves the same card content as Home`() {
-        val card = CardPresentationPolicy().resolve(
-            card = CardPresentation(
-                type = CardType.RESEARCH_SUMMARY,
-                placement = CardPlacement.AUTO,
-                title = "Research",
-                body = "Evidence-backed conclusion.",
-            ),
-            currentSurface = MochiSurface.Conversation,
-            uiDirective = null,
-        )
-
-        assertEquals(CardPlacement.INLINE, card.placement)
-        assertEquals("Evidence-backed conclusion.", card.body)
+    @Test fun `HTML is validated before presentation and preserves summary and same-run evidence`() = runBlocking {
+        val shown = mutableListOf<CardPresentation>()
+        val registry = ToolRegistry(listOf(PresentCardTool { shown += it; true }))
+        fun arguments(html: String, items: Boolean = false) = buildJsonObject {
+            put("title", "Comparison")
+            put("body", "Text summary")
+            put("html", html)
+            if (items) put("items", buildJsonArray {})
+        }.toString()
+        val valid = arguments("<svg viewBox='0 0 100 100'><rect width='40' height='80'/></svg>")
+        assertEquals("INVALID_ARGS", registry.execute("present_card", valid, context).code)
+        assertEquals("ok", registry.execute("present_card", valid, context.copy(cardEvidence = listOf(evidence))).status)
+        assertNotNull(shown.single().html)
+        assertEquals("Text summary", shown.single().body)
+        assertEquals("https://example.com", shown.single().sources.single().url)
+        for (invalid in listOf(arguments("<script>x</script>"), arguments("<p>x</p>", items = true))) {
+            assertEquals("INVALID_ARGS", registry.execute("present_card", invalid, context.copy(cardEvidence = listOf(evidence))).code)
+        }
+        assertEquals(1, shown.size)
     }
 
-    @Test
-    fun `todo action target is bound from retained evidence`() {
-        val card = parseCardDirective(
-            arguments = buildJsonObject {
-                put("type", "todo_focus")
-                put(
-                    "actions",
-                    buildJsonArray {
-                        add(
-                            buildJsonObject {
-                                put("type", "complete_todo")
-                                put("target_id", "todo_1")
-                            },
-                        )
-                    },
-                )
-            },
-            evidence = listOf(
-                CardToolEvidence(
-                    toolName = "manage_mochi_calendar",
-                    data = buildJsonObject {
-                        put(
-                            "todos",
-                            buildJsonArray {
-                                add(
-                                    buildJsonObject {
-                                        put("id", "todo_1")
-                                        put("content", "Finish card actions")
-                                    },
-                                )
-                            },
-                        )
-                    },
-                ),
-            ),
-            reply = "One task remains.",
-        )
-
-        requireNotNull(card)
-        assertEquals("todo_1", card.actions.single().targetId)
+    @Test fun `source extraction ignores unsafe links and bounds nested unique sources`() {
+        val results = buildJsonObject {
+            put("results", buildJsonArray {
+                add(json("""{"url":"javascript:alert(1)"}"""))
+                repeat(10) {
+                    add(json("""{"name":"Source $it","web_url":"https://example.com/$it"}"""))
+                    add(json("""{"url":"https://example.com/$it"}"""))
+                }
+            })
+        }
+        val links = CardToolEvidence.from("remote_read", results).sources
+        assertEquals(6, links.size)
+        assertEquals(6, links.map { it.url }.distinct().size)
+        assertTrue(links.all { it.url.startsWith("https://") && it.source == "remote_read" })
+        var nested = json("""{"url":"https://hidden.example"}""")
+        repeat(9) { nested = buildJsonObject { put("nested", nested) } }
+        assertTrue(CardToolEvidence.from("remote_read", nested).sources.isEmpty())
     }
 
-    @Test
-    fun `source action cannot escape retained evidence`() {
-        assertThrows(ToolInputException::class.java) {
-            parseCardDirective(
-                arguments = buildJsonObject {
-                    put("type", "research_summary")
-                    put(
-                        "actions",
-                        buildJsonArray {
-                            add(
-                                buildJsonObject {
-                                    put("type", "open_source")
-                                    put("source_index", 1)
-                                },
-                            )
-                        },
-                    )
-                },
-                evidence = listOf(
-                    CardToolEvidence(
-                        toolName = "browser_navigate",
-                        data = buildJsonObject {
-                            put(
-                                "results",
-                                buildJsonArray {
-                                    add(
-                                        buildJsonObject {
-                                            put("title", "Only source")
-                                            put(
-                                                "url",
-                                                "https://example.com/source",
-                                            )
-                                        },
-                                    )
-                                },
-                            )
-                        },
-                    ),
-                ),
-                reply = "One source.",
-            )
+    @Test fun `captured sources survive discarded large payloads and preserve filtered call order`() = runBlocking {
+        fun capture(toolName: String, indices: IntRange): CardToolEvidence {
+            val payload = buildJsonObject {
+                put("body", "x".repeat(64 * 1024))
+                put("results", buildJsonArray {
+                    for (index in indices) add(json("""{"title":"$toolName $index","url":"https://example.com/$index"}"""))
+                })
+            }.toMutableMap()
+            val captured = CardToolEvidence.from(toolName, JsonObject(payload))
+            payload.clear()
+            return captured
+        }
+        val captured = listOf(
+            capture("browser_read", 0..1),
+            capture("other_read", 20..21),
+            capture("browser_read", 1..8),
+        )
+        val shown = mutableListOf<CardPresentation>()
+        val registry = ToolRegistry(listOf(PresentCardTool { shown += it; true }))
+        val runContext = context.copy(cardEvidence = captured)
+        assertEquals("ok", registry.execute("present_card", """{"title":"All","body":"Summary"}""", runContext).status)
+        assertEquals(listOf(0, 1, 20, 21, 2, 3).map { "https://example.com/$it" }, shown.last().sources.map { it.url })
+        repeat(2) {
+            assertEquals("ok", registry.execute("present_card",
+                """{"title":"Selected","body":"Summary","evidence_tools":["browser_read"]}""", runContext).status)
+            assertEquals((0..5).map { CardSourceLink("browser_read $it", "https://example.com/$it", "browser_read") },
+                shown.last().sources)
         }
     }
 
-    @Test
-    fun `card accepts at most three requested actions`() {
-        assertThrows(ToolInputException::class.java) {
-            parseCardDirective(
-                arguments = buildJsonObject {
-                    put("type", "insight")
-                    put(
-                        "actions",
-                        buildJsonArray {
-                            repeat(4) {
-                                add(
-                                    buildJsonObject {
-                                        put("type", "open_talk")
-                                    },
-                                )
-                            }
-                        },
-                    )
-                },
-                evidence = emptyList(),
-                reply = "Too many actions.",
-            )
-        }
+    @Test fun `successful evidence without public links still supports content cards`() = runBlocking {
+        val shown = mutableListOf<CardPresentation>()
+        val registry = ToolRegistry(listOf(PresentCardTool { shown += it; true }))
+        val runContext = context.copy(cardEvidence = listOf(
+            CardToolEvidence.from("read_calendar", json("""{"events":[{"title":"Meeting"}]}""")),
+        ))
+        assertEquals("ok", registry.execute("present_card",
+            """{"title":"Agenda","body":"Meeting","evidence_tools":["read_calendar"]}""", runContext).status)
+        assertTrue(shown.single().sources.isEmpty())
     }
 
-    private fun presentation(placement: CardPlacement) =
-        CardPresentation(
-            type = CardType.INSIGHT,
-            placement = placement,
-            title = "Insight",
-        )
+    private fun json(value: String): JsonObject = Json.parseToJsonElement(value).jsonObject
 }

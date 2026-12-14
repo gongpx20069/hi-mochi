@@ -458,7 +458,7 @@ class AuthorizedShoppingDiagnosticTest {
                             (if (browserMode) "必要的网页登录或验证码可以请求用户在浏览器手动完成，不获取密码或验证码。"
                                 else "必要的登录、授权或不可访问界面请停止并明确说明，不要等待用户输入。完成或受阻后返回Mochi。") +
                             "这是已授权的真实任务，不是模拟。最终分别报告比价范围、文档链接和加购状态。",
-                        currentEmotion = "neutral",
+
                         context = ToolExecutionContext(LocalDate.now(), MochiSurface.Conversation),
                     ))
                 }

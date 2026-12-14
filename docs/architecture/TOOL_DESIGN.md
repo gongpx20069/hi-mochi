@@ -4,14 +4,16 @@ This is the single authority for **which Tools the model sees, how
 `tool_search` loads them, and how the model/tool loop continues**.
 [Tool contracts](AGENT_TOOLS.md) owns individual executor schemas, provider
 allowlists, permissions and side effects. [Technical design](TECHNICAL.md)
-owns Provider transport and Skill document format. Do not copy their inventories
+owns Provider transport and Skill document format.
+[Prompt architecture](PROMPT_ARCHITECTURE.md) owns instruction sources and
+request assembly. Do not copy their inventories
 or execution policies here.
 
 ## 1. Scope and ownership
 
 The implementation uses an ordinary function named **`tool_search`** on both
-Chat Completions and Responses. There is no new connection setting, model-name
-heuristic, automatic protocol switch, or remote search service.
+Chat Completions and Responses. Search is local; Provider protocol selection
+follows the connection configuration.
 
 The complete, enabled, actor-scoped `ToolRegistry` remains local. A separate
 run-owned disclosure state starts with the base set below and adds selected
@@ -19,7 +21,7 @@ definitions after search. Being registered, enabled, model-visible, and
 authorized to execute are different states.
 
 - `ToolCatalogRepository` owns configuration and live availability.
-- `ToolRegistry` owns immutable source definitions, a preparation callback,
+- `ToolRegistry` owns immutable source definitions, preparation and discovery-context callbacks,
   argument dispatch and availability checks; executors retain their existing
   live revision/permission checks. Prepared model definitions belong to the
   run's disclosure state, not the original provider catalog.
@@ -34,24 +36,34 @@ authorized to execute are different states.
 - Skill readiness uses the full authorized registry, not the disclosed subset.
   Reading a Skill never enables a Tool or automatically loads a whole provider.
 
-No Room/DataStore migration, additional network dependency, or change to the
-foreground model-request deadline is required.
+Disclosure and search state are run-local. The runtime owns the foreground
+model-request deadline independently of discovery.
 
-## 2. Base Tools
+## 2. Initial disclosure
 
-The Main Agent base allowlist has **17 entries including `tool_search`**.
+The shared initial allowlist has **10 entries including `tool_search`**.
 Only entries actually available in the calling registry are disclosed.
 
-| Purpose | Base Tools |
+| Purpose | Initial Tools |
 | --- | --- |
 | Discovery and instructions | `tool_search`, `load_skill` |
 | User assistance | `request_user_assistance` |
-| Memory and Mochi navigation | `recall_memory`, `navigate_mochi_ui` |
-| Personal planning | `manage_mochi_calendar`, `manage_mochi_schedule` |
-| Local context | `get_current_location`, `get_current_weather` |
-| Phone camera | `camera_capture` (default on; local and authorized channel Main Agent requests) |
+| Local context | `get_current_location` |
 | Browser | `browser_read`, `browser_navigate`, `browser_click`, `browser_input`, `browser_scroll` |
-| Computation and delegation | `run_sandboxed_javascript`, `delegate_agent` |
+| Delegation | `delegate_agent` |
+
+Local Companion requests additionally receive `present_card`, for up to **11**
+initial schemas. It is internal, has no user Tool setting, and is absent from
+Chat, channels, scheduled runs and Subagents, including their search results.
+See [Card presentation](CARD_PRESENTATION.md) for its immediate-display contract.
+
+The system prompt contains a **Mochi capability index**, not another schema
+list: `recall_memory`, `navigate_mochi_ui`, `manage_mochi_calendar`,
+`manage_mochi_schedule`, `get_current_weather`, `camera_capture`, and
+`run_sandboxed_javascript`. These seven schemas are deferred. Skill
+associations, settings and execution permissions apply independently of disclosure.
+The shared initial Tools are not repeated in that index. Search covers every
+authorized Tool, not just the index.
 
 This list does **not** enable disabled groups, grant Android permissions, install
 extensions, create logins, or change actor scope. In particular, memory still
@@ -61,7 +73,7 @@ Scheduled/child runs use the intersection with their existing scoped registry.
 `load_skill` exists only when that registry has usable Skills.
 
 Every other authorized Tool is deferred: the five App Control and four Media
-Control Tools, the five native Workspace Files Tools, Amap, document-provider MCP Tools,
+Control Tools, the five native Workspace Files Tools, `deliver_message_to_channel`, Amap, document-provider MCP Tools,
 AgentLink, optional extensions, custom MCP and custom REST. Their individual
 names and supported operations belong only in the executor/provider documents.
 New Tools are deferred unless explicitly added to this base policy.
@@ -104,7 +116,7 @@ sequenceDiagram
     Host-->>User: Verified result or honest limitation
 ```
 
-Base Tools can be called immediately, skipping search. Browser remains a base
+Initially disclosed Tools can be called immediately, skipping search. Browser remains an initial
 group. App and Media workflows use the existing `app-assistant` Skill directory
 and `tool_search`; all nine Tools are optional Skill associations. A missing
 schema means undisclosed, not necessarily disabled or absent. Only live
@@ -125,11 +137,8 @@ letters/digits with single separating hyphens. It is a hard candidate filter,
 not a ranking hint, authorization grant or request to load every associated
 schema. Omission searches all currently available actor-owned Tools.
 
-The English parameter description tells the model when and how to scope:
-
-> Optional exact Skill name from Available Skills (same as load_skill), to narrow
-> capability searches. Omit for exact Tool-name lookups or cross-Skill/unknown
-> workflows. No global fallback. Does not require load_skill.
+The English parameter description is maintained in the
+[tool_search schema](../../agent_resource/tools/builtin/tool_search/definition.json).
 
 Exact-name lookups already rank first and do not need a Skill lookup; omitting
 redundant scope avoids extra arguments and repository reads. If supplied anyway,
@@ -171,9 +180,15 @@ optimization caches live enablement.
 No error silently falls back to global search. Exact names also obey the
 scope; the model must make a separate broader search if appropriate. Scope
 does not hide previously loaded Tools or replace execution-time authorization.
-Results include `candidate_count` and, when specified, `skill_name`; names of
-matches are returned once, without repeating descriptions already supplied in
-the next request's full schemas.
+Results include `candidate_count` and, when specified, `skill_name`; each
+`loaded_tools` entry contains its `name` and optional structured `context`,
+without repeating descriptions supplied in the next request's full schema.
+Context is fetched only for selected, budget-fitting Tools, refreshed on each
+search and revalidated against live Tool/Skill availability before publication.
+It is result data, not a schema annotation or English-translation input.
+The result data has the same 128 KiB ceiling as the schema budget; an oversized
+result fails explicitly without truncation or adding newly visible definitions.
+Channel destination data follows [Channels](CHANNELS.md#explicit-text-delivery).
 
 ### Skill Tool directories
 
@@ -227,7 +242,12 @@ program-owned state, not reconstructed from summaries.
 ### Model-facing language and preparation
 
 Tool descriptions and schema text annotations presented to the Agent are
-English. UI/catalog source metadata remains separate and unchanged. Protocol
+English. Quoted channel display names appended to delivery parameter descriptions
+are application data: they retain their original language after English instruction
+validation, without a translation/model request. This context is prepared once per
+disclosed Tool per run, included in schema byte budgets, and never added to the
+search index or initial base-only request. UI/catalog source metadata remains
+separate and unchanged. Protocol
 identifiers, property names, required lists, enum/const/default/example values,
 references and validation constraints are preserved, including Chinese literals
 required by an upstream API. This policy concerns instructions in schemas,

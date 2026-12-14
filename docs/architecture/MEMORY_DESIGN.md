@@ -34,7 +34,7 @@ or automatic copying of journal paragraphs into conversation history.
 | `MochiAgentFactory` | Foreground-only registration before Skill readiness/discovery |
 | `JournalViewModel` / journal UI | Shared settings and disclosure; Planner and Settings controls |
 
-Room schema 14 stores `agent_memories`, `agent_memory_fts`,
+Room schema 15 stores `agent_memories`, `agent_memory_fts`,
 `conversation_tasks`, `daily_journals`, `journal_search`, and
 `journal_settings` alongside other application data. Indexed task summaries
 expose execution state and confirmed/total reply-part counts without decrypting
@@ -139,17 +139,24 @@ task status remain available independently of the task table.
 5. Deduplicate by ID, exclude recent IDs again, and sort by original time.
 
 Recent history retains `user`/`assistant` message roles. Older evidence enters
-`Relevant memories` with original time, UTC offset, speaker and stored text;
-the device timezone is declared once. The current request is appended once.
+`Relevant memories` as `- [local timestamp] User: (from source) text` or
+`- [local timestamp] Mochi: text`;
+timestamps omit their UTC offset because Runtime context declares the timezone
+once. The current request is appended once with `(from source) text`.
 No match adds no unrelated recency filler. An admitted current request remains
 ineligible until successful completion, so loading context does not append
 its pending input a second time.
 
-Recent `OpenAiChatMessage` content and older recall lines include
-application-recorded source provenance when available, with display names
-explicitly identified as untrusted data. Tagged scheduled copies include
-their run ID. Legacy rows without provenance retain their original content;
-missing metadata is not proof of local origin.
+Recent `OpenAiChatMessage` content and older recall lines add compact
+application-recorded source labels only to user messages:
+`(from local/wechat/feishu/dingtalk)`. Scheduled user copies use `scheduled`;
+legacy user rows without provenance use `unknown`. Assistant text receives no
+program-added destination prefix, avoiding examples of routing labels as reply
+text. This projection does not rewrite saved content or strip labels already
+present in a saved reply. Historical-image notices remain intact.
+Full source IDs, display names and per-message instruction wrappers are not sent
+in model history. The database, UI, explicit recall tools and journals retain
+their structured provenance.
 
 `observeHistory(limit = 200)` is a separate chronological repository stream
 for pending and successful message types, with stable message/task IDs,

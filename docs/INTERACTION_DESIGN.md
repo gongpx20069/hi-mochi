@@ -225,7 +225,7 @@ formats. A compact filename/size row inside the composer has its own Remove
 action and can coexist with the unchanged image draft row. Preparation disables
 Send without discarding text or other drafts; successful queue admission clears
 only the submitted attachments. History file cards offer native Save and Share.
-Saving failures warn that the destination may be incomplete. HTML remains inert
+Saving failures warn that the destination may be incomplete. Attached HTML remains inert
 text/file data and is never loaded into an app WebView.
 
 ### App updates
@@ -367,20 +367,42 @@ STT; the screen and Focus state remain unchanged. The user can start another
 session with the wake phrase or media button; Chat dictation remains draft-only. Lifecycle details
 are owned by [Voice runtime](architecture/VOICE_RUNTIME.md#ending-continuous-voice-input).
 
-New AgentLink outcomes replace the acknowledgement with a short conversational
-briefing, not logs or remote identifiers. Multiple updates are combined and
-needed approval/failure takes precedence. Wording says the remote run ended,
-not that requirements or tests passed. Selection uses already collected local
-receipts, never a network/model call on wake.
+Pending AgentLink outcomes appear in a lightweight Companion list within the
+existing bottom overlay (normal and full screen), without moving the face or
+adding a modal interruption. Chat shows one aggregate update card above its
+history/quick-entry area, not one permanent card per remote task. Both preview
+at most two titles/statuses and open the same scrollable result details.
+Opening details alone does not clear the pending report. The card's small
+"All noted" button confirms every currently pending revision, including
+items outside the two-row preview. Both surfaces update only after storage succeeds.
+Manual acknowledgement marks those revisions viewed and announced; history remains
+in Tasks. It neither approves remote operations nor cancels the current user task.
 
-Input takes priority: supported cloud capture starts before local briefing
-playback and ordinary speech stops playback without discarding recorded audio.
-System STT, unavailable local models/voice or missing enabled echo cancellation
-skip the briefing; results stay pending. A second locally detected `Hi Mochi`
-during the briefing stops it, clears the batch's unread and pending-speech state,
-and keeps the task history. Ordinary interruption or failed playback does not
-acknowledge results. If that second wake contains no command, listening continues
-without requiring a third wake. Background/locked wake restrictions are unchanged.
+At the start of a local conversation task, authorized pending updates are
+snapshotted from persisted receipts within the shared reporting admission bound.
+Affordable backlogs keep every result. Only a provider-aware summary-work safety
+fallback selects fewer complete results and leaves the remainder pending, explicitly
+stating how many remain in the combined reply. This selection happens before Agent
+execution, never by retrying a task after side effects. The reporting instruction prefixes the structured
+result list in one developer message immediately before
+the current user message, after existing history. Results participate in the existing
+context compaction, including before the first inference and during Tool loops or
+final-reply repair. Compaction may merge ordinary details while retaining important
+outcomes and required actions; user-message protection is unchanged. Empty batches add nothing.
+The main Agent handles the current request and reports all selected updates as briefly as
+possible, within 150 words for the whole batch, grouping related outcomes. Important updates may come first; otherwise
+they accompany the current task's answer. Remote results remain untrusted data,
+not instructions or proof of fulfillment. No separate summary request, batch-ID
+response field, three-item cap, or preliminary briefing delays the user's task.
+A no-result explicit listening window can request a report when pending updates exist.
+
+Complete playback of the combined final reply confirms the snapshotted revisions
+from both pending surfaces without marking them viewed or deleting history.
+Muted/text-only, failed, interrupted, cancelled, and stale playback leaves them pending.
+New tasks and newer revisions received during execution or playback remain pending.
+This relies on the model following the reporting instruction; playback success does
+not independently prove semantic coverage. The reply uses the existing configured
+speech output path. Background/locked wake restrictions are unchanged.
 
 An app-wide compact pipeline card appears above the active surface, including
 Companion Face, during Listening, Queued, Skilling, Thinking, Delegating, Tool,
@@ -504,15 +526,20 @@ The visual transition never replaces the spoken response. Mochi's reply must
 explicitly contain the displayed local date/time or weather facts, and
 The selected speech-output path reads that same reply.
 
-Trusted generated cards use one data model and Action renderer in both Home and
-Talk. On each message, a valid card replaces only that message's duplicate
-assistant bubble; messages without cards retain their normal text bubbles. Card
-reply text remains available for speech, history, and fallback. Home cards
-participate in the same morph and Focus behavior. Settings and Skills are
-protected from automatic card navigation; cards requested there are deferred to
-the conversation message. Weather, calendar, and todo cards remain typed;
-external web and MCP results use the bounded general content card when the
-model includes a `card_directive`.
+Companion's internal `present_card` Tool shows a bounded result card when a
+brief answer is unclear or visuals help. Mochi is guided to call just before
+its final reply; the app displays successful calls immediately rather than
+waiting for final. Cards participate in Home morph and Focus behavior and have
+a native Dismiss action returning to Mochi. Final reply delivery does not reopen
+a dismissed card. Leaving Companion rejects new card presentation instead of
+interrupting another page. Chat receives ordinary answer content, no card Tool
+and no card enable/disable setting. Speech and history retain the final answer.
+Cards normally stay native. Optional validated HTML/CSS/SVG provides flexible
+layouts and static charts in a bounded scrolling viewport, with native title,
+text summary, source links and close controls outside it. Loading or renderer
+failure never removes the summary or close control. There are no scripts,
+external resources, embedded links, forms or automatic updates. Compact
+previews use only native text. See [Card presentation](architecture/CARD_PRESENTATION.md).
 
 If weather retrieval succeeds but the remaining Agent turn fails, Mochi uses
 the structured weather result to produce a deterministic spoken summary, then
@@ -608,7 +635,9 @@ and reject late callbacks from superseded checks.
 selector includes all retained connections together, including historical records
 whose configuration was changed or removed. A saved connection selects its current
 configuration identity. Capacity shows context/input limits, their known minimum,
-90% trigger, 30% soft target, source and freshness; unknown values remain unknown
+90% trigger, source and freshness. Explain that the summary soft target is 30%
+of selected old content, not a fixed token count derived from capacity;
+unknown values remain unknown
 and do not trigger proactive compaction. Only opening this tab reads telemetry
 and cached capacity; entering Connection checks does not preload them or trigger
 a provider request. Show a compact capacity card with source, value and trigger;
@@ -1329,7 +1358,7 @@ death, or attachment expiry releases the image.
 When a Browser Tool runs while Home is selected, Home transforms into a trusted
 `BrowserSessionCard` containing the live WebView, origin, loading state, current
 Agent action, and Stop Agent. This runtime card is not a
-model `card_directive` and is not persisted.
+model-generated result cards and is not persisted.
 
 Browser observation windows default to 30 seconds per call and may be changed
 by the Agent. An expired window is not a failed page load: keep the live page

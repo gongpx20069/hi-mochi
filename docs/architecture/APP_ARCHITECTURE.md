@@ -97,6 +97,7 @@ The task center observes these owners rather than executing their work.
 | `MochiForegroundService` | Shared microphone/data-sync foreground lifecycle, mode-specific notification, bounded CPU wake protection and exact-run Stop |
 | `TaskCenterViewModel` | Read-only source aggregation, explicit source-specific actions and cancellable configuration reports |
 | `AgentBrowserRuntime` | per-turn WebView, mode, snapshots, handoff and serialized cleanup/deletion |
+| `CardHtml` / `CardWebView` | bounded jsoup parsing and allowlist reconstruction / on-demand offline, scriptless Companion HTML/SVG rendering; no Browser session ownership |
 | `MediaToolRuntime` / `AndroidMediaPlatform` | typed media actions, live Tool gates, serialized outcome checks, ephemeral player/session IDs, native discovery and search dispatch, weak resumed-Activity launch ownership and local media volume |
 | `AppToolRuntime` / `AppPlatform` | five foreground-only app Tools, generic app discovery, navigation and control contracts without media access, one shared reference owner per registry; production uses AndroidMediaPlatform with a mutex shared with MediaToolRuntime |
 | `AppAccessibilityService` | selected-package active-window checks, bounded filtered native control snapshots, short-lived single-use references and Android actions; never model planning or persisted screen contents |
@@ -204,10 +205,12 @@ imports in Composable source files; it does not prove all ownership rules.
 
 ## 5. Persistence
 
-- `MochiDatabase` uses Room schema 14. Message rows contain nullable image/file
+- `MochiDatabase` uses Room schema 15. Message rows contain nullable image/file
   references and immutable source/task metadata. The database includes
   `attachment_deliveries` with unique source/route/version and attachment
-  indexes. File receipts retain no credentials or reply-context copies:
+  indexes, and `message_deliveries` with unique source/connection/revision/content
+  hashes and confirmed/total part counts. Delivery receipts retain no text,
+  credentials or reply-context copies:
   the route references the existing encrypted conversation receipt. Files remain outside
   Room in backup-excluded private storage; database rows contain opaque IDs,
   not bytes or provider URLs. File cards are not automatically expanded into
@@ -385,6 +388,14 @@ imports in Composable source files; it does not prove all ownership rules.
 - App-private `files/persona/SOUL.md`, `USER.md`, and `AGENTS.md` are seeded
   from bundled assets and updated atomically. Persona is intentionally not a
   Room model, and there is no HEARTBEAT file.
+  Stock-document compatibility updates use exact content matching and preserve
+  customized documents. [Prompt architecture](PROMPT_ARCHITECTURE.md) owns
+  instruction sources and assembly.
+- A local Companion request owns its card presentation callback. The
+  Orchestrator derives its response prompt and internal initial `present_card`
+  Tool from that capability; channels, scheduled work and children do not
+  inherit it. The Home ViewModel validates current Companion state on Main
+  before applying a card. Final reply delivery never stages or replays cards.
 - DataStore owns Focus standby enablement and its validated idle-delay choice.
   The default is enabled after 30 seconds; no Room migration is involved.
   The same Agent settings store owns Chat-only mute (default off). Its UI
@@ -420,13 +431,38 @@ Task snapshots come from Room/WorkManager, the existing Termux task Tool and
 guarded AgentLink chat reads. General dashboard polling is limited to the resumed
 task page; quota-consuming model checks are never periodic. Separately, the
 application's mutex-serialized receipt monitor reads up to four exact pending
-Mochi operation IDs per pass, followed by a 20-second pause. WorkManager supplies
+Mochi operation IDs per pass, followed by a 60-second pause. WorkManager supplies
 best-effort collection at a 15-minute minimum interval after process death.
 Terminal receipts stop being polled. The provider/chat switch and fresh native
 read-granted machine set gate reads and voice eligibility; access generations reject
 in-flight replies after local switch/revoke changes. Each dashboard source
 refresh is bounded to 20 seconds and reports failure independently. Terminal
 Termux snapshots are retained without repeatedly reading output.
+
+Home projects pending AgentLink reports from actionable, unannounced revisions
+within the readable machine set. Companion's compact list and Chat's aggregate
+card share that projection; no additional queue, table, summary request or UI poll
+is introduced. `ConversationRuntime` snapshots all authorized pending receipts for
+local tasks only and carries its versions in the process-local completion event,
+not in the model response contract. The fallback Home runner uses the same contract.
+Before Agent execution, shared admission uses the provider's existing
+`ContextSnapshot`, query and off-Main token estimates with the
+[summary work budget](AGENT_CONTEXT_MANAGEMENT.md#7-run-context-and-compaction-transaction).
+Affordable snapshots retain every receipt. Only a projected rolling-overhead
+budget failure selects a smaller attention-ordered prefix of complete receipts;
+no receipt is truncated and there is no character or item cap. Unselected receipts
+stay pending with an explicit remaining count that survives compaction.
+The selected snapshot owns playback versions; its capacity/calibration snapshot
+is passed into the Agent rather than acquired again. Admission never retries a
+completed Agent or creates a background reporting loop.
+Reporting policy and JSON receipt data share a developer message; its placement
+and compaction contract are defined in
+[Prompt architecture](PROMPT_ARCHITECTURE.md#3-interactive-request-assembly).
+The program-owned receipt versions remain unchanged. Channels do not receive this
+local reporting context. Successful combined-reply playback acknowledges only exact
+selected snapshot versions, never the remainder. Manual whole-card acknowledgement
+still confirms the entire pending projection and also marks it viewed.
+History and newer revisions survive; failed saves keep the card and expose an error.
 Configuration probes are separately bounded and return typed status/repair
 targets. UI translates those targets into existing navigation and platform
 permission/setup actions. No Composable invokes a Tool, LLM or repository.
@@ -462,8 +498,9 @@ Skill discovery follows the same runtime enablement boundary. Only enabled
 Skills enter the compact `<available_skills>` catalog. Full `SKILL.md` content
 is loaded on demand, and activation must fail explicitly when the Skill is
 disabled or when its required Tool/provider is unavailable. Tool parameters
-remain in function schemas; the system prompt contains only compact global
-Tool, navigation, and Card policy.
+remain in function schemas; shared and mode-specific instructions follow
+[Prompt architecture](PROMPT_ARCHITECTURE.md), while schema visibility follows
+[Tool discovery](TOOL_DESIGN.md).
 
 The Tools Compose surface never executes a Tool directly. It sends typed events
 to `MochiHomeViewModel`, which updates `ToolCatalogRepository`. Notion OAuth

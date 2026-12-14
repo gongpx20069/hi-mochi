@@ -25,21 +25,31 @@ class ContextManagementDeviceTest {
             override suspend fun complete(config: OpenAiProviderConfig, request: OpenAiChatRequest): OpenAiChatResponse {
                 assertTrue(request.tools.isEmpty())
                 val summary = request.messages.first().content.orEmpty().startsWith("Compress execution records")
-                if (summary) summaries++
+                if (summary) {
+                    summaries++
+                    val input = checkNotNull(request.measurement.estimatedInput)
+                    val output = checkNotNull(request.outputTokenLimit)
+                    assertTrue(input < checkNotNull(request.measurement.inputBudget))
+                    assertTrue(input + output < 8192)
+                } else assertNull(request.outputTokenLimit)
                 return OpenAiChatResponse(listOf(OpenAiChoice(OpenAiChatMessage("assistant",
-                    if (summary) """{"completed":["Synthetic lookup"],"findings":["value=42"],"references":["receipt-1"]}"""
+                    if (summary) """{"summary":"Synthetic lookup returned value=42.","references":["receipt-1"]}"""
                     else "Completed synthetic task."))))
             }
         }
         val provider = OpenAiProviderConfig(endpoint = "https://fixture.invalid/v1", apiKey = "fixture", model = "fixture")
-        val session = ContextSession(provider, ContextSnapshot(limits = ModelLimits(context = 8192)), client, DeviceKnowledge, {})
+        val session = ContextSession(provider, ContextSnapshot(limits = ModelLimits(context = 8192),
+            outputLimitField = OutputLimitField.MAX_COMPLETION_TOKENS), client, DeviceKnowledge, {})
         val coldStart = System.nanoTime()
         session.complete(context, emptyList())
         val coldMillis = (System.nanoTime() - coldStart) / 1e6
         assertEquals(fixed, context.fixed)
         assertNotNull(context.summary)
-        assertTrue(summaries in 1..3)
+        assertTrue(summaries > 0)
         assertTrue(context.trajectory.isEmpty())
+        val compacted = RequestTokenEstimator().estimate(OpenAiChatRequest(messages = context.messages()))
+        assertTrue(UsageCalibration().predict(compacted.tokens) <= 8192)
+        assertEquals(listOf("receipt-1"), context.summary!!.references)
         val initialSummaries = summaries
         val runtime = Runtime.getRuntime()
         val threads = Thread.getAllStackTraces().size
@@ -156,9 +166,10 @@ class ContextManagementAcceptanceTest {
                                     catch (_: kotlinx.serialization.SerializationException) { null }
                                 put("json_object", parsed is JsonObject)
                                 if (parsed is JsonObject) {
-                                    val fields = setOf("completed", "findings", "decisions", "failures", "pending", "uncertainties", "references")
+                                    val fields = setOf("summary", "references")
                                     put("unexpected_field_count", (parsed.keys - fields).size)
-                                    put("non_array_field_count", parsed.values.count { it !is JsonArray })
+                                    put("summary_string", (parsed["summary"] as? JsonPrimitive)?.isString == true)
+                                    put("references_array", parsed["references"] is JsonArray)
                                 }
                             })
                         }

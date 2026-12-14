@@ -168,7 +168,8 @@ Main, scheduled and child runs use
 [automatic context management](AGENT_CONTEXT_MANAGEMENT.md): exact-connection
 capacity metadata, lazy single-encoding estimation, usage calibration and
 transactional trajectory compaction. Fixed instructions/history stay intact.
-Known capacity uses a 90% proactive trigger and 30% soft target; unknown capacity
+Known capacity uses a 90% proactive trigger; a summary aims for 30% of the selected
+old content, separately from hard complete-request/output budgets. Unknown capacity
 does not trigger proactive compression. An invalid proactive summary preserves
 the original request instead of stopping inference. Root-owned context state,
 independent of telemetry, shares one rejection recovery with all child runs.
@@ -296,22 +297,15 @@ may process audio remotely depending on the device. Optional iFlytek/Azure STT
 uses app-private temporary audio that is deleted after transcription; fully
 local conversation STT is not bundled.
 
-The Agent may return one optional `card_directive` with its final structured
-reply. `AgentOrchestrator` retains successful JSON Tool evidence for that run,
-binds typed local card fields from the evidence, and permits bounded general
-content fields for successful web and MCP evidence. Invalid optional card
-requests are discarded without discarding the text reply.
-`CardPresentationPolicy` resolves Home, inline, or deferred placement before
-the ViewModel updates Compose state. The Android renderer is a trusted local
-catalog rather than model-generated Compose, HTML, or script. The complete
-contract is documented in `CARD_PRESENTATION.md`.
-
-Home and inline use the same `CardPresentation` and typed Action renderer. For
-an individual message with a valid card, the card replaces that message's text
-bubble; messages without cards remain normal text replies. Card reply text
-remains the TTS, history, and rendering-failure fallback. Action targets are
-bound to same-run evidence, and state changes are applied to every placement
-sharing the card ID.
+Only local Companion requests receive the internal `present_card` Tool and
+collect successful same-run evidence for cards. Calls validate bounded content
+and display immediately through the current Home presenter; Mochi chooses the
+timing. There is no final-response card field or deferred final commit.
+Chat, channels, scheduled runs and Subagents have no card presenter or Tool.
+The frame and ordinary cards remain native. Optional bounded HTML/CSS/SVG
+fragments use an on-demand, scriptless, offline WebView; arbitrary web pages,
+remote resources and native bridges remain unavailable.
+See `CARD_PRESENTATION.md` for evidence, bounds, closing and lifecycle behavior.
 
 ## 2.1 Optional extension runtime
 
@@ -382,26 +376,12 @@ evidence; it is never added wholesale to the system prompt.
 
 ## 3. Agent response
 
-```json
-{
-  "reply": "下周三是 8 月 5 日，你有两个待办。",
-  "emotion": "neutral",
-  "ui_directive": {
-    "surface": "calendar_day",
-    "reason": "other_date",
-    "date": "2026-08-05",
-    "section": "agenda",
-    "highlight_ids": ["todo_123"]
-  }
-}
-```
-
-`ui_directive` is optional and treated as untrusted model output. The app
-validates enum values, ISO dates, referenced IDs, and transition policy before
-changing the UI.
-
-The system prompt asks `reply` prose to use Markdown links with short, non-URL
-labels. This is output guidance, not a parser restriction or a change to Tool URL fields.
+[Prompt architecture](PROMPT_ARCHITECTURE.md#4-response-policy-and-presentation-capability)
+owns direct-answer policy, mode selection and repair behavior.
+Model-requested navigation uses `navigate_mochi_ui` with enum, date, ID and
+transition validation. Internal `AgentReply.uiDirective` records an applied
+navigation receipt for downstream behavior. Visual result execution belongs to
+[Card presentation](CARD_PRESENTATION.md).
 
 ## 3.1 Native agent loop
 
@@ -411,10 +391,9 @@ The Agent loop consists of:
 - one OkHttp transport with Chat Completions and stateless Responses adapters,
   cancellation and bounded responses;
 - `AgentOrchestrator` with up to 100 Tool rounds per Main, scheduled or child run;
-- one bounded, Tool-disabled repair round when a provider final response does
-  not satisfy the Mochi JSON contract;
+- one bounded, Tool-disabled repair round for empty or oversized final content;
 - ToolRegistry execution and `role="tool"` continuation messages;
-- strict final JSON parsing and NavigationPolicy application;
+- direct final content and Tool-owned validated navigation;
 - bounded query, history, tool-result, and final-reply sizes.
 
 Base Tool selection, run-local progressive disclosure and the ordinary-function
@@ -583,39 +562,20 @@ or Tool-execution deadline. Timing out fails the request without an application
 retry or replay of previous Tool actions. The stored Provider setting and
 Provider-share data are unchanged; Settings explains the foreground cap.
 The native Conversation surface sends text through `AgentOrchestrator`, applies
-validated UI directives, supports cancellation, and rejects stale results from
+validated Tool navigation, supports cancellation, and rejects stale results from
 superseded interactions.
 
-The prompt builder assembles, in order: app-private `SOUL.md`, `USER.md`, and
-`AGENTS.md`; direct SQLite memory recall; factual local date/time/timezone;
-enabled Skill metadata; compact Tool/navigation/Card policy; and the final
-structured-response contract. It does not inject synthetic emotion, current
-surface, owner name, affinity, interaction count, or unlocked abilities.
-Provider Settings contain connection details only; `AGENTS.md` is the editable
-operational-instruction source.
-
-Fixed model instructions live in `agent_resource/prompts/`: actor policies,
-journal writing rules, trajectory summaries and translation prompts are Markdown;
-short repair, image, resume and diagnostic messages share `messages.json`,
-including their significant whitespace. `AgentPrompt` and `AgentPromptMessage`
-provide typed access through the existing indexed, digest-validated
-`AgentResourceCatalog`. The build validates and packages these English resources;
-missing or invalid resources fail explicitly without hardcoded fallbacks.
-Only fixed text is cached. `AgentPromptBuilder.kt` assembles fresh persona,
-memory, time and Skill metadata in the order above. Dynamic data encoding,
-permission checks, response validation and execution limits remain Kotlin
-contracts, not editable prompt policy. User-owned persona files retain their
-existing private storage and are not overwritten by bundled prompt updates.
+Prompt source links, resource packaging, persona ownership, assembly order
+and pending-update message roles are defined in
+[Prompt architecture](PROMPT_ARCHITECTURE.md).
 
 AppCompat application locales provide Follow system, Chinese, and English
 selection. Empty application locales follow Android resources: Chinese system
 locales resolve to Chinese while all other locales fall back to English.
 The resolved UI locale also drives STT, TTS, notifications, and date
-presentation. Prompt assembly and seeded SOUL/USER/AGENTS documents remain
-English and are independent of the UI locale.
-SOUL, USER, AGENTS, and conversation-context settings are also persisted
-independently of LLM provider configuration and do not require a provider
-connection to edit or save.
+presentation. Model instruction language and persona persistence follow
+[Prompt architecture](PROMPT_ARCHITECTURE.md#2-packaging-and-loading),
+independently of UI locale and Provider configuration.
 
 Conversation persistence, recent-context settings, retrieval and prompt evidence
 are defined in [Memory design](MEMORY_DESIGN.md), together with explicit

@@ -266,7 +266,8 @@ class AndroidVoiceRuntime internal constructor(
             else speechText(text, AppLanguage.localizedContext(applicationContext).getString(R.string.markdown_code_speech_cue))
         ).trim().take(MAX_TRANSCRIPT_CHARS)
         mainHandler.post {
-            if (purpose == SpeechPurpose.WAKE_BRIEFING && briefing?.interrupted != false) return@post
+            val simultaneousBriefing = purpose == SpeechPurpose.WAKE_BRIEFING && briefing != null
+            if (simultaneousBriefing && briefing?.interrupted != false) return@post
             textToSpeech?.stop()
             finishSpeech(invokeCompletion = false)
             activeSpeechPurpose = purpose
@@ -279,7 +280,7 @@ class AndroidVoiceRuntime internal constructor(
             speechCompletionCallback = onCompleted
             dispatch(VoiceRuntimeEvent.SpeakingStarted)
             if (
-                purpose != SpeechPurpose.WAKE_BRIEFING && !audioFocus.requestSpeechFocus {
+                !simultaneousBriefing && !audioFocus.requestSpeechFocus {
                     mainHandler.post {
                         if (utteranceId == activeUtteranceId) {
                             textToSpeech?.stop()

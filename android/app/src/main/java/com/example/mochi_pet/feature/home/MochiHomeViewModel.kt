@@ -37,9 +37,8 @@ import com.example.mochi_pet.core.agentlink.AgentLinkUiAction
 import com.example.mochi_pet.core.agentlink.AgentLinkResultRepository
 import com.example.mochi_pet.core.agentlink.AgentLinkResultVersion
 import com.example.mochi_pet.core.agentlink.FollowedAgentLinkTask
-import com.example.mochi_pet.core.agentlink.AgentLinkBriefing
-import com.example.mochi_pet.core.agentlink.briefing
-import com.example.mochi_pet.core.voice.WakeBriefingResult
+import com.example.mochi_pet.core.agentlink.AgentLinkReport
+import com.example.mochi_pet.core.agentlink.pendingReport
 import com.example.mochi_pet.core.agent.tool.ToolRegistry
 import com.example.mochi_pet.core.browser.agentBrowserTools
 import com.example.mochi_pet.core.browser.BrowserSite
@@ -244,8 +243,7 @@ data class ConversationUiState(
     val messages: List<ConversationMessage> = emptyList(),
     val isSending: Boolean = false,
     val errorMessage: String? = null,
-    val emotion: String = "neutral",
-    val remoteTasks: List<FollowedAgentLinkTask> = emptyList(),
+    val pendingRemoteReports: List<FollowedAgentLinkTask> = emptyList(),
     val draft: String = "",
     val draftImage: com.example.mochi_pet.platform.images.ChatImage? = null,
     val preparingImage: Boolean = false,
@@ -405,6 +403,7 @@ class MochiHomeViewModel(
     private val extensionClient: MochiExtensionClient? = null,
     private val agentLinkClient: AgentLinkClient? = null,
     private val agentLinkResults: AgentLinkResultRepository? = null,
+    private val contextManagementProvider: (() -> com.example.mochi_pet.core.agent.context.ContextManagement)? = null,
     private val termuxRuntime: com.example.mochi_pet.core.extensions.TermuxRuntimeState =
         com.example.mochi_pet.core.extensions.TermuxRuntimeState(),
     private val agentBrowserRuntime: AgentBrowserRuntime? = null,
@@ -449,7 +448,7 @@ class MochiHomeViewModel(
     private val unavailableBrowserState =
         MutableStateFlow(AgentBrowserUiState())
     private var loadVersion = 0L
-    @Volatile private var activeBriefing: AgentLinkBriefing? = null
+    @Volatile private var activeReport: AgentLinkReport? = null
     private var interactionVersion = 0L
     private var endedVoiceInteractionVersion: Long? = null
     private var voiceInteraction = false
@@ -552,9 +551,6 @@ class MochiHomeViewModel(
     val locationPermissionRequest: StateFlow<Boolean> =
         locationPermissionGate?.request
             ?: unavailableLocationPermissionRequest.asStateFlow()
-
-    private val sharedCards = java.util.concurrent.ConcurrentHashMap<String, CardPresentation>()
-
     init {
         observeSharedConversation()
         agentSettingsRepository?.let { repository ->
@@ -587,15 +583,17 @@ class MochiHomeViewModel(
         loadTools()
         observeExtensionAttachments()
         agentLinkResults?.let { repository ->
-            viewModelScope.launch(ioDispatcher) {
+            viewModelScope.launch(mainDispatcher) {
                 repository.state.collect { results ->
-                    mutableConversationState.update { it.copy(remoteTasks = results.tasks) }
-                    val active = activeBriefing
-                    if (active != null && (!results.canAnnounce || active.versions.any { version ->
-                        results.tasks.none { it.key == version.key && it.machineId in results.readableMachineIds }
-                    })) {
-                        activeBriefing = null
+                    mutableConversationState.update {
+                        it.copy(pendingRemoteReports = results.pendingReports)
+                    }
+                    if (activeReport?.isReadable(results) == false) {
+                        activeReport = null
+                        replyPlaybackVersion++
                         voiceRuntime?.stopSpeaking()
+                        pipelinePresentation.updateLocal(ChatPipelineUiState())
+                        wakeRuntime?.resume()
                     }
                 }
             }
@@ -634,7 +632,6 @@ class MochiHomeViewModel(
                         id = message.id,
                         role = if (message.role == "assistant") ConversationRole.ASSISTANT else ConversationRole.USER,
                         text = message.content, sentAt = message.createdAt,
-                        card = if (message.role == "assistant") message.taskId?.let { sharedCards[it] } else null,
                         sourceName = connections.firstOrNull { it.id == message.sourceConnectionId }?.name ?: message.sourceName,
                         sourcePlatform = message.sourcePlatform, sourceConnectionId = message.sourceConnectionId,
                         taskId = message.taskId,
@@ -675,21 +672,10 @@ class MochiHomeViewModel(
                     }
                     is com.example.mochi_pet.platform.channels.ConversationRuntimeEvent.Weather -> showWeather(event.weather)
                     is com.example.mochi_pet.platform.channels.ConversationRuntimeEvent.Completed -> {
-                        event.reply.card?.let { card ->
-                            sharedCards[event.taskId] = card
-                            if (sharedCards.size > 64) sharedCards.keys.firstOrNull { it != event.taskId }?.let(sharedCards::remove)
-                            mutableConversationState.update { state ->
-                                state.copy(messages = state.messages.map { message ->
-                                    if (message.taskId == event.taskId && message.role == ConversationRole.ASSISTANT)
-                                        message.copy(card = card) else message
-                                })
-                            }
-                        }
-                        if (voiceState.value.isListening || mutableConversationState.value.dictation != DictationPhase.IDLE) {
-                            mutableConversationState.update { it.copy(emotion = event.reply.emotion) }
-                        } else {
+                        if (!voiceState.value.isListening && mutableConversationState.value.dictation == DictationPhase.IDLE) {
                             deliverAssistantReply(interactionVersion, mutableSurface.value == MochiSurface.Conversation,
-                                event.reply.reply, event.reply.emotion, event.reply.card, event.followUp, persisted = true)
+                                event.reply.reply, event.followUp, persisted = true,
+                                pendingReport = event.pendingReport)
                         }
                     }
                 }
@@ -1373,6 +1359,7 @@ class MochiHomeViewModel(
             return
         }
         showConversationHistory()
+        val submittedSurface = mutableSurface.value
         conversationRuntime?.let { runtime ->
             replyPlaybackVersion++
             voiceRuntime?.stopSpeaking()
@@ -1381,8 +1368,9 @@ class MochiHomeViewModel(
             val reservation = if (continueListeningAfterReply) takeLocalInputReservation() else null
             viewModelScope.launch(ioDispatcher) {
                 try {
-                    val taskId = runtime.submitLocal(trimmed, mutableSurface.value, mutableConversationState.value.emotion,
-                        continueListeningAfterReply, imageId = image?.id, fileId = file?.id)
+                    val taskId = runtime.submitLocal(trimmed, submittedSurface,
+                        continueListeningAfterReply, imageId = image?.id, fileId = file?.id,
+                        presentCard = if (submittedSurface.isHomePresentation()) { card -> presentAgentCard(card) } else null)
                     pipelinePresentation.submissionAccepted(taskId)
                     mutableConversationState.update {
                         it.copy(
@@ -1451,6 +1439,12 @@ class MochiHomeViewModel(
                     query = trimmed,
                     recentTurns = agentSettings.recentConversationTurns,
                 )
+                val allReports = agentLinkResults?.state?.value?.pendingReport()
+                val contextManagement = if (allReports != null) contextManagementProvider?.invoke() else null
+                val contextSnapshot = contextManagement?.snapshot(provider)
+                val pendingReport = if (contextSnapshot != null) {
+                    requireNotNull(contextManagement).admitReport(allReports, "(from local) $trimmed", contextSnapshot)
+                } else allReports
                 val sink = UiDirectiveSink { decision ->
                     applyAgentNavigation(decision) { version == interactionVersion }
                 }
@@ -1478,8 +1472,6 @@ class MochiHomeViewModel(
                         AgentRunRequest(
                             provider = provider,
                             query = trimmed,
-                            currentEmotion =
-                                mutableConversationState.value.emotion,
                             context = ToolExecutionContext(
                                 currentDate = LocalDate.now(clock),
                                 currentSurface = mutableSurface.value,
@@ -1490,6 +1482,11 @@ class MochiHomeViewModel(
                             personaSections = persona?.sections.orEmpty(),
                             recalledMemories =
                                 memoryContext?.recalledLines.orEmpty(),
+                            pendingReport = pendingReport,
+                            contextSnapshot = contextSnapshot,
+                            presentCard = if (submittedSurface.isHomePresentation()) { card ->
+                                presentAgentCard(card) { version == interactionVersion }
+                            } else null,
                         ),
                     )
                 } finally {
@@ -1500,7 +1497,7 @@ class MochiHomeViewModel(
                 if (version != interactionVersion) {
                     return@launch
                 }
-                val deliveredText = reply.presentationReply(
+                val deliveredText = if (pendingReport != null) reply.reply else reply.presentationReply(
                     interactionWeather
                         ?: mutableWeatherState.value.weather,
                 )
@@ -1512,9 +1509,8 @@ class MochiHomeViewModel(
                     version = version,
                     chatReply = chatReply,
                     text = deliveredText,
-                    emotion = reply.emotion,
-                    card = reply.card,
                     continueListeningAfterReply = continueListeningAfterReply,
+                    pendingReport = pendingReport,
                 )
                 memoryError?.let { message ->
                     mutableConversationState.update {
@@ -1568,8 +1564,6 @@ class MochiHomeViewModel(
                             version = version,
                             chatReply = chatReply,
                             text = fallbackReply,
-                            emotion = "neutral",
-                            card = null,
                             continueListeningAfterReply =
                                 continueListeningAfterReply,
                         )
@@ -1595,26 +1589,25 @@ class MochiHomeViewModel(
         }
     }
 
+    private suspend fun presentAgentCard(
+        card: CardPresentation,
+        isCurrent: () -> Boolean = { true },
+    ): Boolean = withContext(mainDispatcher) {
+        currentCoroutineContext().ensureActive()
+        if (!viewModelScope.isActive || !isCurrent() || !mutableSurface.value.isHomePresentation()) return@withContext false
+        mutableHomeCard.value = card
+        navigate(MochiNavigationIntent.ShowCard)
+        true
+    }
+
     private fun deliverAssistantReply(
         version: Long,
         chatReply: Boolean,
         text: String,
-        emotion: String,
-        card: CardPresentation?,
         continueListeningAfterReply: Boolean,
         persisted: Boolean = false,
+        pendingReport: AgentLinkReport? = null,
     ) {
-        when (card?.placement) {
-            CardPlacement.HOME -> {
-                mutableHomeCard.value = card
-                navigate(MochiNavigationIntent.ShowCard)
-            }
-            CardPlacement.INLINE,
-            CardPlacement.DEFERRED,
-            CardPlacement.AUTO,
-            null,
-            -> Unit
-        }
         mutableConversationState.update {
             it.copy(
                 messages = if (persisted) it.messages else it.messages + ConversationMessage(
@@ -1622,17 +1615,16 @@ class MochiHomeViewModel(
                     role = ConversationRole.ASSISTANT,
                     text = text,
                     sentAt = clock.instant(),
-                    card = card,
                 ),
                 isSending = if (persisted) it.isSending else false,
                 errorMessage = null,
-                emotion = emotion,
             )
         }
         val runtime = voiceRuntime
         val speechSettings = mutableAgentSettingsState.value
         if (runtime == null || ((chatReply || mutableSurface.value == MochiSurface.Conversation) &&
                 (speechSettings.isLoading || speechSettings.settings.chatMuted))
+            || (pendingReport != null && agentLinkResults?.state?.value?.let(pendingReport::isReadable) != true)
         ) {
             pipelinePresentation.updateLocal(ChatPipelineUiState())
             wakeRuntime?.resume()
@@ -1642,9 +1634,16 @@ class MochiHomeViewModel(
             stage = ChatPipelineStage.SPEAKING,
         ))
         val playbackVersion = ++replyPlaybackVersion
+        activeReport = pendingReport
+        var playbackFinished = false
         runtime.speak(text) { result ->
-            if (version != interactionVersion || playbackVersion != replyPlaybackVersion) {
+            if (playbackFinished || version != interactionVersion || playbackVersion != replyPlaybackVersion) {
                 return@speak
+            }
+            playbackFinished = true
+            activeReport = null
+            if (result == SpeechPlaybackResult.COMPLETED && pendingReport != null) {
+                acknowledgeRemoteReports(pendingReport.versions, viewed = false)
             }
             if (
                 continueListeningAfterReply &&
@@ -1677,18 +1676,11 @@ class MochiHomeViewModel(
         cancelDictation()
         stopVoicePreview()
         val runtime = voiceRuntime ?: return
-        val interruptedBriefing = activeBriefing.takeIf { acknowledgeWake }
-        if (interruptedBriefing != null) acknowledgeBriefing(interruptedBriefing, dismissed = true)
-        activeBriefing = null
         val reservation = reserveLocalInput()
         cancelAgentInteraction()
         localInputReservation = reservation
         voiceInteraction = true
         val version = interactionVersion
-        val candidate = if (acknowledgeWake && interruptedBriefing == null) {
-            agentLinkResults?.state?.value?.briefing(AppLanguage.resolveContentLocale().language == "zh")
-        } else null
-        var briefingDismissed = false
         runtime.stopSpeaking()
         val startListening = startListening@ {
             if (!canContinueVoiceInteraction(version)) {
@@ -1697,40 +1689,26 @@ class MochiHomeViewModel(
             pipelinePresentation.updateLocal(ChatPipelineUiState(
                 stage = ChatPipelineStage.LISTENING,
             ))
-            val onTranscript: (String) -> Unit = { transcript ->
-                    if (version == interactionVersion) {
-                        submitVoiceTranscript(transcript)
+            var inputFinished = false
+            val finishInput: (String) -> Unit = { transcript ->
+                if (!inputFinished && canContinueVoiceInteraction(version)) {
+                    inputFinished = true
+                    val query = transcript.ifBlank {
+                        if (agentLinkResults?.state?.value?.pendingReport() != null) {
+                            com.example.mochi_pet.core.resources.AgentPromptMessage.PENDING_UPDATES_REQUEST.text
+                                .replace("{language}", AppLanguage.resolveContentLocale().toLanguageTag())
+                        } else ""
                     }
+                    submitVoiceTranscript(query)
                 }
-            val onNoResult: () -> Unit = {
-                    if (version == interactionVersion) {
-                        if (briefingDismissed) startFollowUpListening(version)
-                        else {
-                            releaseLocalInput()
-                            pipelinePresentation.updateLocal(ChatPipelineUiState())
-                            wakeRuntime?.resume()
-                        }
-                    }
-                }
-            if (candidate == null) runtime.startListening(onTranscript, onNoResult)
-            else {
-                activeBriefing = candidate
-                runtime.startListeningWithBriefing(candidate.text, { result ->
-                    if (version == interactionVersion && activeBriefing === candidate) {
-                        activeBriefing = null
-                        briefingDismissed = result == WakeBriefingResult.DISMISSED
-                        if (result == WakeBriefingResult.COMPLETED || briefingDismissed) {
-                            acknowledgeBriefing(candidate, dismissed = briefingDismissed)
-                        }
-                    }
-                }, onTranscript, onNoResult)
             }
+            runtime.startListening(finishInput, { finishInput("") })
         }
         val beginVoiceInput = beginVoiceInput@ {
             if (!canContinueVoiceInteraction(version)) {
                 return@beginVoiceInput
             }
-            if (acknowledgeWake && candidate == null && interruptedBriefing == null) {
+            if (acknowledgeWake) {
                 pipelinePresentation.updateLocal(ChatPipelineUiState(
                     stage = ChatPipelineStage.SPEAKING,
                 ))
@@ -1753,15 +1731,22 @@ class MochiHomeViewModel(
         }
     }
 
-    private fun acknowledgeBriefing(briefing: AgentLinkBriefing, dismissed: Boolean) {
+    fun acknowledgeAllRemoteUpdates() {
+        val versions = mutableConversationState.value.pendingRemoteReports.map {
+            AgentLinkResultVersion(it.key, checkNotNull(it.receipt).revision)
+        }
+        if (versions.isNotEmpty()) acknowledgeRemoteReports(versions, viewed = true)
+    }
+
+    private fun acknowledgeRemoteReports(versions: List<AgentLinkResultVersion>, viewed: Boolean) {
         viewModelScope.launch(ioDispatcher) {
             try {
-                agentLinkResults?.acknowledge(briefing.versions, viewed = dismissed, announced = true)
+                agentLinkResults?.acknowledge(versions, viewed = viewed, announced = true)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
                 mutableConversationState.update {
-                    it.copy(errorMessage = "Briefing status could not be saved. The result remains available.")
+                    it.copy(errorMessage = "Remote update acknowledgement could not be saved. Please try again.")
                 }
             }
         }
@@ -1823,7 +1808,7 @@ class MochiHomeViewModel(
     private fun cancelAgentInteraction() {
         releaseLocalInput()
         voiceInteraction = false
-        activeBriefing = null
+        activeReport = null
         interactionVersion += 1
         agentJob?.cancel()
         agentJob = null
@@ -1851,6 +1836,7 @@ class MochiHomeViewModel(
     }
 
     fun stopVoiceInput() {
+        if (activeReport != null) voiceRuntime?.stopSpeaking()
         cancelAgentInteraction()
         voiceRuntime?.stopListening()
         wakeRuntime?.resume()
@@ -3960,6 +3946,7 @@ class MochiHomeViewModel(
                         extensionDownload = application.appUpdateClient::extensionDownload,
                         agentLinkClient = application.agentLinkClient,
                         agentLinkResults = application.agentLinkResults,
+                        contextManagementProvider = { application.contextManagement },
                         termuxRuntime = application.termuxRuntime,
                         agentBrowserRuntime = application.agentBrowserRuntime,
                         browserCredentialVault = application.browserCredentialVault,

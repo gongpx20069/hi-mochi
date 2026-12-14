@@ -82,6 +82,9 @@ suspend fun MochiApplication.createAgentRunner(
         SandboxedJavaScriptTool(javaScriptExecutor),
     )
     if (extensionScope == ExtensionToolScope.FOREGROUND_MAIN) {
+        builtInTools += com.example.mochi_pet.core.channels.DeliverMessageToChannelTool(messageOutbox, cameraTaskId) {
+            toolCatalogRepository.isBuiltInEnabled("deliver_message_to_channel")
+        }
         builtInTools += com.example.mochi_pet.core.files.workspaceFileTools(
             workspaceFiles, toolCatalogRepository::isBuiltInEnabled,
         ) deliver@{ path, version, connectionId ->
@@ -102,7 +105,9 @@ suspend fun MochiApplication.createAgentRunner(
             } else {
                 chatFiles.recordResult(attachment, cameraTaskId)
                 fileOutbox.deliver(requireNotNull(cameraTaskId), route, attachment.id,
-                    chatFiles.channelFile(attachment.id)) { toolCatalogRepository.isBuiltInEnabled("deliver_file") }
+                    chatFiles.channelFile(attachment.id), requireEnabled = connectionId != null) {
+                    toolCatalogRepository.isBuiltInEnabled("deliver_file")
+                }
             }
         }
         builtInTools += ManageMochiScheduleTool(agentScheduleStore, agentScheduleController)
@@ -180,9 +185,8 @@ suspend fun MochiApplication.createAgentRunner(
         chatClient = chatClient,
         contextManagement = contextManagement,
         telemetry = modelTelemetry,
-        toolRegistry = ToolRegistry(tools, ::availableAgentToolNames, englishToolSchemas::prepareSchema) { isAgentToolAvailable(it) },
-        navigationPolicy = navigationPolicy,
-        uiDirectiveSink = recordingSink,
+        toolRegistry = ToolRegistry(tools, ::availableAgentToolNames, englishToolSchemas::prepareSchema,
+            channelDestinations::discoveryContext) { isAgentToolAvailable(it) },
         appliedNavigationDecision = { appliedNavigation },
         skillCatalogProvider = { availableSkills },
         skillProvider = skillRepository::loadEnabledSkill,
@@ -205,7 +209,8 @@ suspend fun MochiApplication.createAgentRunner(
                     )
                 },
             )
-            ToolRegistry(tools + DelegateAgentTool(coordinator), ::availableAgentToolNames, englishToolSchemas::prepareSchema) {
+            ToolRegistry(tools + DelegateAgentTool(coordinator), ::availableAgentToolNames, englishToolSchemas::prepareSchema,
+                channelDestinations::discoveryContext) {
                 isAgentToolAvailable(it)
             }
         },
@@ -289,8 +294,6 @@ private suspend fun MochiApplication.executeSubagent(
             toolRegistry = ToolRegistry(enabledTools, ::availableAgentToolNames, englishToolSchemas::prepareSchema) {
                 isAgentToolAvailable(it)
             },
-            navigationPolicy = NavigationPolicy(),
-            uiDirectiveSink = UiDirectiveSink { },
             skillCatalogProvider = { availableSkills },
             skillProvider = skillRepository::loadEnabledSkill,
             pipelineObserver = AgentPipelineObserver { stage, detail ->
@@ -314,7 +317,7 @@ private suspend fun MochiApplication.executeSubagent(
                         append(JsonPrimitive(imageAnalysis))
                     }
                 },
-                currentEmotion = "neutral",
+                source = "agent",
                 context = context.copy(
                     modelImageInputAllowed = false,
                     modelImageRelay = ModelImageRelay(),

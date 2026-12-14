@@ -40,9 +40,18 @@ class FilePersonaRepository(
 ) : PersonaRepository {
     private val applicationContext = context.applicationContext
     private val directory = File(applicationContext.filesDir, "persona")
+    private val bundledAgentRules by lazy {
+        applicationContext.assets.open("persona/AGENTS.md").bufferedReader().use { it.readText().trim() }
+    }
 
     override suspend fun load(): PersonaContext {
         ensureSeeded()
+        val agents = read(PersonaDocument.AGENTS)
+        if (agents == "$bundledAgentRules\n- Return a Card only when structured visual content is clearer than plain text.") {
+            val temporary = File(directory, "AGENTS.md.tmp")
+            temporary.writeText("$bundledAgentRules\n")
+            replace(temporary, File(directory, "AGENTS.md"))
+        }
         return PersonaContext(
             soul = read(PersonaDocument.SOUL),
             user = read(PersonaDocument.USER),

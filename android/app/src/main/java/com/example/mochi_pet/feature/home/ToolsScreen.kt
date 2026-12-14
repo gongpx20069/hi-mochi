@@ -47,6 +47,7 @@ import com.example.mochi_pet.core.tools.ExtensionProviderSummary
 import com.example.mochi_pet.core.agentlink.AgentLinkUiAction
 
 private val MOCHI_BUILT_IN_TOOL_NAMES = setOf(
+    "deliver_message_to_channel",
     "camera_capture",
     "recall_memory",
     "manage_mochi_calendar",
@@ -200,12 +201,14 @@ internal fun ToolsSurface(
     var mochiToolsExpanded by rememberSaveable {
         mutableStateOf(false)
     }
+    var fileToolsExpanded by rememberSaveable { mutableStateOf(false) }
     val mochiTools = state.catalog.builtInTools.filter {
         it.name in MOCHI_BUILT_IN_TOOL_NAMES
     }
     val otherBuiltInTools = state.catalog.builtInTools.filterNot {
-        it.name in MOCHI_BUILT_IN_TOOL_NAMES
+        it.name in MOCHI_BUILT_IN_TOOL_NAMES || it.name in com.example.mochi_pet.core.files.FILE_TOOL_NAMES
     }
+    val fileTools = state.catalog.builtInTools.filter { it.name in com.example.mochi_pet.core.files.FILE_TOOL_NAMES }
     Column(modifier = Modifier.fillMaxSize()) {
         SurfaceHeader(
             title = "Tools",
@@ -243,7 +246,7 @@ internal fun ToolsSurface(
                 item {
                     BuiltInToolGroupCard(
                         title = "Mochi Built-ins",
-                        subtitle = "Memory recall, schedules, camera, weather, navigation, and sandbox",
+                        subtitle = "Memory, schedules, camera, weather, navigation, sandbox, and channel messages",
                         tools = mochiTools,
                         expanded = mochiToolsExpanded,
                         disabled = state.isLoading,
@@ -252,6 +255,19 @@ internal fun ToolsSurface(
                         },
                         onSetEnabled = onSetBuiltInEnabled,
                         onOpenJournalSettings = onOpenJournalSettings,
+                    )
+                }
+            }
+            if (fileTools.isNotEmpty()) {
+                item {
+                    BuiltInToolGroupCard(
+                        title = "File Management",
+                        subtitle = "Browse, search, read, write, and deliver files",
+                        tools = fileTools,
+                        expanded = fileToolsExpanded,
+                        disabled = state.isLoading,
+                        onToggleExpanded = { fileToolsExpanded = !fileToolsExpanded },
+                        onSetEnabled = onSetBuiltInEnabled,
                     )
                 }
             }
