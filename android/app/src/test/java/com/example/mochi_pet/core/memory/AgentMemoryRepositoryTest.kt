@@ -64,6 +64,35 @@ class AgentMemoryRepositoryTest {
         assertEquals(listOf("user", "assistant", "user", "assistant"), history.map { it.role })
         assertEquals(listOf("scheduled-run", "scheduled-run", null, null), history.map { it.sourceRunId })
         assertTrue(history.all { it.taskId == null && it.sourceConnectionId == null })
+
+        val context = repository.loadContext("Scheduled", 1)
+        assertEquals(listOf("(from unknown) Ordinary request", "Ordinary reply"), context.recentMessages.map { it.content })
+        assertEquals(listOf("User: (from scheduled) Scheduled request", "Mochi: Scheduled reply"),
+            context.recalledLines.map { it.substringAfter("] ") })
+        assertEquals(history, repository.observeHistory().first())
+    }
+
+    @Test
+    fun `recent and recalled assistant text stays unprefixed while user source and image notice survive`() = runBlocking {
+        val dao = database.agentMemoryDao()
+        val rows = listOf(
+            memory("old-user", "user", "Travel plan", 1).copy(sourcePlatform = "local"),
+            memory("old-assistant", "assistant", "Travel suggestion", 2).copy(sourcePlatform = "local"),
+            memory("recent-user", "user", "Current request", 3).copy(sourcePlatform = "WECHAT"),
+            memory("recent-assistant", "assistant", "Current answer", 4).copy(sourcePlatform = "WECHAT", imageId = "image"),
+        )
+        dao.insertAll(rows)
+        val repository = RoomAgentMemoryRepository(dao)
+        val history = repository.observeHistory().first()
+        val context = repository.loadContext("Travel", 1)
+
+        assertEquals(listOf("(from wechat) Current request",
+            "Current answer\n[Historical image omitted; do not claim to see it.]"), context.recentMessages.map { it.content })
+        assertEquals(listOf("User: (from local) Travel plan", "Mochi: Travel suggestion"),
+            context.recalledLines.map { it.substringAfter("] ") })
+        assertEquals(rows.map { it.content }, history.map { it.content })
+        assertEquals(rows.map { it.sourcePlatform }, history.map { it.sourcePlatform })
+        assertEquals(history, repository.observeHistory().first())
     }
 
     @Test
@@ -289,7 +318,7 @@ class AgentMemoryRepositoryTest {
 
             assertEquals(
                 (1..5).flatMap { block ->
-                    listOf("(to unknown) context $block-1", "(from unknown) needle $block", "(to unknown) context $block-3")
+                    listOf("context $block-1", "(from unknown) needle $block", "context $block-3")
                 },
                 context.recalledLines.map { it.substringAfter(": ", "") },
             )
@@ -317,11 +346,11 @@ class AgentMemoryRepositoryTest {
             )
 
             assertEquals(
-                listOf("(from unknown) context", "(to unknown) hotel first", "(from unknown) hotel second"),
+                listOf("(from unknown) context", "hotel first", "(from unknown) hotel second"),
                 context.recalledLines.map { it.substringAfter(": ", "") },
             )
             assertEquals(
-                listOf("(from unknown) hotel recent", "(to unknown) recent response"),
+                listOf("(from unknown) hotel recent", "recent response"),
                 context.recentMessages.map { it.content },
             )
         }

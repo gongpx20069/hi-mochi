@@ -218,8 +218,9 @@ private fun AgentMemoryEntity.toPromptLine(zoneId: ZoneId): String {
 
 private fun AgentMemoryEntity.modelContent(): String {
     val text = if (imageId == null) content else "$content\n[Historical image omitted; do not claim to see it.]"
+    if (role == "assistant") return text
     val source = if (sourceRunId != null) "scheduled" else modelSource(sourcePlatform)
-    return "(${if (role == "assistant") "to" else "from"} $source) $text"
+    return "(from $source) $text"
 }
 
 internal fun modelSource(platform: String?): String = when (platform?.lowercase(java.util.Locale.ROOT)) {
