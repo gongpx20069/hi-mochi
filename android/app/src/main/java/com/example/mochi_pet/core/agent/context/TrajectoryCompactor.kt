@@ -323,7 +323,8 @@ class ContextSession(
         before: Long,
     ): TrajectorySummary {
         val pieces = selected.flatMap { message ->
-            val label = "${message.role} reference=${message.toolCallId ?: "assistant"} fragment:\n"
+            val reference = message.toolCallId?.let { " reference=$it" }.orEmpty()
+            val label = "${message.role}$reference fragment:\n"
             val text = buildString {
                 append(message.content.orEmpty())
                 message.toolCalls.orEmpty().forEach {
@@ -352,7 +353,7 @@ class ContextSession(
         val counter = RequestTokenEstimator()
         val budget = SummaryBudget(limits, calibration)
         var sourceTokens = 0L
-        for (piece in pieces) sourceTokens += counter.text(piece.label + piece.text + "\n")
+        for (piece in pieces) sourceTokens += piece.tokens(counter)
         var remainingWork = budget.workAllowance(sourceTokens)
         val outputReserve = budget.outputReserve
         val summaryOutput = if (snapshot.outputLimitField == OutputLimitField.NONE) null else outputReserve
@@ -372,7 +373,7 @@ class ContextSession(
             while (offset + added < pieces.size) {
                 val piece = pieces[offset + added]
                 val text = piece.label + piece.text + "\n"
-                val next = tokens + counter.text(text)
+                val next = tokens + piece.tokens(counter)
                 if (calibration.predict(next) >= summaryInputBudget) {
                     if (added == 0 && piece.text.length > 512) {
                         var midpoint = piece.text.length / 2
@@ -435,5 +436,12 @@ class ContextSession(
         return summary ?: throw CompactionException(CompactionReason.INVALID_SCHEMA)
     }
 
-    private data class SummaryFragment(val label: String, val text: String)
+    internal data class SummaryFragment(val label: String, val text: String) {
+        private var estimatedTokens: Long? = null
+
+        suspend fun tokens(counter: RequestTokenEstimator): Long {
+            currentCoroutineContext().ensureActive()
+            return estimatedTokens ?: counter.text(label + text + "\n").also { estimatedTokens = it }
+        }
+    }
 }

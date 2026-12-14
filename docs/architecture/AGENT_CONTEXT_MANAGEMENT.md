@@ -257,6 +257,10 @@ Use stable program-issued references into retained evidence/receipts. Validate
 references and bounds; a generated summary is not a new trusted Tool result,
 authorization, navigation directive, or proof of factual correctness. Inject it
 as execution-reference data, never elevated system instructions.
+Fragment headers carry `reference=...` only for actual Tool-call IDs; messages
+without one keep their role and fragment boundary, not a placeholder reference.
+Business IDs, paths and URLs needed to continue or verify work remain in summary
+content fields rather than being treated as evidence references.
 
 Build a candidate without changing the live context:
 
@@ -289,6 +293,10 @@ Limits are eight compaction events per Agent run. Each successful rolling batch
 must advance through finite original content; every selected fragment must be
 processed before replacement can commit. Attributed fragments split only their
 payload, at Unicode boundaries, without duplicating source content.
+Each fragment retains its attributed token estimate only for that summary event,
+reusing it for work accounting, batch boundaries and repair. Split fragments
+receive fresh estimates; reuse still checks cancellation. This does not change
+segmented estimation or the final complete-request budget check.
 Normal batches share a source-derived work budget per event:
 `calibration.predict(original attributed fragment tokens) + 262,144`.
 Every normal request is charged its complete calibrated input estimate

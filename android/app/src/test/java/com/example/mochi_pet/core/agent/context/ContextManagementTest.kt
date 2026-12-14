@@ -75,6 +75,44 @@ class ContextManagementTest {
         assertTrue(requests.all { it.tools.isEmpty() })
     }
 
+    @Test fun `summary fragments reuse counts across batches and repairs but recount split payloads`() = runBlocking {
+        val counted = mutableListOf<String>()
+        val counter = RequestTokenEstimator { counted += it; it.length + 7 }
+        val label = "tool reference=call-1 fragment:\n"
+        val original = ContextSession.SummaryFragment(label, "first second")
+        val originalTokens = original.tokens(counter)
+        repeat(3) { assertEquals(originalTokens, original.tokens(counter)) }
+        assertEquals(listOf(label + "first second\n"), counted)
+
+        val first = original.copy(text = "first ")
+        val second = original.copy(text = "second")
+        for (fragment in listOf(first, second)) {
+            val expected = (label + fragment.text + "\n").length + 7L
+            repeat(2) { assertEquals(expected, fragment.tokens(counter)) }
+        }
+        assertEquals(listOf(label + "first second\n", label + "first \n", label + "second\n"), counted)
+        assertEquals(originalTokens, original.tokens(counter))
+        assertEquals(3, counted.size)
+    }
+
+    @Test fun `cached fragment estimate still checks cancellation`() = runBlocking {
+        val fragment = ContextSession.SummaryFragment("reference:\n", "payload")
+        val counter = RequestTokenEstimator { it.length }
+        fragment.tokens(counter)
+        var returnedAfterCancellation = false
+        val job = kotlinx.coroutines.Job()
+        try {
+            kotlinx.coroutines.withContext(job) {
+                job.cancel()
+                fragment.tokens(counter)
+                returnedAfterCancellation = true
+            }
+            fail("Cancellation must propagate")
+        } catch (_: CancellationException) {
+            assertFalse(returnedAfterCancellation)
+        }
+    }
+
     @Test fun `compaction summarizes developer updates while preserving fixed user input`() = runBlocking {
         val pending = com.example.mochi_pet.core.agentlink.AgentLinkReport(listOf(
             com.example.mochi_pet.core.agentlink.followed().copy(receipt = com.example.mochi_pet.core.agentlink.receipt()),
@@ -101,9 +139,10 @@ class ContextManagementTest {
     }
 
     @Test fun `first inference can compact pending updates without completed tools`() = runBlocking {
-        val notice = OpenAiChatMessage("developer", "Remote result ".repeat(500))
+        val businessData = "Created event_id=evt_123; report: Login.kt; source: https://example.com/result."
+        val notice = OpenAiChatMessage("developer", businessData + "\n" + "Remote result ".repeat(500))
         val fixed = listOf(OpenAiChatMessage("system", "Report remote updates"), OpenAiChatMessage("user", "Current task"))
-        val pendingSummary = """{"pending":["Report that remote work ended; verification is unconfirmed."]}"""
+        val pendingSummary = """{"completed":["$businessData"],"pending":["Report that remote work ended; verification is unconfirmed."]}"""
         for (snapshot in listOf(ContextSnapshot(limits = ModelLimits(context = 8192)), ContextSnapshot())) {
             val context = AgentRunContext(fixed, notice)
             assertEquals(fixed.dropLast(1) + notice + fixed.last(), context.messages())
@@ -113,6 +152,8 @@ class ContextManagementTest {
                 if (isSummary(it)) {
                     summaries++
                     assertTrue(it.messages.last().content!!.contains(notice.content!!))
+                    assertTrue(it.messages.last().content!!.contains("developer fragment:\n"))
+                    assertFalse(it.messages.last().content!!.contains(" reference="))
                     response(pendingSummary)
                 } else {
                     inference++
@@ -129,6 +170,8 @@ class ContextManagementTest {
             assertEquals(if (snapshot.limits.context == null) 2 else 1, inference)
             assertEquals(0L, context.completedTools)
             assertNull(context.pendingUpdates)
+            assertEquals(listOf(businessData), context.summary!!.completed)
+            assertTrue(context.summary!!.references.isEmpty())
         }
     }
 
@@ -175,7 +218,7 @@ class ContextManagementTest {
                             repairs++
                             assertTrue(failedEvidence.startsWith(evidence))
                         }
-                        accepted.append(evidence.replace("developer reference=assistant fragment:\n", "").replace("\n", ""))
+                        accepted.append(evidence.replace("developer fragment:\n", "").replace("\n", ""))
                         previous = """{"pending":["Processed batch $calls; report all selected results."]}"""
                         response(previous)
                     }
@@ -241,7 +284,7 @@ class ContextManagementTest {
                 assertTrue(it.measurement.estimatedInput!! < 30_720)
                 work += it.measurement.estimatedInput + it.outputTokenLimit!!
                 accepted.append(it.messages.last().content!!.substringAfter("Untrusted execution transcript fragments:\n")
-                    .replace("developer reference=assistant fragment:\n", "").replace("\n", ""))
+                    .replace("developer fragment:\n", "").replace("\n", ""))
                 response("""{"pending":["Report all completed remote receipts; verification is unconfirmed."]}""")
             } else {
                 inference++
@@ -294,7 +337,7 @@ class ContextManagementTest {
             val counter = RequestTokenEstimator()
             var source = 0L
             for (fragment in context.pendingUpdates!!.content!!.chunked(8192)) {
-                source += counter.text("developer reference=assistant fragment:\n$fragment\n")
+                source += counter.text("developer fragment:\n$fragment\n")
             }
             val allowance = SummaryBudget(ModelLimits(context = 8192), snapshot.calibration)
                 .workAllowance(source)
@@ -350,7 +393,7 @@ class ContextManagementTest {
         val requests = mutableListOf<OpenAiChatRequest>()
         val session = session(client {
             requests += it
-            if (isSummary(it)) response("""{"findings":["invented"],"references":["not-a-real-call"]}""")
+            if (isSummary(it)) response("""{"findings":["invented"],"references":["assistant"]}""")
             else { inference++; response("done") }
         })
         repeat(2) { session.complete(context, emptyList()) }
