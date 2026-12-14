@@ -635,7 +635,9 @@ and reject late callbacks from superseded checks.
 selector includes all retained connections together, including historical records
 whose configuration was changed or removed. A saved connection selects its current
 configuration identity. Capacity shows context/input limits, their known minimum,
-90% trigger, 30% soft target, source and freshness; unknown values remain unknown
+90% trigger, source and freshness. Explain that the summary soft target is 30%
+of selected old content, not a fixed token count derived from capacity;
+unknown values remain unknown
 and do not trigger proactive compaction. Only opening this tab reads telemetry
 and cached capacity; entering Connection checks does not preload them or trigger
 a provider request. Show a compact capacity card with source, value and trigger;

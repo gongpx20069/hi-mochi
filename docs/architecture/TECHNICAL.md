@@ -168,7 +168,8 @@ Main, scheduled and child runs use
 [automatic context management](AGENT_CONTEXT_MANAGEMENT.md): exact-connection
 capacity metadata, lazy single-encoding estimation, usage calibration and
 transactional trajectory compaction. Fixed instructions/history stay intact.
-Known capacity uses a 90% proactive trigger and 30% soft target; unknown capacity
+Known capacity uses a 90% proactive trigger; a summary aims for 30% of the selected
+old content, separately from hard complete-request/output budgets. Unknown capacity
 does not trigger proactive compression. An invalid proactive summary preserves
 the original request instead of stopping inference. Root-owned context state,
 independent of telemetry, shares one rejection recovery with all child runs.

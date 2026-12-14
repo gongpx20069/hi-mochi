@@ -78,7 +78,6 @@ internal class CompactionException(val reason: CompactionReason) : Exception(rea
 
 data class ContextBudget(val input: Long?) {
     val trigger: Long? get() = input?.let { (it * 9 + 9) / 10 }
-    val target: Long? get() = input?.let { it * 3 / 10 }
 
     companion object {
         fun from(snapshot: ContextSnapshot, limits: ModelLimits = snapshot.limits): ContextBudget {
@@ -113,8 +112,11 @@ internal class SummaryBudget(
         return if (calibration.predict(output.toLong()) > space) (output - 1).coerceAtLeast(0) else output
     }
 
-    fun instruction(output: Int): String = com.example.mochi_pet.core.resources.AgentPrompt.SUMMARY.text +
-        com.example.mochi_pet.core.resources.AgentPromptMessage.SUMMARY_BUDGET.text.replace("{tokens}", output.toString())
+    fun targetFor(sourceRaw: Long): Int = (sourceRaw * 3 / 10).coerceIn(1, outputReserve.toLong()).toInt()
+
+    fun instruction(target: Int, limit: Int): String = com.example.mochi_pet.core.resources.AgentPrompt.SUMMARY.text +
+        com.example.mochi_pet.core.resources.AgentPromptMessage.SUMMARY_BUDGET.text
+            .replace("{target}", target.toString()).replace("{limit}", limit.toString())
 
     fun workAllowance(sourceTokens: Long): Long = calibration.predict(sourceTokens) + MAX_OVERHEAD
 

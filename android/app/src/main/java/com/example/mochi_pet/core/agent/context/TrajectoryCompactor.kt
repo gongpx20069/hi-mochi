@@ -121,7 +121,8 @@ class ContextManagement(val knowledge: ContextKnowledge, private val telemetry: 
         val budget = SummaryBudget(snapshot.limits, snapshot.calibration)
         val counter = RequestTokenEstimator()
         val builder = com.example.mochi_pet.core.agent.AgentPromptBuilder()
-        val header = counter.text(budget.instruction(budget.outputReserve)) + counter.text(SummaryBudget.header(goal)) + 32
+        val header = counter.text(budget.instruction(budget.outputReserve, budget.outputReserve)) +
+            counter.text(SummaryBudget.header(goal)) + 32
         suspend fun fits(candidate: com.example.mochi_pet.core.agentlink.AgentLinkReport): Boolean =
             budget.admits(counter.text(builder.pendingUpdates(candidate)!!.content!!), header)
         if (fits(report)) return@withContext report
@@ -179,7 +180,7 @@ class ContextSession(
         var estimate = estimator.estimate(request)
         val predicted = calibration.predict(estimate.tokens)
         if (budget.trigger?.let { predicted >= it } == true && context.completedTools > lastAttemptedTools) {
-            val failure = compact(context, tools, extra, predicted, budget.target!!, recovery = false)
+            val failure = compact(context, tools, extra, predicted, budget.input!!)
             if (failure != null) metrics(ContextMetrics(predicted, capacity = budget.input, capacitySource = limits.source,
                 uncertain = estimate.uncertain, compactions = compactions, metadataState = snapshot.metadataState,
                 compactionReason = failure))
@@ -225,7 +226,7 @@ class ContextSession(
                 val maximum = run.maxSuccess(key, snapshot.maxSuccessRaw)
                 val success = maximum.takeIf { it > 0 && !estimate.uncertain }?.let(calibration::predict)
                 val target = ContextBudget.recovery(input, observed, trusted, success)
-                val failure = compact(context, tools, extra, input, target, recovery = true)
+                val failure = compact(context, tools, extra, input, target)
                 if (failure != null) {
                     throw context.failure(ContextFailure.COMPACTION_FAILED, failure)
                 }
@@ -244,8 +245,7 @@ class ContextSession(
         tools: List<JsonObject>,
         extra: OpenAiChatMessage?,
         before: Long,
-        target: Long,
-        recovery: Boolean,
+        inputTarget: Long,
     ): CompactionReason? = withContext(Dispatchers.Default) {
         lastAttemptedTools = context.completedTools
         if (compactions >= 8) return@withContext CompactionReason.ATTEMPT_LIMIT
@@ -253,36 +253,43 @@ class ContextSession(
         val protectedStart = blocks.indexOfFirst { block -> block.any { it.role == "user" } }
             .let { if (it < 0) blocks.size else max(0, it - 1) }
         if (protectedStart == 0 && context.pendingUpdates == null) return@withContext CompactionReason.TARGET_UNREACHABLE
+        val minimumGain = max(1, (before + 19) / 20)
+        val hardTarget = minOf(inputTarget, before - minimumGain)
         val protected = context.fixed + blocks.drop(protectedStart).flatten() + listOfNotNull(extra)
-        if (recovery && calibration.predict(estimator.estimate(request(protected, tools)).tokens) > target) {
+        if (calibration.predict(estimator.estimate(request(protected, tools)).tokens) > hardTarget) {
             return@withContext CompactionReason.TARGET_UNREACHABLE
         }
         val budget = SummaryBudget(limits, calibration)
-        val minimumGain = max(1, (before + 19) / 20)
         val envelope = TrajectorySummary("", emptyList())
         val minimumOutput = estimator.text(json.encodeToString(TrajectorySummary.serializer(), envelope.copy(summary = ".")))
+        val previousTokens = context.summary?.let { estimator.text(json.encodeToString(TrajectorySummary.serializer(), it)) } ?: 0L
         var selected = if (context.pendingUpdates != null) max(0, protectedStart - 2) else max(1, protectedStart - 2)
-        var kept = estimator.estimate(request(context.candidate(envelope, blocks.drop(selected).flatten(), extra), tools))
-        var output = budget.outputFor(target, kept.tokens)
-        while (output < minimumOutput && selected < protectedStart) {
+        var old: List<OpenAiChatMessage>
+        var tail: List<OpenAiChatMessage>
+        var summaryTarget: Int
+        var output: Int
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            old = listOfNotNull(context.pendingUpdates) + blocks.take(selected).flatten()
+            tail = blocks.drop(selected).flatten()
+            val kept = estimator.estimate(request(context.candidate(envelope, tail, extra), tools))
+            val source = estimator.estimate(request(old, emptyList())).tokens + previousTokens
+            summaryTarget = budget.targetFor(source)
+            output = budget.outputFor(hardTarget, kept.tokens)
+            if (selected == protectedStart || output >= maxOf(minimumOutput, summaryTarget.toLong())) break
             selected++
-            kept = estimator.estimate(request(context.candidate(envelope, blocks.drop(selected).flatten(), extra), tools))
-            output = budget.outputFor(target, kept.tokens)
         }
-        if (output < minimumOutput && !recovery) output = budget.outputFor(before - minimumGain, kept.tokens)
         if (output < minimumOutput) return@withContext CompactionReason.TARGET_UNREACHABLE
-        val old = listOfNotNull(context.pendingUpdates) + blocks.take(selected).flatten()
-        val tail = blocks.drop(selected).flatten()
         compactions++
         compacting(true)
         val compactionId = java.util.UUID.randomUUID().toString()
         val generation = telemetry?.generation
         try {
-            val summary = summarize(context, old, compactionId, before, budget, output)
+            val summary = summarize(context, old, compactionId, before, budget, minOf(summaryTarget, output), output)
             val candidate = context.candidate(summary, tail, extra)
             val after = calibration.predict(estimator.estimate(request(candidate, tools)).tokens)
             if (before - after < minimumGain) throw CompactionException(CompactionReason.INSUFFICIENT_REDUCTION)
-            if (recovery && after > target) throw CompactionException(CompactionReason.TARGET_UNREACHABLE)
+            if (after > inputTarget) throw CompactionException(CompactionReason.TARGET_UNREACHABLE)
             currentCoroutineContext().ensureActive()
             context.commit(summary, tail)
             telemetry?.compactionFinished(compactionId, generation!!, after)
@@ -320,6 +327,7 @@ class ContextSession(
         compactionId: String,
         before: Long,
         budget: SummaryBudget,
+        summaryTarget: Int,
         outputReserve: Int,
     ): TrajectorySummary {
         val pieces = selected.flatMap { message ->
@@ -361,7 +369,7 @@ class ContextSession(
             currentCoroutineContext().ensureActive()
             val header = SummaryBudget.header(goal,
                 summary?.let { json.encodeToString(TrajectorySummary.serializer(), it) }.orEmpty())
-            val instruction = budget.instruction(outputReserve) + if (repairing) {
+            val instruction = budget.instruction(summaryTarget, outputReserve) + if (repairing) {
                 AgentPromptMessage.SUMMARY_REPAIR.text
             } else ""
             val system = OpenAiChatMessage("system", instruction)

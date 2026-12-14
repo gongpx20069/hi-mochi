@@ -192,23 +192,28 @@ No telemetry query or successful-request history list is needed.
 ## 6. Budget policies
 
 Let `W` be the context window, `I` the independent input limit, `E` the complete
-calibrated request estimate, and `H` the eligible pending remote updates and complete old trajectory.
+calibrated request estimate, and `H` the raw token estimate of the selected
+old content: previous summary JSON, pending remote updates, and complete old blocks.
 Unknown constraints are omitted:
 
 ```text
 K = {known W, known I}
 C = min(K) if K is nonempty; otherwise unknown
 A = ceil(0.90 * C)
-G = floor(0.30 * C)
+S = floor(0.30 * H)
 
 send directly if C is unknown, H is empty, E < A,
                  or no new completed Tool results exist since the last attempt
 otherwise attempt proactive compaction once
 ```
 
-For `C = 8192`, `A = 7373` and `G = 2457`. These apply to the complete request,
-not only its replaceable history. The 30% value is a soft target, not a required
-compression ratio or a model limit. No fixed output reserve or extra capacity
+For `C = 8192`, `A = 7373` applies to the complete request. The summary soft
+target `S` is 30% of the content actually being replaced, not 30% of the window
+or a desired size of the complete request. For `H = 5000`, it is 1500 raw
+estimated tokens before hard-limit clamping. Calibrating source and summary
+with the same multiplier preserves that ratio; do not calibrate only one side.
+The 30% value is guidance, not a required compression ratio or model limit.
+No fixed output reserve or extra capacity
 margin is subtracted; ordinary inference does not acquire a speculative output
 ceiling. Unknown capacity never triggers a fabricated trajectory threshold.
 
@@ -217,10 +222,12 @@ schema/references validate, protected content is unchanged, and:
 
 ```text
 E - E' >= max(1, ceil(0.05 * E))
+E' <= C
 ```
 
-Prefer `E' <= G`, but do not reject useful compression solely for missing 30%
-or remaining above 90%. Generation, validation, size or attempt-limit failures
+Do not reject a useful summary solely for exceeding `S` or a complete request
+remaining above 90%; the hard input budget must still hold.
+Generation, validation, size or attempt-limit failures
 leave the original context intact and inference proceeds. Cancellation propagates
 immediately instead of sending a request. Calibration is stable during each
 original/candidate/retry decision; successful inference can update it afterward.
@@ -270,8 +277,8 @@ Build a candidate without changing the live context:
 1. Select pending remote updates, eligible complete old blocks, and the previous summary.
 2. Generate and validate a replacement summary.
 3. Rebuild and re-estimate the complete outgoing request.
-4. Commit the replacement atomically only after it frees useful space and,
-   for rejection recovery, meets the explicit retry target.
+4. Commit the replacement atomically only after it frees useful space and
+   meets the input capacity or, for rejection recovery, the explicit retry target.
 
 Pending updates are replaced only after a successful commit; failed or cancelled
 compaction retains the original developer message. Its program-owned task/revision
@@ -281,33 +288,40 @@ developer message prefixed by the same 150-word reporting instruction. Runs
 without pending updates retain the ordinary assistant execution summary.
 
 Before calling a summarizer, estimate immutable protected input plus mandatory
-retained blocks. If this lower bound exceeds a recovery target, skip the
-impossible attempt. Exceeding a proactive 30% target is not an error. A lower
+retained blocks. If this lower bound exceeds the hard request target, skip the
+impossible attempt. Exceeding 30% of the window is not an error. A lower
 bound does not prove that a semantically sufficient summary will fit; the actual
 candidate must still be rebuilt and checked.
 
 Summary size is calculated for each event, not fixed at 1,000 tokens. Let `T`
-be the proactive soft target or the recovery retry target, `R` the raw estimate
+be the proactive input capacity or the recovery retry target, `R` the raw estimate
 of the retained complete request including an empty summary envelope and its
 program-owned notice/reporting policy, and `k` the current calibration multiplier
 including its 1.10 margin:
 
 ```text
-space = max(0, T - calibration.predict(R))
+hardTarget = min(T, E - max(1, ceil(0.05 * E)))
+space = max(0, hardTarget - calibration.predict(R))
 N = min(floor(space / k), 2048, reported output limit when known)
+softTarget = min(max(1, floor(0.30 * H)), N)
 ```
 
 The empty JSON envelope is conservatively reserved in addition to `N`. Prefer
-keeping the latest two complete blocks, expanding selection when the remaining
-space cannot hold even a minimal nonblank JSON summary. If all eligible history
-is selected and the proactive soft target still leaves insufficient space, derive
-`N` again using `before - ceil(0.05 * before)`; recovery never relaxes its target.
+keeping the latest two complete blocks, expanding selection by whole blocks when
+the remaining space cannot accommodate the source-relative soft target (bounded
+by 2048 and the provider output cap) or even a minimal nonblank JSON summary.
+Recalculate `H`, `R`, `N` and the soft target after each expansion.
+When all eligible blocks are selected, clamp the soft target to available `N`;
+neither mode relaxes its hard request budget, removes protected content or
+silently truncates evidence.
 If even a minimal JSON result cannot fit, skip the model call with an explicit
 target-unreachable outcome. This syntactic lower bound is not a promise that the
 essential task state will fit.
 
 Every rolling batch and its one optional repair receives the same event-specific
-`N` in its budget instruction and, when supported, its transport output ceiling.
+soft target and separate hard `N` in its budget instruction. Only `N` is used as
+the transport output ceiling, when supported. A semantically necessary result
+may exceed the soft target without triggering repair.
 The full normalized JSON, including syntax and references, must fit `N` local
 estimated tokens; a size violation uses the same single validation repair.
 Local O200K estimates and a provider's output-token accounting are not identical:

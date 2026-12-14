@@ -225,7 +225,8 @@ private val ZH_UI_TEXT = mapOf(
     "All connections" to "所有连接",
     "Last 30 days · this device" to "最近 30 天 · 仅本机",
     "Estimated input capacity" to "预计输入容量",
-    "Post-compaction soft target" to "压缩后软目标",
+    "Summary soft target" to "摘要软目标",
+    "30% of selected old content" to "本次选中旧内容的 30%",
     "Compaction outcome" to "压缩结果",
     "Compaction reason" to "压缩原因",
     "committed" to "已提交",
@@ -244,8 +245,8 @@ private val ZH_UI_TEXT = mapOf(
     "Metadata freshness" to "容量信息状态",
     "Model catalog estimate" to "模型目录估计",
     "Provider reported" to "服务商报告",
-    "Input capacity is the smaller known context window or independent input limit. Compaction starts at 90%, with a 30% soft target. Unknown capacity does not trigger proactive compaction. These are estimates, not provider guarantees." to
-        "输入容量取已知上下文窗口与独立输入上限的较小值。90% 触发主动压缩，30% 为压后软目标；容量未知时不主动压缩。估算并非服务商保证。",
+    "Input capacity is the smaller known context window or independent input limit. Compaction starts at 90%. The summary aims for 30% of selected old content, not 30% of the window. The complete request must fit its input or recovery budget. Unknown capacity does not trigger proactive compaction. These are estimates, not provider guarantees." to
+        "输入容量取已知上下文窗口与独立输入上限的较小值。90% 触发主动压缩。摘要以选中旧内容的 30% 为软目标，而非窗口的 30%。完整请求必须符合输入或恢复预算；容量未知时不主动压缩。估算并非服务商保证。",
     "Model usage" to "模型用量",
     "Business requests" to "业务请求",
     "Ended tasks" to "已结束任务",

@@ -62,6 +62,13 @@ download failures at most three times, and checks the digest on cache hits too.
 A failed download or checksum fails the build; no alternate unpinned artifact
 or skipped speech dependency is allowed.
 
+CI Gradle builds retry dependency HTTP 429/500/502/503/504 downloads at most
+twice, after 30 and 60 seconds, refreshing dependency metadata on retries.
+Compilation, lint and test failures are not retried. A persistent download
+failure remains a failed gate; no dependency or verification task is skipped.
+The standard-library fixtures in `.github/scripts/test_run_gradle.py` verify
+these retry boundaries and exit-status propagation.
+
 ## Build and verify
 
 The standby clock bundles the unmodified Fredoka variable font from
@@ -209,7 +216,8 @@ API 29/35 smoke suite. Packaged-tokenizer benchmarks and explicitly authorized
 synthetic Chat/Responses acceptance use the separate
 [`ContextManagementAcceptanceTest`](architecture/AGENT_CONTEXT_MANAGEMENT.md#device-acceptance),
 not the network-isolated CI suite.
-Context regressions include the exact 8K trigger, unreachable 30% soft targets,
+Context regressions include the exact 8K trigger, source-relative 30% soft targets,
+separate hard request/output budgets, complete-block expansion and atomic rollback,
 unknown-capacity direct sends, root-shared recovery without telemetry, maximum
 success sample isolation/expiry, nonblocking cache persistence, and final HTTP
 output-field serialization. Device smoke also measures synthetic warm request
