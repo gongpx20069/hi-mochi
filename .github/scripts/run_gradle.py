@@ -33,8 +33,6 @@ def verify(arguments):
         print(f"::warning::Dependency server temporarily unavailable; retrying Gradle "
               f"in {delay}s (attempt {attempt + 2}/3).", flush=True)
         time.sleep(delay)
-        if "--refresh-dependencies" not in command:
-            command.append("--refresh-dependencies")
 
 
 if __name__ == "__main__":

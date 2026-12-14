@@ -63,7 +63,8 @@ A failed download or checksum fails the build; no alternate unpinned artifact
 or skipped speech dependency is allowed.
 
 CI Gradle builds retry dependency HTTP 429/500/502/503/504 downloads at most
-twice, after 30 and 60 seconds, refreshing dependency metadata on retries.
+twice, after 30 and 60 seconds, preserving successfully cached dependencies.
+Do not refresh the whole dependency graph for a single failed download.
 Compilation, lint and test failures are not retried. A persistent download
 failure remains a failed gate; no dependency or verification task is skipped.
 The standard-library fixtures in `.github/scripts/test_run_gradle.py` verify

@@ -26,7 +26,7 @@ class GradleRetryTest(unittest.TestCase):
             status = run_gradle.verify(["verifyNative", "verifyRelease", "--no-daemon"])
             return status, commands, sleep
 
-    def test_transient_download_retries_same_gates_with_metadata_refresh(self):
+    def test_transient_download_retries_same_gates_without_refreshing_resolved_dependencies(self):
         for code in ("429", "500", "502", "503", "504"):
             for method in ("GET", "HEAD"):
                 with self.subTest(code=code, method=method):
@@ -37,7 +37,7 @@ class GradleRetryTest(unittest.TestCase):
                         ["./gradlew", "verifyNative", "verifyRelease", "--no-daemon", "--console=plain"],
                         commands[0],
                     )
-                    self.assertEqual(commands[0] + ["--refresh-dependencies"], commands[1])
+                    self.assertEqual(commands[0], commands[1])
                     sleep.assert_called_once_with(30)
 
     def test_persistent_download_failure_is_bounded_and_fails(self):
