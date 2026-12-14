@@ -27,7 +27,7 @@ class ContextManagementDeviceTest {
                 val summary = request.messages.first().content.orEmpty().startsWith("Compress execution records")
                 if (summary) summaries++
                 return OpenAiChatResponse(listOf(OpenAiChoice(OpenAiChatMessage("assistant",
-                    if (summary) """{"completed":["Synthetic lookup"],"findings":["value=42"],"references":["receipt-1"]}"""
+                    if (summary) """{"summary":"Synthetic lookup returned value=42.","references":["receipt-1"]}"""
                     else "Completed synthetic task."))))
             }
         }
@@ -156,9 +156,10 @@ class ContextManagementAcceptanceTest {
                                     catch (_: kotlinx.serialization.SerializationException) { null }
                                 put("json_object", parsed is JsonObject)
                                 if (parsed is JsonObject) {
-                                    val fields = setOf("completed", "findings", "decisions", "failures", "pending", "uncertainties", "references")
+                                    val fields = setOf("summary", "references")
                                     put("unexpected_field_count", (parsed.keys - fields).size)
-                                    put("non_array_field_count", parsed.values.count { it !is JsonArray })
+                                    put("summary_string", (parsed["summary"] as? JsonPrimitive)?.isString == true)
+                                    put("references_array", parsed["references"] is JsonArray)
                                 }
                             })
                         }

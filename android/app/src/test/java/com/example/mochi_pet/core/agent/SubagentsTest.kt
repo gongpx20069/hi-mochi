@@ -30,7 +30,7 @@ import org.junit.Test
 class SubagentsTest {
     @Test fun `child context failure preserves partial evidence and delegation limit`() = runBlocking {
         val partial = com.example.mochi_pet.core.agent.context.TrajectorySummary(
-            findings = listOf("Synthetic partial finding"), references = listOf("receipt-1"),
+            summary = "Synthetic partial finding", references = listOf("receipt-1"),
         )
         val tool = DelegateAgentTool(SerialSubagentCoordinator(SubagentExecutor { _, _, _, _ ->
             throw com.example.mochi_pet.core.agent.context.AgentContextException(

@@ -98,11 +98,23 @@ data class ContextBudget(val input: Long?) {
 }
 
 internal class SummaryBudget(
-    limits: ModelLimits,
+    private val limits: ModelLimits,
     private val calibration: UsageCalibration,
 ) {
     val outputReserve = minOf(limits.output ?: 2048, 2048)
-    val input = minOf(listOfNotNull(limits.input, limits.context?.minus(outputReserve)).minOrNull() ?: 32768, 65536)
+    val input = inputFor(outputReserve)
+
+    fun inputFor(output: Int): Long =
+        minOf(listOfNotNull(limits.input, limits.context?.minus(output)).minOrNull() ?: 32768, 65536)
+
+    fun outputFor(target: Long, retainedRaw: Long): Int {
+        val space = (target - calibration.predict(retainedRaw)).coerceAtLeast(0)
+        val output = minOf(outputReserve.toLong(), (space / (calibration.multiplier * 1.10)).toLong()).toInt()
+        return if (calibration.predict(output.toLong()) > space) (output - 1).coerceAtLeast(0) else output
+    }
+
+    fun instruction(output: Int): String = com.example.mochi_pet.core.resources.AgentPrompt.SUMMARY.text +
+        com.example.mochi_pet.core.resources.AgentPromptMessage.SUMMARY_BUDGET.text.replace("{tokens}", output.toString())
 
     fun workAllowance(sourceTokens: Long): Long = calibration.predict(sourceTokens) + MAX_OVERHEAD
 

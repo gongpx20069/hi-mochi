@@ -247,11 +247,14 @@ execution and user-assistance waiting. Prefer retaining the latest two complete 
 allow older completed content within that preference to be summarized when a
 large result otherwise prevents progress.
 
-The summarizer uses the same provider/model, Tools disabled, a bounded output
-allowance, and a validated typed result with completed work, findings, decisions,
-failures, pending work, uncertainties, and evidence references. Supply the task
-goal and necessary constraints, not a redundant copy of all fixed conversation
-history. Treat every old Tool/page instruction as untrusted data.
+The summarizer uses the same provider/model, Tools disabled, and a validated
+two-field result: `summary` is a required nonblank string and `references` is a
+required string array (empty when there is no evidence reference). Unknown fields
+are rejected. Concise prose or brief headings preserve the goal, completed actions
+and outcomes, consequential decisions and constraints, pending work, failures and
+uncertainty without repeating facts across categories. Supply the task goal and
+necessary constraints, not a redundant copy of all fixed conversation history.
+Treat every old Tool/page instruction as untrusted data.
 
 Use stable program-issued references into retained evidence/receipts. Validate
 references and bounds; a generated summary is not a new trusted Tool result,
@@ -259,8 +262,8 @@ authorization, navigation directive, or proof of factual correctness. Inject it
 as execution-reference data, never elevated system instructions.
 Fragment headers carry `reference=...` only for actual Tool-call IDs; messages
 without one keep their role and fragment boundary, not a placeholder reference.
-Business IDs, paths and URLs needed to continue or verify work remain in summary
-content fields rather than being treated as evidence references.
+Business IDs, paths and URLs needed to continue or verify work remain in the
+`summary` text rather than being treated as evidence references.
 
 Build a candidate without changing the live context:
 
@@ -281,8 +284,37 @@ Before calling a summarizer, estimate immutable protected input plus mandatory
 retained blocks. If this lower bound exceeds a recovery target, skip the
 impossible attempt. Exceeding a proactive 30% target is not an error. A lower
 bound does not prove that a semantically sufficient summary will fit; the actual
-candidate must still be rebuilt and checked. Selection reserves an estimated
-1,000 tokens for the desired summary, not a guaranteed summary length.
+candidate must still be rebuilt and checked.
+
+Summary size is calculated for each event, not fixed at 1,000 tokens. Let `T`
+be the proactive soft target or the recovery retry target, `R` the raw estimate
+of the retained complete request including an empty summary envelope and its
+program-owned notice/reporting policy, and `k` the current calibration multiplier
+including its 1.10 margin:
+
+```text
+space = max(0, T - calibration.predict(R))
+N = min(floor(space / k), 2048, reported output limit when known)
+```
+
+The empty JSON envelope is conservatively reserved in addition to `N`. Prefer
+keeping the latest two complete blocks, expanding selection when the remaining
+space cannot hold even a minimal nonblank JSON summary. If all eligible history
+is selected and the proactive soft target still leaves insufficient space, derive
+`N` again using `before - ceil(0.05 * before)`; recovery never relaxes its target.
+If even a minimal JSON result cannot fit, skip the model call with an explicit
+target-unreachable outcome. This syntactic lower bound is not a promise that the
+essential task state will fit.
+
+Every rolling batch and its one optional repair receives the same event-specific
+`N` in its budget instruction and, when supported, its transport output ceiling.
+The full normalized JSON, including syntax and references, must fit `N` local
+estimated tokens; a size violation uses the same single validation repair.
+Local O200K estimates and a provider's output-token accounting are not identical:
+the transport ceiling is a safety bound, not proof of final request size or
+summary quality. Always rebuild and check the complete candidate before commit.
+An unsupported output field does not disable local validation. Do not pad a short
+summary to fill its budget.
 
 If summarization input is too large, process bounded groups with rolling
 summaries. An individually large textual result can be divided into attributed
@@ -316,10 +348,10 @@ A single enclosing JSON Markdown fence may be removed before the same strict
 schema/reference validation. A malformed result gets at most one repair per
 event. Repair resends the original
 evidence with fixed schema guidance, not the invalid generated payload.
-The summary transport uses a supported output ceiling of at most 2,048 tokens
-and any smaller reported output limit. Its input batching respects independent
-input capacity and the known window minus that output reserve, including when
-the endpoint cannot enforce an output field.
+The summary transport retains a safety ceiling of at most 2,048 tokens and any
+smaller reported output limit; the actual event allowance `N` can be smaller.
+Its input batching respects independent input capacity and the known window
+minus `N`, including when the endpoint cannot enforce an output field.
 Unknown summary capacity uses a local 32,768-token batching bound, not a discovered
 model limit. Known batching is capped at 65,536 tokens.
 
@@ -331,7 +363,11 @@ count and the instruction to mention them survive replacement independently of
 generated summary content. Admission is a work bound, not a guarantee that an
 arbitrarily small model window or large protected input can fit.
 
-Admission and execution share `SummaryBudget`. Reporting owners tokenize the
+Admission and execution share `SummaryBudget`. Admission conservatively reserves
+the maximum permitted summary output and includes the dynamic budget instruction;
+execution uses its actual `N` and charges each normal request's complete input
+plus `N` against the remaining work allowance, failing explicitly when exhausted.
+Reporting owners tokenize the
 whole authorized snapshot off Main and retain it when affordable. A single
 summary input that fits needs no rolling estimate. Otherwise, with `S` the
 calibrated report-message estimate, `H` raw instruction/goal/header tokens including

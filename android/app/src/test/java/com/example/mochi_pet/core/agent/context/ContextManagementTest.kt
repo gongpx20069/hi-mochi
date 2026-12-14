@@ -19,7 +19,7 @@ class ContextManagementTest {
     private val provider = OpenAiProviderConfig(
         endpoint = "https://fixture.invalid/v1", apiKey = "synthetic", model = "fixture",
     )
-    private val summary = """{"completed":["Lookup completed once."],"findings":["A verified result."],"references":["call-1"]}"""
+    private val summary = """{"summary":"Lookup completed once. A verified result.","references":["call-1"]}"""
 
     @Test fun `calibration is bounded conservative and ignores tiny requests`() {
         var calibration = UsageCalibration().observe(100, 1000)
@@ -40,6 +40,140 @@ class ContextManagementTest {
         assertEquals(7373L, ContextBudget(8192).trigger)
         assertEquals(2457L, ContextBudget(8192).target)
         assertNull(ContextBudget.from(ContextSnapshot()).input)
+    }
+
+    @Test fun `summary budget subtracts retained input and converts calibration before output limits`() {
+        val calibration = UsageCalibration()
+        val budget = SummaryBudget(ModelLimits(context = 8192), calibration)
+        assertEquals(363, budget.outputFor(3000, 1000))
+        assertEquals(1272, budget.outputFor(5000, 1000))
+        assertEquals(0, budget.outputFor(2200, 1000))
+        assertEquals(0, budget.outputFor(1000, 1000))
+        assertEquals(2048, budget.outputFor(10_000, 1000))
+        assertEquals(256, SummaryBudget(ModelLimits(output = 256), calibration).outputFor(5000, 1000))
+        assertEquals(2048, SummaryBudget(ModelLimits(), UsageCalibration(listOf(1.0, 1.0, 1.0)))
+            .outputFor(5000, 1000))
+        assertEquals(7829L, budget.inputFor(363))
+        assertEquals(2000L, SummaryBudget(ModelLimits(context = 8192, input = 2000), calibration).inputFor(363))
+        for (target in 2200L..5000L) {
+            assertTrue(calibration.predict(1000) + calibration.predict(budget.outputFor(target, 1000).toLong()) <= target)
+        }
+    }
+
+    @Test fun `proactive and recovery targets produce different budgets shared by prompt and transport`() = runBlocking {
+        val outputs = mutableListOf<Int>()
+        for (recovery in listOf(false, true)) {
+            var normal = 0
+            val snapshot = ContextSnapshot(limits = if (recovery) ModelLimits() else ModelLimits(context = 8192),
+                outputLimitField = OutputLimitField.MAX_COMPLETION_TOKENS)
+            val context = context()
+            session(client {
+                if (isSummary(it)) {
+                    val output = checkNotNull(it.outputTokenLimit)
+                    outputs += output
+                    assertTrue(it.messages.first().content!!.contains("approximately $output tokens"))
+                    assertTrue(it.measurement.estimatedInput!! + output < 8192)
+                    response(summary)
+                } else {
+                    normal++
+                    assertNull(it.outputTokenLimit)
+                    if (recovery && normal == 1) throw ProviderContextLimitException(contextTokens = 8192)
+                    response("done")
+                }
+            }, snapshot).complete(context, emptyList())
+            assertNotNull(context.summary)
+            assertEquals(if (recovery) 2 else 1, normal)
+        }
+        assertEquals(2, outputs.size)
+        assertTrue(outputs[0] < outputs[1])
+    }
+
+    @Test fun `two field schema rejects missing blank wrongly typed and extra fields transactionally`() = runBlocking {
+        for (invalid in listOf(
+            """{"summary":"state"}""",
+            """{"references":[]}""",
+            """{"summary":" ","references":[]}""",
+            """{"summary":[],"references":[]}""",
+            """{"summary":"state","references":"call-1"}""",
+            """{"summary":"state","references":[],"pending":[]}""",
+            """{"completed":["state"],"references":[]}""",
+        )) {
+            val context = context()
+            val before = context.messages()
+            var summaries = 0
+            session(client {
+                if (isSummary(it)) { summaries++; response(invalid) } else response("done")
+            }).complete(context, emptyList())
+            assertEquals(2, summaries)
+            assertNull(context.summary)
+            assertEquals(before, context.messages())
+        }
+    }
+
+    @Test fun `oversized valid summary gets one repair even without a supported output field`() = runBlocking {
+        val context = context()
+        var summaries = 0
+        session(client {
+            if (!isSummary(it)) response("done") else {
+                summaries++
+                assertNull(it.outputTokenLimit)
+                if (summaries == 1) response("""{"summary":"${"verbose finding ".repeat(500)}","references":[]}""")
+                else {
+                    assertTrue(it.messages.first().content!!.contains("previous output failed validation"))
+                    assertTrue(it.messages.last().content!!.contains("reference=call-1"))
+                    assertFalse(it.messages.last().content!!.contains("verbose finding"))
+                    response(summary)
+                }
+            }
+        }).complete(context, emptyList())
+        assertEquals(2, summaries)
+        assertNotNull(context.summary)
+    }
+
+    @Test fun `unusable output allowance skips summarization without changing original context`() = runBlocking {
+        for (recovery in listOf(false, true)) {
+            val context = context()
+            val before = context.messages()
+            var calls = 0
+            val snapshot = ContextSnapshot(limits = ModelLimits(context = if (recovery) null else 8192, output = 1))
+            val session = session(client {
+                calls++
+                assertFalse(isSummary(it))
+                if (recovery) throw ProviderContextLimitException(contextTokens = 8192)
+                response("done")
+            }, snapshot)
+            if (recovery) {
+                val error = assertThrows(AgentContextException::class.java) {
+                    runBlocking { session.complete(context, emptyList()) }
+                }
+                assertEquals(CompactionReason.TARGET_UNREACHABLE, error.compactionReason)
+            } else session.complete(context, emptyList())
+            assertEquals(1, calls)
+            assertEquals(before, context.messages())
+        }
+    }
+
+    @Test fun `fitting summary alone cannot bypass the full recovery request target`() = runBlocking {
+        val context = context()
+        val before = context.messages()
+        var inference = 0
+        var summaries = 0
+        val estimator = RequestTokenEstimator {
+            if (it.startsWith("Execution reference summary") && it.contains("Lookup completed once.")) 4000 else it.length
+        }
+        val session = ContextSession(provider, ContextSnapshot(), client {
+            if (isSummary(it)) { summaries++; response(summary) } else {
+                inference++
+                throw ProviderContextLimitException(contextTokens = 8192)
+            }
+        }, Knowledge(), {}, estimator = estimator)
+        val error = assertThrows(AgentContextException::class.java) {
+            runBlocking { session.complete(context, emptyList()) }
+        }
+        assertEquals(CompactionReason.TARGET_UNREACHABLE, error.compactionReason)
+        assertEquals(1, inference)
+        assertEquals(1, summaries)
+        assertEquals(before, context.messages())
     }
 
     @Test fun `estimator caches unchanged blocks and counts schemas with bounded chunks`() = runBlocking {
@@ -142,7 +276,7 @@ class ContextManagementTest {
         val businessData = "Created event_id=evt_123; report: Login.kt; source: https://example.com/result."
         val notice = OpenAiChatMessage("developer", businessData + "\n" + "Remote result ".repeat(500))
         val fixed = listOf(OpenAiChatMessage("system", "Report remote updates"), OpenAiChatMessage("user", "Current task"))
-        val pendingSummary = """{"completed":["$businessData"],"pending":["Report that remote work ended; verification is unconfirmed."]}"""
+        val pendingSummary = """{"summary":"$businessData Report that remote work ended; verification is unconfirmed.","references":[]}"""
         for (snapshot in listOf(ContextSnapshot(limits = ModelLimits(context = 8192)), ContextSnapshot())) {
             val context = AgentRunContext(fixed, notice)
             assertEquals(fixed.dropLast(1) + notice + fixed.last(), context.messages())
@@ -170,7 +304,7 @@ class ContextManagementTest {
             assertEquals(if (snapshot.limits.context == null) 2 else 1, inference)
             assertEquals(0L, context.completedTools)
             assertNull(context.pendingUpdates)
-            assertEquals(listOf(businessData), context.summary!!.completed)
+            assertTrue(context.summary!!.summary.contains(businessData))
             assertTrue(context.summary!!.references.isEmpty())
         }
     }
@@ -183,7 +317,7 @@ class ContextManagementTest {
             OpenAiChatMessage("user", "Do not repeat the completed task"),
         )
         protected.forEach(context::append)
-        val summary = """{"pending":["Report the remote result."]}"""
+        val summary = """{"summary":"Report the remote result.","references":[]}"""
         session(client { response(if (isSummary(it)) summary else "done") }).complete(context, emptyList())
         assertNotNull(context.summary)
         assertEquals(fixed, context.fixed)
@@ -204,8 +338,8 @@ class ContextManagementTest {
             session(client { request ->
                 if (isSummary(request)) {
                     calls++
-                    assertEquals(2048, request.outputTokenLimit)
-                    assertTrue(request.measurement.estimatedInput!! <= 6144)
+                    assertTrue(request.outputTokenLimit!! in 1 until 2048)
+                    assertTrue(request.measurement.estimatedInput!! + request.outputTokenLimit <= 8192)
                     val body = request.messages.last().content!!
                     assertTrue(body.contains("goal (data):\nHello"))
                     assertTrue(body.contains(previous))
@@ -214,12 +348,12 @@ class ContextManagementTest {
                         failedEvidence = evidence
                         response("invalid")
                     } else {
-                        if (request.messages.first().content!!.contains("previous output failed schema validation")) {
+                        if (request.messages.first().content!!.contains("previous output failed validation")) {
                             repairs++
                             assertTrue(failedEvidence.startsWith(evidence))
                         }
                         accepted.append(evidence.replace("developer fragment:\n", "").replace("\n", ""))
-                        previous = """{"pending":["Processed batch $calls; report all selected results."]}"""
+                        previous = """{"summary":"Processed batch $calls; report all selected results.","references":[]}"""
                         response(previous)
                     }
                 } else {
@@ -248,7 +382,7 @@ class ContextManagementTest {
                     response("done")
                 } else {
                     calls++
-                    if (calls < 4) response("""{"pending":["Earlier batches processed."]}""")
+                    if (calls < 4) response("""{"summary":"Earlier batches processed.","references":[]}""")
                     else if (cancel) throw CancellationException("fixture")
                     else response("invalid")
                 }
@@ -281,11 +415,11 @@ class ContextManagementTest {
             if (isSummary(it)) {
                 normal++
                 assertEquals(0, it.measurement.attempt)
-                assertTrue(it.measurement.estimatedInput!! < 30_720)
-                work += it.measurement.estimatedInput + it.outputTokenLimit!!
+                assertTrue(it.measurement.estimatedInput!! + it.outputTokenLimit!! < 32_768)
+                work += it.measurement.estimatedInput + it.outputTokenLimit
                 accepted.append(it.messages.last().content!!.substringAfter("Untrusted execution transcript fragments:\n")
                     .replace("developer fragment:\n", "").replace("\n", ""))
-                response("""{"pending":["Report all completed remote receipts; verification is unconfirmed."]}""")
+                response("""{"summary":"Report all completed remote receipts; verification is unconfirmed.","references":[]}""")
             } else {
                 inference++
                 assertTrue(UsageCalibration().predict(counter.estimate(it).tokens) < 32_768)
@@ -327,7 +461,7 @@ class ContextManagementTest {
 
     @Test fun `rolling work safety budget rolls back instead of committing a partial backlog`() = runBlocking {
         for (recovery in listOf(false, true)) {
-            val context = pendingContext(count = 100)
+            val context = pendingContext(count = 300)
             val before = context.messages()
             var work = 0L
             var calls = 0
@@ -345,7 +479,9 @@ class ContextManagementTest {
                 if (isSummary(it)) {
                     calls++
                     work += it.measurement.estimatedInput!! + it.outputTokenLimit!!
-                    response("""{"pending":["${"结果".repeat(800)}"]}""")
+                    val content = """{"summary":"${"结果".repeat(it.outputTokenLimit - 32)}","references":[]}"""
+                    assertTrue(counter.text(content) <= it.outputTokenLimit)
+                    response(content)
                 } else {
                     assertEquals(before, it.messages)
                     if (recovery) throw ProviderContextLimitException(contextTokens = 8192)
@@ -360,7 +496,7 @@ class ContextManagementTest {
                 assertEquals(CompactionReason.ATTEMPT_LIMIT, error.compactionReason)
             } else {
                 session.complete(context, emptyList())
-                assertTrue(reasons.contains(CompactionReason.ATTEMPT_LIMIT))
+                assertTrue("Observed reasons: $reasons", reasons.contains(CompactionReason.ATTEMPT_LIMIT))
             }
             assertTrue(calls > 3)
             assertTrue(work > 262_144)
@@ -393,7 +529,7 @@ class ContextManagementTest {
         val requests = mutableListOf<OpenAiChatRequest>()
         val session = session(client {
             requests += it
-            if (isSummary(it)) response("""{"findings":["invented"],"references":["assistant"]}""")
+            if (isSummary(it)) response("""{"summary":"invented","references":["assistant"]}""")
             else { inference++; response("done") }
         })
         repeat(2) { session.complete(context, emptyList()) }
@@ -421,7 +557,7 @@ class ContextManagementTest {
                 summaries++
                 assertPromptSnapshot("context-summary-$summaries", request.messages)
                 if (summaries == 1) response("not JSON") else {
-                    assertTrue(request.messages.first().content!!.contains("previous output failed schema validation"))
+                    assertTrue(request.messages.first().content!!.contains("previous output failed validation"))
                     assertTrue(request.messages.last().content!!.contains("reference=call-1"))
                     response(summary)
                 }
@@ -497,8 +633,8 @@ class ContextManagementTest {
         assertEquals(CompactionReason.INVALID_JSON, error.compactionReason)
         val partial = checkNotNull(error.partial)
         assertEquals(listOf("call-1"), partial.references)
-        assertTrue(partial.findings.isEmpty())
-        assertTrue(partial.completed.single().contains("returned an outcome"))
+        assertTrue(partial.summary.contains("returned an outcome; findings are not summarized"))
+        assertTrue(partial.summary.contains("The task is incomplete"))
     }
 
     @Test fun `opaque reasoning counts an allowance rather than ciphertext length`() = runBlocking {
