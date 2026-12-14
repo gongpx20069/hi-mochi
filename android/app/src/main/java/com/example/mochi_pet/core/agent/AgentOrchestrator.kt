@@ -410,7 +410,7 @@ class AgentOrchestrator(
                         toolCall.function.name !in setOf(ToolDisclosurePolicy.SEARCH_NAME, PresentCardTool.NAME)
                     ) {
                         (result.data as? JsonObject)?.let { data ->
-                            cardEvidence += CardToolEvidence(
+                            cardEvidence += CardToolEvidence.from(
                                 toolName = toolCall.function.name,
                                 data = data,
                             )

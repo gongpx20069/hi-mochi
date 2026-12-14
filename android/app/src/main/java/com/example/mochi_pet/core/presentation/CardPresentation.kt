@@ -35,7 +35,15 @@ enum class CardActionType(val wireName: String) {
     DISMISS("dismiss"),
 }
 
-data class CardToolEvidence(val toolName: String, val data: JsonObject)
+data class CardToolEvidence(val toolName: String, val sources: List<CardSourceLink>) {
+    companion object {
+        fun from(toolName: String, data: JsonObject): CardToolEvidence {
+            val links = linkedMapOf<String, CardSourceLink>()
+            data.collectSourceLinks(links, toolName, 0)
+            return CardToolEvidence(toolName, links.values.toList())
+        }
+    }
+}
 
 data class CardMetric(val label: String, val value: String)
 
@@ -77,8 +85,10 @@ data class CardAction(
 internal fun cardSources(evidence: List<CardToolEvidence>): List<CardSourceLink> {
     val links = linkedMapOf<String, CardSourceLink>()
     for (item in evidence) {
-        item.data.collectSourceLinks(links, item.toolName, 0)
-        if (links.size >= MAX_SOURCES) break
+        for (link in item.sources) {
+            links.putIfAbsent(link.url, link)
+            if (links.size >= MAX_SOURCES) return links.values.toList()
+        }
     }
     return links.values.toList()
 }

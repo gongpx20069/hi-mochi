@@ -97,17 +97,22 @@ request. Other requests do not receive or discover it, and delegation does not
 inherit the callback. User Tool switches, live availability and schema
 preparation retain their separate owners in [Tool discovery](TOOL_DESIGN.md).
 
-The Orchestrator collects successful JSON Tool results only for runs with a
-card presenter. Each card call receives earlier evidence from that run, never
-prior conversation history or another run. `tool_search` and `present_card`
-receipts are not collected as evidence. Discovery, Skill loading, navigation,
-and assistance receipts cannot substantiate a content card.
+For runs with a card presenter, the Orchestrator immediately reduces each
+successful JSON Tool result to its Tool name and at most six distinct source
+links. Evidence retains no original JSON payload and preserves successful-call
+order, including results without public links. Each card call receives earlier
+evidence from that run, never prior conversation history or another run.
+`tool_search` and `present_card` receipts are not collected as evidence.
+Discovery, Skill loading, navigation, and assistance receipts cannot substantiate
+a content card.
 
 `content` requires successful evidence. `evidence_tools`, when provided,
 restricts the selected evidence; every named Tool must exist in that run's
 successful results. Public source links come only from those results, never
-from model-supplied action URLs. Extraction accepts HTTPS, bounds nesting to
-eight levels and stops after six distinct sources.
+from model-supplied action URLs. One-time extraction accepts HTTPS and bounds
+nesting to eight levels. Card presentation merges the selected snapshots in
+call order, keeps the first occurrence of each URL and stops after six distinct
+sources without revisiting Tool payloads.
 
 `insight` supports advice without external evidence and must not claim external
 facts. Schema and provenance validation do not prove the semantic accuracy of

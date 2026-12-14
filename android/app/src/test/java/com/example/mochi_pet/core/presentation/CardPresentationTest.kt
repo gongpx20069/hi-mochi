@@ -17,7 +17,7 @@ import org.junit.Test
 
 class CardPresentationTest {
     private val context = ToolExecutionContext(LocalDate.of(2026, 12, 13), MochiSurface.Face)
-    private val evidence = CardToolEvidence("browser_read", json("""{"title":"Official","url":"https://example.com"}"""))
+    private val evidence = CardToolEvidence.from("browser_read", json("""{"title":"Official","url":"https://example.com"}"""))
 
     @Test fun `content requires same-run facts and binds only selected successful source links`() = runBlocking {
         val shown = mutableListOf<CardPresentation>()
@@ -26,7 +26,7 @@ class CardPresentationTest {
         assertEquals("INVALID_ARGS", registry.execute("present_card", arguments, context).code)
         assertTrue(shown.isEmpty())
         assertEquals("ok", registry.execute("present_card", arguments, context.copy(cardEvidence = listOf(
-            evidence, CardToolEvidence("other_read", json("""{"url":"https://other.example"}""")),
+            evidence, CardToolEvidence.from("other_read", json("""{"url":"https://other.example"}""")),
         ))).status)
         assertEquals(CardPlacement.HOME, shown.single().placement)
         assertEquals("https://example.com", shown.single().sources.single().url)
@@ -111,13 +111,54 @@ class CardPresentationTest {
                 }
             })
         }
-        val links = cardSources(listOf(CardToolEvidence("remote_read", results)))
+        val links = CardToolEvidence.from("remote_read", results).sources
         assertEquals(6, links.size)
         assertEquals(6, links.map { it.url }.distinct().size)
         assertTrue(links.all { it.url.startsWith("https://") && it.source == "remote_read" })
         var nested = json("""{"url":"https://hidden.example"}""")
         repeat(9) { nested = buildJsonObject { put("nested", nested) } }
-        assertTrue(cardSources(listOf(CardToolEvidence("remote_read", nested))).isEmpty())
+        assertTrue(CardToolEvidence.from("remote_read", nested).sources.isEmpty())
+    }
+
+    @Test fun `captured sources survive discarded large payloads and preserve filtered call order`() = runBlocking {
+        fun capture(toolName: String, indices: IntRange): CardToolEvidence {
+            val payload = buildJsonObject {
+                put("body", "x".repeat(64 * 1024))
+                put("results", buildJsonArray {
+                    for (index in indices) add(json("""{"title":"$toolName $index","url":"https://example.com/$index"}"""))
+                })
+            }.toMutableMap()
+            val captured = CardToolEvidence.from(toolName, JsonObject(payload))
+            payload.clear()
+            return captured
+        }
+        val captured = listOf(
+            capture("browser_read", 0..1),
+            capture("other_read", 20..21),
+            capture("browser_read", 1..8),
+        )
+        val shown = mutableListOf<CardPresentation>()
+        val registry = ToolRegistry(listOf(PresentCardTool { shown += it; true }))
+        val runContext = context.copy(cardEvidence = captured)
+        assertEquals("ok", registry.execute("present_card", """{"title":"All","body":"Summary"}""", runContext).status)
+        assertEquals(listOf(0, 1, 20, 21, 2, 3).map { "https://example.com/$it" }, shown.last().sources.map { it.url })
+        repeat(2) {
+            assertEquals("ok", registry.execute("present_card",
+                """{"title":"Selected","body":"Summary","evidence_tools":["browser_read"]}""", runContext).status)
+            assertEquals((0..5).map { CardSourceLink("browser_read $it", "https://example.com/$it", "browser_read") },
+                shown.last().sources)
+        }
+    }
+
+    @Test fun `successful evidence without public links still supports content cards`() = runBlocking {
+        val shown = mutableListOf<CardPresentation>()
+        val registry = ToolRegistry(listOf(PresentCardTool { shown += it; true }))
+        val runContext = context.copy(cardEvidence = listOf(
+            CardToolEvidence.from("read_calendar", json("""{"events":[{"title":"Meeting"}]}""")),
+        ))
+        assertEquals("ok", registry.execute("present_card",
+            """{"title":"Agenda","body":"Meeting","evidence_tools":["read_calendar"]}""", runContext).status)
+        assertTrue(shown.single().sources.isEmpty())
     }
 
     private fun json(value: String): JsonObject = Json.parseToJsonElement(value).jsonObject
