@@ -442,15 +442,26 @@ Termux snapshots are retained without repeatedly reading output.
 Home projects pending AgentLink reports from actionable, unannounced revisions
 within the readable machine set. Companion's compact list and Chat's aggregate
 card share that projection; no additional queue, table, summary request or UI poll
-is introduced. `ConversationRuntime` snapshots a complete `AgentLinkReport` for
+is introduced. `ConversationRuntime` snapshots all authorized pending receipts for
 local tasks only and carries its versions in the process-local completion event,
 not in the model response contract. The fallback Home runner uses the same contract.
+Before Agent execution, shared admission uses the provider's existing
+`ContextSnapshot`, query and off-Main token estimates with the
+[summary work budget](AGENT_CONTEXT_MANAGEMENT.md#7-run-context-and-compaction-transaction).
+Affordable snapshots retain every receipt. Only a projected rolling-overhead
+budget failure selects a smaller attention-ordered prefix of complete receipts;
+no receipt is truncated and there is no character or item cap. Unselected receipts
+stay pending with an explicit remaining count that survives compaction.
+The selected snapshot owns playback versions; its capacity/calibration snapshot
+is passed into the Agent rather than acquired again. Admission never retries a
+completed Agent or creates a background reporting loop.
 Reporting policy and JSON receipt data share a developer message; its placement
 and compaction contract are defined in
 [Prompt architecture](PROMPT_ARCHITECTURE.md#3-interactive-request-assembly).
 The program-owned receipt versions remain unchanged. Channels do not receive this
 local reporting context. Successful combined-reply playback acknowledges only exact
-snapshot versions. Manual whole-card acknowledgement also marks them viewed.
+selected snapshot versions, never the remainder. Manual whole-card acknowledgement
+still confirms the entire pending projection and also marks it viewed.
 History and newer revisions survive; failed saves keep the card and expose an error.
 Configuration probes are separately bounded and return typed status/repair
 targets. UI translates those targets into existing navigation and platform

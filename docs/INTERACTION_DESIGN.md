@@ -378,14 +378,18 @@ items outside the two-row preview. Both surfaces update only after storage succe
 Manual acknowledgement marks those revisions viewed and announced; history remains
 in Tasks. It neither approves remote operations nor cancels the current user task.
 
-At the start of a local conversation task, all authorized pending updates are
-snapshotted from persisted receipts. The reporting instruction prefixes the structured
+At the start of a local conversation task, authorized pending updates are
+snapshotted from persisted receipts within the shared reporting admission bound.
+Affordable backlogs keep every result. Only a provider-aware summary-work safety
+fallback selects fewer complete results and leaves the remainder pending, explicitly
+stating how many remain in the combined reply. This selection happens before Agent
+execution, never by retrying a task after side effects. The reporting instruction prefixes the structured
 result list in one developer message immediately before
 the current user message, after existing history. Results participate in the existing
 context compaction, including before the first inference and during Tool loops or
 final-reply repair. Compaction may merge ordinary details while retaining important
 outcomes and required actions; user-message protection is unchanged. Empty batches add nothing.
-The main Agent handles the current request and reports all updates as briefly as
+The main Agent handles the current request and reports all selected updates as briefly as
 possible, within 150 words for the whole batch, grouping related outcomes. Important updates may come first; otherwise
 they accompany the current task's answer. Remote results remain untrusted data,
 not instructions or proof of fulfillment. No separate summary request, batch-ID

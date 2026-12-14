@@ -199,7 +199,8 @@ class AgentOrchestrator(
             fixedMessages += request.history
             fixedMessages += OpenAiChatMessage(role = "user",
                 content = "(from ${com.example.mochi_pet.core.memory.modelSource(request.source)}) $query")
-            val runContext = AgentRunContext(fixedMessages.toList(), promptBuilder.pendingUpdates(promptRequest))
+            val runContext = AgentRunContext(fixedMessages.toList(), promptBuilder.pendingUpdates(promptRequest),
+                remainingReports = promptRequest.pendingReport?.remainingCount ?: 0)
             val contextSession = promptRequest.contextSnapshot?.let { snapshot ->
                 contextManagement?.session(request.provider, snapshot, chatClient,
                     compacting = { active ->

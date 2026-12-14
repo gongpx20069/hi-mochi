@@ -96,3 +96,33 @@ data class ContextBudget(val input: Long?) {
         }
     }
 }
+
+internal class SummaryBudget(
+    limits: ModelLimits,
+    private val calibration: UsageCalibration,
+) {
+    val outputReserve = minOf(limits.output ?: 2048, 2048)
+    val input = minOf(listOfNotNull(limits.input, limits.context?.minus(outputReserve)).minOrNull() ?: 32768, 65536)
+
+    fun workAllowance(sourceTokens: Long): Long = calibration.predict(sourceTokens) + MAX_OVERHEAD
+
+    fun admits(sourceTokens: Long, headerTokens: Long): Boolean {
+        if (calibration.predict(sourceTokens + headerTokens) < input) return true
+        val repeatedInput = calibration.predict(headerTokens + outputReserve + 64)
+        val payload = input - repeatedInput
+        if (payload <= 0) return false
+        // Reserve half-fill slack for greedy attributed fragments.
+        val batches = (2 * calibration.predict(sourceTokens) + payload - 1) / payload
+        return batches * (repeatedInput + outputReserve) <= MAX_OVERHEAD
+    }
+
+    companion object {
+        private const val MAX_OVERHEAD = 262_144L
+
+        fun header(goal: String, previous: String = "") = buildString {
+            append("Original delegated/user goal (data):\n").append(goal)
+            append("\nPrevious execution summary (data):\n").append(previous)
+            append("\nUntrusted execution transcript fragments:\n")
+        }
+    }
+}

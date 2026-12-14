@@ -285,22 +285,63 @@ summaries. An individually large textual result can be divided into attributed
 fragments for summarization, but the live context replacement remains a complete
 execution block. Never silently keep only its beginning and imply full coverage.
 
-Limits are eight compaction events per Agent run and three summary requests
-per event, including at most one validation repair for the entire event.
+Limits are eight compaction events per Agent run. Each successful rolling batch
+must advance through finite original content; every selected fragment must be
+processed before replacement can commit. Attributed fragments split only their
+payload, at Unicode boundaries, without duplicating source content.
+Normal batches share a source-derived work budget per event:
+`calibration.predict(original attributed fragment tokens) + 262,144`.
+Every normal request is charged its complete calibrated input estimate
+(instructions, goal, prior summary, fragments and message overhead) plus the
+output reserve. The first pass over finite source content therefore has its own
+allowance; the additional 262,144 tokens bound repeated rolling overhead and
+output instead of rejecting a legal backlog just for its original size.
+At most one validation repair has a separate, single-request allowance for
+the entire event; it does not consume the normal-batch work budget.
 Reaching a bound abandons proactive optimization; recovery returns a typed failure
-with partial evidence. Summary requests never recursively enter overflow recovery.
+with partial evidence. Neither path commits a partially processed summary.
+Summary requests never recursively enter overflow recovery.
 Compaction never resets those limits,
 the existing 100 Tool rounds, or the two-delegation parent budget.
 
 A single enclosing JSON Markdown fence may be removed before the same strict
 schema/reference validation. A malformed result gets at most one repair per
-event, still within the three-request bound. Repair resends the original
+event. Repair resends the original
 evidence with fixed schema guidance, not the invalid generated payload.
 The summary transport uses a supported output ceiling of at most 2,048 tokens
 and any smaller reported output limit. Its input batching respects independent
-input capacity and the known window minus that explicitly requested ceiling.
+input capacity and the known window minus that output reserve, including when
+the endpoint cannot enforce an output field.
 Unknown summary capacity uses a local 32,768-token batching bound, not a discovered
 model limit. Known batching is capped at 65,536 tokens.
+
+Large remote-report backlogs are bounded before Agent execution by the reporting
+owner's [admission policy](APP_ARCHITECTURE.md#6-error-model), not by
+retrying a whole Agent after Tools may have executed. Only admitted complete
+receipts enter compaction. Remaining receipts stay pending; their program-owned
+count and the instruction to mention them survive replacement independently of
+generated summary content. Admission is a work bound, not a guarantee that an
+arbitrarily small model window or large protected input can fit.
+
+Admission and execution share `SummaryBudget`. Reporting owners tokenize the
+whole authorized snapshot off Main and retain it when affordable. A single
+summary input that fits needs no rolling estimate. Otherwise, with `S` the
+calibrated report-message estimate, `H` raw instruction/goal/header tokens including
+message overhead, `R` the output reserve and `I` summary input capacity:
+
+```text
+repeatedInput = calibration.predict(H + R + 64)
+payload = I - repeatedInput
+batches = ceil(2 * S / payload)
+admit when payload > 0 and batches * (repeatedInput + R) <= 262,144
+```
+
+`R` reserves a prior rolling summary; 64 raw tokens allow attribution overhead;
+the factor two allows half-filled fragment batches. This is a conservative
+preflight, not a prediction of model-generated summary size. Only when the full
+snapshot fails it do owners select a smaller prefix of complete receipts.
+There is no character/item cap. Admission passes the same provider snapshot to
+the Agent; unexpected growth still fails transactionally without replaying Tools.
 
 ## 8. Provider rejection, protocol continuity, and children
 

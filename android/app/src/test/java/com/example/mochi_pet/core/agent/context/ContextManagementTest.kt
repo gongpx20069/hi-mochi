@@ -3,6 +3,7 @@ package com.example.mochi_pet.core.agent.context
 import com.example.mochi_pet.core.agent.AgentOrchestrator
 import com.example.mochi_pet.core.agent.AgentRunRequest
 import com.example.mochi_pet.core.agent.assertPromptSnapshot
+import com.example.mochi_pet.core.agentlink.pendingReport
 import com.example.mochi_pet.core.agent.llm.*
 import com.example.mochi_pet.core.agent.tool.*
 import com.example.mochi_pet.core.model.MochiSurface
@@ -145,6 +146,185 @@ class ContextManagementTest {
         assertEquals(fixed, context.fixed)
         assertEquals(protected, context.trajectory)
         assertEquals(protected, context.messages().takeLast(protected.size))
+    }
+
+    @Test fun `Chinese pending backlog rolls beyond three batches with a separate late repair`() = runBlocking {
+        for (repair in listOf(false, true)) {
+            val context = pendingContext()
+            val notice = context.pendingUpdates!!
+            val fixed = context.fixed
+            val accepted = StringBuilder()
+            var calls = 0
+            var repairs = 0
+            var previous = ""
+            var failedEvidence = ""
+            session(client { request ->
+                if (isSummary(request)) {
+                    calls++
+                    assertEquals(2048, request.outputTokenLimit)
+                    assertTrue(request.measurement.estimatedInput!! <= 6144)
+                    val body = request.messages.last().content!!
+                    assertTrue(body.contains("goal (data):\nHello"))
+                    assertTrue(body.contains(previous))
+                    val evidence = body.substringAfter("Untrusted execution transcript fragments:\n")
+                    if (repair && calls == 4) {
+                        failedEvidence = evidence
+                        response("invalid")
+                    } else {
+                        if (request.messages.first().content!!.contains("previous output failed schema validation")) {
+                            repairs++
+                            assertTrue(failedEvidence.startsWith(evidence))
+                        }
+                        accepted.append(evidence.replace("developer reference=assistant fragment:\n", "").replace("\n", ""))
+                        previous = """{"pending":["Processed batch $calls; report all selected results."]}"""
+                        response(previous)
+                    }
+                } else {
+                    assertEquals(fixed, request.messages.take(fixed.size))
+                    assertTrue(request.messages.single { it.role == "developer" }.content!!.contains("7 additional updates remain pending"))
+                    response("done")
+                }
+            }, ContextSnapshot(limits = ModelLimits(context = 8192),
+                outputLimitField = OutputLimitField.MAX_COMPLETION_TOKENS)).complete(context, emptyList())
+            assertTrue(calls - repairs > 3)
+            assertEquals(if (repair) 1 else 0, repairs)
+            assertEquals(notice.content!!.replace("\n", ""), accepted.toString())
+            assertNull(context.pendingUpdates)
+            assertNotNull(context.summary)
+        }
+    }
+
+    @Test fun `late rolling failure or cancellation preserves all original pending data`() = runBlocking {
+        for (cancel in listOf(false, true)) {
+            val context = pendingContext()
+            val before = context.messages()
+            var calls = 0
+            val session = session(client {
+                if (!isSummary(it)) {
+                    assertEquals(before, it.messages)
+                    response("done")
+                } else {
+                    calls++
+                    if (calls < 4) response("""{"pending":["Earlier batches processed."]}""")
+                    else if (cancel) throw CancellationException("fixture")
+                    else response("invalid")
+                }
+            })
+            if (cancel) assertThrows(CancellationException::class.java) {
+                runBlocking { session.complete(context, emptyList()) }
+            } else session.complete(context, emptyList())
+            assertEquals(if (cancel) 4 else 5, calls)
+            assertEquals(before, context.messages())
+            assertNull(context.summary)
+        }
+    }
+
+    @Test fun `one hundred Chinese receipts fit cold 32K context through complete rolling processing`() = runBlocking {
+        val report = chineseReport()
+        assertEquals(100, report.tasks.size)
+        assertTrue(report.tasks.all { it.receipt!!.resultText.codePointCount(0, it.receipt!!.resultText.length) <= 2000 })
+        val notice = com.example.mochi_pet.core.agent.AgentPromptBuilder().pendingUpdates(report)!!
+        val context = AgentRunContext(listOf(OpenAiChatMessage("user", "Hello")), notice)
+        val counter = RequestTokenEstimator()
+        val sourceTokens = counter.text(notice.content!!)
+        assertTrue("Cold source estimate: ${UsageCalibration().predict(sourceTokens)}", UsageCalibration().predict(sourceTokens) > 262_144)
+        val snapshot = ContextSnapshot(limits = ModelLimits(context = 32_768),
+            outputLimitField = OutputLimitField.MAX_COMPLETION_TOKENS)
+        var normal = 0
+        var inference = 0
+        var work = 0L
+        val accepted = StringBuilder()
+        ContextSession(provider, snapshot, client {
+            if (isSummary(it)) {
+                normal++
+                assertEquals(0, it.measurement.attempt)
+                assertTrue(it.measurement.estimatedInput!! < 30_720)
+                work += it.measurement.estimatedInput + it.outputTokenLimit!!
+                accepted.append(it.messages.last().content!!.substringAfter("Untrusted execution transcript fragments:\n")
+                    .replace("developer reference=assistant fragment:\n", "").replace("\n", ""))
+                response("""{"pending":["Report all completed remote receipts; verification is unconfirmed."]}""")
+            } else {
+                inference++
+                assertTrue(UsageCalibration().predict(counter.estimate(it).tokens) < 32_768)
+                response("Hello and remote results.")
+            }
+        }, Knowledge(), {}).complete(context, emptyList())
+        assertTrue(normal > 3)
+        assertTrue(work > 262_144)
+        assertEquals(1, inference)
+        assertEquals(notice.content!!.replace("\n", ""), accepted.toString())
+        assertNull(context.pendingUpdates)
+        assertNotNull(context.summary)
+    }
+
+    @Test fun `report admission keeps affordable receipts and limits only repeated summary overhead`() = runBlocking {
+        val report = chineseReport()
+        val management = ContextManagement(Knowledge())
+        for (capacity in listOf(32_768L, 1_000_000L)) {
+            val snapshot = ContextSnapshot(limits = ModelLimits(context = capacity))
+            assertSame(report, management.admitReport(report, "Hello", snapshot))
+        }
+        val snapshot = ContextSnapshot(limits = ModelLimits(context = 8192))
+        val selected = management.admitReport(report, "Hello", snapshot)!!
+        assertTrue(selected.tasks.size in 1..99)
+        assertEquals(report.tasks.take(selected.tasks.size), selected.tasks)
+        assertEquals(100 - selected.tasks.size, selected.remainingCount)
+        val repository = com.example.mochi_pet.core.agentlink.ResultsFake(
+            com.example.mochi_pet.core.agentlink.AgentLinkResultState(report.tasks, true, readableMachineIds = setOf("machine")))
+        repository.acknowledge(selected.versions, viewed = false, announced = true)
+        assertEquals(selected.remainingCount, repository.state.value.pendingReports.size)
+        assertTrue(repository.state.value.pendingReports.none { it.key in selected.versions.map { version -> version.key } })
+        val deferred = management.admitReport(report, "Hello", ContextSnapshot(limits = ModelLimits(context = 512)))!!
+        assertTrue(deferred.tasks.isEmpty())
+        assertTrue(deferred.versions.isEmpty())
+        assertEquals(100, deferred.remainingCount)
+        assertTrue(com.example.mochi_pet.core.agent.AgentPromptBuilder().pendingUpdates(deferred)!!.content!!
+            .contains("100 additional updates remain pending"))
+    }
+
+    @Test fun `rolling work safety budget rolls back instead of committing a partial backlog`() = runBlocking {
+        for (recovery in listOf(false, true)) {
+            val context = pendingContext(count = 100)
+            val before = context.messages()
+            var work = 0L
+            var calls = 0
+            val reasons = mutableListOf<CompactionReason>()
+            val snapshot = ContextSnapshot(limits = if (recovery) ModelLimits() else ModelLimits(context = 8192),
+                outputLimitField = OutputLimitField.MAX_COMPLETION_TOKENS)
+            val counter = RequestTokenEstimator()
+            var source = 0L
+            for (fragment in context.pendingUpdates!!.content!!.chunked(8192)) {
+                source += counter.text("developer reference=assistant fragment:\n$fragment\n")
+            }
+            val allowance = SummaryBudget(ModelLimits(context = 8192), snapshot.calibration)
+                .workAllowance(source)
+            val session = ContextSession(provider, snapshot, client {
+                if (isSummary(it)) {
+                    calls++
+                    work += it.measurement.estimatedInput!! + it.outputTokenLimit!!
+                    response("""{"pending":["${"结果".repeat(800)}"]}""")
+                } else {
+                    assertEquals(before, it.messages)
+                    if (recovery) throw ProviderContextLimitException(contextTokens = 8192)
+                    response("done")
+                }
+            }, Knowledge(), {}, metrics = { it.compactionReason?.let(reasons::add) },
+                estimator = RequestTokenEstimator { it.length })
+            if (recovery) {
+                val error = assertThrows(AgentContextException::class.java) {
+                    runBlocking { session.complete(context, emptyList()) }
+                }
+                assertEquals(CompactionReason.ATTEMPT_LIMIT, error.compactionReason)
+            } else {
+                session.complete(context, emptyList())
+                assertTrue(reasons.contains(CompactionReason.ATTEMPT_LIMIT))
+            }
+            assertTrue(calls > 3)
+            assertTrue(work > 262_144)
+            assertTrue(work <= allowance)
+            assertEquals(before, context.messages())
+            assertNull(context.summary)
+        }
     }
 
     @Test fun `failed pending update compaction retains the original developer data`() = runBlocking {
@@ -337,7 +517,7 @@ class ContextManagementTest {
             ToolExecutionContext(LocalDate.of(2026, 12, 1), MochiSurface.Face)))
         assertEquals("done", result.reply)
         assertEquals(3, executions)
-        assertTrue(summaries in 3..9)
+        assertTrue(summaries >= 3)
         assertEquals(4, normal)
     }
 
@@ -511,6 +691,30 @@ class ContextManagementTest {
         )))
         context.append(OpenAiChatMessage("tool", "x".repeat(5000), toolCallId = "call-1"))
         return context
+    }
+
+    private fun pendingContext(count: Int = 15): AgentRunContext {
+        val tasks = (1..count).map { index ->
+            com.example.mochi_pet.core.agentlink.followed().copy(taskId = "$index", title = "远程任务 $index",
+                receipt = com.example.mochi_pet.core.agentlink.receipt().copy(taskId = "$index",
+                    resultText = "任务执行完毕，需要核对结果。".repeat(120)))
+        }
+
+        val report = com.example.mochi_pet.core.agentlink.AgentLinkReport(tasks, remainingCount = 7)
+        val request = AgentRunRequest(provider, "Hello",
+            ToolExecutionContext(LocalDate.now(), MochiSurface.Conversation), pendingReport = report)
+        return AgentRunContext(listOf(OpenAiChatMessage("user", "Hello")),
+            com.example.mochi_pet.core.agent.AgentPromptBuilder().pendingUpdates(request), remainingReports = report.remainingCount)
+    }
+
+    private fun chineseReport(): com.example.mochi_pet.core.agentlink.AgentLinkReport {
+        val tasks = (1..100).map { index ->
+            com.example.mochi_pet.core.agentlink.followed().copy(taskId = "$index", title = "远程任务 $index",
+                receipt = com.example.mochi_pet.core.agentlink.receipt().copy(taskId = "$index",
+                    resultText = "任务执行完毕，需要核对结果。".repeat(142)))
+        }
+        return com.example.mochi_pet.core.agentlink.AgentLinkResultState(tasks, true,
+            readableMachineIds = setOf("machine")).pendingReport()!!
     }
 
     private fun session(

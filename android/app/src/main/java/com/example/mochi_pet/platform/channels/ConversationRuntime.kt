@@ -378,7 +378,12 @@ class ConversationRuntime(
             val settings = app.agentSettingsRepository.load()
             val persona = app.personaRepository.load()
             val history = app.agentMemoryRepository.loadContext(task.query, settings.recentConversationTurns)
-            val pendingReport = if (task.source.local) app.agentLinkResults.state.value.pendingReport() else null
+            val query = listOfNotNull(task.query, app.chatFiles.inputMetadata(id)).joinToString("\n")
+            val allReports = if (task.source.local) app.agentLinkResults.state.value.pendingReport() else null
+            val contextSnapshot = if (allReports != null) app.contextManagement.snapshot(provider) else null
+            val pendingReport = if (contextSnapshot != null) {
+                app.contextManagement.admitReport(allReports, "(from local) $query", contextSnapshot)
+            } else allReports
             val reply = withContext(checkpoint) {
                 app.createAgentRunner(
                     sink = UiDirectiveSink { if (task.source.local) mutableEvents.emit(ConversationRuntimeEvent.Navigation(it)) },
@@ -393,7 +398,8 @@ class ConversationRuntime(
                     taskOwner = owner,
                     cameraTaskId = task.id,
                 ).run(AgentRunRequest(
-                    provider = provider, query = listOfNotNull(task.query, app.chatFiles.inputMetadata(id)).joinToString("\n"),
+                    provider = provider, query = query,
+                    contextSnapshot = contextSnapshot,
                     source = task.source.platform,
                     inputImage = inputImage,
                     context = ToolExecutionContext(LocalDate.now(), input.surface, provider.imageInputEnabled),

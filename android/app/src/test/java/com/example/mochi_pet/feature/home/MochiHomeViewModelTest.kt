@@ -73,6 +73,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -1034,6 +1035,55 @@ class MochiHomeViewModelTest {
         assertTrue(repository.state.value.tasks.single().unread)
         oldCallback(SpeechPlaybackResult.COMPLETED)
         assertTrue(repository.state.value.tasks.single().pendingAnnouncement)
+    }
+
+    @Test
+    fun `large backlog playback acknowledges only admitted versions without rerunning the agent`() {
+        val tasks = (1..100).map {
+            followed().copy(taskId = "$it", receipt = receipt().copy(taskId = "$it", resultText = "中文结果".repeat(500)))
+        }
+        val repository = ResultsFake(AgentLinkResultState(tasks, true, readableMachineIds = setOf("machine")))
+        val voice = BriefingVoiceFake()
+        val requests = mutableListOf<AgentRunRequest>()
+        val snapshot = com.example.mochi_pet.core.agent.context.ContextSnapshot(
+            limits = com.example.mochi_pet.core.agent.context.ModelLimits(context = 8192))
+        var snapshots = 0
+        val knowledge = object : com.example.mochi_pet.core.agent.context.ContextKnowledge {
+            override suspend fun snapshot(provider: OpenAiProviderConfig) = snapshot.also { snapshots++ }
+            override suspend fun observe(identity: String?, raw: Long, actual: Long) = Unit
+            override suspend fun tighten(identity: String?, limits: com.example.mochi_pet.core.agent.context.ModelLimits) = Unit
+        }
+        val viewModel = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(), voiceRuntime = voice,
+            providerSettingsRepository = ProviderSettingsRepositoryFake(),
+            agentRunnerBuilder = { _, _, _ -> AgentRunner {
+                requests += it
+                AgentReply("Selected updates reported; more updates remain pending.")
+            } },
+            agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+            contextManagementProvider = { com.example.mochi_pet.core.agent.context.ContextManagement(knowledge) },
+        )
+        viewModel.startVoiceInput(acknowledgeWake = true)
+        voice.onTranscript!!("Hello")
+        kotlinx.coroutines.runBlocking {
+            kotlinx.coroutines.withTimeout(10_000) {
+                while (voice.briefingResult == null) kotlinx.coroutines.delay(1)
+            }
+        }
+        val report = requests.single().pendingReport!!
+        assertSame(snapshot, requests.single().contextSnapshot)
+        assertEquals(1, snapshots)
+        assertTrue(report.remainingCount > 0)
+        assertEquals(100, repository.state.value.pendingReports.size)
+        kotlinx.coroutines.runBlocking {
+            val selected = report.tasks.first()
+            repository.receive(selected.key, selected.receipt!!.copy(revision = 2))
+        }
+        voice.briefingResult!!(SpeechPlaybackResult.COMPLETED)
+        assertEquals(1, requests.size)
+        assertEquals(report.remainingCount + 1, repository.state.value.pendingReports.size)
+        val acknowledged = repository.state.value.tasks.filterNot { it.pendingAnnouncement }.map { it.key }.toSet()
+        assertEquals(report.versions.drop(1).map { it.key }.toSet(), acknowledged)
     }
 
     @Test

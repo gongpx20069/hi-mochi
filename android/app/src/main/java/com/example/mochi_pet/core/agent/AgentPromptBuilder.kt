@@ -2,6 +2,7 @@ package com.example.mochi_pet.core.agent
 
 import com.example.mochi_pet.core.resources.AgentPrompt
 import com.example.mochi_pet.core.resources.AgentPromptMessage
+import com.example.mochi_pet.core.resources.pendingUpdatesPolicy
 import com.example.mochi_pet.core.skills.AgentSkillMetadata
 import java.time.Clock
 import java.time.format.DateTimeFormatter
@@ -10,10 +11,13 @@ class AgentPromptBuilder(
     private val clock: Clock = Clock.systemDefaultZone(),
 ) {
     fun pendingUpdates(request: AgentRunRequest): com.example.mochi_pet.core.agent.llm.OpenAiChatMessage? =
-        request.pendingReport?.takeIf { it.tasks.isNotEmpty() }?.let {
+        pendingUpdates(request.pendingReport)
+
+    fun pendingUpdates(report: com.example.mochi_pet.core.agentlink.AgentLinkReport?): com.example.mochi_pet.core.agent.llm.OpenAiChatMessage? =
+        report?.takeIf { it.tasks.isNotEmpty() || it.remainingCount > 0 }?.let {
             com.example.mochi_pet.core.agent.llm.OpenAiChatMessage(
                 role = "developer",
-                content = AgentPrompt.PENDING_UPDATES.text.trim() + "\n\nPending updates:\n" + it.contextData(),
+                content = pendingUpdatesPolicy(it.remainingCount) + "\n\nPending updates:\n" + it.contextData(),
             )
         }
 

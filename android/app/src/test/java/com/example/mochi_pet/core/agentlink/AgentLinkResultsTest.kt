@@ -67,6 +67,20 @@ class AgentLinkResultsTest {
         assertEquals(1, client.actions.size)
     }
 
+    @Test fun `report snapshot retains all one hundred complete receipts before model admission`() {
+        val tasks = (1..100).map { index ->
+            followed().copy(taskId = "$index", title = "Title $index",
+                receipt = receipt().copy(taskId = "$index", updatedAt = index.toLong(),
+                    resultText = "中文结果".repeat(500)))
+        }
+        val state = AgentLinkResultState(tasks, true, readableMachineIds = setOf("machine"))
+        val report = state.pendingReport()!!
+        assertEquals(100, report.tasks.size)
+        assertEquals(0, report.remainingCount)
+        assertEquals(state.pendingReports, report.tasks)
+        assertTrue(report.tasks.all { it.receipt!!.resultText == "中文结果".repeat(500) })
+    }
+
     @Test fun `failed reads preserve unknown task and never retry writes`() = runBlocking {
         val repository = ResultsFake(AgentLinkResultState(listOf(followed())))
         val client = ReceiptClient().apply { fail = true }

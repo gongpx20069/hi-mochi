@@ -2,6 +2,7 @@ package com.example.mochi_pet.core.agent.context
 
 import com.example.mochi_pet.core.resources.AgentPromptMessage
 import com.example.mochi_pet.core.resources.AgentPrompt
+import com.example.mochi_pet.core.resources.pendingUpdatesPolicy
 import com.example.mochi_pet.core.diagnostics.ModelTelemetrySink
 import com.example.mochi_pet.core.diagnostics.compactionFinished
 
@@ -46,6 +47,7 @@ data class TrajectorySummary(
 class AgentRunContext(
     val fixed: List<OpenAiChatMessage>,
     pendingUpdates: OpenAiChatMessage? = null,
+    private val remainingReports: Int = 0,
 ) {
     var pendingUpdates: OpenAiChatMessage? = pendingUpdates
         private set
@@ -98,7 +100,7 @@ class AgentRunContext(
 
     private fun summaryMessage(summary: TrajectorySummary) = OpenAiChatMessage(
         if (hasPendingUpdates) "developer" else "assistant",
-        (if (hasPendingUpdates) AgentPrompt.PENDING_UPDATES.text + "\n\n" else "") + AgentPromptMessage.SUMMARY_NOTICE.text +
+        (if (hasPendingUpdates) pendingUpdatesPolicy(remainingReports) + "\n\n" else "") + AgentPromptMessage.SUMMARY_NOTICE.text +
             Json.encodeToString(TrajectorySummary.serializer(), summary),
     )
 }
@@ -116,6 +118,33 @@ data class ContextMetrics(
 
 class ContextManagement(val knowledge: ContextKnowledge, private val telemetry: ModelTelemetrySink? = null) {
     suspend fun snapshot(provider: OpenAiProviderConfig) = knowledge.snapshot(provider)
+
+    suspend fun admitReport(
+        report: com.example.mochi_pet.core.agentlink.AgentLinkReport?,
+        goal: String,
+        snapshot: ContextSnapshot,
+    ): com.example.mochi_pet.core.agentlink.AgentLinkReport? = withContext(Dispatchers.Default) {
+        if (report == null || report.tasks.isEmpty()) return@withContext report
+        val budget = SummaryBudget(snapshot.limits, snapshot.calibration)
+        val counter = RequestTokenEstimator()
+        val builder = com.example.mochi_pet.core.agent.AgentPromptBuilder()
+        val header = counter.text(AgentPrompt.SUMMARY.text) + counter.text(SummaryBudget.header(goal)) + 32
+        suspend fun fits(candidate: com.example.mochi_pet.core.agentlink.AgentLinkReport): Boolean =
+            budget.admits(counter.text(builder.pendingUpdates(candidate)!!.content!!), header)
+        if (fits(report)) return@withContext report
+        fun prefix(size: Int) = report.copy(
+            tasks = report.tasks.take(size),
+            remainingCount = report.remainingCount + report.tasks.size - size,
+        )
+        var low = 0
+        var high = report.tasks.size
+        while (low + 1 < high) {
+            currentCoroutineContext().ensureActive()
+            val middle = (low + high) / 2
+            if (fits(prefix(middle))) low = middle else high = middle
+        }
+        prefix(low)
+    }
 
     fun session(
         provider: OpenAiProviderConfig,
@@ -308,7 +337,7 @@ class ContextSession(
                     currentCoroutineContext().ensureActive()
                     var end = minOf(start + 8192, text.length)
                     if (end < text.length && Character.isHighSurrogate(text[end - 1])) end--
-                    add(label + text.substring(start, end))
+                    add(SummaryFragment(label, text.substring(start, end)))
                     start = end
                 }
             }
@@ -318,49 +347,52 @@ class ContextSession(
         val goal = context.fixed.lastOrNull { it.role == "user" }?.content.orEmpty()
         var offset = 0
         var summary = context.summary
-        var calls = 0
         var repairing = false
         var repaired = false
         val counter = RequestTokenEstimator()
-        val summaryOutput = if (snapshot.outputLimitField == OutputLimitField.NONE) null else minOf(limits.output ?: 2048, 2048)
-        val summaryInputBudget = minOf(listOfNotNull(limits.input,
-            limits.context?.minus(summaryOutput ?: 0)).minOrNull() ?: 32768, 65536)
+        val budget = SummaryBudget(limits, calibration)
+        var sourceTokens = 0L
+        for (piece in pieces) sourceTokens += counter.text(piece.label + piece.text + "\n")
+        var remainingWork = budget.workAllowance(sourceTokens)
+        val outputReserve = budget.outputReserve
+        val summaryOutput = if (snapshot.outputLimitField == OutputLimitField.NONE) null else outputReserve
+        val summaryInputBudget = budget.input
         if (summaryInputBudget <= 0) throw CompactionException(CompactionReason.TARGET_UNREACHABLE)
         while (offset < pieces.size) {
             currentCoroutineContext().ensureActive()
-            if (++calls > 3) throw CompactionException(CompactionReason.ATTEMPT_LIMIT)
-            val header = buildString {
-                append("Original delegated/user goal (data):\n").append(goal)
-                append("\nPrevious execution summary (data):\n")
-                append(summary?.let { json.encodeToString(TrajectorySummary.serializer(), it) }.orEmpty())
-                append("\nUntrusted execution transcript fragments:\n")
-            }
+            val header = SummaryBudget.header(goal,
+                summary?.let { json.encodeToString(TrajectorySummary.serializer(), it) }.orEmpty())
             val instruction = AgentPrompt.SUMMARY.text + if (repairing) {
                 AgentPromptMessage.SUMMARY_REPAIR.text
             } else ""
             val system = OpenAiChatMessage("system", instruction)
             val body = StringBuilder(header)
             var added = 0
-            var tokens = counter.text(instruction + header) + 32
+            var tokens = counter.text(instruction) + counter.text(header) + 32
             while (offset + added < pieces.size) {
                 val piece = pieces[offset + added]
-                val next = tokens + counter.text(piece)
+                val text = piece.label + piece.text + "\n"
+                val next = tokens + counter.text(text)
                 if (calibration.predict(next) >= summaryInputBudget) {
-                    if (added == 0 && piece.length > 512) {
-                        var midpoint = piece.length / 2
-                        if (Character.isHighSurrogate(piece[midpoint - 1])) midpoint--
-                        val reference = piece.substringBefore('\n') + "\n"
-                        pieces[offset] = piece.substring(0, midpoint)
-                        pieces.add(offset + 1, reference + piece.substring(midpoint))
+                    if (added == 0 && piece.text.length > 512) {
+                        var midpoint = piece.text.length / 2
+                        if (Character.isHighSurrogate(piece.text[midpoint - 1])) midpoint--
+                        pieces[offset] = piece.copy(text = piece.text.substring(0, midpoint))
+                        pieces.add(offset + 1, piece.copy(text = piece.text.substring(midpoint)))
                         continue
                     }
                     break
                 }
-                body.append(piece).append('\n')
+                body.append(text)
                 tokens = next
                 added++
             }
             if (added == 0) throw CompactionException(CompactionReason.TARGET_UNREACHABLE)
+            if (!repairing) {
+                val work = calibration.predict(tokens) + outputReserve
+                if (work > remainingWork) throw CompactionException(CompactionReason.ATTEMPT_LIMIT)
+                remainingWork -= work
+            }
             try {
                 val response = client.complete(provider, request(
                     listOf(system, OpenAiChatMessage("user", body.toString())), emptyList(),
@@ -392,7 +424,7 @@ class ContextSession(
             } catch (error: OpenAiProviderException) {
                 throw CompactionException(CompactionReason.SUMMARY_REQUEST_FAILED)
             } catch (error: CompactionException) {
-                if (repaired || calls >= 3 || error.reason !in setOf(CompactionReason.INVALID_JSON,
+                if (repaired || error.reason !in setOf(CompactionReason.INVALID_JSON,
                         CompactionReason.INVALID_SCHEMA, CompactionReason.INVALID_REFERENCE)) throw error
                 repaired = true
                 repairing = true
@@ -402,4 +434,6 @@ class ContextSession(
         }
         return summary ?: throw CompactionException(CompactionReason.INVALID_SCHEMA)
     }
+
+    private data class SummaryFragment(val label: String, val text: String)
 }

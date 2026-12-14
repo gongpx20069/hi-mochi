@@ -211,17 +211,21 @@ After explicit voice capture ends, the current command is submitted immediately.
 If there was no transcript but authorized pending updates exist, a synthetic request
 asks the main Agent to report them. There is no preliminary TTS briefing.
 
-At local task execution, all pending receipts are snapshotted into a compactable
+At local task execution, an admitted batch of complete pending receipts is snapshotted into a compactable
 developer message before the current user message. Its English prefix asks the main Agent to
 cover the whole batch within 150 words: important updates first, others with
 the current answer. Tool loops and final-reply repair retain that block or its execution
 summary. The existing context compactor may summarize it even before the first inference;
-user-message protection remains unchanged. No separate summarizer or response batch-ID field is added.
+user-message protection remains unchanged. Affordable backlogs retain all receipts;
+only a projected summary-work budget failure uses the
+[shared reporting admission bound](APP_ARCHITECTURE.md#6-error-model);
+the reply must explicitly indicate the remaining count, which survives compaction.
+No separate summarizer or response batch-ID field is added.
 The combined reply uses normal configured speech output; remote receipt content is
 therefore shared with the selected model provider and, if enabled, speech provider.
 The pending list remains a projection of the encrypted repository, not a new queue.
 
-Only completed combined-reply playback acknowledges the exact snapshot versions.
+Only completed combined-reply playback acknowledges the exact selected snapshot versions.
 Muted or unavailable speech, failure, cancellation, interruption, access loss and
 stale callbacks leave them pending. New arrivals and newer revisions survive an
 older completion. The whole-card acknowledgement action independently confirms the

@@ -403,6 +403,7 @@ class MochiHomeViewModel(
     private val extensionClient: MochiExtensionClient? = null,
     private val agentLinkClient: AgentLinkClient? = null,
     private val agentLinkResults: AgentLinkResultRepository? = null,
+    private val contextManagementProvider: (() -> com.example.mochi_pet.core.agent.context.ContextManagement)? = null,
     private val termuxRuntime: com.example.mochi_pet.core.extensions.TermuxRuntimeState =
         com.example.mochi_pet.core.extensions.TermuxRuntimeState(),
     private val agentBrowserRuntime: AgentBrowserRuntime? = null,
@@ -1438,7 +1439,12 @@ class MochiHomeViewModel(
                     query = trimmed,
                     recentTurns = agentSettings.recentConversationTurns,
                 )
-                val pendingReport = agentLinkResults?.state?.value?.pendingReport()
+                val allReports = agentLinkResults?.state?.value?.pendingReport()
+                val contextManagement = if (allReports != null) contextManagementProvider?.invoke() else null
+                val contextSnapshot = contextManagement?.snapshot(provider)
+                val pendingReport = if (contextSnapshot != null) {
+                    requireNotNull(contextManagement).admitReport(allReports, "(from local) $trimmed", contextSnapshot)
+                } else allReports
                 val sink = UiDirectiveSink { decision ->
                     applyAgentNavigation(decision) { version == interactionVersion }
                 }
@@ -1477,6 +1483,7 @@ class MochiHomeViewModel(
                             recalledMemories =
                                 memoryContext?.recalledLines.orEmpty(),
                             pendingReport = pendingReport,
+                            contextSnapshot = contextSnapshot,
                             presentCard = if (submittedSurface.isHomePresentation()) { card ->
                                 presentAgentCard(card) { version == interactionVersion }
                             } else null,
@@ -3939,6 +3946,7 @@ class MochiHomeViewModel(
                         extensionDownload = application.appUpdateClient::extensionDownload,
                         agentLinkClient = application.agentLinkClient,
                         agentLinkResults = application.agentLinkResults,
+                        contextManagementProvider = { application.contextManagement },
                         termuxRuntime = application.termuxRuntime,
                         agentBrowserRuntime = application.agentBrowserRuntime,
                         browserCredentialVault = application.browserCredentialVault,

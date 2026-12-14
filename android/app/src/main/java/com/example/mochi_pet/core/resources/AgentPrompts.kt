@@ -33,8 +33,14 @@ enum class AgentPromptMessage {
     RESUME_NOTICE,
     DIAGNOSTIC_REPLY,
     PENDING_UPDATES_REQUEST,
+    PENDING_UPDATES_REMAINING,
     CONNECTION_CHECK,
     ;
 
     val text: String get() = AgentResources.catalog.promptMessages.getValue(name)
 }
+
+fun pendingUpdatesPolicy(remainingCount: Int): String =
+    AgentPrompt.PENDING_UPDATES.text + if (remainingCount > 0) {
+        "\n" + AgentPromptMessage.PENDING_UPDATES_REMAINING.text.replace("{count}", remainingCount.toString())
+    } else ""

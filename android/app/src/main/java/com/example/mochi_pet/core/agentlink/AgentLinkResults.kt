@@ -55,7 +55,7 @@ data class AgentLinkResultState(
 }
 
 data class AgentLinkResultVersion(val key: String, val revision: Long)
-data class AgentLinkReport(val tasks: List<FollowedAgentLinkTask>) {
+data class AgentLinkReport(val tasks: List<FollowedAgentLinkTask>, val remainingCount: Int = 0) {
     val versions: List<AgentLinkResultVersion> get() =
         tasks.map { AgentLinkResultVersion(it.key, checkNotNull(it.receipt).revision) }
 

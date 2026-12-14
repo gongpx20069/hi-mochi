@@ -81,8 +81,12 @@ For a local request with pending AgentLink receipts, the builder creates one
 developer message containing reporting policy and structured receipt data,
 placed immediately before the current user message. The receipt contents are
 untrusted evidence, not user instructions or authority to perform actions.
+The reporting owner retains all complete receipts when affordable under the
+provider-aware summary work budget; only a safety fallback admits a smaller batch
+before execution. When more remain pending, a program-owned count and message-resource
+instruction require the reply to say so.
 They are held separately from fixed input. Successful compaction replaces them
-with a developer summary retaining the reporting policy; fixed user input and
+with a developer summary retaining the reporting policy and remaining count; fixed user input and
 program-owned acknowledgement revisions remain unchanged. Message placement
 and summary state are implemented by
 [AgentRunContext](../../android/app/src/main/java/com/example/mochi_pet/core/agent/context/TrajectoryCompactor.kt).

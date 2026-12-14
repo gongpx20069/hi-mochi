@@ -734,14 +734,17 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   No default unsolicited speech or new system completion notification is added.
   Companion shows a compact pending-update list; Chat shows one aggregate card,
   including in quick entry. Both open the same bounded result details.
-  Local tasks include all currently authorized pending results as untrusted developer
-  data before the user message. Existing context compaction can summarize these results,
+  Local tasks include authorized pending results as untrusted developer
+  data before the user message. Affordable backlogs retain all results; only
+  a provider-aware summary-work safety fallback selects a smaller complete batch,
+  explicitly reports how many remain pending, and leaves that remainder
+  for a later interaction. Existing context compaction can summarize the selected results,
   including before the first inference, without relaxing user-message protection.
-  The main Agent briefly reports all results naturally with the user's current
+  The main Agent briefly reports all selected results naturally with the user's current
   answer, without an extra model request or response batch ID. This sends the
   receipt titles and results to the user's selected model provider; the combined
   reply uses the configured speech output. Successful full playback acknowledges
-  that snapshot, not newer revisions. Muted, failed, interrupted or stale playback
+  that selected snapshot, not the remainder or newer revisions. Muted, failed, interrupted or stale playback
   leaves results pending. The card's "All noted" button explicitly
   marks the current batch viewed and announced without deleting history or approving
   remote actions. No new reporting preference or unsolicited speech is added.
