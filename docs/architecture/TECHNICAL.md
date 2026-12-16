@@ -764,9 +764,9 @@ and longitude to two decimal places before sending them to Open-Meteo.
 
 Native web browsing and research use the Agent Browser through the built-in
 Browser Skill. Supplied links open directly; search is used to discover or
-verify sources. Bing is preferred for technical, official, news, global, and
-authoritative sources. Sogou Weixin is preferred for explicit WeChat requests
-and Chinese lifestyle or experience queries. The Agent operates the search
+verify sources. Honor requested sources; otherwise select by intent using the
+[Browser Skill](../../agent_resource/skills/browser/SKILL.md#search) guidance.
+The Agent operates the search
 page and selected sources with the available Browser Tools; there are no dedicated
 `search_web` or `fetch_web_page` schemas.
 Existing valid website sessions are reused without another login prompt.

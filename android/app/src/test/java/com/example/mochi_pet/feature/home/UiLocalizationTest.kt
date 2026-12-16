@@ -14,11 +14,11 @@ class UiLocalizationTest {
     fun `concise bundled Skill descriptions localize without changing runtime sources`() {
         val expected = mapOf(
             "app-assistant" to "操作用户选择的 Android 应用并关闭挡路的弹窗。",
-            "browser" to "浏览网站，搜索网页、微信或小红书内容。",
+            "browser" to "浏览网站，搜索网页、微信公众号、小红书、抖音或微博内容。",
             "dingtalk" to "管理钉钉文档和个人消息。",
             "douban-ratings" to "查找豆瓣作品的评分和评论观点。",
             "mochi-planner" to "创建、编辑和完成用户日程及其提醒。",
-            "product-search" to "比较商品和价格，按要求加入购物车。",
+            "product-search" to "比较商品和价格，按要求联系卖家或加入购物车。",
             "smart-home" to "通过米家或 Home Assistant 读取设备状态并控制设备。",
             "termux" to "在 Termux 中运行本地命令、脚本和开发工具。",
             "us-stock-analysis" to "研究美股七巨头，不进行交易。",

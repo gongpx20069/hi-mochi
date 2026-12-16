@@ -320,6 +320,7 @@ contract are defined in [Memory design](architecture/MEMORY_DESIGN.md#17-daily-j
 
 - Mochi can search current public information through Bing.
 - Mochi can search WeChat official-account articles through Sogou Weixin.
+- Mochi can search Xiaohongshu, Douyin and Weibo through available website controls.
 - Travel Planning combines Amap route and destination context with
   foreground-only Agent Browser research on normal train and flight
   pages.
@@ -609,11 +610,11 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   The first version supports recent conversations, ordinary group/direct history
   and personal text messages, not encrypted content or background subscriptions.
 - Browser is the general web Skill: supplied links open
-  directly, search retains Bing/Sogou Weixin source guidance, and valid website
+  directly, search honors requested sources, and valid website
   sessions are reused. Cache is not proof of freshness; saved credentials stay
   native-only and cannot be selected or filled by the model.
-- Chinese lifestyle searches may also try Xiaohongshu's own website search
-  using available browser controls. Treat posts as personal experience and
+- Otherwise select sources by intent, not topic restrictions. Distinguish
+  personal experience and opinions from verified facts and
   verify health/safety claims with authoritative sources. Login, verification
   or app-only barriers require available user assistance or another public
   source, not repeated blocked searches or access-control bypasses.

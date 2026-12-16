@@ -1344,15 +1344,16 @@ class AgentBrowserRuntime(
         const val SNAPSHOT_FORMAT = "mochi-semantic-v3"
         const val MAX_INTERACTIVE_ELEMENTS = 100
         const val FORM_RESUBMISSION_BLOCKED = "Form resubmission was blocked. Do not repeat the submission; open a safe page instead."
-        val ACTIONABLE_ELEMENT_SCRIPT = """
-            const isActionable = el => {
+        val CONTROL_HIT_TEST_SCRIPT = """
+            const enabledControl = el => {
               for (let node = el; node; node = node.assignedSlot || node.parentElement || node.getRootNode()?.host) {
                 const style = getComputedStyle(node);
                 if (node.matches(':disabled') || node.hidden || node.inert || node.getAttribute('aria-disabled') === 'true' ||
                     style.display === 'none' || style.visibility !== 'visible' || style.opacity === '0') return false;
               }
-              el.scrollIntoView({block:'center', inline:'nearest'});
-              const rect = el.getBoundingClientRect();
+              return true;
+            };
+            const centerHit = rect => {
               const x = Math.max(0, Math.min(innerWidth - 1, rect.left + rect.width / 2));
               const y = Math.max(0, Math.min(innerHeight - 1, rect.top + rect.height / 2));
               let hit = document.elementFromPoint(x, y);
@@ -1361,6 +1362,16 @@ class AgentBrowserRuntime(
                 if (!child || child === hit) break;
                 hit = child;
               }
+              return hit;
+            };
+        """.trimIndent()
+        val ACTIONABLE_ELEMENT_SCRIPT = """
+            $CONTROL_HIT_TEST_SCRIPT
+            const isActionable = el => {
+              if (!enabledControl(el)) return false;
+              el.scrollIntoView({block:'center', inline:'nearest'});
+              const rect = el.getBoundingClientRect();
+              let hit = centerHit(rect);
               while (hit && hit !== el) hit = hit.assignedSlot || hit.parentElement || hit.getRootNode()?.host;
               return !!(rect.width && rect.height && hit);
             };
@@ -1534,12 +1545,37 @@ class AgentBrowserRuntime(
                   (el.closest('nav,header,footer,aside,[role="navigation"],[role="complementary"]') ? 2 : 0);
               };
               const priority = el => contentPriority(el) + (el.matches('a') && !labelled(el) ? 1 : 0);
-              const interactiveCandidates = visibleElements.filter(el =>
+              const candidates = visibleElements.filter(el =>
                 !el.matches('html,body') && (el.matches(interactiveSelector) ||
                   el.hasAttribute('onclick') || typeof el.onclick === 'function' ||
                   pointerControl(el) || scrollable(el))
               ).sort((a, b) => priority(a) - priority(b));
-              const controls = new Set(interactiveCandidates);
+              const controls = new Set(candidates);
+              $CONTROL_HIT_TEST_SCRIPT
+              // Some editors paint a placeholder in a second textarea behind the typing surface.
+              const editorLabels = new Map();
+              for (const el of candidates) {
+                if (!el.placeholder || !el.matches('input,textarea') || !['text','search','textarea'].includes(el.type) ||
+                    el.readOnly || !enabledControl(el)) continue;
+                const rect = el.getBoundingClientRect();
+                const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+                if (x < 0 || x >= innerWidth || y < 0 || y >= innerHeight) continue;
+                const hit = centerHit(rect);
+                if (!hit || hit === el || !controls.has(hit) || hit.tagName !== el.tagName ||
+                    hit.type !== el.type || hit.parentNode !== el.parentNode || hit.form !== el.form ||
+                    hit.readOnly || !enabledControl(hit) || elementName(hit)) continue;
+                const front = hit.getBoundingClientRect();
+                if (['left','top','width','height'].some(key => rect[key] !== front[key])) continue;
+                const name = cleanText(el.placeholder).slice(0, 240);
+                if (!name || elementName(el) !== name) continue;
+                editorLabels.set(hit, editorLabels.has(hit) ? null : {source:el, name});
+              }
+              const replacements = new Map();
+              for (const [hit, label] of editorLabels) {
+                if (label) replacements.set(label.source, hit);
+              }
+              const interactiveCandidates = replacements.size
+                ? Array.from(new Set(candidates.map(el => replacements.get(el) || el))) : candidates;
               let optionBudget = 2000;
               const selectOptions = el => {
                 const options = [];
@@ -1611,7 +1647,7 @@ class AgentBrowserRuntime(
                     tag: el.tagName.toLowerCase(),
                     role: elementRole(el),
                     type: el.getAttribute('type') || '',
-                    name: elementName(el) || (scrollable(el) ? 'Scrollable region' : ''),
+                    name: editorLabels.get(el)?.name || elementName(el) || (scrollable(el) ? 'Scrollable region' : ''),
                     ...(el instanceof HTMLSelectElement ? selectOptions(el) : {}),
                     href: el.href ? safeLink(el.href).slice(0, 1000) : '',
                     states,

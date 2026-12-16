@@ -1852,8 +1852,8 @@ private val ZH_UI_TEXT = mapOf(
     "Freeze a file version as a result attachment." to "固定文件版本并作为结果附件发送。",
     "Operate user-selected Android apps and dismiss obstructing popups." to
         "操作用户选择的 Android 应用并关闭挡路的弹窗。",
-    "Browse websites and search the web, WeChat or Xiaohongshu." to
-        "浏览网站，搜索网页、微信或小红书内容。",
+    "Browse websites and search the web, WeChat, Xiaohongshu, Douyin or Weibo." to
+        "浏览网站，搜索网页、微信公众号、小红书、抖音或微博内容。",
     "Search current public web information." to "搜索当前公开网页信息。",
     "Web Page Reader" to "网页阅读器",
     "Read bounded text from public HTTPS pages." to "读取公开 HTTPS 页面中的有限文本。",
@@ -1908,7 +1908,7 @@ private val ZH_UI_TEXT = mapOf(
     "Magnificent Seven Research" to "美股七巨头研究",
     "Manage DingTalk documents and personal messages." to "管理钉钉文档和个人消息。",
     "Read and control devices through Mi Home or Home Assistant." to "通过米家或 Home Assistant 读取设备状态并控制设备。",
-    "Compare products and prices; add to cart on request." to "比较商品和价格，按要求加入购物车。",
+    "Compare products and prices; contact sellers or add to cart on request." to "比较商品和价格，按要求联系卖家或加入购物车。",
     "Find Douban ratings and review themes for catalog works." to "查找豆瓣作品的评分和评论观点。",
     "Research the Magnificent Seven US stocks; no trading." to "研究美股七巨头，不进行交易。",
     "Control selected Mi Home devices, inspect state, run scenes, and review the latest supported camera event." to

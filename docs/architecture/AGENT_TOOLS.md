@@ -792,10 +792,9 @@ login prompt. Dedicated connected integrations remain preferable for their
 provider-backed work. Missing authorization or a disabled Tool cannot be
 bypassed with Browser. When search is needed, the Skill guides the Agent to:
 
-1. use Bing for technical, official, news, global, and general authoritative
-   queries;
-2. use Sogou Weixin for explicit WeChat official-account searches and Chinese
-   lifestyle or experience queries;
+1. honor requested sources, otherwise choose by intent rather than fixed topics;
+2. use the [Browser Skill's source guidance](../../agent_resource/skills/browser/SKILL.md#search)
+   and request available user assistance or try an alternative if blocked;
 3. navigate, input the query, read the result page, open selected sources, and
    read the source page through Browser Tools;
 4. base the final answer on bounded source-page snapshots rather than search
@@ -819,8 +818,13 @@ Two focused Browser Skills cover product discovery and ratings:
   product pages when possible and labels search snippets as unverified. For an
   explicit Pinduoduo request it searches indexed public
   `mobile.yangkeduo.com/goods.html` pages, or uses normal H5 search with a working
-  session. It is read-only unless the user explicitly requests adding a verified
-  item to a cart. That action requires matching the SKU, condition, region,
+  session. On Xianyu (Goofish), a secondhand marketplace, check condition,
+  defects and shipping. Product Search is read-only unless the user explicitly
+  requests seller messaging or a cart addition. On any marketplace with chat,
+  verify the seller, reuse relevant conversations and negotiate only within
+  the user's terms. Verify sends without replaying uncertain ones. Never commit
+  to purchases or share personal details.
+  Cart additions require matching the SKU, condition, region,
   displayed price and shipping conditions, checking for an existing matching
   SKU, adding at most once and reading the cart to verify. Unconfirmed additions
   are not replayed. It must not import cookies, claim coupons, order, select

@@ -119,7 +119,7 @@ Cancellation abandons the pending request and rejects late/duplicate answers.
 
 ### 2.1 Public search
 
-Bing and Sogou Weixin are normal browser destinations rather than separate
+Bing, Sogou Weixin, Xiaohongshu, Douyin and Weibo are browser destinations rather than separate
 native search providers. The Agent uses `browser_navigate`, `browser_input`,
 `browser_click`, `browser_read`, and `browser_scroll` to search results and
 selected source pages.
@@ -173,6 +173,12 @@ included. `browser_click`, `browser_input`, and element scrolling continue to
 target the separate opaque references. Snapshot page/link URLs omit user info,
 query strings and fragments; opaque element references retain their targets.
 References are held in a document-local identity map, not cloned DOM attributes.
+Before the control limit, a fully coincident pair of sibling text/search inputs
+or textareas can expose one reference. Only a unique placeholder-only back
+editor can name an otherwise unnamed, center-hit editor of the same type and
+form. Both must be editable. Partial overlaps, ambiguous labels and unrelated
+overlays do not transfer names. Observation never scrolls or copies field values;
+the reference belongs to the actual front node, never an action-time redirect.
 Clicks and referenced input actions share visibility, ancestor disabled/inert
 state and center-point occlusion checks. A previously observed control that
 becomes hidden or covered must not be edited through its old reference.
