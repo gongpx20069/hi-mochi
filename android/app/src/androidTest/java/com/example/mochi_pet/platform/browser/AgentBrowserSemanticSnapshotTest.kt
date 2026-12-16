@@ -399,6 +399,48 @@ class AgentBrowserSemanticSnapshotTest {
     }
 
     @Test
+    fun overlappingPlaceholderNamesOnlyTheHitEditorAndActionsRecheckCoverage() = fixture { runtime, page ->
+        script(page, """
+            document.body.innerHTML = '<div id="pair"><textarea placeholder="Search fixture">private-back</textarea>' +
+              '<textarea>private-front</textarea></div>';
+            const pair = document.getElementById('pair');
+            for (const field of pair.children) field.style.cssText = 'position:absolute;left:20px;top:20px;width:240px;height:50px';
+        """.trimIndent())
+        val initial = runtime.snapshot()
+        assertFalse(initial.toString().contains("private-"))
+        assertEquals(1, initial.getValue("interactive_elements").jsonArray.count {
+            it.jsonObject["tag"]?.jsonPrimitive?.content == "textarea"
+        })
+        val editor = ref(initial, "Search fixture")
+        runtime.input("type", editor, "typed", null, null, true, waitSeconds = 0)
+        val after = runtime.snapshot()
+        assertEquals(editor, ref(after, "Search fixture"))
+        assertFalse(after.toString().contains("typed"))
+        assertEquals("true", script(page, """
+            document.activeElement === document.querySelector('#pair textarea:last-child') &&
+              document.activeElement.value === 'typed' && document.querySelector('#pair textarea').value === 'private-back'
+        """.trimIndent()))
+        script(page, "document.querySelector('#pair textarea').style.zIndex = '2'")
+        assertRejected { runtime.input("type", editor, "blocked", null, null, true, waitSeconds = 0); runtime.snapshot() }
+        assertEquals("\"typed\"", script(page, "document.querySelector('#pair textarea:last-child').value"))
+    }
+
+    @Test
+    fun unrelatedOrAmbiguousOverlapsDoNotRenameEditors() = fixture { runtime, page ->
+        script(page, """
+            document.body.innerHTML = '<style>input{position:absolute;left:10px;width:200px;height:30px}</style>' +
+              '<div><input placeholder="Behind"><input aria-label="Front"></div>' +
+              '<div style="position:relative;top:60px"><input placeholder="Partial"><input style="left:30px"></div>' +
+              '<div style="position:relative;top:120px"><input placeholder="First"><input placeholder="Second"><input></div>' +
+              '<div style="position:relative;top:180px"><input placeholder="Public"><input type="password"></div>';
+        """.trimIndent())
+        val fields = runtime.snapshot().getValue("interactive_elements").jsonArray.map { it.jsonObject }
+            .filter { it["tag"]?.jsonPrimitive?.content == "input" }
+        assertEquals(listOf("Behind", "Front", "Partial", "", "First", "Second", "", "Public", ""),
+            fields.map { it.getValue("name").jsonPrimitive.content })
+    }
+
+    @Test
     fun inputRejectsControlsThatBecomeHiddenDisabledOrCovered() = fixture { runtime, page ->
         script(page, """
             document.body.innerHTML = '<div id="group"><input aria-label="Editable fixture" value="unchanged"></div>' +
