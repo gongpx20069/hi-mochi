@@ -792,10 +792,9 @@ login prompt. Dedicated connected integrations remain preferable for their
 provider-backed work. Missing authorization or a disabled Tool cannot be
 bypassed with Browser. When search is needed, the Skill guides the Agent to:
 
-1. use Bing for technical, official, news, global, and general authoritative
-   queries;
-2. use Sogou Weixin for explicit WeChat official-account searches and Chinese
-   lifestyle or experience queries;
+1. honor requested sources, otherwise choose by intent rather than fixed topics;
+2. use the [Browser Skill's source guidance](../../agent_resource/skills/browser/SKILL.md#search)
+   and request available user assistance or try an alternative if blocked;
 3. navigate, input the query, read the result page, open selected sources, and
    read the source page through Browser Tools;
 4. base the final answer on bounded source-page snapshots rather than search

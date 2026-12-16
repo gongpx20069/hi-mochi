@@ -895,6 +895,9 @@ class MochiDatabaseTest {
             assertFalse(browser.content.contains("Old search-only instructions"))
             assertTrue(browser.description.contains("Xiaohongshu"))
             assertTrue(browser.content.contains("https://www.xiaohongshu.com/"))
+            assertTrue(browser.content.contains("https://www.douyin.com/"))
+            assertTrue(browser.content.contains("https://weibo.com/"))
+            assertTrue(browser.content.contains("request user assistance when available"))
             assertTrue(browser.content.contains("authoritative sources"))
             assertTrue(browser.content.contains("do not retry the same blocked search"))
             assertEquals(

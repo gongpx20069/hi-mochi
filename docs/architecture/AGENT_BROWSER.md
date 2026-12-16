@@ -119,7 +119,7 @@ Cancellation abandons the pending request and rejects late/duplicate answers.
 
 ### 2.1 Public search
 
-Bing and Sogou Weixin are normal browser destinations rather than separate
+Bing, Sogou Weixin, Xiaohongshu, Douyin and Weibo are browser destinations rather than separate
 native search providers. The Agent uses `browser_navigate`, `browser_input`,
 `browser_click`, `browser_read`, and `browser_scroll` to search results and
 selected source pages.
