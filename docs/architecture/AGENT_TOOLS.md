@@ -818,8 +818,13 @@ Two focused Browser Skills cover product discovery and ratings:
   product pages when possible and labels search snippets as unverified. For an
   explicit Pinduoduo request it searches indexed public
   `mobile.yangkeduo.com/goods.html` pages, or uses normal H5 search with a working
-  session. It is read-only unless the user explicitly requests adding a verified
-  item to a cart. That action requires matching the SKU, condition, region,
+  session. On Xianyu (Goofish), a secondhand marketplace, check condition,
+  defects and shipping. Product Search is read-only unless the user explicitly
+  requests seller messaging or a cart addition. On any marketplace with chat,
+  verify the seller, reuse relevant conversations and negotiate only within
+  the user's terms. Verify sends without replaying uncertain ones. Never commit
+  to purchases or share personal details.
+  Cart additions require matching the SKU, condition, region,
   displayed price and shipping conditions, checking for an existing matching
   SKU, adding at most once and reading the cart to verify. Unconfirmed additions
   are not replayed. It must not import cookies, claim coupons, order, select

@@ -914,14 +914,16 @@ class MochiDatabaseTest {
     }
 
     @Test
-    fun `product cart policy refreshes without changing saved enablement`() = runBlocking {
+    fun `product messaging and cart policies refresh without changing saved enablement`() = runBlocking {
         val dao = database.skillDao()
         val repository = RoomSkillRepository(dao)
         repository.setEnabled("builtin:product-search", true)
         val stored = checkNotNull(dao.getById("builtin:product-search"))
         dao.upsert(stored.copy(content = "Search/read only; never add to cart"))
         val current = checkNotNull(RoomSkillRepository(dao).loadEnabledSkill("product-search"))
-        assertTrue(current.content.contains("user's explicit request"))
+        assertTrue(current.content.contains("Messaging and cart actions require the user's explicit request"))
+        assertTrue(current.content.contains("On any marketplace, verify the seller"))
+        assertTrue(current.content.contains("never repeat an unconfirmed send"))
         assertTrue(current.content.contains("do not retry an unconfirmed add operation"))
         assertTrue(current.content.contains("order, choose addresses or pay"))
         repository.setEnabled("builtin:product-search", false)

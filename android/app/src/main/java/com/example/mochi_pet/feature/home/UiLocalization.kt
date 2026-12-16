@@ -1908,7 +1908,7 @@ private val ZH_UI_TEXT = mapOf(
     "Magnificent Seven Research" to "美股七巨头研究",
     "Manage DingTalk documents and personal messages." to "管理钉钉文档和个人消息。",
     "Read and control devices through Mi Home or Home Assistant." to "通过米家或 Home Assistant 读取设备状态并控制设备。",
-    "Compare products and prices; add to cart on request." to "比较商品和价格，按要求加入购物车。",
+    "Compare products and prices; contact sellers or add to cart on request." to "比较商品和价格，按要求联系卖家或加入购物车。",
     "Find Douban ratings and review themes for catalog works." to "查找豆瓣作品的评分和评论观点。",
     "Research the Magnificent Seven US stocks; no trading." to "研究美股七巨头，不进行交易。",
     "Control selected Mi Home devices, inspect state, run scenes, and review the latest supported camera event." to
