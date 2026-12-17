@@ -17,8 +17,8 @@ This document defines the native Android implementation.
 | Background work | WorkManager |
 | Precise reminders | AlarmManager |
 | Wake word/VAD | sherpa-onnx Android AAR |
-| STT | Android SpeechRecognizer by default; optional iFlytek/Azure Speech |
-| TTS | Android TextToSpeech by default; opt-in iFlytek/Azure Speech using existing speech credentials |
+| STT | Android SpeechRecognizer by default; optional iFlytek/Azure Speech/Volcengine Doubao |
+| TTS | Android TextToSpeech by default; opt-in iFlytek/Azure Speech/Volcengine Doubao using existing speech credentials |
 
 The host declares Android 17's `ACCESS_LOCAL_NETWORK` runtime permission for
 user-configured local AI endpoints. Settings requests it only after an
@@ -201,7 +201,8 @@ Local/channel scheduling, safe pause boundaries and process-death handling follo
 Agent Browser is a Tool provider backed by one Android System WebView per
 serialized Agent turn. Foreground and scheduled Main runs may use all five
 enabled Browser Tools. Scheduled children retain read-only browsing.
-The first Browser Tool call in a turn lazily creates the session.
+The first page operation acquires the shared Browser and lazily creates the session.
+Local Main can also register [reply follow-ups](AGENT_BROWSER.md#reply-follow-ups).
 `browser_read`, `browser_navigate`, `browser_click`, `browser_input`, and
 `browser_scroll` operate bounded viewport-Markdown snapshots with a separate
 interactive element list and temporary references.
@@ -245,9 +246,9 @@ as soon as a final transcript is accepted and remains active through Agent work,
 tool execution, summarization, and TTS. Saying "Hi Mochi" during those phases
 cancels the current interaction, stops speech playback, rejects stale callbacks,
 and starts a fresh listening session. Android recognition endpointing owns the
-default listening window; optional iFlytek or Azure Speech uses one temporary
+default listening window; optional iFlytek, Azure Speech or Doubao uses one temporary
 local PCM capture. iFlytek streams PCM during capture, uses provider endpoint
-prediction first, and retains Silero VAD as a local fallback. Azure uploads
+prediction first, and retains Silero VAD as a local fallback. Azure and Doubao upload
 after local endpoint detection. Silero VAD remains the local wake-stage
 voice-activity filter and must not capture the microphone concurrently with
 conversation STT.
@@ -262,8 +263,8 @@ The current native slice provides push-to-talk from the Conversation surface.
 publishes a bounded typed state, releases services with the Activity, and
 forwards the best available transcript to the ViewModel. Android
 `SpeechRecognizer` remains the zero-configuration default. Settings may
-optionally configure encrypted iFlytek AppID/APIKey/APISecret or an Azure
-Speech endpoint/key. Cloud STT records one bounded utterance, retries the same
+optionally configure encrypted iFlytek AppID/APIKey/APISecret, an Azure
+Speech endpoint/key or a Doubao API key. Cloud STT records one bounded utterance, retries the same
 temporary audio for transient failures, and deletes it after completion. If
 Android emits useful partial text but later returns `NO_MATCH` or
 `SPEECH_TIMEOUT`, Mochi preserves that partial text instead of discarding the
@@ -293,7 +294,7 @@ implementation deliberately does not use the legacy silent-loop playback hack
 to steal media-button ownership.
 
 Mochi does not retain microphone audio. Android's selected recognition service
-may process audio remotely depending on the device. Optional iFlytek/Azure STT
+may process audio remotely depending on the device. Optional iFlytek/Azure/Doubao STT
 uses app-private temporary audio that is deleted after transcription; fully
 local conversation STT is not bundled.
 

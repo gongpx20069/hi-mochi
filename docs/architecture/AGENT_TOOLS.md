@@ -144,7 +144,7 @@ The native `ToolRegistry` currently supports:
 - `navigate_mochi_ui`;
 - `run_sandboxed_javascript`;
 - `delegate_agent` in the Main Agent's request-scoped registry;
-- the five grouped Agent Browser Tools;
+- the five grouped Agent Browser actions and local `browser_follow_up`;
 - five foreground-only App Control Tools and four separate Media Control Tools; schedules receive only the media collection and cannot launch apps;
 - configured Amap map and merchant Tools;
 - enabled MCP tools discovered through the Tool catalog;
@@ -235,13 +235,20 @@ registries and Provider sharing. Python, OAuth, cURL/OpenAPI import, arbitrary
 transforms, streaming/binary responses, and local-network access are not part
 of this initial connector.
 
-Agent Browser provides five grouped schemas:
+Agent Browser provides five page operations:
 
 - `browser_read`;
 - `browser_navigate`;
 - `browser_click`;
 - `browser_input`;
 - `browser_scroll`.
+
+Local Main also has deferred `browser_follow_up` (`create`, `list`, `check`,
+`cancel`). Creation binds an exact `peer` and `sent` text to the current page,
+not an arbitrary URL or selector. `minutes` defaults to 360 (1–1440).
+Check and cancel take the returned `id`. A reply continuation may only
+re-arm the same URL and peer within the original deadline. See
+[reply follow-ups](AGENT_BROWSER.md#reply-follow-ups).
 
 `browser_navigate` additionally accepts `mode=auto/mobile/desktop`. The Agent
 chooses a suitable presentation without user mode settings or manual overrides.

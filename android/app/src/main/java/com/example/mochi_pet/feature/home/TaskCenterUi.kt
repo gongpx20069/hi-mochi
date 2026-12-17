@@ -1,5 +1,7 @@
 package com.example.mochi_pet.feature.home
 
+import androidx.core.net.toUri
+
 import com.example.mochi_ui.mochiColor
 
 import androidx.activity.compose.BackHandler
@@ -104,6 +106,7 @@ internal fun TaskCenterDialog(
     onRunSchedule: (String) -> Unit,
     onScheduleEnabled: (String, Boolean) -> Unit,
     onViewRemoteResult: (FollowedAgentLinkTask) -> Unit = {},
+    onReplyWatch: (String, Boolean) -> Unit = { _, _ -> },
     onTelemetryQuery: (String?, String, Boolean, Int) -> Unit = { _, _, _, _ -> },
     onClearTelemetry: () -> Unit = {},
 ) {
@@ -243,6 +246,7 @@ internal fun TaskCenterDialog(
             ) {
                 TaskDetails(
                     selected, state, onStopAgent, onStopSchedule, onTermux, onChat,
+                    onReplyWatch,
                     onConversation, onPlanner, onRunSchedule, onScheduleEnabled,
                     onInspectConfiguration = { selectedKey = null; onPage(true) },
                     onDismiss = { selectedKey = null },
@@ -357,6 +361,7 @@ private fun DashboardTaskCard(task: DashboardTask, onClick: () -> Unit) {
                     is TaskReference.Schedule -> "TIME"
                     is TaskReference.Shell -> ">_"
                     is TaskReference.Remote -> "LINK"
+                    is TaskReference.Reply -> "WEB"
                 }, accent)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(task.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
@@ -386,6 +391,7 @@ private fun DashboardTaskCard(task: DashboardTask, onClick: () -> Unit) {
                 is TaskReference.Schedule -> if (task.active) "Tap to see progress" else "Tap to manage this schedule"
                 is TaskReference.Shell -> "Tap for output and controls"
                 is TaskReference.Remote -> "Remote snapshot"
+                is TaskReference.Reply -> "Tap to check or stop following"
             }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -462,6 +468,7 @@ private fun TaskDetails(
     task: DashboardTask, state: TaskCenterUiState,
     onStopAgent: (AgentTaskView) -> Unit, onStopSchedule: (String) -> Unit,
     onTermux: (String, String) -> Unit, onChat: (AgentLinkChatLink) -> Unit,
+    onReplyWatch: (String, Boolean) -> Unit,
     onConversation: () -> Unit, onPlanner: () -> Unit,
     onRunSchedule: (String) -> Unit, onScheduleEnabled: (String, Boolean) -> Unit,
     onInspectConfiguration: () -> Unit, onDismiss: () -> Unit,
@@ -481,6 +488,13 @@ private fun TaskDetails(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             StatusPill(task.statusLabel, taskAccent(task))
             when (val reference = task.reference) {
+                is TaskReference.Reply -> {
+                    val watch = reference.watch
+                    Text(watch.target.url.toUri().host.orEmpty())
+                    DetailLine("Last checked", taskTime(Instant.ofEpochMilli(watch.lastCheck)))
+                    DetailLine("Follow until", taskTime(Instant.ofEpochMilli(watch.expiresAt)))
+                    if (watch.unavailable) Text("Check the signed-in account and conversation before trying again.")
+                }
                 is TaskReference.Agent -> {
                     task.time?.let { Text(taskTime(it), style = MaterialTheme.typography.bodySmall) }
                     reference.value.tool?.let { Text(it, fontFamily = FontFamily.Monospace) }
@@ -584,6 +598,11 @@ private fun TaskDetails(
                 }
                 is TaskReference.Remote -> {
                     Button({ onChat(reference.link) }, Modifier.fillMaxWidth(), enabled = state.agentLink.installed) { Text("Open in AgentLink") }
+                }
+                is TaskReference.Reply -> {
+                    Button({ onReplyWatch(reference.watch.id, false) }, Modifier.fillMaxWidth(),
+                        enabled = state.checkingReply == null) { Text("Check now") }
+                    StopButton("Stop following", enabled = true) { onReplyWatch(reference.watch.id, true) }
                 }
             }
         }

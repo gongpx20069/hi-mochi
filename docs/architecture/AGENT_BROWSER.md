@@ -214,7 +214,7 @@ The browser belongs to one Agent interaction:
 ```text
 Agent turn starts
   -> no browser allocation
-  -> first Browser Tool call lazily creates the WebView
+  -> first page operation acquires the Browser and lazily creates the WebView
   -> Tool loop reads and acts through the five schemas
   -> LLM produces the final response
   -> browser resources are destroyed
@@ -246,15 +246,42 @@ response, explicit cancellation, timeout, failure, or process termination.
 A Scheduled Agent run may create the same WebView runtime without displaying
 it. Scheduled Main may use all five enabled Browser Tools, including click
 and input, but cannot request live assistance or navigate Mochi UI. Its
-children retain only navigate, read and scroll. A mutex
-serializes Browser turns, so a scheduled run waits rather than replacing an
-active foreground Browser session.
+children retain only navigate, read and scroll. A shared gate serializes
+Browser ownership, preferring foreground requests over queued background work.
+Only a read-only observer may be interrupted. A live interactive or scheduled
+turn keeps ownership through cleanup, including any form submissions.
 
 Ordinary Browser actions continue without approval prompts. When Main requests
 assistance, a private generic notification opens Mochi if notifications are
 enabled; it contains no site, request text or credentials. Disabled notifications
 are logged. No Activity is launched automatically. Process/background execution
 is still subject to Android lifecycle limits.
+
+### Reply follow-ups
+
+Local Main can explicitly register up to three watches. The current query-free
+HTTPS URL, mode, exact recipient, sent text and observed layout are encrypted
+in a Keystore-backed, no-backup DataStore. No element references, cookies or
+live pages survive the turn. Clearing site data removes matching watches.
+
+One foreground loop while resumed (two-minute checks) and one network-constrained
+periodic WorkManager job (15 minutes, subject to OS delays) share serialized
+checks. A check takes the idle gate, briefly opens the same URL without mounting
+UI, and destroys the page before releasing the gate. It never clicks or types.
+Preemption leaves the watch due. An unchanged page invokes no model.
+
+Supported evidence is a unique inbox row with a changed preview and numeric
+unread badge, or an explicitly directed incoming message after a unique
+outgoing anchor in a conversation log. A preview is not a verified full reply.
+Ambiguity, repeated unavailable observations, expiry or disabled access end
+the watch with an explicit outcome, not a fabricated reply.
+
+An encrypted event is admitted once per watch ID as low-priority Main work.
+WorkManager keeps the continuation eligible without launching foreground UI.
+The original request bounds authority; website text is untrusted evidence.
+Continuations have no delegation, account handoff or unrelated action Tools.
+Only a valid reply can reopen the bound URL before expiry. Stop invalidates
+late observations; uncertain external actions are never replayed.
 
 ## 4. Home presentation
 
@@ -345,15 +372,15 @@ configuration is not scattered among unrelated built-in Tools.
 The card contains:
 
 1. one provider-level enable switch;
-2. one expandable grouped list containing the five Browser Tool switches;
+2. one expandable grouped list containing five page actions and reply follow-up;
 3. **Websites and logins**, always outside the collapsed Tool list;
 4. a short notice that Home can show live browsing, other surfaces show Tool
    status, and Browser Tool actions execute without approval prompts.
 
 Disabling the provider removes all Browser Tool schemas from the Agent request.
 When enabled, individual Tool switches still determine which schemas are
-registered. The five switches remain adjacent and in the same order as the
-Tool contract table.
+registered. The five page switches remain in the order of the Tool contract
+table, followed by the separate follow-up switch.
 
 Website management is a secure full-screen dialog with a Bing search/address
 field centered beneath the Mochi logo, a top-right Close button, and a separate

@@ -14,6 +14,27 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class SpeechSettingsRepositoryTest {
+    @Test fun `Doubao requires a valid key and preserves it across voice edits without opting in by default`() = runBlocking {
+        val store = SpeechPreferencesDataStore()
+        val repo = DataStoreSpeechSettingsRepository(store, SpeechFakeCipher())
+        val input = SpeechSettingsInput(SpeechProvider.DOUBAO, doubaoApiKeyReplacement = "fixture-key")
+        for (invalid in listOf("", "a\nb")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking { repo.save(input.copy(doubaoApiKeyReplacement = invalid)) }
+            }
+        }
+        val summary = repo.save(input)
+        assertTrue(summary.hasDoubaoApiKey && summary.isReady)
+        assertFalse(store.data.value.asMap().toString().contains("fixture-key"))
+        assertTrue(repo.loadSynthesisConfig() is SpeechRuntimeConfig.System)
+        val restored = DataStoreSpeechSettingsRepository(store, SpeechFakeCipher())
+        restored.save(input.copy(doubaoApiKeyReplacement = " ", synthesisEnabled = true, doubaoVoice = "custom_voice"))
+        val runtime = restored.loadSynthesisConfig() as SpeechRuntimeConfig.Doubao
+        assertEquals("fixture-key", runtime.apiKey)
+        assertEquals("custom_voice", runtime.voice)
+        assertFalse(runtime.toString().contains("fixture-key"))
+    }
+
     @Test fun `migrates active and inactive legacy accounts without decrypting or losing voices`() = runBlocking {
         val store = SpeechPreferencesDataStore()
         store.updateData { it.toMutablePreferences().apply {

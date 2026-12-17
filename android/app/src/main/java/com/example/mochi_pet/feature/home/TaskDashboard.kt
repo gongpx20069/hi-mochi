@@ -17,6 +17,7 @@ internal enum class TaskFilter(val label: String) {
 }
 
 internal sealed interface TaskReference {
+    data class Reply(val watch: com.example.mochi_pet.platform.browser.ReplyWatch) : TaskReference
     data class Agent(val value: AgentTaskView) : TaskReference
     data class Schedule(val value: AgentSchedule) : TaskReference
     data class Shell(val value: TermuxTaskView) : TaskReference
@@ -50,6 +51,18 @@ internal fun taskDashboard(
     agents: List<AgentTaskView>,
     termux: List<TermuxTaskView>,
 ): List<DashboardTask> = buildList {
+    state.replyWatches.forEach { watch ->
+        val checking = state.checkingReply == watch.id
+        add(DashboardTask(
+            "reply:${watch.id}", watch.target.peer, "Browser follow-up",
+            if (checking) TaskStatus.RUNNING else TaskStatus.QUEUED,
+            when {
+                checking -> "Checking"
+                watch.unavailable -> "Conversation unavailable"
+                else -> "Waiting for a reply"
+            }, TaskReference.Reply(watch), Instant.ofEpochMilli(watch.expiresAt), attention = watch.unavailable,
+        ))
+    }
     agents.filter { it.scheduleId != null }.forEach { task ->
         val mergedSchedule = task.active && task.actor == "main" &&
             state.schedules.any { it.id == task.scheduleId }

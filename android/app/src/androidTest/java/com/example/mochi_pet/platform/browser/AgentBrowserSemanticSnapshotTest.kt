@@ -23,6 +23,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -37,6 +38,28 @@ import kotlin.coroutines.resume
 
 @RunWith(AndroidJUnit4::class)
 class AgentBrowserSemanticSnapshotTest {
+    @Test
+    fun replyObservationNeedsAUniqueConversationAndNewUnreadPreview() = fixture { _, page ->
+        script(page, """
+            document.body.innerHTML = '<ul><li data-conversation-id="a" style="height:68px;width:330px">' +
+              '<div>Store</div><div class="preview">A question</div></li></ul>';
+        """.trimIndent())
+        suspend fun observe(layout: String): JsonObject = Json.parseToJsonElement(
+            Json.parseToJsonElement(script(page, replyScript("Store", "A question", layout))).jsonPrimitive.content,
+        ).jsonObject
+        val baseline = observe("")
+        assertEquals("waiting", baseline["state"]?.jsonPrimitive?.content)
+        val layout = baseline.getValue("layout").jsonPrimitive.content
+        script(page, "document.querySelector('.preview').textContent = 'Answer'")
+        assertEquals("unavailable", observe(layout)["state"]?.jsonPrimitive?.content)
+        script(page, "document.querySelector('li').insertAdjacentHTML('beforeend','<b class=\"unread\">1</b>')")
+        assertEquals("Answer", observe(layout)["preview"]?.jsonPrimitive?.content)
+        script(page, "document.querySelector('li').dataset.conversationId = 'other'")
+        assertEquals("unavailable", observe(layout)["state"]?.jsonPrimitive?.content)
+        script(page, "document.querySelector('ul').innerHTML += document.querySelector('ul').innerHTML")
+        assertEquals("ambiguous", observe(layout)["state"]?.jsonPrimitive?.content)
+    }
+
     @Test
     fun customSelectionHintsTrackTogglesWithoutInventingSemanticState() = fixture { runtime, page ->
         script(page, """

@@ -131,6 +131,7 @@ import java.security.GeneralSecurityException
 import com.example.mochi_pet.core.wake.WakeRuntime
 import com.example.mochi_pet.core.wake.WakeRuntimeState
 import com.example.mochi_pet.platform.browser.AgentBrowserRuntime
+import com.example.mochi_pet.platform.browser.withBrowserTurn
 import com.example.mochi_pet.platform.browser.AgentBrowserUiState
 import com.example.mochi_pet.platform.location.LocationPermissionGate
 import java.io.IOException
@@ -1459,8 +1460,7 @@ class MochiHomeViewModel(
                         ))
                     }
                 }
-                agentBrowserRuntime?.beginTurn()
-                val reply = try {
+                val reply = agentBrowserRuntime.withBrowserTurn {
                     runnerBuilder(
                         sink,
                         observer,
@@ -1489,10 +1489,6 @@ class MochiHomeViewModel(
                             } else null,
                         ),
                     )
-                } finally {
-                    withContext(NonCancellable) {
-                        agentBrowserRuntime?.closeTurn()
-                    }
                 }
                 if (version != interactionVersion) {
                     return@launch
@@ -1980,7 +1976,8 @@ class MochiHomeViewModel(
                 if (before.active.id != profiles.active.id || before.active.settings != profiles.active.settings ||
                     (action is SpeechProfileAction.Save && action.input.id == before.activeId &&
                         listOf(action.input.settings.iFlytekApiKeyReplacement, action.input.settings.iFlytekApiSecretReplacement,
-                            action.input.settings.azureApiKeyReplacement).any { !it.isNullOrBlank() })
+                            action.input.settings.azureApiKeyReplacement, action.input.settings.doubaoApiKeyReplacement)
+                            .any { !it.isNullOrBlank() })
                 ) stopChangedSpeechConnection()
                 mutableSpeechSettingsState.value = SpeechSettingsUiState(
                     summary = profiles.active.settings,

@@ -1105,6 +1105,7 @@ class ToolCatalogTest {
                     "browser_click",
                     "browser_input",
                     "browser_scroll",
+                    "browser_follow_up",
                 ),
                 initial.agentBrowser.tools.mapTo(mutableSetOf()) { it.name },
             )

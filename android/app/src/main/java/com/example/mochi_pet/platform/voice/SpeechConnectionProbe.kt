@@ -21,6 +21,8 @@ internal class SpeechConnectionProbe(
     suspend fun check(config: SpeechRuntimeConfig): String = when (config) {
         is SpeechRuntimeConfig.System -> "System speech must be checked on the device."
         is SpeechRuntimeConfig.Azure -> azure(config)
+        is SpeechRuntimeConfig.Doubao ->
+            "Doubao key loaded locally. Authentication and speech were not tested. Try microphone input or a voice preview."
         is SpeechRuntimeConfig.IFlytek -> iFlytek(config)
     }
 

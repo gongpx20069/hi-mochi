@@ -22,6 +22,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.mochi_pet.feature.home.MochiHomeViewModel
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.example.mochi_pet.platform.browser.runForegroundChecks
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.example.mochi_pet.core.voice.VoiceInputTrigger
@@ -69,6 +71,13 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val application = application as MochiApplication
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    application.replyFollowUps.runForegroundChecks()
+                }
+            }
+        }
         handleVoiceTriggerIntent(intent)
         handleOAuthIntent(intent)
         handleProviderShareIntent(intent)

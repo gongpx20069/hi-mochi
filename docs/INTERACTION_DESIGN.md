@@ -567,12 +567,18 @@ fabricated percentages. Text and status badges carry meaning without color.
 Content is bounded to 680 dp and respects system insets.
 
 The overview summarizes active, attention-needed and finished records.
-Only scheduled Agent work, remote work and independent Shell tasks contribute
+Only browser follow-ups, scheduled Agent work, remote work and independent Shell tasks contribute
 cards and counters. Ordinary chat, immediate device commands and their foreground
 Subagents stay in the conversation, regardless of duration or success/failure.
 This also applies to local and channel conversation-queue receipts: they never
 enter dashboard cards or counters, including Needs attention. Their status and
 failure details remain in Chat and Channel Messages without deleting receipts.
+
+Browser follow-ups appear as waiting, checking or needing attention, not as
+continuous Agent activity. Details show the recipient, host, last check and
+deadline with **Check now** and **Stop following**. Stopping does not undo
+messages. Unchanged checks do not post to Chat. The Main continuation can
+write its result to Chat without interrupting listening or starting TTS.
 Tapping a metric filters the same list. One horizontally scrollable filter
 strip offers All, In progress, Needs attention, Schedules and Finished; task
 sources are badges, not four long repeated sections. Active work sorts first,
@@ -1001,12 +1007,14 @@ does not make private-address manual MCP connections supported.
 
 **Speech/wake** shows saved connection cards with Use/Edit/Delete and a separate
 Add speech connection button. Android is a built-in, nondeletable default card;
-iFlytek and Azure support multiple named accounts. Add/Edit opens a masked,
+iFlytek, Azure and Volcengine Doubao support multiple named accounts. Add/Edit opens a masked,
 screenshot-protected dialog. New accounts never inherit another account's keys.
 The iFlytek fields have a localized **Get iFlytek credentials** link to the
 [Voice Dictation console](https://console.xfyun.cn/services/iat), with a short
 hint to create/select a WebAPI application, enable Voice Dictation (Streaming),
 and copy that application's AppID, APIKey and APISecret.
+Doubao needs one new-console API key. The app selects the distinct recognition
+and synthesis resources; both services need activation to use both features.
 Blank secret fields preserve only the edited account. A changed Azure host
 requires a new key. Adding saves without activating; Use changes the selection.
 Active cloud connections cannot be deleted until another connection is selected.
@@ -1022,7 +1030,8 @@ This is one shared Provider selection, not independent STT and TTS accounts.
 
 Voice selection uses a common bottom sheet with **Follow app default**, named voice
 rows, single-choice selection, and explicit preview buttons. iFlytek offers the five
-basic presets (`x4_xiaoyan`, `x4_yezi`, `aisjiuxu`, `aisjinger`, `aisbabyxu`). Azure
+basic presets (`x4_xiaoyan`, `x4_yezi`, `aisjiuxu`, `aisjinger`, `aisbabyxu`).
+Doubao offers built-in Seed TTS 2.0 presets and a custom speaker ID. Azure
 loads its region's supported voices using the saved credentials; Azure and Android
 support search, the app-language filter, all languages, and explicit refresh.
 Android lists only installed non-network voices and links to system TTS settings.

@@ -991,6 +991,17 @@ private val ZH_UI_TEXT = mapOf(
     "Tap to manage this schedule" to "轻点管理这项定时计划",
     "Tap for output and controls" to "轻点查看输出与控制",
     "Remote snapshot" to "远程状态快照",
+    "Browser follow-up" to "网页会话跟进",
+    "Check for replies to verified web messages in the background." to "在后台检查已核实的网页消息是否收到回复。",
+    "Conversation unavailable" to "暂时无法确认会话",
+    "Waiting for a reply" to "等待回复",
+    "Tap to check or stop following" to "点按可立即检查或停止跟进",
+    "Follow until" to "跟进截止时间",
+    "Check now" to "立即检查",
+    "Stop following" to "停止跟进",
+    "Check the signed-in account and conversation before trying again." to "请核对登录账号和会话后重试。",
+    "Could not load browser follow-ups." to "无法加载网页跟进任务。",
+    "Could not update the follow-up. Check browser availability and try again." to "无法更新跟进任务，请确认浏览器空闲后重试。",
     "Using tool" to "正在使用工具",
     "Close details" to "收起",
     "Stopping this run also cancels its active Subagent. Submitted Shell and remote tasks continue." to
@@ -1978,6 +1989,23 @@ private val ZH_UI_TEXT = mapOf(
     "Android default" to "Android 默认",
     "No setup · device service may be unstable" to "无需配置 · 设备服务可能不稳定",
     "iFlytek Speech" to "讯飞语音",
+    "Volcengine Doubao Speech" to "火山引擎豆包语音",
+    "Doubao API key" to "豆包 API 密钥",
+    "Invalid Doubao API key" to "豆包 API 密钥格式无效",
+    "Shared Doubao API key is required" to "分享的连接缺少豆包 API 密钥",
+    "Open Doubao API key management" to "打开豆包 API 密钥管理",
+    "Use the new Volcengine Speech console API key (X-Api-Key). Recognition uploads each recorded utterance to Doubao." to
+        "使用火山引擎语音新版控制台的 API 密钥（X-Api-Key）。语音识别会将每次录制的语音上传至豆包。",
+    "Recognition: volc.bigasr.auc_turbo (Flash). Optional synthesis: seed-tts-2.0 (default voice: Vivi). Enable each service you use." to
+        "识别：volc.bigasr.auc_turbo（录音文件识别极速版）。可选合成：seed-tts-2.0（默认音色：Vivi）。请分别开通所需服务。",
+    "Doubao key loaded locally. Authentication and speech were not tested. Try microphone input or a voice preview." to
+        "已从本机读取豆包密钥，未测试鉴权或语音功能。请尝试麦克风输入或试听音色。",
+    "Doubao recognition failed. Check the API key and Flash recognition access." to
+        "豆包语音识别失败，请检查 API 密钥及录音文件识别极速版权限。",
+    "Doubao returned an invalid or empty transcript." to "豆包返回的识别结果无效或为空。",
+    "Cannot connect to Doubao Speech." to "无法连接到豆包语音。",
+    "Yichen" to "儒雅逸辰",
+    "Gentle Lady" to "温柔淑女",
     "Recommended for speech recognition in China" to "建议用于中国大陆语音识别",
     "Azure Speech-to-Text short audio API" to "Azure 短语音转文字 API",
     "iFlytek AppID" to "讯飞 AppID",
@@ -2078,10 +2106,12 @@ private val ZH_UI_TEXT = mapOf(
     "Set up speech settings" to "设置语音服务",
     "Android speech recognition is busy. Try again." to
         "Android 语音识别正忙，请重试。",
-    "Android speech recognition is unstable. Try again, or set up iFlytek/Azure Speech in Settings for more reliable recognition." to
-        "Android 语音识别不稳定，请重试；也可以在设置中配置讯飞或 Azure Speech，以获得更可靠的识别。",
-    "Android did not recognize that. Try speaking again, or set up iFlytek/Azure Speech in Settings." to
-        "Android 未识别到语音，请再说一次；也可以在设置中配置讯飞或 Azure Speech。",
+    "Android speech recognition is unavailable. You can set up cloud speech in Settings." to
+        "Android 语音识别不可用，您可以在设置中配置云端语音服务。",
+    "Android speech recognition is unstable. Try again, or set up cloud speech in Settings for more reliable recognition." to
+        "Android 语音识别不稳定，请重试；也可以在设置中配置云端语音服务，以获得更可靠的识别。",
+    "Android did not recognize that. Try speaking again, or set up cloud speech in Settings." to
+        "Android 未识别到语音，请再说一次；也可以在设置中配置云端语音服务。",
     "Android speech recognition failed" to "Android 语音识别失败",
     "Microphone audio focus was lost" to "麦克风音频焦点已丢失",
     "Microphone audio focus is unavailable" to "麦克风音频焦点不可用",

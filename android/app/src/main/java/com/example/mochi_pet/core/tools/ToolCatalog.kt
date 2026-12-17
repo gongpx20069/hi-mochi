@@ -2917,6 +2917,12 @@ val BUILT_IN_TOOLS = listOf(
         defaultEnabled = true,
     ),
     BuiltInToolDescriptor(
+        name = "browser_follow_up",
+        displayName = "Browser follow-up",
+        description = "Check for replies to verified web messages in the background.",
+        defaultEnabled = true,
+    ),
+    BuiltInToolDescriptor(
         name = "navigate_mochi_ui",
         displayName = "Mochi Navigation",
         description = "Open Mochi pages, control Focus, or end continuous voice input.",

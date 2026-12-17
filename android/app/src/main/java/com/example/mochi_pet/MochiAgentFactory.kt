@@ -63,6 +63,8 @@ suspend fun MochiApplication.createAgentRunner(
     chatClient: OpenAiChatClient = openAiChatClient,
     taskOwner: Job? = null,
     cameraTaskId: String? = null,
+    browserContinuation: Boolean = false,
+    replyTool: AgentTool? = null,
 ): AgentRunner {
     withContext(Dispatchers.IO) { AgentResources.catalog.preloadToolDefinitions() }
     val owner = taskOwner ?: currentCoroutineContext().job
@@ -132,7 +134,9 @@ suspend fun MochiApplication.createAgentRunner(
             recordingSink,
         )
     }
+    if (browserContinuation) builtInTools.clear()
     if (includeBrowser) {
+        if (replyTool != null) builtInTools += replyTool
         builtInTools += if (includeBrowserInteractions) {
             agentBrowserTools(agentBrowserRuntime)
         } else {
@@ -141,7 +145,7 @@ suspend fun MochiApplication.createAgentRunner(
     }
     val enabledBuiltInNames = toolCatalogRepository.availableToolNames(builtInTools.mapTo(mutableSetOf()) { it.name })
     val enabledBuiltIns = builtInTools.filter { it.name in enabledBuiltInNames }.toMutableList()
-    toolCatalogRepository.loadAmapCredentials()?.let { credentials ->
+    if (!browserContinuation) toolCatalogRepository.loadAmapCredentials()?.let { credentials ->
         val mapTools = amapMapTools(
             client = amapMapsClient,
             credentials = credentials,
@@ -149,7 +153,7 @@ suspend fun MochiApplication.createAgentRunner(
         val availableMaps = toolCatalogRepository.availableToolNames(mapTools.mapTo(mutableSetOf()) { it.name })
         enabledBuiltIns += mapTools.filter { it.name in availableMaps }
     }
-    val tools = (
+    val tools = if (browserContinuation) enabledBuiltIns else (
         enabledBuiltIns +
             toolCatalogRepository.loadEnabledMcpTools().filterNot {
                 extensionScope != ExtensionToolScope.FOREGROUND_MAIN && it.name.startsWith("dingtalk_chat_")
@@ -191,7 +195,7 @@ suspend fun MochiApplication.createAgentRunner(
         appliedNavigationDecision = { appliedNavigation },
         skillCatalogProvider = { availableSkills },
         skillProvider = skillRepository::loadEnabledSkill,
-        toolRegistryProvider = { parentRequest ->
+        toolRegistryProvider = if (browserContinuation) null else { parentRequest ->
             val coordinator = SerialSubagentCoordinator(
                 executor = SubagentExecutor { type, task, context, modelImage ->
                     executeSubagent(

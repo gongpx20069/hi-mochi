@@ -1,0 +1,19 @@
+{
+  "type": "function",
+  "function": {
+    "name": "browser_follow_up",
+    "description": "Follow a web conversation for a new reply only when requested. Create after verifying the recipient and outgoing message on the current page. Checks are periodic, not real-time. A reply or blocker returns to Main. Never resend to establish a watch.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "operation": { "type": "string", "enum": ["create", "list", "check", "cancel"] },
+        "peer": { "type": "string", "description": "Exact visible recipient name for create." },
+        "sent": { "type": "string", "description": "Exact last sent text for create, not a draft. Never include credentials." },
+        "minutes": { "type": "integer", "minimum": 1, "maximum": 1440, "default": 360 },
+        "id": { "type": "string", "description": "Follow-up ID for check or cancel." }
+      },
+      "required": ["operation"],
+      "additionalProperties": false
+    }
+  }
+}

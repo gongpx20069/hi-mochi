@@ -9,7 +9,7 @@ metadata:
   mochi-default-enabled: "true"
   mochi-legacy-ids: "builtin:pinduoduo-shopping"
   mochi-required-tools: "browser_read browser_navigate browser_scroll"
-  mochi-optional-tools: "browser_click browser_input request_user_assistance"
+  mochi-optional-tools: "browser_click browser_input request_user_assistance browser_follow_up"
 ---
 
 # Product Search
@@ -50,6 +50,7 @@ available click/input Tools; this Skill does not grant them.
 7. On any marketplace, verify the seller and use an existing conversation
    when relevant. Ask questions or negotiate within the user's terms.
    Verify sent messages; never repeat an unconfirmed send.
+   If asked to wait for a reply, use available `browser_follow_up` instead of polling.
 
 ## Safety
 

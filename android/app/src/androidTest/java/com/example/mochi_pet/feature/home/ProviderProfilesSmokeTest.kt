@@ -396,6 +396,7 @@ class ProviderProfilesSmokeTest {
                         is com.example.mochi_pet.core.settings.SpeechRuntimeConfig.IFlytek ->
                             config.apiKey.isNotBlank() && config.apiSecret.isNotBlank()
                         is com.example.mochi_pet.core.settings.SpeechRuntimeConfig.Azure -> config.apiKey.isNotBlank()
+                        is com.example.mochi_pet.core.settings.SpeechRuntimeConfig.Doubao -> config.apiKey.isNotBlank()
                     })
                 }
             }
