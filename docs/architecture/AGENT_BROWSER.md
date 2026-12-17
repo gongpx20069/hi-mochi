@@ -244,8 +244,9 @@ browser session. The Tool loop and WebView continue until the final model
 response, explicit cancellation, timeout, failure, or process termination.
 
 A Scheduled Agent run may create the same WebView runtime without displaying
-it. Scheduled runs receive only `browser_navigate`, `browser_read`, and
-`browser_scroll`; they cannot click controls or enter page data. A mutex
+it. Scheduled Main may use all five enabled Browser Tools, including click
+and input, but cannot request live assistance or navigate Mochi UI. Its
+children retain only navigate, read and scroll. A mutex
 serializes Browser turns, so a scheduled run waits rather than replacing an
 active foreground Browser session.
 

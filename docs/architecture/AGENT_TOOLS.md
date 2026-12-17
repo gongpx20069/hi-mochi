@@ -748,7 +748,7 @@ existing login and can ask the user to handle necessary login/verification.
 It never imports account state, bypasses verification, enters passenger or
 payment data, or continues into booking. 403/429 responses, access denial and
 checkout remain stop conditions. Because click and input are required, the Skill is unavailable to
-read-only scheduled Browser runs.
+read-only Browser runs.
 
 ### `get_current_weather`
 
@@ -865,10 +865,10 @@ leverage claims are never treated as facts. The Skill separates facts,
 provider indicators, analyst opinion, crowd sentiment, calculations,
 catalysts, and risks and cannot trade or access brokerage accounts.
 
-Scheduled Agent runs may use the read-only Browser subset
-(`browser_navigate`, `browser_read`, and `browser_scroll`). Browser turns are
+Scheduled Main may use all five enabled Browser Tools within the scheduled
+request. Its children retain navigate, read and scroll only. Browser turns are
 serialized so a background schedule cannot replace an active foreground
-WebView session. Background runs cannot click controls or enter page data.
+WebView session.
 
 ## Scheduled Agent automations
 
@@ -895,9 +895,8 @@ Plan management is available only in the foreground Main Agent registry.
 
 The Worker uses the same Agent runner factory as foreground Conversation,
 including the current provider, persona, memory, Skills, and enabled
-background-safe Tools. It may use the serialized read-only Browser subset
-(`browser_navigate`, `browser_read`, and `browser_scroll`), while click, input,
-and visible navigation remain excluded. The tagged scheduled prompt and final
+background-safe Tools. Browser interaction does not grant visible Mochi
+navigation or user assistance. The tagged scheduled prompt and final
 response are saved to Agent Memory, so they appear in Conversation with their
 stored timestamps. Completion posts a notification and persists the outcome; intervals calculate
 their next occurrence from completion. One-time schedules stop after reservation.

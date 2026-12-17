@@ -521,7 +521,6 @@ class MochiApplication : Application() {
                     observer = AgentPipelineObserver { _, _ -> },
                     onWeatherLoaded = {},
                     includeBrowser = true,
-                    includeBrowserInteractions = false,
                     extensionScope = ExtensionToolScope.SCHEDULED,
                     includeAgentLink = false,
                     taskScheduleId = schedule.scheduleId,

@@ -125,7 +125,8 @@ suspend fun MochiApplication.createAgentRunner(
     }
     builtInTools += mediaToolRuntime.tools(extensionScope, toolCatalogRepository::isBuiltInEnabled)
     builtInTools += appToolRuntime.tools(extensionScope, toolCatalogRepository::isBuiltInEnabled)
-    if (includeBrowserInteractions) {
+    val foregroundInteractions = includeBrowserInteractions && extensionScope == ExtensionToolScope.FOREGROUND_MAIN
+    if (foregroundInteractions) {
         builtInTools += NavigateMochiUiTool(
             navigationPolicy,
             recordingSink,
@@ -201,8 +202,7 @@ suspend fun MochiApplication.createAgentRunner(
                         parentRequest = parentRequest,
                         parentObserver = observer,
                         includeBrowser = includeBrowser,
-                        includeBrowserInteractions =
-                            includeBrowserInteractions,
+                        includeBrowserInteractions = foregroundInteractions,
                         taskScheduleId = taskScheduleId,
                         owner = owner,
                         chatClient = chatClient,

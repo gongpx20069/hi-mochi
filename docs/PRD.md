@@ -487,6 +487,9 @@ a permission status, and an unconfirmed return is an explicit Tool error.
 
 - The Agent may use one lightweight Android System WebView through
   five typed Tools: read, navigate, click, input, and scroll.
+- Scheduled Main may use all five enabled Browser Tools within the scheduled
+  request. It reports login or verification blockers without opening Mochi UI
+  or requesting live assistance. Its delegated agents retain read-only browsing.
 - Browser allocation is lazy and scoped to one conversation turn.
 - Each Browser Tool observes for up to 30 seconds by default; the Agent may
   choose another duration per call, without a policy upper limit. Readable

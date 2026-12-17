@@ -199,8 +199,8 @@ Local/channel scheduling, safe pause boundaries and process-death handling follo
 [Channels](CHANNELS.md). Late STT/TTS callbacks must not update a newer voice session.
 
 Agent Browser is a Tool provider backed by one Android System WebView per
-serialized Agent turn. Foreground runs may use all five Browser Tools;
-Scheduled Agent runs receive the read-only navigate/read/scroll subset.
+serialized Agent turn. Foreground and scheduled Main runs may use all five
+enabled Browser Tools. Scheduled children retain read-only browsing.
 The first Browser Tool call in a turn lazily creates the session.
 `browser_read`, `browser_navigate`, `browser_click`, `browser_input`, and
 `browser_scroll` operate bounded viewport-Markdown snapshots with a separate
