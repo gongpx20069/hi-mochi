@@ -205,7 +205,6 @@ class AgentBrowserRuntime(
         hidden.beginTurn()
         try {
             val page = hidden.ensureWebView()
-            withContext(Dispatchers.Main.immediate) { page.layout(0, 0, 1080, 2100) }
             hidden.navigate("goto", target.url, target.mode.name, 2)
             val script = replyScript(target.peer, target.sent, target.layout)
             var result = buildJsonObject { put("state", "unavailable") }
@@ -884,6 +883,8 @@ class AgentBrowserRuntime(
                 )
                 webViewClient = BrowserWebViewClient()
                 webChromeClient = BrowserWebChromeClient()
+                // Chat and background turns may never mount a UI host. A mounted host relays its own size.
+                layout(0, 0, 1080, 2100)
             }
             webView = created
             val credentialSaveAvailable = credentialCapture.attach(created)

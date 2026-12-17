@@ -39,6 +39,17 @@ import kotlin.coroutines.resume
 @RunWith(AndroidJUnit4::class)
 class AgentBrowserSemanticSnapshotTest {
     @Test
+    fun unmountedBrowserReadsViewportDependentContent() = fixture { runtime, page ->
+        script(page, """
+            document.body.innerHTML = '';
+            if (innerWidth > 0 && innerHeight > 0) {
+              document.body.innerHTML = '<button>Open conversation</button>';
+            }
+        """.trimIndent())
+        assertTrue(ref(runtime.snapshot(), "Open conversation").isNotBlank())
+    }
+
+    @Test
     fun replyObservationDistinguishesPreviewFromTimestampWithIdenticalMarkup() = fixture { _, page ->
         script(page, """
             document.body.innerHTML = '<div class="conversation-item" style="height:68px;width:300px">' +
@@ -694,7 +705,6 @@ class AgentBrowserSemanticSnapshotTest {
         try {
             val page = runtime.ensureWebView()
             withContext(Dispatchers.Main) {
-                page.layout(0, 0, 1080, 1920)
                 page.loadDataWithBaseURL("https://semantic.mochi-browser-fixture.example", HTML, "text/html", "UTF-8", null)
             }
             withTimeout(15_000) {

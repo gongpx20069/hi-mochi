@@ -243,6 +243,10 @@ Moving Mochi to the background does not pause, cancel, or destroy the active
 browser session. The Tool loop and WebView continue until the final model
 response, explicit cancellation, timeout, failure, or process termination.
 
+Before navigation, each new WebView receives a 1080 × 2100 pixel layout so
+viewport-dependent pages can render in Chat, scheduled runs and reply checks
+without a UI host. A mounted host replaces that initial size with its actual bounds.
+
 A Scheduled Agent run may create the same WebView runtime without displaying
 it. Scheduled Main may use all five enabled Browser Tools, including click
 and input, but cannot request live assistance or navigate Mochi UI. Its
