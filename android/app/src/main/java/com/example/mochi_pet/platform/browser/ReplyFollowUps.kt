@@ -114,7 +114,7 @@ class ReplyFollowUps internal constructor(
     private suspend fun inspect(target: ReplyTarget): JsonObject? {
         val unavailable = buildJsonObject { put("state", "unavailable") }
         return try {
-            withTimeoutOrNull(15_000) {
+            withTimeoutOrNull(20_000) {
                 observe(target) ?: buildJsonObject { put("state", "busy") }
             } ?: unavailable
         } catch (cancelled: CancellationException) {

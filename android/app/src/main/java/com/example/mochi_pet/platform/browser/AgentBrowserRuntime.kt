@@ -209,8 +209,8 @@ class AgentBrowserRuntime(
             hidden.navigate("goto", target.url, target.mode.name, 2)
             val script = replyScript(target.peer, target.sent, target.layout)
             var result = buildJsonObject { put("state", "unavailable") }
-            for (attempt in 1..8) {
-                delay(750)
+            for (attempt in 1..15) {
+                delay(1_000)
                 result = withContext(Dispatchers.Main.immediate) {
                     if (page.url != target.url || hidden.state.value.loading) {
                         buildJsonObject { put("state", "unavailable") }

@@ -33,7 +33,7 @@ internal fun replyScript(peer: String, sent: String, layout: String) = """
         e.textContent.trim().replace(/\s+/g, ' ') === peer && visible(e));
       const rows = new Set();
       for (const label of labels) {
-        for (let row = label.parentElement, i = 0; row && i < 6; row = row.parentElement, i++) {
+        for (let row = label.parentElement, i = 0; row && i < 10; row = row.parentElement, i++) {
           const r = row.getBoundingClientRect();
           if (r.height > 150 || r.width > innerWidth * .95 && r.height > 115) break;
           if (r.height < 32 || r.width < 80) continue;
@@ -54,14 +54,29 @@ internal fun replyScript(peer: String, sent: String, layout: String) = """
         const unread = parts.some(e => /unread|badge|未读/i.test(
           e.className + ' ' + (e.getAttribute('aria-label') || '')) && /^[1-9]\d*\+?$/.test(text(e)));
         const identity = row.dataset.conversationId || row.dataset.chatId || '';
-        const key = e => 'inbox:' + JSON.stringify([identity, e.tagName, e.className, e.parentElement.className]);
         const leaves = parts.filter(e => !e.childElementCount && text(e) && text(e) !== peer);
+        if (leaves.length > 32) return result('unavailable');
+        const key = e => {
+          const base = 'inbox:' + JSON.stringify([identity, e.tagName, e.className, e.parentElement.className]);
+          const peers = leaves.filter(other => other.tagName === e.tagName && other.className === e.className &&
+            other.parentElement.className === e.parentElement.className);
+          if (peers.length === 1) return base;
+          // A timestamp can share the preview's markup. Require a distinct style and stable order.
+          if (peers.length > 4 || peers.some(other => other.parentElement !== e.parentElement)) return null;
+          const styles = peers.map(other => {
+            const s = getComputedStyle(other);
+            return s.fontSize + ':' + s.textOverflow;
+          });
+          const index = peers.indexOf(e);
+          if (styles.filter(style => style === styles[index]).length !== 1) return null;
+          return base + ':' + JSON.stringify([index, styles]);
+        };
         const preview = leaves.filter(e => layout ? key(e) === layout : text(e) === sent);
         if (preview.length === 1) {
-          const e = preview[0], value = text(e);
-          if (value === sent && !unread && key(e).length <= 256 &&
-              leaves.filter(other => key(other) === key(e)).length === 1) return result('waiting', key(e));
+          const e = preview[0], value = text(e), field = key(e);
+          if (value === sent && !unread && field && field.length <= 256) return result('waiting', field);
           if (layout && unread && value !== sent && value.length <= 1000 &&
+              !leaves.some(other => text(other) === sent) &&
               !/^(我[:：]|you:|me:)/i.test(value)) return result('reply', layout, value);
         }
       }

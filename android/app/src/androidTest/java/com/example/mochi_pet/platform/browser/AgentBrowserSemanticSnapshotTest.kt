@@ -39,6 +39,40 @@ import kotlin.coroutines.resume
 @RunWith(AndroidJUnit4::class)
 class AgentBrowserSemanticSnapshotTest {
     @Test
+    fun replyObservationDistinguishesPreviewFromTimestampWithIdenticalMarkup() = fixture { _, page ->
+        script(page, """
+            document.body.innerHTML = '<div class="conversation-item" style="height:68px;width:300px">' +
+              '<div>'.repeat(5) + '<div><div>Store</div></div>' +
+              '<div style="font-size:12px;text-overflow:ellipsis">Question</div>' +
+              '<div style="font-size:10px">Yesterday</div>' + '</div>'.repeat(6);
+        """.trimIndent())
+        suspend fun observe(layout: String) = Json.parseToJsonElement(
+            Json.parseToJsonElement(script(page, replyScript("Store", "Question", layout))).jsonPrimitive.content,
+        ).jsonObject
+        val baseline = observe("")
+        assertEquals("waiting", baseline["state"]?.jsonPrimitive?.content)
+        val layout = baseline.getValue("layout").jsonPrimitive.content
+        script(page, "document.querySelector('[style*=10px]').textContent = '12:34'")
+        assertEquals("waiting", observe(layout)["state"]?.jsonPrimitive?.content)
+        script(page, "document.querySelector('.conversation-item').insertAdjacentHTML('afterbegin','<b class=\"badge\">1</b>')")
+        assertEquals("unavailable", observe(layout)["state"]?.jsonPrimitive?.content)
+        script(page, "document.querySelector('[style*=ellipsis]').textContent = 'Answer'")
+        assertEquals("Answer", observe(layout)["preview"]?.jsonPrimitive?.content)
+        script(page, """
+            const preview = document.querySelector('[style*=ellipsis]');
+            preview.parentElement.append(preview);
+        """.trimIndent())
+        assertEquals("unavailable", observe(layout)["state"]?.jsonPrimitive?.content)
+        script(page, """
+            const field = document.querySelector('[style*=ellipsis]');
+            field.textContent = 'Question';
+            field.style.cssText = 'font-size:10px';
+            document.querySelector('.badge').remove();
+        """.trimIndent())
+        assertEquals("unavailable", observe("")["state"]?.jsonPrimitive?.content)
+    }
+
+    @Test
     fun replyObservationNeedsAUniqueConversationAndNewUnreadPreview() = fixture { _, page ->
         script(page, """
             document.body.innerHTML = '<ul><li data-conversation-id="a" style="height:68px;width:330px">' +

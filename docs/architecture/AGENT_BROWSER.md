@@ -268,11 +268,16 @@ One foreground loop while resumed (two-minute checks) and one network-constraine
 periodic WorkManager job (15 minutes, subject to OS delays) share serialized
 checks. A check takes the idle gate, briefly opens the same URL without mounting
 UI, and destroys the page before releasing the gate. It never clicks or types.
-Preemption leaves the watch due. An unchanged page invokes no model.
+Checks stop on conclusive evidence, allowing up to 15 one-second samples
+within a 20-second overall budget. Preemption leaves the watch due. An
+unchanged page invokes no model.
 
 Supported evidence is a unique inbox row with a changed preview and numeric
 unread badge, or an explicitly directed incoming message after a unique
 outgoing anchor in a conversation log. A preview is not a verified full reply.
+When the sent text and a timestamp share markup, bind only if the preview
+has a distinct computed font size or overflow style among those siblings.
+Recheck their order and styles rather than guessing by position alone.
 Ambiguity, repeated unavailable observations, expiry or disabled access end
 the watch with an explicit outcome, not a fabricated reply.
 
