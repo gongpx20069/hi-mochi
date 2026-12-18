@@ -182,13 +182,24 @@ class AgentBrowserRuntime(
         }
     }
 
-    internal suspend fun bindReply(peer: String, sent: String): ReplyTarget = withContext(Dispatchers.Main.immediate) {
+    internal suspend fun bindFollowUp(peer: String, sent: String, rule: PageRule?): ReplyTarget = withContext(Dispatchers.Main.immediate) {
         check(currentTurn()?.acquired == true && pendingObservation == null &&
-            turnActive && !mutableState.value.userControl) { "Read the current conversation before following it." }
-        val page = checkNotNull(webView) { "Open the conversation first." }
+            turnActive && !mutableState.value.userControl) { "Read the current page before following it." }
+        val page = checkNotNull(webView) { "Open the page first." }
         val url = page.url.orEmpty()
         check(url.startsWith("https://") && url == safeBrowserUrl(url)) {
-            "This page has no stable, query-free conversation URL. Open the inbox instead."
+            "Follow-up requires a stable HTTPS page without query parameters or fragments."
+        }
+        if (rule != null) {
+            val script = pageObservationScript(rule)
+            suspend fun sample(): List<PageField>? {
+                check(page.url == url && !mutableState.value.loading) { "Wait for the page to finish loading." }
+                return rule.readFields(redactSnapshot(evaluate(page, script)).jsonObject)
+            }
+            val fields = checkNotNull(sample()) { "Cannot uniquely identify the requested visible fields. Check the page and label." }
+            delay(500)
+            check(sample() == fields && page.url == url) { "The page changed. Read it again before registering." }
+            return@withContext ReplyTarget(url, activeMode, rule = rule, baseline = rule.baseline(fields))
         }
         val match = evaluate(page, replyScript(peer, sent, ""))
         val layout = match["layout"]?.jsonPrimitive?.content.orEmpty()
@@ -206,7 +217,9 @@ class AgentBrowserRuntime(
         try {
             val page = hidden.ensureWebView()
             hidden.navigate("goto", target.url, target.mode.name, 2)
-            val script = replyScript(target.peer, target.sent, target.layout)
+            val rule = target.rule
+            val script = rule?.let(::pageObservationScript) ?: replyScript(target.peer, target.sent, target.layout)
+            var previous: List<PageField>? = null
             var result = buildJsonObject { put("state", "unavailable") }
             for (attempt in 1..15) {
                 delay(1_000)
@@ -216,10 +229,16 @@ class AgentBrowserRuntime(
                     } else {
                         val read = hidden.evaluate(page, script)
                         check(page.url == target.url) { "The conversation changed during observation." }
-                        read
+                        if (rule == null) read else {
+                            val fields = rule.readFields(hidden.redactSnapshot(read).jsonObject)
+                            val last = previous
+                            previous = fields
+                            if (fields != null && fields == last) rule.compare(fields, target.baseline)
+                            else buildJsonObject { put("state", "unavailable") }
+                        }
                     }
                 }
-                if (result["state"]?.jsonPrimitive?.content in setOf("reply", "waiting", "ambiguous")) break
+                if (result["state"]?.jsonPrimitive?.content in setOf("reply", "changed", "waiting", "ambiguous")) break
             }
             result
         } finally {

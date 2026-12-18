@@ -2,6 +2,7 @@ package com.example.mochi_pet.platform.browser
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.example.mochi_pet.core.browser.BrowserMode
+import com.example.mochi_pet.core.browser.followUpRule
 import com.example.mochi_pet.core.settings.ApiKeyCipher
 import com.example.mochi_pet.core.settings.EncryptedSecret
 import java.io.File
@@ -17,6 +18,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.After
@@ -57,6 +61,43 @@ class ReplyFollowUpsTest {
     }
 
     @After fun close() = runBlocking { job.cancelAndJoin() }
+
+    @Test fun `conditions reject executable input and inconsistent arguments`() {
+        for (input in listOf(
+            """{"condition":"unread","script":"alert(1)"}""",
+            """{"condition":"unread","url":"https://other.example"}""",
+            """{"condition":"number_below","label":"Price"}""",
+            """{"condition":"text_changed","threshold":1,"label":"Stock"}""",
+            """{"condition":"button_enabled","label":" "}""",
+            """{"condition":"unread","sent":"hello"}""",
+        )) {
+            assertTrue(runCatching { Json.parseToJsonElement(input).jsonObject.followUpRule() }.isFailure)
+        }
+    }
+
+    @Test fun `inbox is one watch and reports only new unread evidence to Main`() = runBlocking {
+        val rule = checkNotNull(Json.parseToJsonElement("""{"condition":"unread"}""").jsonObject.followUpRule())
+        val a = PageField("1", "Shop A", "Old preview", 2)
+        val b = PageField("2", "Shop B", "Already read")
+        val base = rule.baseline(listOf(a, b))
+        val inbox = ReplyTarget(target.url, target.mode, rule = rule, baseline = base)
+        val watch = manager.register(inbox, "original", 600_000)
+        assertEquals(inbox, manager.watches.first().single().target)
+        assertFalse(base.toString().contains("Old preview"))
+        read = { rule.compare(listOf(b.copy(value = "Sent by me"), a), it.baseline) }
+        manager.refresh(watch.id)
+        assertTrue(events.isEmpty())
+        val c = PageField("3", "Shop C", "Private reply", 1)
+        assertEquals("unavailable", rule.compare(listOf(c), base)["state"]?.jsonPrimitive?.content)
+        read = { rule.compare(listOf(c, a.copy(unread = 3), b), it.baseline) }
+        manager.refresh(watch.id)
+        val event = events.single()
+        assertEquals("changed", event.outcome)
+        assertEquals(rule, event.rule)
+        assertEquals("Shop C: 1 unread\nShop A: 3 unread", event.preview)
+        assertEquals(watch.expiresAt, event.expiresAt)
+        assertTrue(manager.watches.first().isEmpty())
+    }
 
     @Test fun `three distinct watches share a worker and duplicates do not extend the deadline`() = runBlocking {
         val first = manager.register(target, "original", 1000)

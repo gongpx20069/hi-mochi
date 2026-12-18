@@ -491,9 +491,13 @@ private fun TaskDetails(
                 is TaskReference.Reply -> {
                     val watch = reference.watch
                     Text(watch.target.url.toUri().host.orEmpty())
+                    if (watch.target.rule?.condition == com.example.mochi_pet.platform.browser.PageCondition.UNREAD) {
+                        Text("Only identifiable conversations visible on the page are checked.")
+                    }
+                    watch.target.rule?.threshold?.let { DetailLine("Below", it) }
                     DetailLine("Last checked", taskTime(Instant.ofEpochMilli(watch.lastCheck)))
                     DetailLine("Follow until", taskTime(Instant.ofEpochMilli(watch.expiresAt)))
-                    if (watch.unavailable) Text("Check the signed-in account and conversation before trying again.")
+                    if (watch.unavailable) Text("Check the signed-in account and page before trying again.")
                 }
                 is TaskReference.Agent -> {
                     task.time?.let { Text(taskTime(it), style = MaterialTheme.typography.bodySmall) }

@@ -244,11 +244,21 @@ Agent Browser provides five page operations:
 - `browser_scroll`.
 
 Local Main also has deferred `browser_follow_up` (`create`, `list`, `check`,
-`cancel`). Creation binds an exact `peer` and `sent` text to the current page,
-not an arbitrary URL or selector. `minutes` defaults to 360 (1–1440).
-Check and cancel take the returned `id`. A reply continuation may only
-re-arm the same URL and peer within the original deadline. See
-[reply follow-ups](AGENT_BROWSER.md#reply-follow-ups).
+`cancel`). Main chooses one `condition` on the current page; Runtime captures
+the baseline. Do not accept arbitrary URLs, scripts or selectors. `minutes`
+defaults to 360 (1–1440). Check and cancel take the returned `id`.
+
+| Condition | Binding |
+| --- | --- |
+| `unread` | Visible inbox, optionally scoped by exact peer `label`; no outgoing message required |
+| `reply` (legacy default) | Exact `peer` and verified `sent` message |
+| `text_changed` | Visible value immediately following a unique `label` |
+| `number_below` | Same binding, strictly below numeric `threshold` in the displayed unit |
+| `button_enabled` | Unique disabled button with visible text `label` becomes enabled |
+| `new_item` | A new item appears in a list immediately following `label` |
+
+Continuations can only re-arm the original URL and condition within the
+original deadline. See [web follow-ups](AGENT_BROWSER.md#web-follow-ups).
 
 `browser_navigate` additionally accepts `mode=auto/mobile/desktop`. The Agent
 chooses a suitable presentation without user mode settings or manual overrides.

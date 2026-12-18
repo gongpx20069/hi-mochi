@@ -38,6 +38,58 @@ import kotlin.coroutines.resume
 
 @RunWith(AndroidJUnit4::class)
 class AgentBrowserSemanticSnapshotTest {
+    private suspend fun fields(page: WebView, rule: PageRule) = rule.readFields(
+        Json.parseToJsonElement(Json.parseToJsonElement(script(page, pageObservationScript(rule))).jsonPrimitive.content).jsonObject,
+    )
+
+    @Test
+    fun inboxConditionsIgnoreOldUnreadCountsAndTimestamps() = fixture { _, page ->
+        script(page, """
+            document.body.innerHTML = '<div class="conversation-item"><div>Shop A</div>' +
+              '<div data-preview>Before</div><div id="time">Yesterday</div><sup class="badge">1</sup></div>' +
+              '<div data-conversation-id="2"><span>Shop B</span><span>Other</span></div>';
+        """.trimIndent())
+        val inbox = PageRule(PageCondition.UNREAD)
+        val baseline = inbox.baseline(checkNotNull(fields(page, inbox)))
+        assertEquals(2, baseline.size)
+        assertEquals(1, fields(page, inbox.copy(label = "Shop B"))?.size)
+        suspend fun state() = inbox.compare(checkNotNull(fields(page, inbox)), baseline)["state"]?.jsonPrimitive?.content
+        script(page, "document.querySelector('#time').textContent='Today'")
+        assertEquals("waiting", state())
+        script(page, "document.querySelector('[data-preview]').textContent='Another reply'")
+        assertEquals("changed", state())
+        script(page, "document.querySelector('.badge').remove()")
+        assertEquals("waiting", state())
+        script(page, "document.body.append(document.querySelector('.conversation-item').cloneNode(true))")
+        assertTrue(fields(page, inbox) == null)
+    }
+
+    @Test
+    fun labelledConditionsUseVisibleFieldsAndRejectAmbiguousOrChangedUnits() = fixture { _, page ->
+        script(page, """
+            document.body.innerHTML = '<span>Price</span><b>¥100</b><button disabled>Buy</button>' +
+              '<span>Delivery</span><div>Sent</div><h2>News</h2><ul><li>Old</li></ul>';
+        """.trimIndent())
+        val price = PageRule(PageCondition.NUMBER_BELOW, "Price", "100")
+        val rules = listOf(price, PageRule(PageCondition.BUTTON_ENABLED, "Buy"),
+            PageRule(PageCondition.TEXT_CHANGED, "Delivery"), PageRule(PageCondition.NEW_ITEM, "News"))
+        val baselines = rules.associateWith { it.baseline(checkNotNull(fields(page, it))) }
+        suspend fun state(rule: PageRule) = rule.compare(checkNotNull(fields(page, rule)),
+            baselines.getValue(rule))["state"]?.jsonPrimitive?.content
+        for (rule in rules) assertEquals("waiting", state(rule))
+        script(page, """
+            document.querySelector('b').textContent='¥99.99';
+            document.querySelector('button').disabled=false;
+            document.querySelector('div').textContent='Arrived';
+            document.querySelector('ul').insertAdjacentHTML('afterbegin','<li>New</li>');
+        """.trimIndent())
+        for (rule in rules) assertEquals("changed", state(rule))
+        script(page, "document.querySelector('b').textContent='€80'")
+        assertEquals("unavailable", state(price))
+        script(page, "document.body.insertAdjacentHTML('beforeend','<span>Price</span><b>¥15</b>')")
+        assertTrue(fields(page, price) == null)
+    }
+
     @Test
     fun unmountedBrowserReadsViewportDependentContent() = fixture { runtime, page ->
         script(page, """

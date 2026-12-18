@@ -575,8 +575,10 @@ enter dashboard cards or counters, including Needs attention. Their status and
 failure details remain in Chat and Channel Messages without deleting receipts.
 
 Browser follow-ups appear as waiting, checking or needing attention, not as
-continuous Agent activity. Details show the recipient, host, last check and
-deadline with **Check now** and **Stop following**. Stopping does not undo
+continuous Agent activity. Details show the condition, host, applicable label
+or threshold, last check and deadline with **Check now** and **Stop following**.
+Inbox checks cover only identifiable visible conversations, not guaranteed
+delivery of every message. Stopping does not undo
 messages. Unchanged checks do not post to Chat. The Main continuation can
 write its result to Chat without interrupting listening or starting TTS.
 Tapping a metric filters the same list. One horizontally scrollable filter

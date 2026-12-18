@@ -44,6 +44,7 @@ internal data class ReplyEvent(
     val outcome: String,
     val preview: String?,
     val expiresAt: Long,
+    val rule: PageRule? = null,
 ) {
     override fun toString() = "ReplyEvent($outcome)"
 }
@@ -78,12 +79,14 @@ class ReplyFollowUps internal constructor(
     internal suspend fun reconcile() = changes.withLock { schedule(watches.first().isNotEmpty()) }
 
     internal suspend fun register(target: ReplyTarget, originalTask: String, expiresAt: Long): ReplyWatch = changes.withLock {
-        check(enabled()) { "Enable Browser navigation, reading and reply follow-up first." }
+        check(enabled()) { "Enable Browser navigation, reading and web follow-up first." }
         val items = watches.first()
-        val existing = items.singleOrNull { it.target.url == target.url && it.target.peer == target.peer }
+        val existing = items.singleOrNull {
+            it.target.url == target.url && it.target.peer == target.peer && it.target.rule == target.rule
+        }
         if (existing != null) {
-            check(existing.target == target && existing.originalTask == originalTask) {
-                "Already following this conversation. Stop the previous follow-up before replacing it."
+            check(existing.originalTask == originalTask && (target.rule != null || existing.target == target)) {
+                "Already following this target. Stop the previous follow-up before replacing it."
             }
             return@withLock existing
         }
@@ -120,7 +123,7 @@ class ReplyFollowUps internal constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            android.util.Log.w("MochiFollowUp", "Conversation unavailable: ${error.javaClass.simpleName}")
+            android.util.Log.w("MochiFollowUp", "Page unavailable: ${error.javaClass.simpleName}")
             unavailable
         }
     }
@@ -149,6 +152,7 @@ class ReplyFollowUps internal constructor(
                         time >= watch.expiresAt -> "expired"
                         !enabled() -> "disabled"
                         state == "reply" && preview != null -> "reply"
+                        state == "changed" && watch.target.rule != null && preview != null -> "changed"
                         state == "waiting" -> null
                         watch.unavailable || state == "ambiguous" -> "unavailable"
                         else -> null
@@ -158,7 +162,7 @@ class ReplyFollowUps internal constructor(
                         save(remaining + watch.copy(lastCheck = time, unavailable = state != "waiting"))
                     } else {
                         dispatch(watch.id, ReplyEvent(watch.originalTask, watch.target.url, watch.target.peer,
-                            outcome, preview.takeIf { outcome == "reply" }, watch.expiresAt))
+                            outcome, preview.takeIf { outcome == "reply" || outcome == "changed" }, watch.expiresAt, watch.target.rule))
                         save(remaining)
                     }
                 }

@@ -50,7 +50,8 @@ available click/input Tools; this Skill does not grant them.
 7. On any marketplace, verify the seller and use an existing conversation
    when relevant. Ask questions or negotiate within the user's terms.
    Verify sent messages; never repeat an unconfirmed send.
-   If asked to wait for a reply, use available `browser_follow_up` instead of polling.
+   For requested alerts use `browser_follow_up`: `unread` for inbox activity
+   (omit label for all visible sellers), `reply` for a verified outgoing message.
 
 ## Safety
 

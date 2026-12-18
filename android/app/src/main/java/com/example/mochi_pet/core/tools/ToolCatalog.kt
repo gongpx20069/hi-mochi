@@ -2919,7 +2919,7 @@ val BUILT_IN_TOOLS = listOf(
     BuiltInToolDescriptor(
         name = "browser_follow_up",
         displayName = "Browser follow-up",
-        description = "Check for replies to verified web messages in the background.",
+        description = "Check visible web content for requested changes in the background.",
         defaultEnabled = true,
     ),
     BuiltInToolDescriptor(

@@ -8,9 +8,11 @@ import kotlinx.serialization.json.JsonPrimitive
 data class ReplyTarget(
     val url: String,
     val mode: BrowserMode,
-    val peer: String,
-    val sent: String,
-    val layout: String,
+    val peer: String = "",
+    val sent: String = "",
+    val layout: String = "",
+    val rule: PageRule? = null,
+    val baseline: Map<String, PageMark> = emptyMap(),
 ) {
     override fun toString() = "ReplyTarget(<redacted>)"
 }

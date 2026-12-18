@@ -202,7 +202,7 @@ Agent Browser is a Tool provider backed by one Android System WebView per
 serialized Agent turn. Foreground and scheduled Main runs may use all five
 enabled Browser Tools. Scheduled children retain read-only browsing.
 The first page operation acquires the shared Browser and lazily creates the session.
-Local Main can also register [reply follow-ups](AGENT_BROWSER.md#reply-follow-ups).
+Local Main can also register [web follow-ups](AGENT_BROWSER.md#web-follow-ups).
 `browser_read`, `browser_navigate`, `browser_click`, `browser_input`, and
 `browser_scroll` operate bounded viewport-Markdown snapshots with a separate
 interactive element list and temporary references.

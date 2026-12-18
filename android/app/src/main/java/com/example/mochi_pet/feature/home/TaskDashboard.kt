@@ -8,9 +8,11 @@ import com.example.mochi_pet.core.schedule.AgentScheduleResult
 import com.example.mochi_pet.core.schedule.AgentScheduleType
 import com.example.mochi_pet.core.tasks.AgentTaskView
 import com.example.mochi_pet.core.tasks.TaskStatus
+import com.example.mochi_pet.platform.browser.PageCondition
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 internal enum class TaskFilter(val label: String) {
     ALL("All tasks"), ACTIVE("In progress"), ATTENTION("Needs attention"), PLANNED("Schedules"), HISTORY("Finished"),
@@ -53,12 +55,20 @@ internal fun taskDashboard(
 ): List<DashboardTask> = buildList {
     state.replyWatches.forEach { watch ->
         val checking = state.checkingReply == watch.id
+        val rule = watch.target.rule
         add(DashboardTask(
-            "reply:${watch.id}", watch.target.peer, "Browser follow-up",
+            "reply:${watch.id}", rule?.label?.ifEmpty { watch.target.url.toHttpUrl().host } ?: watch.target.peer, "Browser follow-up",
             if (checking) TaskStatus.RUNNING else TaskStatus.QUEUED,
             when {
                 checking -> "Checking"
-                watch.unavailable -> "Conversation unavailable"
+                watch.unavailable -> "Page unavailable"
+                rule != null -> when (rule.condition) {
+                    PageCondition.UNREAD -> "Waiting for unread messages"
+                    PageCondition.TEXT_CHANGED -> "Waiting for text to change"
+                    PageCondition.NUMBER_BELOW -> "Waiting for a lower value"
+                    PageCondition.BUTTON_ENABLED -> "Waiting for the button to become available"
+                    PageCondition.NEW_ITEM -> "Waiting for a new list item"
+                }
                 else -> "Waiting for a reply"
             }, TaskReference.Reply(watch), Instant.ofEpochMilli(watch.expiresAt), attention = watch.unavailable,
         ))

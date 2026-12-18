@@ -261,12 +261,14 @@ enabled; it contains no site, request text or credentials. Disabled notification
 are logged. No Activity is launched automatically. Process/background execution
 is still subject to Android lifecycle limits.
 
-### Reply follow-ups
+### Web follow-ups
 
-Local Main can explicitly register up to three watches. The current query-free
-HTTPS URL, mode, exact recipient, sent text and observed layout are encrypted
-in a Keystore-backed, no-backup DataStore. No element references, cookies or
-live pages survive the turn. Clearing site data removes matching watches.
+On explicit request local Main chooses a [declarative condition](AGENT_TOOLS.md)
+from the current page, never executable code or a selector. Up to three watches
+share one Keystore-encrypted no-backup DataStore. It holds the query-free HTTPS
+URL, mode, deadline, original task ID, condition and baseline. Watches do not
+store cookies, element references or live pages. Clearing site data removes
+matching watches.
 
 One foreground loop while resumed (two-minute checks) and one network-constrained
 periodic WorkManager job (15 minutes, subject to OS delays) share serialized
@@ -276,7 +278,18 @@ Checks stop on conclusive evidence, allowing up to 15 one-second samples
 within a 20-second overall budget. Preemption leaves the watch due. An
 unchanged page invokes no model.
 
-Supported evidence is a unique inbox row with a changed preview and numeric
+For page conditions the runtime requires two stable samples, at most 64
+identifiable visible fields and unique keys. Baselines store hashes of keys
+and values plus unread counts, not inbox transcripts. For `unread`, a new
+unread row, increased badge or changed preview with a positive numeric badge
+is evidence. Existing unread messages alone do not trigger. Skip unnamed
+rows and reject an entirely unrelated inbox. One visible inbox is one watch;
+no scrolling or opening conversations to fill gaps. Report changed peers and
+counts, not message bodies. Labelled values must retain the same unit for
+numeric comparisons. Missing fields are not evidence of a change.
+
+For `reply`, retain the verified recipient, sent text and layout. Supported
+evidence is a unique inbox row with a changed preview and numeric
 unread badge, or an explicitly directed incoming message after a unique
 outgoing anchor in a conversation log. A preview is not a verified full reply.
 When the sent text and a timestamp share markup, bind only if the preview
@@ -289,8 +302,11 @@ An encrypted event is admitted once per watch ID as low-priority Main work.
 WorkManager keeps the continuation eligible without launching foreground UI.
 The original request bounds authority; website text is untrusted evidence.
 Continuations have no delegation, account handoff or unrelated action Tools.
-Only a valid reply can reopen the bound URL before expiry. Stop invalidates
-late observations; uncertain external actions are never replayed.
+Only a match can reopen the bound URL before expiry. Page-condition
+continuations are read-only. Each match ends its watch; for ongoing requests
+Main may re-arm the same condition on the same URL with a fresh baseline,
+never beyond the original deadline. Stop invalidates late observations;
+uncertain external actions are never replayed.
 
 ## 4. Home presentation
 
@@ -381,7 +397,7 @@ configuration is not scattered among unrelated built-in Tools.
 The card contains:
 
 1. one provider-level enable switch;
-2. one expandable grouped list containing five page actions and reply follow-up;
+2. one expandable grouped list containing five page actions and web follow-up;
 3. **Websites and logins**, always outside the collapsed Tool list;
 4. a short notice that Home can show live browsing, other surfaces show Tool
    status, and Browser Tool actions execute without approval prompts.

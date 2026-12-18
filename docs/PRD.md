@@ -492,10 +492,12 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   or requesting live assistance. Its delegated agents retain read-only browsing.
 - Browser ownership starts on demand. Only one Agent Browser WebView may be
   active. Foreground demand preempts a read-only reply check, not a submission.
-- On explicit request local Main may follow up to three verified web conversations.
-  Checks are periodic, not real-time. A new reply, timeout or blocker returns to
+- On explicit request local Main may follow up to three web conditions. It chooses
+  visible inbox activity, a specific reply, a text change, numeric threshold,
+  button availability or list additions. A visible inbox uses one slot, not one
+  per seller. Checks are periodic, not real-time. A match, timeout or blocker returns to
   Main for a decision within the original request; waiting never authorizes a send.
-  Unsupported or ambiguous conversations must be reported, not guessed.
+  Unsupported or ambiguous targets must be reported, not guessed.
 - Each Browser Tool observes for up to 30 seconds by default; the Agent may
   choose another duration per call, without a policy upper limit. Readable
   partial content can return early. Waiting expiry returns the current page
@@ -513,7 +515,7 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   Pending user assistance is exposed by a private notification when enabled;
   Android process/background limits still apply.
 - The Tools surface groups the Agent Browser provider switch, five page actions
-  and the separate reply follow-up switch in one card.
+  and the separate web follow-up switch in one card.
 - The Agent chooses auto/mobile/desktop mode according to the task, without
   asking the user to configure it. Mode switches must not replay forms.
 - Existing website login is reused without repeated prompts. When real login,
