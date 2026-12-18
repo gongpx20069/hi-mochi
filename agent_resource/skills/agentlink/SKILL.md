@@ -9,7 +9,7 @@ metadata:
   mochi-default-enabled: "false"
   mochi-legacy-ids: ""
   mochi-required-tools: "agentlink_workspace agentlink_chat agentlink_control"
-  mochi-optional-tools: ""
+  mochi-optional-tools: "follow_up"
 ---
 
 # AgentLink
@@ -36,6 +36,8 @@ repeatedly or treat cached linked chats as live state.
 Send only the user's requested content. The app generates operation IDs
 and injects the latest human revision; never supply those fields yourself.
 A timeout/disconnect may hide a successful send: never auto-resubmit.
+Mochi submissions are already tracked. For subscription status use `follow_up`
+with `check`, source `agentlink` and the operation ID as `target_id`.
 A human CLI/App input supersedes Mochi automation. On CONFLICT, stop all
 follow-ups for that chat in this run and ask the user what to do next.
 Read again in a new user-requested run before further writes.

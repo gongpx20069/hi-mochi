@@ -52,6 +52,22 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class ConversationTasksTest {
+    @Test fun `a retried follow-up admission never replays a completed Main turn`() = runBlocking {
+        val event = ConversationSource(messageId = "follow-up:fixture", replyContext = "website evidence")
+        val first = store.admit("Browser follow-up", event)
+        assertTrue(store.queued().single().replyEvent)
+        assertTrue(store.observeSummary(first.id).first()!!.replyEvent)
+        assertTrue(memories.observeHistory().first().isEmpty())
+        store.updateStatus(first.id, ConversationTaskStatus.RUNNING)
+        store.complete(first.id, "Handled")
+        val duplicate = store.admit("Browser follow-up", event)
+        assertEquals(first.id, duplicate.id)
+        assertEquals(ConversationTaskStatus.COMPLETED, duplicate.status)
+        assertEquals(event, duplicate.source)
+        assertEquals(first.id, memories.observeHistory().first().single().taskId)
+        assertTrue(store.queued().isEmpty())
+    }
+
     private lateinit var database: MochiDatabase
     private lateinit var store: RoomConversationTaskStore
     private lateinit var memories: RoomAgentMemoryRepository

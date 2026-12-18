@@ -942,11 +942,12 @@ class MochiDatabaseTest {
             listOf("app-assistant", "browser", "product-search", "douban-ratings", "travel-planning"),
             repository.listEnabledMetadata(reads).map { it.name },
         )
-        val foreground = reads +
-            setOf("browser_click", "browser_input", "request_user_assistance")
+        val scheduled = reads + setOf("browser_click", "browser_input")
+        val foreground = scheduled + "request_user_assistance"
         val registries = listOf(
             reads to reads,
             (reads + "browser_click") to (reads + "browser_click"),
+            scheduled to scheduled,
             foreground to foreground,
             (foreground + "manage_mochi_todo") to foreground,
         )
@@ -962,6 +963,9 @@ class MochiDatabaseTest {
                 .first { it.startsWith("allowed-tools: ") }
                 .removePrefix("allowed-tools: ").split(" ").toSet()
             assertEquals(expected, declared)
+            if (available == scheduled) {
+                assertTrue(document.contains("Scheduled runs may click and type"))
+            }
             assertTrue(document.contains("no model-facing tool"))
             assertTrue(document.contains("Handoff's Accounts"))
             assertTrue(document.contains("is not proof of login failure"))

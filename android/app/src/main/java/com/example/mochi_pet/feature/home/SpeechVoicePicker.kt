@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.example.mochi_pet.core.settings.AppLanguage
 import com.example.mochi_pet.core.settings.SpeechProvider
 import com.example.mochi_pet.core.voice.IFLYTEK_BASIC_VOICES
+import com.example.mochi_pet.core.voice.DOUBAO_VOICES
 import com.example.mochi_pet.core.voice.SpeechPlaybackStage
 import com.example.mochi_pet.core.voice.SpeechVoice
 import com.example.mochi_pet.core.voice.VoiceRuntimeState
@@ -69,8 +70,10 @@ internal fun SpeechVoicePicker(
     val stop by rememberUpdatedState(onStop)
     DisposableEffect(Unit) { onDispose { stop() } }
     LaunchedEffect(provider, connectionReady) { stop() }
+    val hasPresets = provider == SpeechProvider.IFLYTEK || provider == SpeechProvider.DOUBAO
     val voices = when {
         provider == SpeechProvider.IFLYTEK -> IFLYTEK_BASIC_VOICES
+        provider == SpeechProvider.DOUBAO -> DOUBAO_VOICES
         catalog.provider == provider -> catalog.voices
         else -> emptyList()
     }
@@ -124,7 +127,7 @@ internal fun SpeechVoicePicker(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text("Choose voice", style = MaterialTheme.typography.titleLarge)
-                if (provider != SpeechProvider.IFLYTEK) {
+                if (!hasPresets) {
                     OutlinedTextField(
                         value = search,
                         onValueChange = { search = it },
@@ -143,7 +146,7 @@ internal fun SpeechVoicePicker(
                 if (catalog.isLoading) Text("Loading voices...")
                 catalog.catalogError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 val filtered = filterSpeechVoices(
-                    voices, search, allLanguages || provider == SpeechProvider.IFLYTEK, AppLanguage.resolveContentLocale(),
+                    voices, search, allLanguages || hasPresets, AppLanguage.resolveContentLocale(),
                 )
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp),

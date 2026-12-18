@@ -23,6 +23,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -37,6 +38,146 @@ import kotlin.coroutines.resume
 
 @RunWith(AndroidJUnit4::class)
 class AgentBrowserSemanticSnapshotTest {
+    private suspend fun fields(page: WebView, rule: PageRule) = rule.readFields(
+        Json.parseToJsonElement(Json.parseToJsonElement(script(page, pageObservationScript(rule))).jsonPrimitive.content).jsonObject,
+    )
+
+    @Test
+    fun compoundWatchUsesOnePageSampleAndNeverTreatsMissingFieldsAsDisappearance() = fixture { _, page ->
+        val rule = PageRule(PageCondition.CUSTOM, expression = Json.parseToJsonElement("""
+            {"all":[{"target":"Price","operator":"lt","value":1800},{"target":"Buy","operator":"enabled"},
+              {"target":"Stock","operator":"disappears","value":"Sold out"},
+              {"target":"Stock","operator":"appears","value":"Available"}]}
+        """).jsonObject)
+        script(page, """
+            document.body.innerHTML = '<span>Price</span><b>¥2000</b><button disabled>Buy</button>' +
+              '<span>Stock</span><p>Sold out</p>';
+        """.trimIndent())
+        val base = rule.baseline(checkNotNull(fields(page, rule)))
+        assertEquals(3, base.size)
+        script(page, "document.querySelector('button').disabled=false;document.querySelector('b').textContent='¥1700'")
+        assertEquals("waiting", rule.compare(checkNotNull(fields(page, rule)), base)["state"]?.jsonPrimitive?.content)
+        script(page, "document.querySelector('p').textContent='Available'")
+        assertEquals("changed", rule.compare(checkNotNull(fields(page, rule)), base)["state"]?.jsonPrimitive?.content)
+        script(page, "document.querySelector('p').remove()")
+        assertTrue(fields(page, rule) == null)
+    }
+
+    @Test
+    fun inboxConditionsIgnoreOldUnreadCountsAndTimestamps() = fixture { _, page ->
+        script(page, """
+            document.body.innerHTML = '<div class="conversation-item"><div>Shop A</div>' +
+              '<div data-preview>Before</div><div id="time">Yesterday</div><sup class="badge">1</sup></div>' +
+              '<div data-conversation-id="2"><span>Shop B</span><span>Other</span></div>';
+        """.trimIndent())
+        val inbox = PageRule(PageCondition.UNREAD)
+        val baseline = inbox.baseline(checkNotNull(fields(page, inbox)))
+        assertEquals(2, baseline.size)
+        assertEquals(1, fields(page, inbox.copy(label = "Shop B"))?.size)
+        suspend fun state() = inbox.compare(checkNotNull(fields(page, inbox)), baseline)["state"]?.jsonPrimitive?.content
+        script(page, "document.querySelector('#time').textContent='Today'")
+        assertEquals("waiting", state())
+        script(page, "document.querySelector('[data-preview]').textContent='Another reply'")
+        assertEquals("changed", state())
+        script(page, "document.querySelector('.badge').remove()")
+        assertEquals("waiting", state())
+        script(page, "document.body.append(document.querySelector('.conversation-item').cloneNode(true))")
+        assertTrue(fields(page, inbox) == null)
+    }
+
+    @Test
+    fun labelledConditionsUseVisibleFieldsAndRejectAmbiguousOrChangedUnits() = fixture { _, page ->
+        script(page, """
+            document.body.innerHTML = '<span>Price</span><b>¥100</b><button disabled>Buy</button>' +
+              '<span>Delivery</span><div>Sent</div><h2>News</h2><ul><li>Old</li></ul>';
+        """.trimIndent())
+        val price = PageRule(PageCondition.NUMBER_BELOW, "Price", "100")
+        val rules = listOf(price, PageRule(PageCondition.BUTTON_ENABLED, "Buy"),
+            PageRule(PageCondition.TEXT_CHANGED, "Delivery"), PageRule(PageCondition.NEW_ITEM, "News"))
+        val baselines = rules.associateWith { it.baseline(checkNotNull(fields(page, it))) }
+        suspend fun state(rule: PageRule) = rule.compare(checkNotNull(fields(page, rule)),
+            baselines.getValue(rule))["state"]?.jsonPrimitive?.content
+        for (rule in rules) assertEquals("waiting", state(rule))
+        script(page, """
+            document.querySelector('b').textContent='¥99.99';
+            document.querySelector('button').disabled=false;
+            document.querySelector('div').textContent='Arrived';
+            document.querySelector('ul').insertAdjacentHTML('afterbegin','<li>New</li>');
+        """.trimIndent())
+        for (rule in rules) assertEquals("changed", state(rule))
+        script(page, "document.querySelector('b').textContent='€80'")
+        assertEquals("unavailable", state(price))
+        script(page, "document.body.insertAdjacentHTML('beforeend','<span>Price</span><b>¥15</b>')")
+        assertTrue(fields(page, price) == null)
+    }
+
+    @Test
+    fun unmountedBrowserReadsViewportDependentContent() = fixture { runtime, page ->
+        script(page, """
+            document.body.innerHTML = '';
+            if (innerWidth > 0 && innerHeight > 0) {
+              document.body.innerHTML = '<button>Open conversation</button>';
+            }
+        """.trimIndent())
+        assertTrue(ref(runtime.snapshot(), "Open conversation").isNotBlank())
+    }
+
+    @Test
+    fun replyObservationDistinguishesPreviewFromTimestampWithIdenticalMarkup() = fixture { _, page ->
+        script(page, """
+            document.body.innerHTML = '<div class="conversation-item" style="height:68px;width:300px">' +
+              '<div>'.repeat(5) + '<div><div>Store</div></div>' +
+              '<div style="font-size:12px;text-overflow:ellipsis">Question</div>' +
+              '<div style="font-size:10px">Yesterday</div>' + '</div>'.repeat(6);
+        """.trimIndent())
+        suspend fun observe(layout: String) = Json.parseToJsonElement(
+            Json.parseToJsonElement(script(page, replyScript("Store", "Question", layout))).jsonPrimitive.content,
+        ).jsonObject
+        val baseline = observe("")
+        assertEquals("waiting", baseline["state"]?.jsonPrimitive?.content)
+        val layout = baseline.getValue("layout").jsonPrimitive.content
+        script(page, "document.querySelector('[style*=10px]').textContent = '12:34'")
+        assertEquals("waiting", observe(layout)["state"]?.jsonPrimitive?.content)
+        script(page, "document.querySelector('.conversation-item').insertAdjacentHTML('afterbegin','<b class=\"badge\">1</b>')")
+        assertEquals("unavailable", observe(layout)["state"]?.jsonPrimitive?.content)
+        script(page, "document.querySelector('[style*=ellipsis]').textContent = 'Answer'")
+        assertEquals("Answer", observe(layout)["preview"]?.jsonPrimitive?.content)
+        script(page, """
+            const preview = document.querySelector('[style*=ellipsis]');
+            preview.parentElement.append(preview);
+        """.trimIndent())
+        assertEquals("unavailable", observe(layout)["state"]?.jsonPrimitive?.content)
+        script(page, """
+            const field = document.querySelector('[style*=ellipsis]');
+            field.textContent = 'Question';
+            field.style.cssText = 'font-size:10px';
+            document.querySelector('.badge').remove();
+        """.trimIndent())
+        assertEquals("unavailable", observe("")["state"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun replyObservationNeedsAUniqueConversationAndNewUnreadPreview() = fixture { _, page ->
+        script(page, """
+            document.body.innerHTML = '<ul><li data-conversation-id="a" style="height:68px;width:330px">' +
+              '<div>Store</div><div class="preview">A question</div></li></ul>';
+        """.trimIndent())
+        suspend fun observe(layout: String): JsonObject = Json.parseToJsonElement(
+            Json.parseToJsonElement(script(page, replyScript("Store", "A question", layout))).jsonPrimitive.content,
+        ).jsonObject
+        val baseline = observe("")
+        assertEquals("waiting", baseline["state"]?.jsonPrimitive?.content)
+        val layout = baseline.getValue("layout").jsonPrimitive.content
+        script(page, "document.querySelector('.preview').textContent = 'Answer'")
+        assertEquals("unavailable", observe(layout)["state"]?.jsonPrimitive?.content)
+        script(page, "document.querySelector('li').insertAdjacentHTML('beforeend','<b class=\"unread\">1</b>')")
+        assertEquals("Answer", observe(layout)["preview"]?.jsonPrimitive?.content)
+        script(page, "document.querySelector('li').dataset.conversationId = 'other'")
+        assertEquals("unavailable", observe(layout)["state"]?.jsonPrimitive?.content)
+        script(page, "document.querySelector('ul').innerHTML += document.querySelector('ul').innerHTML")
+        assertEquals("ambiguous", observe(layout)["state"]?.jsonPrimitive?.content)
+    }
+
     @Test
     fun customSelectionHintsTrackTogglesWithoutInventingSemanticState() = fixture { runtime, page ->
         script(page, """
@@ -637,7 +778,6 @@ class AgentBrowserSemanticSnapshotTest {
         try {
             val page = runtime.ensureWebView()
             withContext(Dispatchers.Main) {
-                page.layout(0, 0, 1080, 1920)
                 page.loadDataWithBaseURL("https://semantic.mochi-browser-fixture.example", HTML, "text/html", "UTF-8", null)
             }
             withTimeout(15_000) {

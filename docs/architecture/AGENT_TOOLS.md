@@ -144,7 +144,7 @@ The native `ToolRegistry` currently supports:
 - `navigate_mochi_ui`;
 - `run_sandboxed_javascript`;
 - `delegate_agent` in the Main Agent's request-scoped registry;
-- the five grouped Agent Browser Tools;
+- the five grouped Agent Browser actions and local `follow_up`;
 - five foreground-only App Control Tools and four separate Media Control Tools; schedules receive only the media collection and cannot launch apps;
 - configured Amap map and merchant Tools;
 - enabled MCP tools discovered through the Tool catalog;
@@ -235,13 +235,54 @@ registries and Provider sharing. Python, OAuth, cURL/OpenAPI import, arbitrary
 transforms, streaming/binary responses, and local-network access are not part
 of this initial connector.
 
-Agent Browser provides five grouped schemas:
+Agent Browser provides five page operations:
 
 - `browser_read`;
 - `browser_navigate`;
 - `browser_click`;
 - `browser_input`;
 - `browser_scroll`.
+
+Local Main also has deferred `follow_up` (`create`, `list`, `check`,
+`cancel`). Three watches total across sources; `minutes` defaults to 360
+(1–1440). Check and cancel take the returned `id`. Each source requires its
+own enabled tools, independently of the global follow-up switch.
+
+- `calendar`: use a verified `target_id` from `manage_mochi_calendar` and
+  `started`, `ended` or `changed` (revision change). For recurring events use
+  `occurrence_id`; the revision belongs to the series. Time boundaries must
+  exist and fall before expiry. Re-read the current times on each check.
+- `schedule`: use a plan `target_id` from `manage_mochi_schedule` and
+  `finished`, `success` or `failed`. Match the first corresponding completion
+  after registration, including manual runs, without reading prompt or output
+  into the result. Local matches are one-shot, status-only reports.
+- `agentlink`: `check` with `target_id` reads a unique already-followed
+  operation on a readable machine. Returns last known status, not live output.
+  Never create a second watch, acknowledge a receipt or cancel the remote task.
+- `browser` (default): Main chooses a `condition` or `conditions` on the
+  current page; Runtime captures the baseline. No arbitrary URLs, scripts or selectors.
+
+| Condition | Binding |
+| --- | --- |
+| `unread` | Visible inbox, optionally scoped by exact peer `label`; no outgoing message required |
+| `reply` (legacy default) | Exact `peer` and verified `sent` message |
+| `text_changed` | Visible value immediately following a unique `label` |
+| `number_below` | Same binding, strictly below numeric `threshold` in the displayed unit |
+| `button_enabled` | Unique disabled button with visible text `label` becomes enabled |
+| `new_item` | A new item appears in a list immediately following `label` |
+
+For browser `create`, `conditions` replaces all shorthand fields. A node is a leaf
+`{target,operator,value?}`, a nonempty `all`/`any` array, or `not` with one
+node. Limit the whole tree to eight leaves and two group levels. Use exact
+visible labels for `changed`, `contains`, `eq`, `appears`/`disappears`
+(literal present/absent within a readable value), numeric `lt`, `gt`, `eq`
+or `increased`, button text for `enabled`, and list labels for `new_item`.
+`unread` takes `inbox` or an exact peer. `unread_count` with `increased`
+checks individual badges; `conversation_list` with `new_item` checks new rows.
+`reply` remains separate and cannot be composed.
+
+Continuations can only re-arm the original URL and condition within the
+original deadline. See [web follow-ups](AGENT_BROWSER.md#web-follow-ups).
 
 `browser_navigate` additionally accepts `mode=auto/mobile/desktop`. The Agent
 chooses a suitable presentation without user mode settings or manual overrides.
@@ -748,7 +789,7 @@ existing login and can ask the user to handle necessary login/verification.
 It never imports account state, bypasses verification, enters passenger or
 payment data, or continues into booking. 403/429 responses, access denial and
 checkout remain stop conditions. Because click and input are required, the Skill is unavailable to
-read-only scheduled Browser runs.
+read-only Browser runs.
 
 ### `get_current_weather`
 
@@ -865,10 +906,10 @@ leverage claims are never treated as facts. The Skill separates facts,
 provider indicators, analyst opinion, crowd sentiment, calculations,
 catalysts, and risks and cannot trade or access brokerage accounts.
 
-Scheduled Agent runs may use the read-only Browser subset
-(`browser_navigate`, `browser_read`, and `browser_scroll`). Browser turns are
+Scheduled Main may use all five enabled Browser Tools within the scheduled
+request. Its children retain navigate, read and scroll only. Browser turns are
 serialized so a background schedule cannot replace an active foreground
-WebView session. Background runs cannot click controls or enter page data.
+WebView session.
 
 ## Scheduled Agent automations
 
@@ -895,9 +936,8 @@ Plan management is available only in the foreground Main Agent registry.
 
 The Worker uses the same Agent runner factory as foreground Conversation,
 including the current provider, persona, memory, Skills, and enabled
-background-safe Tools. It may use the serialized read-only Browser subset
-(`browser_navigate`, `browser_read`, and `browser_scroll`), while click, input,
-and visible navigation remain excluded. The tagged scheduled prompt and final
+background-safe Tools. Browser interaction does not grant visible Mochi
+navigation or user assistance. The tagged scheduled prompt and final
 response are saved to Agent Memory, so they appear in Conversation with their
 stored timestamps. Completion posts a notification and persists the outcome; intervals calculate
 their next occurrence from completion. One-time schedules stop after reservation.

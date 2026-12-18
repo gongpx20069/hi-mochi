@@ -12,7 +12,7 @@ Foreground service
   -> AndroidVoiceRuntime
   -> selected speech-to-text path
        -> Android SpeechRecognizer
-       -> temporary PCM capture -> iFlytek / Azure Speech
+       -> temporary PCM capture -> iFlytek / Azure Speech / Volcengine Doubao
 ```
 
 The pipeline uses the pinned sherpa-onnx AAR,
@@ -130,7 +130,7 @@ outside the audio thread.
   acknowledgement is transient audio only and never enters conversation
   history or model context. Direct microphone and media-button triggers skip it.
 - Android SpeechRecognizer remains the default and requires no cloud setup.
-- Settings may optionally select iFlytek or Azure Speech for STT. A separate,
+- Settings may optionally select iFlytek, Azure Speech or Volcengine Doubao for STT. A separate,
   default-off synthesis opt-in reuses that Provider's encrypted credentials.
   Android TextToSpeech remains the default reply output path. Wake acknowledgements
   play a bundled PCM cue through the existing cancellable audio-focus/playback
@@ -154,6 +154,16 @@ outside the audio thread.
   fallback, and the temporary PCM is replayed only after a transient failure.
 - An iFlytek listening window with no detected speech closes after three
   seconds; provider `vad_eos` applies only after speech has started.
+- Doubao uses a single encrypted [new-console API key](https://console.volcengine.com/speech/new/setting/apikeys)
+  in `X-Api-Key` only, never as a user ID. The two services require **different**
+  `X-Api-Resource-Id` values and independent activation. Requests target only
+  `https://openspeech.bytedance.com` with a fresh `X-Api-Request-Id` UUID and no redirects.
+  [Flash recognition](https://docs.volcengine.com/docs/6561/1631584?lang=zh)
+  (`volc.bigasr.auc_turbo`) posts the completed utterance as base64 WAV to
+  `/api/v3/auc/bigmodel/recognize/flash` with sequence `-1`. Only HTTP success
+  and `X-Api-Status-Code: 20000000` permit reading `result.text`. Configuration
+  checks only load the key locally and report Not tested; use explicit microphone
+  input or voice preview to exercise the service.
 - Delete temporary speech audio after success, cancellation, or final failure;
   never add it to memory or backup.
 - Pause wake while full-sentence STT owns the microphone, then resume during
@@ -284,7 +294,13 @@ Azure uses the same Speech resource key with escaped SSML and
 regional STT/resource endpoints map to the regional TTS hostname and
 `/cognitiveservices/v1`. Azure defaults to `zh-CN-XiaoxiaoNeural` for Chinese and
 `en-US-JennyNeural` otherwise. Users may override the provider voice ID.
-The common picker uses built-in iFlytek presets, Android's installed offline voice
+[Doubao synthesis](https://docs.volcengine.com/docs/6561/1598757?lang=zh) uses
+`seed-tts-2.0` at `/api/v3/tts/unidirectional/sse`. Choose a compatible
+[speaker](https://docs.volcengine.com/docs/zh/doubao-voice/tone-list-3.md)
+or use Vivi (`zh_female_vv_uranus_bigtts`). Code `0` frames supply base64
+16 kHz PCM or metadata. Require terminal code `20000000` before playback;
+reject truncated streams, more than 8 MiB of events or more than 4 MiB of PCM.
+The common picker uses built-in iFlytek and Doubao presets, Android's installed offline voice
 metadata, or Azure's authenticated `/cognitiveservices/voices/list` (prefixed with
 `/tts` on custom subdomains). Azure catalog loads are cancellable, limited to 15
 seconds, 2 MiB, and 2000 entries; redirects are disabled and catalog errors remain
@@ -311,7 +327,7 @@ voices are used for Android output; missing selected voices fail visibly. Local
 Android voice IDs are stored separately and excluded from cross-device shares.
 
 Before truncation or synthesis chunking, the shared CommonMark/GFM-table parser
-produces readable plaintext for Android, iFlytek, and Azure alike. Headings,
+produces readable plaintext for Android, iFlytek, Azure and Doubao alike. Headings,
 emphasis, lists and quotes retain their words; inline and reference links retain
 only labels, bare URLs are omitted, and images retain only alt text. Inline code
 retains its content; fenced/indented code becomes a localized “View code on screen”

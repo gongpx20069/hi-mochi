@@ -88,6 +88,7 @@ internal fun SpeechConnectionsSection(
                         SpeechProvider.SYSTEM -> profile.settings.systemVoice
                         SpeechProvider.IFLYTEK -> profile.settings.iFlytekVoice
                         SpeechProvider.AZURE -> profile.settings.azureVoice
+                        SpeechProvider.DOUBAO -> profile.settings.doubaoVoice
                     }
                     Text(voice.ifEmpty { "Follow app default" }, style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -153,6 +154,7 @@ internal fun SpeechConnectionDialog(
         SpeechProvider.SYSTEM -> original.systemVoice
         SpeechProvider.IFLYTEK -> original.iFlytekVoice
         SpeechProvider.AZURE -> original.azureVoice
+        SpeechProvider.DOUBAO -> original.doubaoVoice
     }) }
     var choosing by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
@@ -169,7 +171,7 @@ internal fun SpeechConnectionDialog(
                 if (profile == null) Column {
                     OutlinedButton(onClick = { choosing = true }, enabled = !state.isSaving) { Text(provider.connectionTitle) }
                     DropdownMenu(choosing, { choosing = false }) {
-                        listOf(SpeechProvider.IFLYTEK, SpeechProvider.AZURE).forEach { option ->
+                        SpeechProvider.entries.filterNot { it == SpeechProvider.SYSTEM }.forEach { option ->
                             DropdownMenuItem(text = { Text(option.connectionTitle) }, onClick = {
                                 if (option != provider) {
                                     if (name == provider.connectionTitle) name = option.connectionTitle
@@ -196,6 +198,15 @@ internal fun SpeechConnectionDialog(
                     SpeechSecretField(key, { key = it }, "Azure Speech key", original.hasAzureApiKey, !state.isSaving)
                     Text("Changing the speech endpoint requires a new API key.")
                     TextButton(onClick = { uri.openUri("https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices") }) { Text("Open Azure Speech setup") }
+                }
+                if (provider == SpeechProvider.DOUBAO) {
+                    Text("Use the new Volcengine Speech console API key (X-Api-Key). Recognition uploads each recorded utterance to Doubao.",
+                        style = MaterialTheme.typography.bodySmall)
+                    Text("Recognition: volc.bigasr.auc_turbo (Flash). Optional synthesis: seed-tts-2.0 (default voice: Vivi). Enable each service you use.")
+                    TextButton(onClick = { uri.openUri("https://console.volcengine.com/speech/new/setting/apikeys") }) {
+                        Text("Open Doubao API key management")
+                    }
+                    SpeechSecretField(key, { key = it }, "Doubao API key", original.hasDoubaoApiKey, !state.isSaving)
                 }
                 if (provider != SpeechProvider.SYSTEM) {
                     Row {
@@ -229,6 +240,8 @@ internal fun SpeechConnectionDialog(
                     iFlytekApiKeyReplacement = if (provider == SpeechProvider.IFLYTEK) key else null,
                     iFlytekApiSecretReplacement = if (provider == SpeechProvider.IFLYTEK) secret else null,
                     azureApiKeyReplacement = if (provider == SpeechProvider.AZURE) key else null,
+                    doubaoApiKeyReplacement = key.takeIf { provider == SpeechProvider.DOUBAO },
+                    doubaoVoice = voice.takeIf { provider == SpeechProvider.DOUBAO },
                     synthesisEnabled = synthesis,
                     iFlytekVoice = voice.takeIf { provider == SpeechProvider.IFLYTEK },
                     azureVoice = voice.takeIf { provider == SpeechProvider.AZURE },

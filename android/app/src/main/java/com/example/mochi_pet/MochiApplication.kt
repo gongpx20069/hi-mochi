@@ -51,6 +51,13 @@ import com.example.mochi_pet.core.weather.OpenMeteoWeatherRepository
 import com.example.mochi_pet.core.weather.WeatherRepository
 import com.example.mochi_pet.core.update.AppUpdateClient
 import com.example.mochi_pet.platform.browser.AgentBrowserRuntime
+import com.example.mochi_pet.platform.browser.withBrowserTurn
+import com.example.mochi_pet.platform.browser.scheduleReplyChecks
+import com.example.mochi_pet.platform.browser.runReplyCheck
+import com.example.mochi_pet.platform.followup.FollowUps
+import com.example.mochi_pet.platform.browser.BrowserFollowUpObserver
+import com.example.mochi_pet.platform.followup.FollowUpSources
+import com.example.mochi_pet.platform.browser.forgetSite
 import com.example.mochi_pet.platform.agentlink.AndroidAgentLinkClient
 import com.example.mochi_pet.platform.location.AndroidDeviceLocationProvider
 import com.example.mochi_pet.platform.location.LocationPermissionGate
@@ -112,6 +119,9 @@ class MochiApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         conversationRuntime.start()
+        applicationScope.launch {
+            runReplyCheck { followUps.reconcile() }
+        }
         requestUploadCleanup()
         applicationScope.launch {
             try {
@@ -460,11 +470,36 @@ class MochiApplication : Application() {
     }
 
     val agentBrowserRuntime: AgentBrowserRuntime by lazy {
-        AgentBrowserRuntime(this, com.example.mochi_pet.core.browser.BrowserSettings(toolDataStore)).also { browser ->
+        AgentBrowserRuntime(this, com.example.mochi_pet.core.browser.BrowserSettings(toolDataStore),
+            forgetWatches = { site -> followUps.forgetSite(site) },
+        ).also { browser ->
             applicationScope.launch {
                 com.example.mochi_pet.platform.browser.observeUserAssistanceNotification(this@MochiApplication, browser.assistance)
             }
         }
+    }
+
+    val followUps: FollowUps by lazy {
+        FollowUps(
+            PreferenceDataStoreFactory.create(scope = applicationScope) {
+                File(noBackupFilesDir, "browser_follow_ups.preferences_pb")
+            },
+            AndroidKeystoreApiKeyCipher("mochi_browser_follow_ups_v1"),
+            observer = FollowUpSources(
+                browser = BrowserFollowUpObserver(agentBrowserRuntime::bindFollowUp, agentBrowserRuntime::observeReply),
+                availableTools = toolCatalogRepository::availableToolNames,
+                calendar = plannerStore::getCalendarEvent,
+                scheduleName = { agentScheduleStore.get(it)?.name },
+                finished = database.agentScheduleDao()::firstFinishedState,
+                subscriptions = {
+                    check(agentLinkClient.taskFollowUpEnabled()) { "AgentLink follow-up is disabled." }
+                    agentLinkClient.refresh()
+                    agentLinkResults.state.value
+                },
+                submit = conversationRuntime::submitFollowUpEvent,
+            ),
+            schedule = { scheduleReplyChecks(it) },
+        )
     }
 
     val browserCredentialVault by lazy {
@@ -514,14 +549,12 @@ class MochiApplication : Application() {
                 query = schedule.prompt,
                 recentTurns = settings.recentConversationTurns,
             )
-            agentBrowserRuntime.beginTurn()
-            val reply = try {
+            val reply = agentBrowserRuntime.withBrowserTurn(background = true) {
                 createAgentRunner(
                     sink = UiDirectiveSink { },
                     observer = AgentPipelineObserver { _, _ -> },
                     onWeatherLoaded = {},
                     includeBrowser = true,
-                    includeBrowserInteractions = false,
                     extensionScope = ExtensionToolScope.SCHEDULED,
                     includeAgentLink = false,
                     taskScheduleId = schedule.scheduleId,
@@ -540,10 +573,6 @@ class MochiApplication : Application() {
                         recalledMemories = memory.recalledLines,
                     ),
                 )
-            } finally {
-                withContext(NonCancellable) {
-                    agentBrowserRuntime.closeTurn()
-                }
             }
             agentMemoryRepository.saveScheduledTurn(schedule.id, userText, reply.reply)
             val updated = agentScheduleStore.finishRun(

@@ -708,7 +708,7 @@ internal fun speechLanguageTag(locale: Locale): String =
         "en-US"
     }
 
-private fun pcm16Wav(file: File): ByteArray {
+internal fun pcm16Wav(file: File): ByteArray {
     val pcm = file.readBytes()
     val result = ByteArray(WAV_HEADER_BYTES + pcm.size)
     writeAscii(result, 0, "RIFF")
@@ -814,5 +814,5 @@ private const val IFLYTEK_VAD_EOS_MILLIS = 700
 private const val SPEECH_SAMPLE_RATE = 16_000
 private const val WAV_HEADER_BYTES = 44
 private const val MAX_RESPONSE_CHARS = 64_000
-private const val MAX_TRANSCRIPT_CHARS = 20_000
+internal const val MAX_TRANSCRIPT_CHARS = 20_000
 private const val IFLYTEK_ERROR_DETAIL_CHARS = 300

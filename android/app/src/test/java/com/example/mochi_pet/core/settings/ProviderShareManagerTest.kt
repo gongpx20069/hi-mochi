@@ -15,6 +15,18 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ProviderShareManagerTest {
+    @Test fun `selected Doubao speech profile restores its key opt in and speaker`() = runBlocking {
+        val source = DataStoreSpeechSettingsRepository(Store(), Cipher)
+        source.save(SpeechSettingsInput(SpeechProvider.DOUBAO, doubaoApiKeyReplacement = "fixture-key",
+            synthesisEnabled = true, doubaoVoice = "custom_voice"))
+        val link = manager(repo(), source).createShareLink(ProviderShareSelection(
+            includeLlm = false, speechProfileIds = setOf(source.loadProfiles().activeId),
+        ))
+        val target = DataStoreSpeechSettingsRepository(Store(), Cipher)
+        manager(repo(), target).importShareLink(link)
+        assertEquals(SpeechRuntimeConfig.Doubao("fixture-key", true, "custom_voice"), target.loadSynthesisConfig())
+    }
+
     @Test fun `speech share includes only checked accounts and imports additively with its active selection`() = runBlocking {
         val source = DataStoreSpeechSettingsRepository(Store(), Cipher)
         fun input(name: String, key: String) = SpeechProfileInput(name = name, settings = SpeechSettingsInput(

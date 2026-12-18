@@ -11,6 +11,13 @@ import com.example.mochi_pet.core.database.entity.AgentScheduleRunEntity
 
 @Dao
 interface AgentScheduleDao {
+    @Query("""
+        SELECT state FROM agent_schedule_runs
+        WHERE schedule_id = :id AND finished_at > :after AND (:state IS NULL OR state = :state)
+        ORDER BY finished_at, id LIMIT 1
+    """)
+    suspend fun firstFinishedState(id: String, after: Long, state: String?): String?
+
     @Query("SELECT COUNT(*) FROM agent_schedules UNION ALL SELECT COUNT(*) FROM agent_schedule_runs")
     fun observeChanges(): kotlinx.coroutines.flow.Flow<List<Int>>
 

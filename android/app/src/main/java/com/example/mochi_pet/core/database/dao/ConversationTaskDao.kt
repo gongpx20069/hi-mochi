@@ -13,7 +13,7 @@ data class ChannelRouteAvailability(val connectionId: String, val connectionRevi
 
 private const val SUMMARY_COLUMNS = "id, connectionId, connectionName, createdAt, status, delivery, " +
     "COALESCE(error, deliveryError) AS error, step, deliveryPartsSent, deliveryPartsTotal, " +
-    "substr(`query`, 1, 160) AS requestPreview"
+    "substr(`query`, 1, 160) AS requestPreview, (connectionId IS NULL AND messageId GLOB 'follow-up:*') AS replyEvent"
 
 @Dao
 interface ConversationTaskDao {
