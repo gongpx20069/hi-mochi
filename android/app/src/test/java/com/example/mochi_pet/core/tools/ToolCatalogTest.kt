@@ -217,6 +217,16 @@ class ToolCatalogTest {
         assertTrue(restored.isBuiltInEnabled("media_read"))
     }
 
+    @Test fun `renaming follow up keeps an opted out browser watch disabled`() = runBlocking {
+        dataStore.edit {
+            it[stringPreferencesKey("tools.catalog")] = """{"builtInEnabled":{"browser_follow_up":false}}"""
+        }
+        val catalog = DataStoreToolCatalogRepository(dataStore, PlaintextCipher, client)
+        assertFalse(catalog.isBuiltInEnabled("follow_up"))
+        catalog.setBuiltInEnabled("follow_up", true)
+        assertTrue(DataStoreToolCatalogRepository(dataStore, PlaintextCipher, client).isBuiltInEnabled("follow_up"))
+    }
+
     @Test fun `app and media switches migrate once and remain independent`() = runBlocking {
         dataStore.edit {
             it[stringPreferencesKey("tools.catalog")] = """{"mediaEnabled":false,"mediaAppPackages":[],"builtInEnabled":{"app_ui":false,"media_open":false,"media_control":false}}"""
@@ -1105,7 +1115,6 @@ class ToolCatalogTest {
                     "browser_click",
                     "browser_input",
                     "browser_scroll",
-                    "browser_follow_up",
                 ),
                 initial.agentBrowser.tools.mapTo(mutableSetOf()) { it.name },
             )
@@ -1118,6 +1127,7 @@ class ToolCatalogTest {
 
             assertFalse(disabled.agentBrowser.enabled)
             assertFalse(repository.isBuiltInEnabled("browser_navigate"))
+            assertTrue(repository.isBuiltInEnabled("follow_up"))
         }
 
     @Test

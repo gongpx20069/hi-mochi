@@ -280,7 +280,11 @@ unchanged page invokes no model.
 
 For page conditions the runtime requires two stable samples, at most 64
 identifiable visible fields and unique keys. Baselines store hashes of keys
-and values plus unread counts, not inbox transcripts. For `unread`, a new
+and values plus unread counts and, only for numeric increases, the starting
+number. One expression uses one watch and one script per sample, sharing
+identical bindings. Require all bindings to be readable even under `not` or
+`any`; reject an already satisfied expression, not individual true leaves.
+Missing data never proves disappearance. For `unread`, a new
 unread row, increased badge or changed preview with a positive numeric badge
 is evidence. Existing unread messages alone do not trigger. Skip unnamed
 rows and reject an entirely unrelated inbox. One visible inbox is one watch;
@@ -397,7 +401,7 @@ configuration is not scattered among unrelated built-in Tools.
 The card contains:
 
 1. one provider-level enable switch;
-2. one expandable grouped list containing five page actions and web follow-up;
+2. one expandable grouped list containing five page actions;
 3. **Websites and logins**, always outside the collapsed Tool list;
 4. a short notice that Home can show live browsing, other surfaces show Tool
    status, and Browser Tool actions execute without approval prompts.
@@ -405,7 +409,8 @@ The card contains:
 Disabling the provider removes all Browser Tool schemas from the Agent request.
 When enabled, individual Tool switches still determine which schemas are
 registered. The five page switches remain in the order of the Tool contract
-table, followed by the separate follow-up switch.
+table. The independent `follow_up` switch also serves non-browser sources.
+Web watches require both browser navigation and reading to be enabled.
 
 Website management is a secure full-screen dialog with a Bing search/address
 field centered beneath the Mochi logo, a top-right Close button, and a separate

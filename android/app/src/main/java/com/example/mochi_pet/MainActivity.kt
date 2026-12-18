@@ -74,7 +74,7 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    application.replyFollowUps.runForegroundChecks()
+                    application.followUps.runForegroundChecks()
                 }
             }
         }

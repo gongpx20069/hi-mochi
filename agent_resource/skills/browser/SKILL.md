@@ -9,7 +9,7 @@ metadata:
   mochi-default-enabled: "true"
   mochi-legacy-ids: "builtin:web-search"
   mochi-required-tools: "browser_read browser_navigate browser_scroll"
-  mochi-optional-tools: "browser_click browser_input request_user_assistance browser_follow_up"
+  mochi-optional-tools: "browser_click browser_input request_user_assistance follow_up"
 ---
 
 # Browser
@@ -35,7 +35,8 @@ Open links, search, read/compare pages or continue requested website work.
 3. Read-only work uses complete supplied/returned URLs. Report missing controls
    or destinations. Scheduled runs may click and type within the scheduled
    request; report login or verification barriers instead of requesting assistance.
-4. When asked to wait, choose a `browser_follow_up` condition from the page.
+4. When asked to wait, use `follow_up` with source `browser` on the current page.
+   Combine same-page requirements in one `conditions` expression.
    Use `unread` without a label for the visible inbox. Report limits; never poll in-turn.
 5. Stop when verified. Cite URLs and disclose missing, blocked, stale or
    truncated evidence. A click is not success.

@@ -54,7 +54,10 @@ import com.example.mochi_pet.platform.browser.AgentBrowserRuntime
 import com.example.mochi_pet.platform.browser.withBrowserTurn
 import com.example.mochi_pet.platform.browser.scheduleReplyChecks
 import com.example.mochi_pet.platform.browser.runReplyCheck
-import com.example.mochi_pet.platform.browser.ReplyFollowUps
+import com.example.mochi_pet.platform.followup.FollowUps
+import com.example.mochi_pet.platform.browser.BrowserFollowUpObserver
+import com.example.mochi_pet.platform.followup.FollowUpSources
+import com.example.mochi_pet.platform.browser.forgetSite
 import com.example.mochi_pet.platform.agentlink.AndroidAgentLinkClient
 import com.example.mochi_pet.platform.location.AndroidDeviceLocationProvider
 import com.example.mochi_pet.platform.location.LocationPermissionGate
@@ -117,7 +120,7 @@ class MochiApplication : Application() {
         super.onCreate()
         conversationRuntime.start()
         applicationScope.launch {
-            runReplyCheck { replyFollowUps.reconcile() }
+            runReplyCheck { followUps.reconcile() }
         }
         requestUploadCleanup()
         applicationScope.launch {
@@ -468,7 +471,7 @@ class MochiApplication : Application() {
 
     val agentBrowserRuntime: AgentBrowserRuntime by lazy {
         AgentBrowserRuntime(this, com.example.mochi_pet.core.browser.BrowserSettings(toolDataStore),
-            forgetWatches = { site -> replyFollowUps.forgetSite(site) },
+            forgetWatches = { site -> followUps.forgetSite(site) },
         ).also { browser ->
             applicationScope.launch {
                 com.example.mochi_pet.platform.browser.observeUserAssistanceNotification(this@MochiApplication, browser.assistance)
@@ -476,18 +479,25 @@ class MochiApplication : Application() {
         }
     }
 
-    val replyFollowUps: ReplyFollowUps by lazy {
-        ReplyFollowUps(
+    val followUps: FollowUps by lazy {
+        FollowUps(
             PreferenceDataStoreFactory.create(scope = applicationScope) {
                 File(noBackupFilesDir, "browser_follow_ups.preferences_pb")
             },
             AndroidKeystoreApiKeyCipher("mochi_browser_follow_ups_v1"),
-            enabled = {
-                val required = setOf("browser_follow_up", "browser_read", "browser_navigate")
-                toolCatalogRepository.availableToolNames(required).containsAll(required)
-            },
-            observe = agentBrowserRuntime::observeReply,
-            dispatch = conversationRuntime::submitReplyEvent,
+            observer = FollowUpSources(
+                browser = BrowserFollowUpObserver(agentBrowserRuntime::bindFollowUp, agentBrowserRuntime::observeReply),
+                availableTools = toolCatalogRepository::availableToolNames,
+                calendar = plannerStore::getCalendarEvent,
+                scheduleName = { agentScheduleStore.get(it)?.name },
+                finished = database.agentScheduleDao()::firstFinishedState,
+                subscriptions = {
+                    check(agentLinkClient.taskFollowUpEnabled()) { "AgentLink follow-up is disabled." }
+                    agentLinkClient.refresh()
+                    agentLinkResults.state.value
+                },
+                submit = conversationRuntime::submitFollowUpEvent,
+            ),
             schedule = { scheduleReplyChecks(it) },
         )
     }

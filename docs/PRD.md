@@ -492,7 +492,10 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   or requesting live assistance. Its delegated agents retain read-only browsing.
 - Browser ownership starts on demand. Only one Agent Browser WebView may be
   active. Foreground demand preempts a read-only reply check, not a submission.
-- On explicit request local Main may follow up to three web conditions. It chooses
+- On explicit request local Main may run up to three watches total across web,
+  calendar starts/ends/edits and scheduled run results. AgentLink operations
+  already have subscriptions and do not take another slot. Main can combine
+  up to eight checks on one page using AND, OR and NOT (two levels). It chooses
   visible inbox activity, a specific reply, a text change, numeric threshold,
   button availability or list additions. A visible inbox uses one slot, not one
   per seller. Checks are periodic, not real-time. A match, timeout or blocker returns to
@@ -514,8 +517,8 @@ a permission status, and an unconfirmed return is an explicit Tool error.
 - Entering the background does not itself pause or cancel Browser execution.
   Pending user assistance is exposed by a private notification when enabled;
   Android process/background limits still apply.
-- The Tools surface groups the Agent Browser provider switch, five page actions
-  and the separate web follow-up switch in one card.
+- The Tools surface groups the Agent Browser provider switch and five page
+  actions in one card. Event follow-up has a separate built-in switch.
 - The Agent chooses auto/mobile/desktop mode according to the task, without
   asking the user to configure it. Mode switches must not replay forms.
 - Existing website login is reused without repeated prompts. When real login,
@@ -777,7 +780,7 @@ available directly in its details.
   Subagents do not appear in Tasks, including failed/finished runs. Their
   progress, results and cancellation stay in the conversation. Internal
   diagnostics still retain up to 100 finished runs plus active runs.
-  Browser follow-ups, scheduled Agent runs/children, independent Termux work and AgentLink work
+  Event follow-ups, scheduled Agent runs/children, independent Termux work and AgentLink work
   remain visible with their existing progress, cancellation and result entry.
   Duration alone does not promote a chat into an independent background task.
 - All persisted schedules appear regardless of their next run date. Actual

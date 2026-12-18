@@ -567,17 +567,18 @@ fabricated percentages. Text and status badges carry meaning without color.
 Content is bounded to 680 dp and respects system insets.
 
 The overview summarizes active, attention-needed and finished records.
-Only browser follow-ups, scheduled Agent work, remote work and independent Shell tasks contribute
+Only event follow-ups, scheduled Agent work, remote work and independent Shell tasks contribute
 cards and counters. Ordinary chat, immediate device commands and their foreground
 Subagents stay in the conversation, regardless of duration or success/failure.
 This also applies to local and channel conversation-queue receipts: they never
 enter dashboard cards or counters, including Needs attention. Their status and
 failure details remain in Chat and Channel Messages without deleting receipts.
 
-Browser follow-ups appear as waiting, checking or needing attention, not as
-continuous Agent activity. Details show the condition, host, applicable label
+Follow-ups appear as waiting, checking or needing attention, not as
+continuous Agent activity. Details show the condition, host or local title, applicable label
 or threshold, last check and deadline with **Check now** and **Stop following**.
-Inbox checks cover only identifiable visible conversations, not guaranteed
+Grouped checks show the labels, comparisons and nested all/any/not logic
+on one task, not the raw expression. Inbox checks cover only identifiable visible conversations, not guaranteed
 delivery of every message. Stopping does not undo
 messages. Unchanged checks do not post to Chat. The Main continuation can
 write its result to Chat without interrupting listening or starting TTS.

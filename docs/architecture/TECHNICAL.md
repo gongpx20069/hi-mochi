@@ -202,7 +202,16 @@ Agent Browser is a Tool provider backed by one Android System WebView per
 serialized Agent turn. Foreground and scheduled Main runs may use all five
 enabled Browser Tools. Scheduled children retain read-only browsing.
 The first page operation acquires the shared Browser and lazily creates the session.
-Local Main can also register [web follow-ups](AGENT_BROWSER.md#web-follow-ups).
+Local Main can register event watches through `follow_up`. `core.followup`
+owns the tool lifecycle, bounded condition tree, encrypted watch storage,
+deadlines, cancellation and serialized checks. A typed observer owns target
+binding, source permissions, identity, evidence and delivery to Main. The
+source router binds [web follow-ups](AGENT_BROWSER.md#web-follow-ups), calendar
+occurrences and scheduled runs. It reads legacy untagged web targets and keeps
+the existing encryption alias and worker identity. AgentLink uses its native
+receipt subscription instead of acquiring a second watch.
+Adding a source requires an explicit schema and authorization policy, not
+arbitrary tool execution from a watch.
 `browser_read`, `browser_navigate`, `browser_click`, `browser_input`, and
 `browser_scroll` operate bounded viewport-Markdown snapshots with a separate
 interactive element list and temporary references.

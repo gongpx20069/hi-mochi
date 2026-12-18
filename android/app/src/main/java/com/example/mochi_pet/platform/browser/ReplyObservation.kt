@@ -1,21 +1,8 @@
 package com.example.mochi_pet.platform.browser
 
-import com.example.mochi_pet.core.browser.BrowserMode
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
 
-@Serializable
-data class ReplyTarget(
-    val url: String,
-    val mode: BrowserMode,
-    val peer: String = "",
-    val sent: String = "",
-    val layout: String = "",
-    val rule: PageRule? = null,
-    val baseline: Map<String, PageMark> = emptyMap(),
-) {
-    override fun toString() = "ReplyTarget(<redacted>)"
-}
+typealias ReplyTarget = com.example.mochi_pet.platform.followup.BrowserTarget
 
 // Only inspect a visible inbox preview or an explicitly directed conversation.
 // No background click, focus, scroll, or model-provided selector is allowed.

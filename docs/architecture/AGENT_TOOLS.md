@@ -144,7 +144,7 @@ The native `ToolRegistry` currently supports:
 - `navigate_mochi_ui`;
 - `run_sandboxed_javascript`;
 - `delegate_agent` in the Main Agent's request-scoped registry;
-- the five grouped Agent Browser actions and local `browser_follow_up`;
+- the five grouped Agent Browser actions and local `follow_up`;
 - five foreground-only App Control Tools and four separate Media Control Tools; schedules receive only the media collection and cannot launch apps;
 - configured Amap map and merchant Tools;
 - enabled MCP tools discovered through the Tool catalog;
@@ -243,10 +243,24 @@ Agent Browser provides five page operations:
 - `browser_input`;
 - `browser_scroll`.
 
-Local Main also has deferred `browser_follow_up` (`create`, `list`, `check`,
-`cancel`). Main chooses one `condition` on the current page; Runtime captures
-the baseline. Do not accept arbitrary URLs, scripts or selectors. `minutes`
-defaults to 360 (1–1440). Check and cancel take the returned `id`.
+Local Main also has deferred `follow_up` (`create`, `list`, `check`,
+`cancel`). Three watches total across sources; `minutes` defaults to 360
+(1–1440). Check and cancel take the returned `id`. Each source requires its
+own enabled tools, independently of the global follow-up switch.
+
+- `calendar`: use a verified `target_id` from `manage_mochi_calendar` and
+  `started`, `ended` or `changed` (revision change). For recurring events use
+  `occurrence_id`; the revision belongs to the series. Time boundaries must
+  exist and fall before expiry. Re-read the current times on each check.
+- `schedule`: use a plan `target_id` from `manage_mochi_schedule` and
+  `finished`, `success` or `failed`. Match the first corresponding completion
+  after registration, including manual runs, without reading prompt or output
+  into the result. Local matches are one-shot, status-only reports.
+- `agentlink`: `check` with `target_id` reads a unique already-followed
+  operation on a readable machine. Returns last known status, not live output.
+  Never create a second watch, acknowledge a receipt or cancel the remote task.
+- `browser` (default): Main chooses a `condition` or `conditions` on the
+  current page; Runtime captures the baseline. No arbitrary URLs, scripts or selectors.
 
 | Condition | Binding |
 | --- | --- |
@@ -256,6 +270,16 @@ defaults to 360 (1–1440). Check and cancel take the returned `id`.
 | `number_below` | Same binding, strictly below numeric `threshold` in the displayed unit |
 | `button_enabled` | Unique disabled button with visible text `label` becomes enabled |
 | `new_item` | A new item appears in a list immediately following `label` |
+
+For browser `create`, `conditions` replaces all shorthand fields. A node is a leaf
+`{target,operator,value?}`, a nonempty `all`/`any` array, or `not` with one
+node. Limit the whole tree to eight leaves and two group levels. Use exact
+visible labels for `changed`, `contains`, `eq`, `appears`/`disappears`
+(literal present/absent within a readable value), numeric `lt`, `gt`, `eq`
+or `increased`, button text for `enabled`, and list labels for `new_item`.
+`unread` takes `inbox` or an exact peer. `unread_count` with `increased`
+checks individual badges; `conversation_list` with `new_item` checks new rows.
+`reply` remains separate and cannot be composed.
 
 Continuations can only re-arm the original URL and condition within the
 original deadline. See [web follow-ups](AGENT_BROWSER.md#web-follow-ups).

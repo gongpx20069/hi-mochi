@@ -2286,6 +2286,9 @@ class DataStoreToolCatalogRepository(
             it.id == LEGACY_DIANPING_SERVER_ID
         }
         val migratedBuiltIns = builtInEnabled.toMutableMap()
+        migratedBuiltIns.remove("browser_follow_up")?.let { previous ->
+            migratedBuiltIns["follow_up"] = previous && migratedBuiltIns["follow_up"] != false
+        }
         if ("manage_mochi_todo" in migratedBuiltIns) {
             migratedBuiltIns["manage_mochi_calendar"] = migratedBuiltIns["manage_mochi_calendar"] != false &&
                 migratedBuiltIns["manage_mochi_todo"] != false
@@ -2917,9 +2920,9 @@ val BUILT_IN_TOOLS = listOf(
         defaultEnabled = true,
     ),
     BuiltInToolDescriptor(
-        name = "browser_follow_up",
-        displayName = "Browser follow-up",
-        description = "Check visible web content for requested changes in the background.",
+        name = "follow_up",
+        displayName = "Follow-up",
+        description = "Watch web pages, calendar events and scheduled runs for requested changes.",
         defaultEnabled = true,
     ),
     BuiltInToolDescriptor(

@@ -117,7 +117,8 @@ sequenceDiagram
 ```
 
 Initially disclosed Tools can be called immediately, skipping search. Browser remains an initial
-group for page actions only. Local `browser_follow_up` is deferred and discoverable
+group for page actions only. Local `follow_up` is deferred, absent from the
+initial capability index and discoverable
 through Skill associations or `tool_search`. App and Media workflows use the existing `app-assistant` Skill directory
 and `tool_search`; all nine Tools are optional Skill associations. A missing
 schema means undisclosed, not necessarily disabled or absent. Only live

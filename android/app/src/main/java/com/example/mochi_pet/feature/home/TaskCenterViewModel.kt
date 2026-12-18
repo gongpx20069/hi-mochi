@@ -3,7 +3,7 @@ package com.example.mochi_pet.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.mochi_pet.MochiApplication
-import com.example.mochi_pet.platform.browser.ReplyWatch
+import com.example.mochi_pet.platform.followup.Watch
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.agentlink.AgentLinkState
 import com.example.mochi_pet.core.agentlink.FollowedAgentLinkTask
@@ -60,7 +60,7 @@ data class TaskCenterUiState(
     val checkCancelled: Boolean = false,
     val remoteResults: List<FollowedAgentLinkTask> = emptyList(),
     val remoteFollowUpError: String? = null,
-    val replyWatches: List<ReplyWatch> = emptyList(),
+    val replyWatches: List<Watch> = emptyList(),
     val checkingReply: String? = null,
     val telemetry: DiagnosticsTelemetryState = DiagnosticsTelemetryState(),
 )
@@ -80,12 +80,12 @@ class TaskCenterViewModel(private val app: MochiApplication) : ViewModel() {
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            app.replyFollowUps.watches.catch {
-                mutableState.update { it.copy(errors = it.errors + "Could not load browser follow-ups.") }
+            app.followUps.watches.catch {
+                mutableState.update { it.copy(errors = it.errors + "Could not load follow-ups.") }
             }.collect { watches -> mutableState.update { it.copy(replyWatches = watches) } }
         }
         viewModelScope.launch {
-            app.replyFollowUps.checking.collect { id -> mutableState.update { it.copy(checkingReply = id) } }
+            app.followUps.checking.collect { id -> mutableState.update { it.copy(checkingReply = id) } }
         }
         viewModelScope.launch {
             app.modelTelemetry.error.collect { error ->
@@ -101,8 +101,8 @@ class TaskCenterViewModel(private val app: MochiApplication) : ViewModel() {
 
     fun manageReplyWatch(id: String, stop: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
-            checkSource("Could not update the follow-up. Check browser availability and try again.") {
-                if (stop) app.replyFollowUps.stop(id) else app.replyFollowUps.refresh(id)
+            checkSource("Could not update the follow-up. Check the source and try again.") {
+                if (stop) app.followUps.stop(id) else app.followUps.refresh(id)
             }
         }
     }

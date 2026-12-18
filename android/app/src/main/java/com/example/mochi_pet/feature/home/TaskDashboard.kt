@@ -9,6 +9,8 @@ import com.example.mochi_pet.core.schedule.AgentScheduleType
 import com.example.mochi_pet.core.tasks.AgentTaskView
 import com.example.mochi_pet.core.tasks.TaskStatus
 import com.example.mochi_pet.platform.browser.PageCondition
+import com.example.mochi_pet.platform.followup.BrowserTarget
+import com.example.mochi_pet.platform.followup.LocalTarget
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -19,7 +21,7 @@ internal enum class TaskFilter(val label: String) {
 }
 
 internal sealed interface TaskReference {
-    data class Reply(val watch: com.example.mochi_pet.platform.browser.ReplyWatch) : TaskReference
+    data class Reply(val watch: com.example.mochi_pet.platform.followup.Watch) : TaskReference
     data class Agent(val value: AgentTaskView) : TaskReference
     data class Schedule(val value: AgentSchedule) : TaskReference
     data class Shell(val value: TermuxTaskView) : TaskReference
@@ -55,19 +57,31 @@ internal fun taskDashboard(
 ): List<DashboardTask> = buildList {
     state.replyWatches.forEach { watch ->
         val checking = state.checkingReply == watch.id
-        val rule = watch.target.rule
+        val page = watch.target as? BrowserTarget
+        val local = watch.target as? LocalTarget
+        val rule = page?.rule
+        val title = when (val target = watch.target) {
+            is BrowserTarget -> rule?.label?.ifEmpty { target.url.toHttpUrl().host } ?: target.peer
+            is LocalTarget -> target.title
+        }
         add(DashboardTask(
-            "reply:${watch.id}", rule?.label?.ifEmpty { watch.target.url.toHttpUrl().host } ?: watch.target.peer, "Browser follow-up",
+            "reply:${watch.id}", title, when (local?.source) {
+                "calendar" -> "Calendar follow-up"
+                "schedule" -> "Schedule follow-up"
+                else -> "Browser follow-up"
+            },
             if (checking) TaskStatus.RUNNING else TaskStatus.QUEUED,
             when {
                 checking -> "Checking"
-                watch.unavailable -> "Page unavailable"
+                watch.unavailable -> if (local == null) "Page unavailable" else "Source unavailable"
+                local != null -> local.condition.status
                 rule != null -> when (rule.condition) {
                     PageCondition.UNREAD -> "Waiting for unread messages"
                     PageCondition.TEXT_CHANGED -> "Waiting for text to change"
                     PageCondition.NUMBER_BELOW -> "Waiting for a lower value"
                     PageCondition.BUTTON_ENABLED -> "Waiting for the button to become available"
                     PageCondition.NEW_ITEM -> "Waiting for a new list item"
+                    PageCondition.CUSTOM -> "Waiting for web conditions"
                 }
                 else -> "Waiting for a reply"
             }, TaskReference.Reply(watch), Instant.ofEpochMilli(watch.expiresAt), attention = watch.unavailable,

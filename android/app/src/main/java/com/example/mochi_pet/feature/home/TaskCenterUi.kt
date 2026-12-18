@@ -1,6 +1,13 @@
 package com.example.mochi_pet.feature.home
 
 import androidx.core.net.toUri
+import com.example.mochi_pet.platform.browser.Comparison
+import com.example.mochi_pet.platform.browser.PageSource
+import com.example.mochi_pet.core.followup.Condition
+import com.example.mochi_pet.core.followup.Logic
+import com.example.mochi_pet.platform.browser.PagePredicate
+import com.example.mochi_pet.platform.followup.BrowserTarget
+import com.example.mochi_pet.platform.followup.LocalTarget
 
 import com.example.mochi_ui.mochiColor
 
@@ -490,14 +497,18 @@ private fun TaskDetails(
             when (val reference = task.reference) {
                 is TaskReference.Reply -> {
                     val watch = reference.watch
-                    Text(watch.target.url.toUri().host.orEmpty())
-                    if (watch.target.rule?.condition == com.example.mochi_pet.platform.browser.PageCondition.UNREAD) {
+                    val page = watch.target as? BrowserTarget
+                    if (page != null) Text(page.url.toUri().host.orEmpty())
+                    (watch.target as? LocalTarget)?.let { DetailLine("Watch conditions", localizeUiText(it.condition.status)) }
+                    val rule = page?.rule
+                    if (rule?.expression != null) DetailLine("Watch conditions", rule.test.displayCondition())
+                    if (rule?.bindings?.any { it.source == PageSource.INBOX } == true) {
                         Text("Only identifiable conversations visible on the page are checked.")
                     }
-                    watch.target.rule?.threshold?.let { DetailLine("Below", it) }
+                    rule?.threshold?.let { DetailLine("Below", it) }
                     DetailLine("Last checked", taskTime(Instant.ofEpochMilli(watch.lastCheck)))
                     DetailLine("Follow until", taskTime(Instant.ofEpochMilli(watch.expiresAt)))
-                    if (watch.unavailable) Text("Check the signed-in account and page before trying again.")
+                    if (watch.unavailable && page != null) Text("Check the signed-in account and page before trying again.")
                 }
                 is TaskReference.Agent -> {
                     task.time?.let { Text(taskTime(it), style = MaterialTheme.typography.bodySmall) }
@@ -617,6 +628,33 @@ private fun TaskDetails(
 private fun StopButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     TextButton(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled,
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(label) }
+}
+
+private fun Condition<PagePredicate>.displayCondition(): String = when (this) {
+    is Condition.Group -> {
+        val label = when (logic) {
+            Logic.ALL -> "All of"
+            Logic.ANY -> "Any of"
+            Logic.NOT -> "Not"
+        }
+        localizeUiText(label) + children.joinToString("; ", " (", ")") { it.displayCondition() }
+    }
+    is Condition.Leaf -> with(predicate) {
+        val action = when (operator) {
+            Comparison.LT -> "<"
+            Comparison.GT -> ">"
+            Comparison.EQ -> "="
+            Comparison.INCREASED -> "Increases"
+            Comparison.CHANGED -> "Changes"
+            Comparison.CONTAINS -> "Contains"
+            Comparison.APPEARS -> "Appears"
+            Comparison.DISAPPEARS -> "Disappears"
+            Comparison.ENABLED -> "Enabled"
+            Comparison.NEW_ITEM -> "New item"
+            Comparison.UNREAD -> "New unread message"
+        }
+        listOfNotNull(binding.label.ifEmpty { localizeUiText("Inbox") }, localizeUiText(action), value).joinToString(" ")
+    }
 }
 
 @Composable

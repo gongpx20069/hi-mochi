@@ -14,6 +14,7 @@ import androidx.work.WorkerParameters
 import androidx.work.await
 import com.example.mochi_pet.MochiApplication
 import com.example.mochi_pet.platform.channels.ConversationRuntime
+import com.example.mochi_pet.platform.followup.FollowUps
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -52,7 +53,7 @@ internal suspend fun Context.scheduleReplyChecks(enabled: Boolean) {
     manager.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, work).await()
 }
 
-internal suspend fun ReplyFollowUps.runForegroundChecks() {
+internal suspend fun FollowUps.runForegroundChecks() {
     while (true) {
         runReplyCheck {
             watches.first { it.isNotEmpty() }
@@ -74,7 +75,7 @@ internal suspend fun runReplyCheck(block: suspend () -> Unit): Boolean = try {
 
 class ReplyWatchWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
-        val manager = (applicationContext as MochiApplication).replyFollowUps
+        val manager = (applicationContext as MochiApplication).followUps
         return if (runReplyCheck { manager.refresh() }) Result.success() else Result.retry()
     }
 }

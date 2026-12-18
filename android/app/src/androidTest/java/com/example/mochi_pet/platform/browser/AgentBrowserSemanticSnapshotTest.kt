@@ -43,6 +43,27 @@ class AgentBrowserSemanticSnapshotTest {
     )
 
     @Test
+    fun compoundWatchUsesOnePageSampleAndNeverTreatsMissingFieldsAsDisappearance() = fixture { _, page ->
+        val rule = PageRule(PageCondition.CUSTOM, expression = Json.parseToJsonElement("""
+            {"all":[{"target":"Price","operator":"lt","value":1800},{"target":"Buy","operator":"enabled"},
+              {"target":"Stock","operator":"disappears","value":"Sold out"},
+              {"target":"Stock","operator":"appears","value":"Available"}]}
+        """).jsonObject)
+        script(page, """
+            document.body.innerHTML = '<span>Price</span><b>¥2000</b><button disabled>Buy</button>' +
+              '<span>Stock</span><p>Sold out</p>';
+        """.trimIndent())
+        val base = rule.baseline(checkNotNull(fields(page, rule)))
+        assertEquals(3, base.size)
+        script(page, "document.querySelector('button').disabled=false;document.querySelector('b').textContent='¥1700'")
+        assertEquals("waiting", rule.compare(checkNotNull(fields(page, rule)), base)["state"]?.jsonPrimitive?.content)
+        script(page, "document.querySelector('p').textContent='Available'")
+        assertEquals("changed", rule.compare(checkNotNull(fields(page, rule)), base)["state"]?.jsonPrimitive?.content)
+        script(page, "document.querySelector('p').remove()")
+        assertTrue(fields(page, rule) == null)
+    }
+
+    @Test
     fun inboxConditionsIgnoreOldUnreadCountsAndTimestamps() = fixture { _, page ->
         script(page, """
             document.body.innerHTML = '<div class="conversation-item"><div>Shop A</div>' +

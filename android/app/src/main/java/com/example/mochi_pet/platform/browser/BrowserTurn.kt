@@ -82,7 +82,7 @@ internal class BrowserTurn(val runtime: AgentBrowserRuntime, val background: Boo
     var acquired = false
         private set
     var actor: String? = null
-    var continuation: ReplyEvent? = null
+    var continuation: com.example.mochi_pet.platform.followup.FollowUpEvent? = null
 
     suspend fun acquire() = mutex.withLock {
         if (!acquired) {
