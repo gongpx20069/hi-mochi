@@ -10,6 +10,7 @@ import com.example.mochi_pet.core.agentlink.FollowedAgentLinkTask
 import com.example.mochi_pet.platform.followup.FollowUpSources
 import com.example.mochi_pet.platform.followup.FollowUpEvent
 import com.example.mochi_pet.platform.followup.FollowUps
+import com.example.mochi_pet.platform.followup.PullRateLimit
 import com.example.mochi_pet.platform.followup.WatchListCodec
 import com.example.mochi_pet.core.settings.ApiKeyCipher
 import com.example.mochi_pet.core.settings.EncryptedSecret
@@ -57,6 +58,7 @@ class ReplyFollowUpsTest {
     private val target = ReplyTarget("https://example.org/im", BrowserMode.DESKTOP, "Store", "A question", "thread")
     private val reply = buildJsonObject { put("state", "reply"); put("preview", "Available") }
     private var read: suspend (ReplyTarget) -> JsonObject? = { reply }
+    private var pull: suspend () -> JsonObject = { error("Unexpected PR read") }
     private val manager by lazy {
         FollowUps(
             PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) { file },
@@ -72,6 +74,7 @@ class ReplyFollowUpsTest {
                 availableTools = { if (enabled) it else emptySet() },
                 subscriptions = { subscriptions },
                 submit = { _, event -> events.add(event) },
+                readPull = { pull() },
             ),
             schedule = { schedule.add(it) }, now = { now },
         )
@@ -94,17 +97,24 @@ class ReplyFollowUpsTest {
         assertEquals(2, (watches.last().target as ReplyTarget).baseline.getValue("key").unread)
     }
 
-    @Test fun `named replies retain verified progress and use the original request when due`() = runBlocking {
+    private suspend fun registerInputs(inputs: String, predicate: String) {
         val tool = FollowUpTool(manager, "original", request =
             com.example.mochi_pet.core.followup.FollowUpRequest("Compare both", now))
         val args = Json.parseToJsonElement("""{
-            "operation":"create","context":"Prices","inputs":[
-              {"name":"a","source":"browser","arguments":{"condition":"reply","peer":"A","sent":"Price?"}},
-              {"name":"b","source":"browser","arguments":{"condition":"reply","peer":"B","sent":"Price?"}}
-            ],"predicate":"current.a.replied && current.b.replied"
+            "operation":"create","context":"Prices","inputs":[$inputs],"predicate":"$predicate"
         }""").jsonObject
         val context = ToolExecutionContext(java.time.LocalDate.of(2026, 12, 18), MochiSurface.Face)
         tool.execute(args, context)
+    }
+
+    private val replies = """
+        {"name":"a","source":"browser","arguments":{"condition":"reply","peer":"A","sent":"Price?"}},
+        {"name":"b","source":"browser","arguments":{"condition":"reply","peer":"B","sent":"Price?"}}
+    """
+    private val pr = """{"name":"pr","source":"github_pr","arguments":{"owner":"demo","repo":"fixture","pull_number":1}}"""
+
+    @Test fun `named replies retain verified progress and use the original request when due`() = runBlocking {
+        registerInputs(replies, "current.a.replied && current.b.replied")
         val watch = manager.watches.first().single()
         assertEquals(now + 7 * 86_400_000L, watch.expiresAt)
         assertEquals(now + 30 * 60_000L, watch.dueAt)
@@ -123,6 +133,103 @@ class ReplyFollowUpsTest {
         val prompt = event.prompt(null, now, false)
         assertTrue(prompt.contains("Compare both") && prompt.contains("Prices"))
         assertFalse(prompt.contains("(from agent)"))
+    }
+
+    @Test fun `incomplete checks retain only verified replies and never evaluate partial snapshots`() = runBlocking {
+        for (failure in listOf("busy", "unavailable", "exception")) {
+            registerInputs(replies, "current.a.replied || current.b.replied")
+            now = manager.watches.first().single().dueAt
+            read = {
+                when {
+                    it.peer == "A" -> reply
+                    failure == "busy" -> null
+                    failure == "exception" -> throw java.io.IOException()
+                    else -> buildJsonObject { put("state", "unavailable") }
+                }
+            }
+            manager.refresh()
+            val pending = manager.watches.first().single()
+            assertEquals(setOf("a"), pending.progress?.keys)
+            assertEquals(failure != "busy", pending.unavailable)
+            assertTrue(events.isEmpty())
+            now = pending.dueAt
+            read = { assertEquals("B", it.peer); reply }
+            manager.refresh()
+            assertEquals("matched", events.single().outcome)
+            events.clear()
+        }
+    }
+
+    @Test fun `PR reads are shared per round and limits defer without losing watches or reusing stale state`() = runBlocking {
+        var reads = 0
+        var merged = false
+        var limited = false
+        pull = {
+            reads++
+            if (limited) throw PullRateLimit(now + 3_600_000)
+            buildJsonObject { put("merged", merged) }
+        }
+        registerInputs(pr, "current.pr.merged")
+        registerInputs(pr, "current.pr.merged === true")
+        assertEquals(2, manager.watches.first().size)
+        reads = 0
+        limited = true
+        repeat(2) {
+            now = manager.watches.first().first().dueAt
+            manager.refresh()
+            val watches = manager.watches.first()
+            assertEquals(2, watches.size)
+            assertTrue(watches.all { !it.unavailable && it.dueAt == now + 3_600_000 })
+            now += 1_800_000
+            manager.refresh()
+            assertEquals(it + 1, reads)
+        }
+        limited = false
+        now += 1_800_000
+        manager.refresh()
+        assertEquals(3, reads)
+        assertTrue(manager.watches.first().all { it.progress == null && it.retryAt == null })
+        merged = true
+        now += 1_800_000
+        manager.refresh()
+        assertEquals(4, reads)
+        assertEquals(listOf("matched", "matched"), events.map { it.outcome })
+    }
+
+    @Test fun `mixed plan keeps replies through a rate limit but reads current values again`() = runBlocking {
+        pull = { buildJsonObject { put("comments", 0) } }
+        registerInputs("$replies,$pr", "current.a.replied && current.b.replied && current.pr.comments > 0")
+        now = manager.watches.first().single().dueAt
+        pull = { throw PullRateLimit(now + 3_600_000) }
+        manager.refresh()
+        val limited = manager.watches.first().single()
+        assertEquals(setOf("a", "b"), limited.progress?.keys)
+        read = { throw AssertionError("Already confirmed") }
+        now = limited.dueAt
+        pull = { buildJsonObject { put("comments", 0) } }
+        manager.refresh()
+        assertTrue(events.isEmpty())
+        val waiting = manager.watches.first().single()
+        assertEquals(setOf("a", "b"), waiting.progress?.keys)
+        now = waiting.dueAt
+        pull = { buildJsonObject { put("comments", 1) } }
+        manager.refresh()
+        assertEquals("matched", events.single().outcome)
+    }
+
+    @Test fun `limit beyond expiry does not extend deadline or prevent cancellation`() = runBlocking {
+        pull = { buildJsonObject { put("merged", false) } }
+        registerInputs(pr, "current.pr.merged")
+        registerInputs(pr, "current.pr.merged === true")
+        val watch = manager.watches.first().first()
+        now = watch.dueAt
+        pull = { throw PullRateLimit(watch.expiresAt + 1000) }
+        manager.refresh()
+        manager.stop(watch.id)
+        assertEquals(watch.expiresAt, manager.watches.first().single().dueAt)
+        now = watch.expiresAt
+        manager.refresh()
+        assertEquals("expired", events.single().outcome)
     }
 
     @Test fun `calendar and schedule cannot create follow ups`() = runBlocking {

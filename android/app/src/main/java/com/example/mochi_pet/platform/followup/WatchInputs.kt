@@ -24,6 +24,16 @@ data class WatchInput(val name: String, val arguments: JsonObject, val page: Bro
 data class InputPlan(val inputs: List<WatchInput>, val predicate: String, val baseline: JsonObject) : WatchTarget {
     override val source get() = if (inputs.any { it.page != null }) "web_inputs" else "inputs"
     override val title get() = inputs.joinToString { it.title }.take(160)
+    fun replies(progress: JsonObject?): JsonObject? {
+        if (progress == null) return null
+        return buildJsonObject {
+            for (input in inputs) {
+                if (input.page == null || input.page.rule != null) continue
+                val saved = progress[input.name] as? JsonObject ?: continue
+                if (saved["replied"] == JsonPrimitive(true)) put(input.name, saved)
+            }
+        }.takeIf { it.isNotEmpty() }
+    }
     fun sameSubject(other: InputPlan) = predicate == other.predicate && inputs.size == other.inputs.size &&
         inputs.zip(other.inputs).all { (a, b) ->
             a.name == b.name && a.arguments == b.arguments && a.page?.url == b.page?.url
@@ -69,17 +79,24 @@ internal class WatchInputs(
         }
     }
 
-    suspend fun observe(plan: InputPlan, progress: JsonObject?): Observation {
+    suspend fun observe(plan: InputPlan, progress: JsonObject?, onProgress: (JsonObject?) -> Unit = {}): Observation {
         val current = linkedMapOf<String, JsonObject>()
+        var replies = plan.replies(progress)
+        onProgress(replies)
         for (input in plan.inputs) {
             val page = input.page
-            val saved = progress?.get(input.name) as? JsonObject
+            val saved = replies?.get(input.name) as? JsonObject
             current[input.name] = when {
                 page == null -> readPull(input.arguments)
-                page.rule == null && saved?.get("replied") == JsonPrimitive(true) -> saved
+                saved != null -> saved
                 else -> when (val sample = browser.observe(page)) {
                     is Observation.Progress -> sample.data
-                    is Observation.Match -> flag(page, true, sample.evidence)
+                    is Observation.Match -> flag(page, true, sample.evidence).also { value ->
+                        if (page.rule == null) {
+                            replies = JsonObject(replies.orEmpty() + (input.name to value))
+                            onProgress(replies)
+                        }
+                    }
                     Observation.Waiting -> flag(page, false)
                     else -> return sample
                 }
@@ -88,7 +105,7 @@ internal class WatchInputs(
         val snapshot = JsonObject(current)
         return when (WatchPredicate(plan.predicate).evaluate(snapshot, plan.baseline)) {
             true -> Observation.Match(snapshot.toString())
-            false -> Observation.Progress(snapshot)
+            false -> Observation.Waiting
             null -> Observation.Unavailable
         }
     }

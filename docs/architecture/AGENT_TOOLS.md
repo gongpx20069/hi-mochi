@@ -278,13 +278,19 @@ For cross-input conditions, use `inputs` and `predicate` instead of a top-level
 source or condition. Bind one to four unique names to `browser` with the page
 arguments above, or `github_pr` with `owner`, `repo` and `pull_number`.
 Browser inputs expose `matched` or `replied`; a reply preview is not proof
-of the full message. Confirmed reply progress survives checks. An input can
+of the full message. Confirmed replies survive incomplete checks, including
+preemption and source errors. Other values are sampled afresh. Only complete
+snapshots are evaluated. An input can
 instead bind `fields` mapping up to eight names to `{label,type}` entries.
 `number` reads a unit-stable amount and `button` reads enabled state from
 the same stable page sample. Public PR
 reads expose `merged`, `headSha`, `state`, `comments` and `reviewComments`.
 The client uses anonymous HTTPS on api.github.com, rejects redirects, and
 validates repository identity, visibility, PR number and field types.
+Checks in one refresh share identical PR reads. A 429 or a 403 with an
+exhausted quota or `Retry-After` defers checks until the rate limit permits
+them (`Retry-After` or `X-RateLimit-Reset`). This does not count as a failed
+observation or extend the watch deadline.
 
 `predicate` is a bounded expression over `current` and `baseline`, not code
 executed in a browser. Use strict comparisons, arithmetic, boolean operators,

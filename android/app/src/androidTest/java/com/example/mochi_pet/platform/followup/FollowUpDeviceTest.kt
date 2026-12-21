@@ -36,7 +36,7 @@ class FollowUpDeviceTest {
             {"inputs":[{"name":"pr","source":"github_pr","arguments":{"owner":"demo","repo":"fixture","pull_number":1}}],
              "predicate":"current.pr.merged === true"}
         """).jsonObject) { error("Unexpected browser access") }
-        assertTrue(inputs.observe(plan, null) is Observation.Progress)
+        assertEquals(Observation.Waiting, inputs.observe(plan, null))
         merged = true
         assertTrue(inputs.observe(plan, null) is Observation.Match)
 

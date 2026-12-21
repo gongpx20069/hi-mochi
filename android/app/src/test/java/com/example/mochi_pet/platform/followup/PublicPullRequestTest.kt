@@ -64,6 +64,24 @@ class PublicPullRequestTest {
         assertEquals(0, server.requestCount)
     }
 
+    @Test fun onlyRateLimitResponsesDeferReads() {
+        val reset = System.currentTimeMillis() / 1000 + 3600
+        fun failure(response: MockResponse): IOException {
+            server.enqueue(response)
+            return assertThrows(IOException::class.java) {
+                runBlocking { reader.read(Json.parseToJsonElement(input).jsonObject) }
+            }
+        }
+        val quota = failure(MockResponse().setResponseCode(403)
+            .setHeader("X-RateLimit-Remaining", "0").setHeader("X-RateLimit-Reset", reset))
+        assertEquals(reset * 1000, (quota as PullRateLimit).retryAt)
+        val start = System.currentTimeMillis()
+        val limited = failure(MockResponse().setResponseCode(429).setHeader("Retry-After", "180"))
+        assertTrue((limited as PullRateLimit).retryAt in (start + 180_000)..(System.currentTimeMillis() + 180_000))
+        val denied = failure(MockResponse().setResponseCode(403).setHeader("X-RateLimit-Reset", reset))
+        assertTrue(denied !is PullRateLimit)
+    }
+
     @Test fun rejectsRedirectsOversizedMalformedAndUnconfirmedResponsesWithoutDetails() {
         val replies = listOf(
             MockResponse().setResponseCode(302).setHeader("Location", server.url("/other")),

@@ -17,6 +17,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 
+internal class PullRateLimit(val retryAt: Long) : IOException("Public pull request rate limited.")
+
 internal class PublicPullRequest(builder: OkHttpClient.Builder = OkHttpClient.Builder()) {
     private val client = builder.followRedirects(false).retryOnConnectionFailure(false)
         .callTimeout(15, TimeUnit.SECONDS).build()
@@ -42,6 +44,10 @@ internal class PublicPullRequest(builder: OkHttpClient.Builder = OkHttpClient.Bu
                 override fun onResponse(call: Call, response: Response) {
                     val result = try {
                         response.use {
+                            it.rateLimit()?.let { limit ->
+                                continuation.resumeWithException(limit)
+                                return
+                            }
                             require(it.code == 200)
                             val source = it.body.source()
                             require(!source.request(1_048_577L))
@@ -55,6 +61,19 @@ internal class PublicPullRequest(builder: OkHttpClient.Builder = OkHttpClient.Bu
                 }
             })
         }
+    }
+
+    private fun Response.rateLimit(): PullRateLimit? {
+        if (code != 403 && code != 429) return null
+        val exhausted = header("X-RateLimit-Remaining") == "0"
+        val now = System.currentTimeMillis()
+        val retry = header("Retry-After")?.toIntOrNull()?.takeIf { it >= 0 }?.let { now + it * 1000L }
+            ?: headers.getDate("Retry-After")?.time
+        if (code == 403 && !exhausted && retry == null) return null
+        val reset = header("X-RateLimit-Reset")?.toLongOrNull()
+            ?.takeIf { exhausted && it > 0 }?.let { TimeUnit.SECONDS.toMillis(it) }
+        val until = maxOf(retry ?: 0L, reset ?: 0L)
+        return PullRateLimit(if (until > now) until else now + 60_000L)
     }
 
     private fun snapshot(pr: JsonObject, repository: String, number: Int): JsonObject {

@@ -4,6 +4,7 @@ import com.example.mochi_pet.core.agentlink.AgentLinkResultState
 import com.example.mochi_pet.core.browser.BrowserMode
 import com.example.mochi_pet.core.followup.FollowUpObserver
 import com.example.mochi_pet.core.followup.FollowUpOutcome
+import com.example.mochi_pet.core.followup.FollowUpRound
 import com.example.mochi_pet.core.followup.FollowUpWatch
 import com.example.mochi_pet.core.followup.Observation
 import com.example.mochi_pet.platform.browser.BrowserFollowUpObserver
@@ -125,7 +126,7 @@ internal class FollowUpSources(
     private val availableTools: suspend (Set<String>) -> Set<String>,
     private val subscriptions: suspend () -> AgentLinkResultState,
     private val submit: suspend (String, FollowUpEvent) -> Unit,
-    readPull: suspend (JsonObject) -> JsonObject = { publicPullRequest.read(it) },
+    private val readPull: suspend (JsonObject) -> JsonObject = { publicPullRequest.read(it) },
 ) : FollowUpObserver<WatchTarget> {
     private val inputs = WatchInputs(browser, readPull)
     private companion object {
@@ -170,9 +171,30 @@ internal class FollowUpSources(
     override fun canReuse(previous: WatchTarget, target: WatchTarget) =
         target is InputPlan || (target is BrowserTarget && target.rule != null) || previous == target
 
-    override suspend fun observe(watch: Watch): Observation = when (val target = watch.target) {
-        is BrowserTarget -> browser.observe(target)
-        is InputPlan -> inputs.observe(target, watch.progress)
+    override fun newRound(): FollowUpRound<WatchTarget> {
+        val pulls = mutableMapOf<JsonObject, Result<JsonObject>>()
+        var limited: PullRateLimit? = null
+        val round = WatchInputs(browser) { args ->
+            pulls.getOrPut(args) {
+                limited?.let { throw it }
+                try {
+                    Result.success(readPull(args))
+                } catch (error: java.io.IOException) {
+                    Result.failure(error)
+                }
+            }.getOrThrow()
+        }
+        return FollowUpRound { watch, onProgress ->
+            when (val target = watch.target) {
+                is BrowserTarget -> browser.observe(target)
+                is InputPlan -> try {
+                    round.observe(target, watch.progress, onProgress)
+                } catch (limit: PullRateLimit) {
+                    limited = limit
+                    Observation.RateLimited(limit.retryAt)
+                }
+            }
+        }
     }
 
     override fun describe(target: WatchTarget) = when (target) {
@@ -189,10 +211,14 @@ internal class FollowUpSources(
             web.rule == null -> "reply"
             else -> "changed"
         }
+        val snapshot = when {
+            target !is InputPlan || outcome == FollowUpOutcome.DISABLED -> null
+            evidence != null -> Json.decodeFromString<JsonObject>(evidence)
+            else -> target.replies(watch.progress)
+        }
         submit(watch.id, FollowUpEvent(watch.originalTask, web?.url.orEmpty(), web?.peer.orEmpty(),
             state, evidence.takeIf { web != null }, watch.expiresAt, web?.rule, if (web == null) "tool" else "browser",
             title = target.title, intervalMinutes = watch.intervalMinutes, context = watch.context, request = watch.request,
-            evidence = if (outcome == FollowUpOutcome.DISABLED) null else
-                evidence?.takeIf { web == null }?.let { Json.decodeFromString<JsonObject>(it) } ?: watch.progress))
+            evidence = snapshot))
     }
 }

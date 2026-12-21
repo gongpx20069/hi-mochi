@@ -47,13 +47,15 @@ data class FollowUpWatch<T>(
     val context: String? = null,
     val request: FollowUpRequest? = null,
     val progress: JsonObject? = null,
+    val retryAt: Long? = null,
 ) {
-    val dueAt get() = minOf(lastCheck + intervalMinutes * 60_000L, expiresAt)
+    val dueAt get() = minOf(maxOf(lastCheck + intervalMinutes * 60_000L, retryAt ?: 0L), expiresAt)
     override fun toString() = "FollowUpWatch($id)"
 }
 
 internal sealed interface Observation {
     data object Busy : Observation
+    class RateLimited(val retryAt: Long) : Observation
     data object Waiting : Observation
     class Progress(val data: JsonObject) : Observation
     data object Unavailable : Observation
@@ -65,6 +67,10 @@ internal sealed interface Observation {
 
 internal enum class FollowUpOutcome { MATCHED, EXPIRED, DISABLED, UNAVAILABLE }
 
+internal fun interface FollowUpRound<T> {
+    suspend fun observe(watch: FollowUpWatch<T>, onProgress: (JsonObject?) -> Unit): Observation
+}
+
 internal interface FollowUpObserver<T> {
     fun source(target: T): String
     val serializer: KSerializer<List<FollowUpWatch<T>>>
@@ -74,7 +80,7 @@ internal interface FollowUpObserver<T> {
     fun describe(target: T): JsonObject
     fun sameSubject(previous: T, target: T): Boolean
     fun canReuse(previous: T, target: T): Boolean
-    suspend fun observe(watch: FollowUpWatch<T>): Observation
+    fun newRound(): FollowUpRound<T>
     suspend fun dispatch(watch: FollowUpWatch<T>, outcome: FollowUpOutcome, evidence: String?)
 }
 
@@ -146,9 +152,9 @@ class FollowUpManager<T> internal constructor(
         if (remaining.size != items.size) save(remaining, items)
     }
 
-    private suspend fun inspect(watch: FollowUpWatch<T>): Observation {
+    private suspend fun inspect(round: FollowUpRound<T>, watch: FollowUpWatch<T>, onProgress: (JsonObject?) -> Unit): Observation {
         return try {
-            withTimeoutOrNull(60_000) { observer.observe(watch) } ?: Observation.Unavailable
+            withTimeoutOrNull(60_000) { round.observe(watch, onProgress) } ?: Observation.Unavailable
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -160,6 +166,7 @@ class FollowUpManager<T> internal constructor(
     suspend fun refresh(id: String? = null) = checks.withLock {
         val items = watches.first().sortedBy { it.dueAt }
         if (id != null) check(items.any { it.id == id }) { "This follow-up is no longer active." }
+        val round = observer.newRound()
         for (watch in items) {
             if (id != null && watch.id != id) continue
             if (id == null && now() < watch.dueAt) continue
@@ -167,30 +174,41 @@ class FollowUpManager<T> internal constructor(
             active.value = watch.id
             try {
                 val source = observer.source(watch.target)
-                val observation = if (now() < watch.expiresAt && observer.enabled(source)) inspect(watch) else null
-                if (observation == Observation.Busy && now() < watch.expiresAt) {
-                    if (id != null) error("Source is busy. The follow-up is still active.")
-                    continue
-                }
+                var progress = watch.progress
+                val observation = if (now() < watch.expiresAt && observer.enabled(source)) {
+                    check(watch.retryAt == null || now() >= watch.retryAt) { "Source is rate limited. The follow-up is still active." }
+                    inspect(round, watch) { progress = it }
+                } else null
+                val checked = if (progress == watch.progress) watch else watch.copy(progress = progress)
                 changes.withLock applyResult@{
                     val current = watches.first()
                     if (watch !in current) return@applyResult
                     val time = now()
+                    val remaining = current - watch
                     val outcome = when {
                         time >= watch.expiresAt -> FollowUpOutcome.EXPIRED
                         observation == null || !observer.enabled(source) -> FollowUpOutcome.DISABLED
+                        observation == Observation.Busy -> {
+                            if (checked !== watch) save(remaining + checked, current)
+                            if (id != null) error("Source is busy. The follow-up is still active.")
+                            return@applyResult
+                        }
+                        observation is Observation.RateLimited -> {
+                            save(remaining + checked.copy(lastCheck = time, retryAt = observation.retryAt), current)
+                            if (id != null) error("Source is rate limited. The follow-up is still active.")
+                            return@applyResult
+                        }
                         observation is Observation.Match -> FollowUpOutcome.MATCHED
                         observation == Observation.Waiting || observation is Observation.Progress -> null
                         watch.unavailable || observation == Observation.Ambiguous -> FollowUpOutcome.UNAVAILABLE
                         else -> null
                     }
-                    val remaining = current - watch
                     if (outcome == null) {
-                        save(remaining + watch.copy(lastCheck = time, unavailable = observation == Observation.Unavailable,
-                            progress = (observation as? Observation.Progress)?.data ?: watch.progress), current)
+                        save(remaining + checked.copy(lastCheck = time, unavailable = observation == Observation.Unavailable,
+                            retryAt = null), current)
                     } else {
                         val evidence = if (observation is Observation.Match && outcome == FollowUpOutcome.MATCHED) observation.evidence else null
-                        observer.dispatch(watch, outcome, evidence)
+                        observer.dispatch(checked, outcome, evidence)
                         save(remaining, current)
                     }
                 }
