@@ -495,14 +495,17 @@ private fun TaskDetails(
             when (val reference = task.reference) {
                 is TaskReference.Reply -> {
                     val watch = reference.watch
-                    Text(watch.target.url.toUri().host.orEmpty())
-                    val rule = watch.target.rule
+                    val web = watch.target as? com.example.mochi_pet.platform.followup.BrowserTarget
+                    Text(web?.url?.toUri()?.host ?: watch.target.title)
+                    watch.context?.let { DetailLine("Follow-up", it) }
+                    val rule = web?.rule
                     if (rule?.expression != null) DetailLine("Watch conditions", rule.test.displayCondition())
                     if (rule?.bindings?.any { it.source == PageSource.INBOX } == true) {
                         Text("Only identifiable conversations visible on the page are checked.")
                     }
                     rule?.threshold?.let { DetailLine("Below", it) }
                     DetailLine("Last checked", taskTime(Instant.ofEpochMilli(watch.lastCheck)))
+                    DetailLine("Check interval (minutes)", watch.intervalMinutes.toString())
                     DetailLine("Follow until", taskTime(Instant.ofEpochMilli(watch.expiresAt)))
                     if (watch.unavailable) Text("Check the signed-in account and page before trying again.")
                 }

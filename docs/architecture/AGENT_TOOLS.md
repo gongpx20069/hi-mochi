@@ -244,8 +244,10 @@ Agent Browser provides five page operations:
 - `browser_scroll`.
 
 Local Main also has deferred `follow_up` (`create`, `list`, `check`,
-`cancel`). Up to three web watches; `minutes` defaults to 360
-(1–1440). Check and cancel take the returned `id`. Each source requires its
+`cancel`). Up to ten active watches. `minutes` defaults to 10080 (16–43200).
+`interval_minutes` defaults to 30, at least 15 and shorter than the lifetime.
+Optional `context` supplies task background, never new authority.
+Check and cancel take the returned `id`. Each source requires its
 own enabled tools, independently of the global follow-up switch.
 
 - `agentlink`: `check` with `target_id` reads a unique already-followed
@@ -257,7 +259,7 @@ own enabled tools, independently of the global follow-up switch.
 | Condition | Binding |
 | --- | --- |
 | `unread` | Visible inbox, optionally scoped by exact peer `label`; no outgoing message required |
-| `reply` (legacy default) | Exact `peer` and verified `sent` message |
+| `reply` (default) | Exact `peer` and verified `sent` message |
 | `text_changed` | Visible value immediately following a unique `label` |
 | `number_below` | Same binding, strictly below numeric `threshold` in the displayed unit |
 | `button_enabled` | Unique disabled button with visible text `label` becomes enabled |
@@ -271,7 +273,27 @@ visible labels for `changed`, `contains`, `eq`, `appears`/`disappears`
 or `increased`, button text for `enabled`, and list labels for `new_item`.
 `unread` takes `inbox` or an exact peer. `unread_count` with `increased`
 checks individual badges; `conversation_list` with `new_item` checks new rows.
-`reply` remains separate and cannot be composed.
+
+For cross-input conditions, use `inputs` and `predicate` instead of a top-level
+source or condition. Bind one to four unique names to `browser` with the page
+arguments above, or `github_pr` with `owner`, `repo` and `pull_number`.
+Browser inputs expose `matched` or `replied`; a reply preview is not proof
+of the full message. Confirmed reply progress survives checks. An input can
+instead bind `fields` mapping up to eight names to `{label,type}` entries.
+`number` reads a unit-stable amount and `button` reads enabled state from
+the same stable page sample. Public PR
+reads expose `merged`, `headSha`, `state`, `comments` and `reviewComments`.
+The client uses anonymous HTTPS on api.github.com, rejects redirects, and
+validates repository identity, visibility, PR number and field types.
+
+`predicate` is a bounded expression over `current` and `baseline`, not code
+executed in a browser. Use strict comparisons, arithmetic, boolean operators,
+ternaries or bounded `every`, `some`, `filter` and `length`. For example,
+`current.pr.merged === true`. A true result triggers Main, false keeps
+waiting, and unknown or missing data cannot prove a match. The interpreter
+has no host functions, networking, dynamic property lookup or mutation.
+Registration validates the initial snapshot. Already satisfied conditions
+do not create a watch.
 
 Continuations can only re-arm the original URL and condition within the
 original deadline. See [web follow-ups](AGENT_BROWSER.md#web-follow-ups).

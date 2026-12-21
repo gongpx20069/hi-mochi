@@ -45,7 +45,8 @@ data class AgentRunRequest(
     val contextSnapshot: ContextSnapshot? = null,
     val resumedHistory: suspend () -> List<OpenAiChatMessage> = { emptyList() },
     val inputImage: ModelImageAttachment? = null,
-    val pendingReport: com.example.mochi_pet.core.agentlink.AgentLinkReport? = null,
+    val pendingReport: PendingReport? = null,
+    val followUpEvent: Boolean = false,
     val presentCard: (suspend (CardPresentation) -> Boolean)? = null,
 )
 
@@ -151,7 +152,7 @@ class AgentOrchestrator(
     private suspend fun runInternal(request: AgentRunRequest, runId: String): AgentReply {
         val query = request.query.trim()
         require(query.isNotEmpty()) { "Agent query must not be empty" }
-        require(query.length <= MAX_QUERY_CHARS) { "Agent query is too long" }
+        require(query.length <= if (request.followUpEvent) MAX_QUERY_CHARS * 8 else MAX_QUERY_CHARS) { "Agent query is too long" }
         require(request.inputImage == null ||
             (request.provider.imageInputEnabled && request.context.modelImageInputAllowed)) {
             "Image input is disabled for this AI connection."
@@ -197,7 +198,10 @@ class AgentOrchestrator(
                 ),
             )
             fixedMessages += request.history
-            fixedMessages += OpenAiChatMessage(role = "user",
+            fixedMessages += if (request.followUpEvent) {
+                require(request.history.isEmpty() && request.pendingReport == null && request.inputImage == null)
+                OpenAiChatMessage(role = "developer", content = query)
+            } else OpenAiChatMessage(role = "user",
                 content = "(from ${com.example.mochi_pet.core.memory.modelSource(request.source)}) $query")
             val runContext = AgentRunContext(fixedMessages.toList(), promptBuilder.pendingUpdates(promptRequest),
                 remainingReports = promptRequest.pendingReport?.remainingCount ?: 0)

@@ -2922,7 +2922,7 @@ val BUILT_IN_TOOLS = listOf(
     BuiltInToolDescriptor(
         name = "follow_up",
         displayName = "Follow-up",
-        description = "Watch web pages for changes or check existing AgentLink subscriptions.",
+        description = "Resume a task when a website or public GitHub pull request meets a condition.",
         defaultEnabled = true,
     ),
     BuiltInToolDescriptor(

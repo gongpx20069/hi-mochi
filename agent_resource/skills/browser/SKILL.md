@@ -37,6 +37,8 @@ Open links, search, read/compare pages or continue requested website work.
    request; report login or verification barriers instead of requesting assistance.
 4. When asked to wait, use `follow_up` with source `browser` on the current page.
    Combine same-page requirements in one `conditions` expression.
+   For multiple verified reply anchors on the same page, use named browser
+   `inputs` with a `predicate` such as `current.a.replied && current.b.replied`.
    Use `unread` without a label for the visible inbox. Report limits; never poll in-turn.
 5. Stop when verified. Cite URLs and disclose missing, blocked, stale or
    truncated evidence. A click is not success.

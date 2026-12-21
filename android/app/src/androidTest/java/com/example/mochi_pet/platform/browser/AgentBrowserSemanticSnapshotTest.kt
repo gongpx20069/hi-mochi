@@ -43,6 +43,25 @@ class AgentBrowserSemanticSnapshotTest {
     )
 
     @Test
+    fun predicateUsesOneTypedPriceAndButtonSnapshot() = fixture { _, page ->
+        val rule = PageRule(PageCondition.FIELDS, fields = mapOf(
+            "price" to PageValue("Price", "number"), "inStock" to PageValue("Buy", "button"),
+        ))
+        script(page, "document.body.innerHTML='<span>Price</span><b>¥2000</b><button disabled>Buy</button>'")
+        val marks = rule.baseline(checkNotNull(fields(page, rule)))
+        val baseline = rule.values(marks)
+        assertEquals(Json.parseToJsonElement("""{"price":2000,"inStock":false}"""), baseline)
+        script(page, "document.querySelector('button').disabled=false;document.querySelector('b').textContent='¥1700'")
+        val current = rule.compare(checkNotNull(fields(page, rule)), marks).getValue("values").jsonObject
+        val condition = com.example.mochi_pet.core.followup.WatchPredicate(
+            "current.price < baseline.price && current.price < 1800 && current.inStock === true",
+        )
+        assertEquals(true, condition.evaluate(current, baseline))
+        script(page, "document.querySelector('b').textContent='€1500'")
+        assertEquals("unavailable", rule.compare(checkNotNull(fields(page, rule)), marks)["state"]?.jsonPrimitive?.content)
+    }
+
+    @Test
     fun compoundWatchUsesOnePageSampleAndNeverTreatsMissingFieldsAsDisappearance() = fixture { _, page ->
         val rule = PageRule(PageCondition.CUSTOM, expression = Json.parseToJsonElement("""
             {"all":[{"target":"Price","operator":"lt","value":1800},{"target":"Buy","operator":"enabled"},

@@ -492,13 +492,17 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   or requesting live assistance. Its delegated agents retain read-only browsing.
 - Browser ownership starts on demand. Only one Agent Browser WebView may be
   active. Foreground demand preempts a read-only reply check, not a submission.
-- On explicit request local Main may run up to three web watches. AgentLink operations
+- On explicit request local Main may run up to ten condition-driven follow-ups.
+  A watch checks every 30 minutes for seven days by default, with a 30-day maximum.
+  It can combine website observations and public GitHub PR status, commit and
+  comment counts. No private PR or required-check access is assumed. AgentLink operations
   already have subscriptions and do not take another slot. Main can combine
   up to eight checks on one page using AND, OR and NOT (two levels). It chooses
   visible inbox activity, a specific reply, a text change, numeric threshold,
   button availability or list additions. A visible inbox uses one slot, not one
   per seller. Checks are periodic, not real-time. A match, timeout or blocker returns to
-  Main for a decision within the original request; waiting never authorizes a send.
+  Main within the original request; waiting never authorizes a send. The answer joins
+  pending updates for the next local request or silence after voice input opens.
   Unsupported or ambiguous targets must be reported, not guessed.
 - Each Browser Tool observes for up to 30 seconds by default; the Agent may
   choose another duration per call, without a policy upper limit. Readable

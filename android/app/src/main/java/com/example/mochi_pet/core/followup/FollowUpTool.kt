@@ -6,7 +6,6 @@ import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.agent.tool.ToolResultEnvelope
 import com.example.mochi_pet.core.agent.tool.requiredString
 import com.example.mochi_pet.core.resources.AgentResources
-import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
@@ -20,8 +19,9 @@ internal class FollowUpTool<T>(
     private val manager: FollowUpManager<T>,
     private val originalTask: String,
     private val continuation: Renewal<T>? = null,
+    private val request: FollowUpRequest? = null,
 ) : AgentTool {
-    class Renewal<T>(val source: String, val expiresAt: Long, val permits: (T) -> Boolean)
+    class Renewal<T>(val source: String, val expiresAt: Long, val intervalMinutes: Int, val permits: (T) -> Boolean)
 
     override val name = "follow_up"
     override val schema = AgentResources.toolDefinition(name)
@@ -32,18 +32,37 @@ internal class FollowUpTool<T>(
         require(continuation == null || operation == "create") { "A continuation can only re-arm its own condition." }
         val data = when (operation) {
             "create" -> {
-                val source = if ("source" in arguments) arguments.requiredString("source") else "browser"
+                val source = when {
+                    "inputs" in arguments -> {
+                        require("source" !in arguments)
+                        "inputs"
+                    }
+                    "source" in arguments -> arguments.requiredString("source")
+                    else -> "browser"
+                }
                 require(continuation == null || continuation.source == source) { "A continuation cannot change source." }
                 check(observer.enabled(source)) { "Enable follow-up and the required source tools first." }
-                val minutes = if ("minutes" !in arguments) 360 else {
-                    val value = arguments["minutes"] as? JsonPrimitive
-                    requireNotNull(value?.takeUnless { it.isString }?.intOrNull) { "Use whole minutes." }
+                fun minutes(key: String, minimum: Int): Int? {
+                    if (key !in arguments) return null
+                    val value = arguments[key] as? JsonPrimitive
+                    val number = value?.takeUnless { it.isString }?.intOrNull
+                    require(number != null && number in minimum..MAX_DURATION_MINUTES) {
+                        "$key must be a whole number from $minimum to $MAX_DURATION_MINUTES."
+                    }
+                    return number
                 }
-                require(minutes in 1..1440) { "Use a deadline of 1-1440 minutes." }
-                val deadline = minOf(System.currentTimeMillis() + minutes * 60_000L, continuation?.expiresAt ?: Long.MAX_VALUE)
-                val target = observer.bind(source, JsonObject(arguments - setOf("operation", "source", "minutes")))
+                val interval = minutes("interval_minutes", 15) ?: continuation?.intervalMinutes ?: DEFAULT_INTERVAL_MINUTES
+                require(continuation == null || interval == continuation.intervalMinutes) { "Keep the original check interval." }
+                val duration = minutes("minutes", 1)
+                val now = manager.now()
+                val deadline = if (duration == null && continuation != null) continuation.expiresAt
+                    else minOf(now + (duration ?: DEFAULT_DURATION_MINUTES) * 60_000L, continuation?.expiresAt ?: Long.MAX_VALUE)
+                require(deadline > now + interval * 60_000L) { "Allow time for at least one check before expiry." }
+                val details = if ("context" in arguments) arguments.requiredString("context") else null
+                require(details == null || details.length <= 1000) { "Keep context within 1000 characters." }
+                val target = observer.bind(source, JsonObject(arguments - setOf("operation", "source", "minutes", "interval_minutes", "context")))
                 require(continuation == null || continuation.permits(target)) { "A continuation cannot change its target." }
-                summary(manager.register(target, originalTask, deadline))
+                summary(manager.register(target, originalTask, deadline, interval, details, request))
             }
             "list" -> {
                 require(arguments.size == 1) { "List takes no additional fields." }
@@ -57,7 +76,11 @@ internal class FollowUpTool<T>(
                     val id = arguments.requiredString("id")
                     require(arguments.size == 2) { "Only provide the operation and id." }
                     if (operation == "cancel") manager.stop(id) else manager.refresh(id)
-                    buildJsonObject { put("active", manager.watches.first().any { it.id == id }) }
+                    buildJsonObject {
+                        val active = manager.watches.first().any { it.id == id }
+                        put("active", active)
+                        put("outcome", if (operation == "cancel") "cancelled" else if (active) "waiting" else "ended")
+                    }
                 }
             }
             else -> throw IllegalArgumentException("Unsupported follow-up operation")
@@ -77,7 +100,9 @@ internal class FollowUpTool<T>(
         observer.describe(item.target).forEach { (key, value) -> put(key, value) }
         put("source", observer.source(item.target))
         put("id", item.id)
-        put("expires_at", Instant.ofEpochMilli(item.expiresAt).toString())
+        put("active", true)
+        put("interval_minutes", item.intervalMinutes)
+        put("expires_at", followUpTime(item.expiresAt))
         put("needs_attention", item.unavailable)
     }
 }

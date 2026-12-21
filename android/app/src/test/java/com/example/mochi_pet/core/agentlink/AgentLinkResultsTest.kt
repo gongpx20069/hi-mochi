@@ -35,6 +35,20 @@ class AgentLinkResultsTest {
         assertEquals(null, state.copy(tasks = listOf(task.copy(announcedRevision = 1))).pendingReport())
     }
 
+    @Test fun `follow up is independent of remote access and snapshot membership is versioned`() {
+        val local = com.example.mochi_pet.core.channels.FollowUpUpdate("id", "PR", "Merged", 100L)
+        val remote = followed().copy(receipt = receipt())
+        val state = AgentLinkResultState(listOf(remote), true, readableMachineIds = setOf("machine"))
+        val report = checkNotNull(state.pendingReport(listOf(local)))
+        assertEquals(setOf("agentlink", "follow_up"), report.tasks.map { it.source }.toSet())
+        assertFalse(report.contextData().contains("result_truncated"))
+        val offline = state.copy(canAnnounce = false)
+        assertFalse(report.isReadable(offline))
+        val localReport = checkNotNull(offline.pendingReport(listOf(local)))
+        assertTrue(localReport.isReadable(offline))
+        assertEquals(localReport, state.pendingReport(listOf(local), setOf(local.version)))
+    }
+
     @Test fun `report includes every pending result without truncating content and keeps attention first`() {
         val tasks = (1..5).map { index ->
             followed().copy(taskId = "$index", title = "Title $index " + "😀".repeat(80),
@@ -43,7 +57,7 @@ class AgentLinkResultsTest {
         }
         val state = AgentLinkResultState(tasks, true, readableMachineIds = setOf("machine"))
         val report = state.pendingReport()!!
-        assertEquals(listOf("5", "4", "3", "2", "1"), report.tasks.map { it.taskId })
+        assertEquals(listOf("5", "4", "3", "2", "1"), report.tasks.map { (it as FollowedAgentLinkTask).taskId })
         assertEquals(state.pendingReports.map { it.key }, report.versions.map { it.key })
         val data = Json.parseToJsonElement(report.contextData()) as kotlinx.serialization.json.JsonArray
         assertEquals(5, data.size)
@@ -78,7 +92,7 @@ class AgentLinkResultsTest {
         assertEquals(100, report.tasks.size)
         assertEquals(0, report.remainingCount)
         assertEquals(state.pendingReports, report.tasks)
-        assertTrue(report.tasks.all { it.receipt!!.resultText == "中文结果".repeat(500) })
+        assertTrue(report.tasks.all { it.result == "中文结果".repeat(500) })
     }
 
     @Test fun `failed reads preserve unknown task and never retry writes`() = runBlocking {

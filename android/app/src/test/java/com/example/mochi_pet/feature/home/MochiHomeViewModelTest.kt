@@ -1015,6 +1015,104 @@ class MochiHomeViewModelTest {
     }
 
     @Test
+    fun `explicit silence reports once and leaves later updates for the next wake`() {
+        val task = followed().copy(receipt = receipt())
+        val repository = ResultsFake(AgentLinkResultState(listOf(task), true, readableMachineIds = setOf("machine")))
+        val voice = BriefingVoiceFake()
+        val requests = mutableListOf<AgentRunRequest>()
+        val model = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(), voiceRuntime = voice,
+            providerSettingsRepository = ProviderSettingsRepositoryFake(),
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { requests += it; AgentReply("Reported") } },
+            agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+        )
+        model.startVoiceInput()
+        val silence = checkNotNull(voice.onNoResult)
+        silence()
+        assertEquals(listOf(task), requests.single().pendingReport!!.tasks)
+        kotlinx.coroutines.runBlocking { repository.receive(task.key, receipt().copy(revision = 2)) }
+        voice.briefingResult!!(SpeechPlaybackResult.COMPLETED)
+        silence()
+        assertEquals(1, requests.size)
+        assertEquals(1, voice.listenCount)
+        assertEquals(ChatPipelineStage.IDLE, model.pipelineState.value.stage)
+        assertEquals(2L, repository.state.value.pendingReports.single().revision)
+    }
+
+    @Test
+    fun `post reply silence includes only fresh versions without waiting for playback acknowledgement`() {
+        val first = followed().copy(receipt = receipt())
+        val second = first.copy(taskId = "second", receipt = receipt().copy(taskId = "second"))
+        val saved = ResultsFake(AgentLinkResultState(listOf(first, second), true, readableMachineIds = setOf("machine")))
+        val writing = CompletableDeferred<Unit>()
+        val repository = object : com.example.mochi_pet.core.agentlink.AgentLinkResultRepository by saved {
+            override suspend fun acknowledge(
+                versions: List<com.example.mochi_pet.core.agentlink.AgentLinkResultVersion>,
+                viewed: Boolean,
+                announced: Boolean,
+            ) {
+                writing.await()
+                saved.acknowledge(versions, viewed, announced)
+            }
+        }
+        val requests = mutableListOf<AgentRunRequest>()
+        val voice = BriefingVoiceFake()
+        val model = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(), voiceRuntime = voice,
+            providerSettingsRepository = ProviderSettingsRepositoryFake(),
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { requests += it; AgentReply("Answer") } },
+            agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+        )
+        model.startVoiceInput()
+        voice.onTranscript!!("My question")
+        voice.briefingResult!!(SpeechPlaybackResult.COMPLETED)
+        val newer = second.copy(receipt = second.receipt!!.copy(revision = 2))
+        kotlinx.coroutines.runBlocking { saved.receive(second.key, newer.receipt!!) }
+        val silence = checkNotNull(voice.onNoResult)
+        silence()
+        assertEquals(listOf(newer), requests[1].pendingReport!!.tasks)
+        assertEquals(2, saved.state.value.pendingReports.size)
+        voice.briefingResult!!(SpeechPlaybackResult.COMPLETED)
+        silence()
+        assertEquals(2, requests.size)
+        assertEquals(2, voice.listenCount)
+        writing.complete(Unit)
+        assertTrue(saved.state.value.pendingReports.isEmpty())
+    }
+
+    @Test
+    fun `only normal silence may trigger an update request in either listening window`() {
+        for (afterReply in listOf(false, true)) for (exit in listOf("error", "cancel", "blank", "permission", "end")) {
+            val repository = ResultsFake(AgentLinkResultState(canAnnounce = true, readableMachineIds = setOf("machine")))
+            val voice = BriefingVoiceFake()
+            var runs = 0
+            val model = MochiHomeViewModel(
+                plannerStore = PlannerStoreFake(), voiceRuntime = voice,
+                providerSettingsRepository = ProviderSettingsRepositoryFake(),
+                agentRunnerBuilder = { _, _, _ -> AgentRunner { runs++; AgentReply("Answer") } },
+                agentLinkResults = repository, ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+            )
+            model.startVoiceInput()
+            if (afterReply) {
+                voice.onTranscript!!("My question")
+                voice.briefingResult!!(SpeechPlaybackResult.COMPLETED)
+            }
+            kotlinx.coroutines.runBlocking { repository.follow(followed().copy(receipt = receipt())) }
+            val silence = checkNotNull(voice.onNoResult)
+            when (exit) {
+                "error" -> voice.state.value = VoiceRuntimeState(errorMessage = "Recognition failed")
+                "cancel" -> model.stopVoiceInput()
+                "blank" -> voice.onTranscript!!(" ")
+                "permission" -> model.reportMicrophonePermissionDenied()
+                "end" -> model.navigate(MochiNavigationIntent.EndVoiceSession)
+            }
+            silence()
+            assertEquals(exit, if (afterReply) 1 else 0, runs)
+            assertEquals(1, repository.state.value.pendingReports.size)
+        }
+    }
+
+    @Test
     fun `second wake interrupts without clearing results and stale playback cannot acknowledge`() {
         val repository = ResultsFake(AgentLinkResultState(listOf(followed().copy(receipt = receipt())), true,
             readableMachineIds = setOf("machine")))
@@ -1077,7 +1175,7 @@ class MochiHomeViewModelTest {
         assertEquals(100, repository.state.value.pendingReports.size)
         kotlinx.coroutines.runBlocking {
             val selected = report.tasks.first()
-            repository.receive(selected.key, selected.receipt!!.copy(revision = 2))
+            repository.receive(selected.key, tasks.single { it.key == selected.key }.receipt!!.copy(revision = 2))
         }
         voice.briefingResult!!(SpeechPlaybackResult.COMPLETED)
         assertEquals(1, requests.size)

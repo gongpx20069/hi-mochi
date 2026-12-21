@@ -206,7 +206,7 @@ Movement beyond touch slop before the hold threshold abandons recording so a
 quick-entry history swipe cannot become a long press. During dictation, history
 reveal is disabled; central and bottom composers use the same field and callbacks.
 
-### Next-wake task briefing
+### Pending updates during voice interaction
 
 The fixed acknowledgement resource is `res/raw/wake_ack.pcm`: mono 16 kHz
 signed little-endian PCM16, 0.374 s / 11,954 bytes. It is decoded offline from
@@ -217,9 +217,19 @@ All UI languages and wake keywords use this same clip; no speech model or engine
 is bundled. Completion waits for PCM playback to drain;
 cancellation/focus loss releases playback and stale callbacks cannot start input.
 
-After explicit voice capture ends, the current command is submitted immediately.
-If there was no transcript but authorized pending updates exist, a synthetic request
-asks the main Agent to report them. There is no preliminary TTS briefing.
+Both explicit listening and the listening window after completed reply playback
+give the user's command priority. A transcript starts a normal local turn.
+Only a normal no-speech timeout (Android speech timeout or cloud capture VAD)
+checks for ready updates without a command. Cancellation, stale callbacks,
+empty recognition results, recognition errors and dictation do not trigger a report.
+
+At timeout, snapshot authorized pending versions once, excluding versions already
+spoken in this interaction even if their acknowledgements are still being saved.
+If none are ready, restore wake capture immediately without waiting for background
+work. Otherwise one synthetic local request reports only those versions, subject
+to access and admission checks. Its playback returns to wake capture without
+another listening window. New arrivals remain pending for a later local turn.
+There is no preliminary TTS briefing.
 
 At local task execution, an admitted batch of complete pending receipts is snapshotted into a compactable
 developer message before the current user message. Its English prefix asks the main Agent to
@@ -233,7 +243,7 @@ the reply must explicitly indicate the remaining count, which survives compactio
 No separate summarizer or response batch-ID field is added.
 The combined reply uses normal configured speech output; remote receipt content is
 therefore shared with the selected model provider and, if enabled, speech provider.
-The pending list remains a projection of the encrypted repository, not a new queue.
+The pending list projects each source's stored results; it is not a separate queue.
 
 Only completed combined-reply playback acknowledges the exact selected snapshot versions.
 Muted or unavailable speech, failure, cancellation, interruption, access loss and

@@ -4,11 +4,14 @@ import com.example.mochi_pet.core.agent.tool.optionalString
 import com.example.mochi_pet.core.agent.tool.requiredEnum
 import com.example.mochi_pet.core.agent.tool.requiredString
 import com.example.mochi_pet.platform.followup.FollowUps
+import com.example.mochi_pet.platform.followup.InputPlan
 import com.example.mochi_pet.core.followup.Observation
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
@@ -38,15 +41,27 @@ internal fun JsonObject.followUpRule(): PageRule? {
     return PageRule(condition, optionalString("label").orEmpty(), optionalString("threshold"))
 }
 
-internal suspend fun FollowUps.forgetSite(site: String?) = forget {
-    val host = it.url.toHttpUrl().host
-    site == null || host == site || host.endsWith(".$site")
+internal suspend fun FollowUps.forgetSite(site: String?) = forget { target ->
+    val pages = when (target) {
+        is ReplyTarget -> listOf(target)
+        is InputPlan -> target.inputs.mapNotNull { it.page }
+    }
+    pages.any {
+        val host = it.url.toHttpUrl().host
+        site == null || host == site || host.endsWith(".$site")
+    }
 }
 
 internal class BrowserFollowUpObserver(
     private val bindPage: suspend (String, String, PageRule?) -> ReplyTarget,
     private val read: suspend (ReplyTarget) -> JsonObject?,
 ) {
+    suspend fun bindInput(arguments: JsonObject): ReplyTarget {
+        val fields = arguments["fields"] ?: return bind(arguments)
+        require(arguments.size == 1 && fields is JsonObject && fields.size in 1..8)
+        return bindPage("", "", PageRule(PageCondition.FIELDS, fields = Json.decodeFromJsonElement(fields)))
+    }
+
     suspend fun bind(arguments: JsonObject): ReplyTarget {
         val rule = arguments.followUpRule()
         val peer = if (rule == null) arguments.requiredString("peer") else ""
@@ -64,6 +79,7 @@ internal class BrowserFollowUpObserver(
         val sample = read(target) ?: return Observation.Busy
         val expected = if (target.rule == null) "reply" else "changed"
         return when (sample["state"]?.jsonPrimitive?.content) {
+            "sample" -> Observation.Progress(requireNotNull(sample["values"] as? JsonObject))
             "waiting" -> Observation.Waiting
             "ambiguous" -> Observation.Ambiguous
             expected -> sample["preview"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it.length <= 1000 }

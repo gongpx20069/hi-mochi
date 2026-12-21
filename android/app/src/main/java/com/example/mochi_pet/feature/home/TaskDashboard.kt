@@ -12,7 +12,6 @@ import com.example.mochi_pet.platform.browser.PageCondition
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import okhttp3.HttpUrl.Companion.toHttpUrl
 
 internal enum class TaskFilter(val label: String) {
     ALL("All tasks"), ACTIVE("In progress"), ATTENTION("Needs attention"), PLANNED("Schedules"), HISTORY("Finished"),
@@ -55,20 +54,22 @@ internal fun taskDashboard(
 ): List<DashboardTask> = buildList {
     state.replyWatches.forEach { watch ->
         val checking = state.checkingReply == watch.id
-        val rule = watch.target.rule
+        val web = watch.target as? com.example.mochi_pet.platform.followup.BrowserTarget
+        val rule = web?.rule
         add(DashboardTask(
-            "reply:${watch.id}", rule?.label?.ifEmpty { watch.target.url.toHttpUrl().host } ?: watch.target.peer, "Browser follow-up",
+            "reply:${watch.id}", watch.target.title, if (web == null) "Follow-up" else "Browser follow-up",
             if (checking) TaskStatus.RUNNING else TaskStatus.QUEUED,
             when {
                 checking -> "Checking"
-                watch.unavailable -> "Page unavailable"
+                watch.unavailable -> if (web == null) "Source unavailable" else "Page unavailable"
+                web == null -> "Waiting for conditions"
                 rule != null -> when (rule.condition) {
                     PageCondition.UNREAD -> "Waiting for unread messages"
                     PageCondition.TEXT_CHANGED -> "Waiting for text to change"
                     PageCondition.NUMBER_BELOW -> "Waiting for a lower value"
                     PageCondition.BUTTON_ENABLED -> "Waiting for the button to become available"
                     PageCondition.NEW_ITEM -> "Waiting for a new list item"
-                    PageCondition.CUSTOM -> "Waiting for web conditions"
+                    PageCondition.CUSTOM, PageCondition.FIELDS -> "Waiting for web conditions"
                 }
                 else -> "Waiting for a reply"
             }, TaskReference.Reply(watch), Instant.ofEpochMilli(watch.expiresAt), attention = watch.unavailable,

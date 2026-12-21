@@ -3,12 +3,10 @@ package com.example.mochi_pet.platform.browser
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.workDataOf
 import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.await
@@ -19,6 +17,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val WORK = "browser-reply-follow-ups"
 
@@ -40,26 +39,37 @@ class ReplyContinuationWorker(context: Context, parameters: WorkerParameters) : 
     }
 }
 
-internal suspend fun Context.scheduleReplyChecks(enabled: Boolean) {
+internal suspend fun Context.scheduleReplyChecks(dueAt: Long?) {
     val manager = WorkManager.getInstance(this)
-    if (!enabled) {
-        manager.cancelUniqueWork(WORK).await()
+    if (dueAt == null) {
+        manager.cancelAllWorkByTag(WORK).await()
         return
     }
-    val work = PeriodicWorkRequestBuilder<ReplyWatchWorker>(15, TimeUnit.MINUTES)
-        .setInitialDelay(2, TimeUnit.MINUTES)
+    // A due-time key lets a running check enqueue its successor without replacing itself.
+    val work = OneTimeWorkRequestBuilder<ReplyWatchWorker>()
+        .addTag(WORK)
+        .setInitialDelay((dueAt - System.currentTimeMillis()).coerceAtLeast(0), TimeUnit.MILLISECONDS)
         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
         .build()
-    manager.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, work).await()
+    manager.enqueueUniqueWork("$WORK:$dueAt", ExistingWorkPolicy.KEEP, work).await()
+}
+
+internal suspend fun Context.reconcileReplyChecks(manager: FollowUps) {
+    manager.reconcile()
+    WorkManager.getInstance(this).cancelUniqueWork(WORK).await()
 }
 
 internal suspend fun FollowUps.runForegroundChecks() {
     while (true) {
-        runReplyCheck {
-            watches.first { it.isNotEmpty() }
-            refresh()
+        val success = runReplyCheck {
+            val current = watches.first { it.isNotEmpty() }
+            val wait = current.minOf { it.dueAt } - System.currentTimeMillis()
+            if (withTimeoutOrNull(wait) { watches.first { it != current } } == null) {
+                refresh()
+                if (watches.first() == current) delay(60_000)
+            }
         }
-        delay(120_000)
+        if (!success) delay(60_000)
     }
 }
 
@@ -76,6 +86,13 @@ internal suspend fun runReplyCheck(block: suspend () -> Unit): Boolean = try {
 class ReplyWatchWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val manager = (applicationContext as MochiApplication).followUps
-        return if (runReplyCheck { manager.refresh() }) Result.success() else Result.retry()
+        var stillDue = false
+        val success = runReplyCheck {
+            manager.refresh()
+            val next = manager.watches.first().minOfOrNull { it.dueAt }
+            stillDue = next != null && next <= System.currentTimeMillis()
+            if (next != null && !stillDue) applicationContext.scheduleReplyChecks(next)
+        }
+        return if (success && !stillDue) Result.success() else Result.retry()
     }
 }

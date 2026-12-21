@@ -11,8 +11,6 @@ import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 data class MemoryContext(
     val recentMessages: List<OpenAiChatMessage>,
@@ -46,6 +44,12 @@ interface AgentMemoryRepository {
         recentTurns: Int,
     ): MemoryContext
 
+    suspend fun loadLocalContext(query: String, recentTurns: Int): MemoryContext =
+        loadContext(query, recentTurns)
+
+    suspend fun loadFollowUpContext(query: String, originalTaskId: String): MemoryContext =
+        MemoryContext(emptyList(), emptyList(), emptyList())
+
     suspend fun saveTurn(
         userText: String,
         assistantText: String,
@@ -69,9 +73,50 @@ class RoomAgentMemoryRepository(
         recentTurns: Int,
     ): MemoryContext {
         require(recentTurns in 1..50)
-        val recent = dao.listRecentMessages(recentTurns * 2)
-            .asReversed()
-        val recentIds = recent.mapTo(mutableSetOf(), AgentMemoryEntity::id)
+        return context(query, dao.listRecentMessages(recentTurns * 2).asReversed())
+    }
+
+    override suspend fun loadLocalContext(query: String, recentTurns: Int): MemoryContext {
+        require(recentTurns in 1..50)
+        var remaining = recentTurns * 2
+        val failures = mutableSetOf<String>()
+        val recent = mutableListOf<AgentMemoryEntity>()
+        for (row in dao.listRecentLocalContext(remaining)) {
+            val failed = row.type == "pending_user_msg"
+            if (failed && !failures.add(checkNotNull(row.taskId))) continue
+            val slots = if (failed) 2 else 1
+            if (remaining < slots) break
+            recent += row
+            remaining -= slots
+            if (remaining == 0) break
+        }
+        return context(query, recent.asReversed())
+    }
+
+    override suspend fun loadFollowUpContext(query: String, originalTaskId: String): MemoryContext =
+        MemoryContext(
+            recentMessages = emptyList(),
+            recentConversation = emptyList(),
+            recalledLines = recall(query, dao.taskMessageIds(originalTaskId).toSet()),
+        )
+
+    private suspend fun context(query: String, recent: List<AgentMemoryEntity>): MemoryContext =
+        MemoryContext(
+            recentMessages = buildList {
+                for (row in recent) {
+                    val role = row.role ?: continue
+                    if (role != "user" && role != "assistant") continue
+                    add(OpenAiChatMessage(role = role, content = row.modelContent()))
+                    if (row.type == "pending_user_msg") {
+                        add(OpenAiChatMessage(role = "assistant", content = "该 query 中断，操作结果未知。"))
+                    }
+                }
+            },
+            recentConversation = recent.mapNotNull { it.toMemoryMessage() },
+            recalledLines = recall(query, recent.mapTo(mutableSetOf(), AgentMemoryEntity::id)),
+        )
+
+    private suspend fun recall(query: String, excludedIds: Set<String>): List<String> {
         val search = MemoryLexicalSearch.prepareQuery(query)
         val hits = if (search.terms.isEmpty()) {
             emptyList()
@@ -79,14 +124,14 @@ class RoomAgentMemoryRepository(
             val candidates = search.preferredMatchQuery?.let { matchQuery ->
                 dao.search(
                     matchQuery = matchQuery,
-                    excludedIds = recentIds,
+                    excludedIds = excludedIds,
                     limit = MAX_SEARCH_CANDIDATES,
                 )
             }.orEmpty().toMutableList()
             if (candidates.size < MAX_SEARCH_CANDIDATES) {
                 candidates += dao.search(
                     matchQuery = search.matchQuery,
-                    excludedIds = recentIds + candidates.map(AgentMemoryEntity::id),
+                    excludedIds = excludedIds + candidates.map(AgentMemoryEntity::id),
                     limit = MAX_SEARCH_CANDIDATES - candidates.size,
                 )
             }
@@ -100,24 +145,12 @@ class RoomAgentMemoryRepository(
         val recalled = linkedMapOf<String, AgentMemoryEntity>()
         if (hits.isNotEmpty()) {
             (hits + dao.listNeighbors(hits.map(AgentMemoryEntity::id)))
-                .filterNot { it.id in recentIds }
+                .filterNot { it.id in excludedIds }
                 .forEach { recalled[it.id] = it }
         }
-        val recentConversation = recent.mapNotNull {
-            it.toMemoryMessage()
-        }
-        return MemoryContext(
-            recentMessages = recent.filter { it.role in setOf("user", "assistant") }.map {
-                OpenAiChatMessage(
-                    role = checkNotNull(it.role),
-                    content = it.modelContent(),
-                )
-            },
-            recentConversation = recentConversation,
-            recalledLines = recalled.values
-                .sortedBy(AgentMemoryEntity::createdAtEpochMillis)
-                .map { it.toPromptLine(promptZone) },
-        )
+        return recalled.values
+            .sortedBy(AgentMemoryEntity::createdAtEpochMillis)
+            .map { it.toPromptLine(promptZone) }
     }
 
     override suspend fun saveTurn(

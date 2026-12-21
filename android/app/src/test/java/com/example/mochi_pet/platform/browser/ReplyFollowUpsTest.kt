@@ -50,7 +50,7 @@ class ReplyFollowUpsTest {
     private val job = SupervisorJob()
     private val file by lazy { File(directory.root, "replies.preferences_pb") }
     private val events = mutableListOf<FollowUpEvent>()
-    private val schedule = mutableListOf<Boolean>()
+    private val schedule = mutableListOf<Long?>()
     private var now = 100L
     private var enabled = true
     private var subscriptions = AgentLinkResultState()
@@ -91,7 +91,38 @@ class ReplyFollowUpsTest {
         ]""")
         assertEquals(listOf("one", "two"), watches.map { it.id })
         assertEquals(800L, watches.last().expiresAt)
-        assertEquals(2, watches.last().target.baseline.getValue("key").unread)
+        assertEquals(2, (watches.last().target as ReplyTarget).baseline.getValue("key").unread)
+    }
+
+    @Test fun `named replies retain verified progress and use the original request when due`() = runBlocking {
+        val tool = FollowUpTool(manager, "original", request =
+            com.example.mochi_pet.core.followup.FollowUpRequest("Compare both", now))
+        val args = Json.parseToJsonElement("""{
+            "operation":"create","context":"Prices","inputs":[
+              {"name":"a","source":"browser","arguments":{"condition":"reply","peer":"A","sent":"Price?"}},
+              {"name":"b","source":"browser","arguments":{"condition":"reply","peer":"B","sent":"Price?"}}
+            ],"predicate":"current.a.replied && current.b.replied"
+        }""").jsonObject
+        val context = ToolExecutionContext(java.time.LocalDate.of(2026, 12, 18), MochiSurface.Face)
+        tool.execute(args, context)
+        val watch = manager.watches.first().single()
+        assertEquals(now + 7 * 86_400_000L, watch.expiresAt)
+        assertEquals(now + 30 * 60_000L, watch.dueAt)
+        read = { error("Too early") }
+        manager.refresh()
+        now = watch.dueAt
+        read = { if (it.peer == "A") reply else buildJsonObject { put("state", "waiting") } }
+        manager.refresh()
+        assertTrue(events.isEmpty())
+        now += 30 * 60_000L
+        read = { assertEquals("B", it.peer); reply }
+        manager.refresh()
+        val event = events.single()
+        assertEquals("matched", event.outcome)
+        assertEquals(setOf("a", "b"), event.evidence!!.keys)
+        val prompt = event.prompt(null, now, false)
+        assertTrue(prompt.contains("Compare both") && prompt.contains("Prices"))
+        assertFalse(prompt.contains("(from agent)"))
     }
 
     @Test fun `calendar and schedule cannot create follow ups`() = runBlocking {
@@ -123,8 +154,8 @@ class ReplyFollowUpsTest {
     @Test fun `tool validates source and locks renewals to the same rule and deadline`() = runBlocking {
         val context = ToolExecutionContext(java.time.LocalDate.of(2026, 12, 18), MochiSurface.Face)
         val request = Json.parseToJsonElement("""{"operation":"create","source":"browser","condition":"unread"}""").jsonObject
-        val event = FollowUpEvent("original", target.url, "", "changed", null, 60000, PageRule(PageCondition.UNREAD))
-        val tool = FollowUpTool(manager, "original", FollowUpTool.Renewal(event.source, event.expiresAt, event::permits))
+        val event = FollowUpEvent("original", target.url, "", "changed", null, 3_600_000, PageRule(PageCondition.UNREAD))
+        val tool = FollowUpTool(manager, "original", FollowUpTool.Renewal(event.source, event.expiresAt, 30, event::permits))
         for (extra in listOf("""{"source":"email"}""", """{"label":"other"}""", """{"minutes":0}""")) {
             val args = JsonObject(request + Json.parseToJsonElement(extra).jsonObject)
             assertTrue(runCatching { tool.execute(args, context) }.exceptionOrNull() is IllegalArgumentException)
@@ -164,7 +195,7 @@ class ReplyFollowUpsTest {
         val ready = status.copy(value = "Ready")
         val base = rule.baseline(listOf(price, status))
         val watch = manager.register(ReplyTarget(target.url, target.mode, rule = rule, baseline = base), "original", 600_000)
-        val restored = checkNotNull(manager.watches.first().single().target.rule)
+        val restored = checkNotNull((manager.watches.first().single().target as ReplyTarget).rule)
         assertEquals("unavailable", restored.compare(listOf(price), base)["state"]?.jsonPrimitive?.content)
         assertEquals("unavailable", restored.compare(listOf(price.copy(key = "other"), ready), base)["state"]?.jsonPrimitive?.content)
         read = { restored.compare(listOf(price.copy(value = "¥1800"), ready), it.baseline) }
@@ -226,26 +257,26 @@ class ReplyFollowUpsTest {
         assertTrue(manager.watches.first().isEmpty())
     }
 
-    @Test fun `three distinct watches share a worker and duplicates do not extend the deadline`() = runBlocking {
+    @Test fun `ten distinct watches share a worker and duplicates do not extend the deadline`() = runBlocking {
         val first = manager.register(target, "original", 1000)
         assertEquals(first, manager.register(target, "original", 2000))
-        for (i in 2..3) manager.register(target.copy(peer = "Peer $i"), "original", 1000)
-        assertTrue(runCatching { manager.register(target.copy(peer = "Fourth"), "original", 1000) }
+        for (i in 2..10) manager.register(target.copy(peer = "Peer $i"), "original", 1000)
+        assertTrue(runCatching { manager.register(target.copy(peer = "Extra"), "original", 1000) }
             .exceptionOrNull() is IllegalStateException)
-        assertEquals(3, manager.watches.first().size)
-        assertEquals(listOf(true), schedule)
+        assertEquals(10, manager.watches.first().size)
+        assertEquals(listOf(1000L), schedule)
         assertFalse(file.readText().contains(target.sent))
         manager.stop(first.id)
         now = 1000
         read = { error("Expired watches must not open a page") }
         manager.refresh()
-        assertEquals(listOf("expired", "expired"), events.map { it.outcome })
-        assertEquals(listOf(true, false), schedule)
+        assertEquals(List(9) { "expired" }, events.map { it.outcome })
+        assertEquals(listOf(1000L, null), schedule)
     }
 
     @Test fun `preemption leaves the watch due and a reply returns to Main exactly once`() = runBlocking {
-        val task = manager.register(target, "original", 600_000)
-        now += 120_000
+        val task = manager.register(target, "original", 6_000_000)
+        now += 1_800_000
         read = { null }
         manager.refresh()
         assertEquals(task, manager.watches.first().single())
@@ -253,7 +284,7 @@ class ReplyFollowUpsTest {
         manager.refresh()
         assertTrue(events.isEmpty())
         read = { reply }
-        now += 120_000
+        now += 1_800_000
         manager.refresh()
         manager.refresh()
         assertEquals("Available", events.single().preview)

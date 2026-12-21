@@ -563,6 +563,7 @@ class AndroidVoiceRuntime internal constructor(
             endOnSilence = !manualEndpoint,
             echoCancellation = briefing != null,
             noSpeechTimeoutSeconds = if (briefing != null) 10f else 8f,
+            onSilence = { onCaptureSilence(version) },
             onReady = { ready -> mainHandler.post { briefingCaptureReady(ready, version) } },
             onSpeechStarted = { mainHandler.post { interruptBriefing(version) } },
             onAudioSamples = { samples, count -> inspectBriefingWake(samples, count, version) },
@@ -631,6 +632,7 @@ class AndroidVoiceRuntime internal constructor(
                 IFLYTEK_LOCAL_VAD_FALLBACK_SECONDS,
             noSpeechTimeoutSeconds =
                 if (briefing != null) 10f else IFLYTEK_NO_SPEECH_TIMEOUT_SECONDS,
+            onSilence = { onCaptureSilence(version) },
             onCaptured = { file ->
                 mainHandler.post {
                     if (version != interactionVersion) {
@@ -845,6 +847,15 @@ class AndroidVoiceRuntime internal constructor(
         throw checkNotNull(lastError)
     }
 
+    private fun onCaptureSilence(version: Long) {
+        mainHandler.post {
+            if (version == interactionVersion && noResultCallback != null) {
+                speechCapture = null
+                finishRecognition(errorMessage = if (manualEndpoint) "No speech was detected" else null)
+            }
+        }
+    }
+
     private fun finishRecognition(
         errorMessage: String? = null,
         offerSpeechSettings: Boolean = false,
@@ -870,19 +881,18 @@ class AndroidVoiceRuntime internal constructor(
 
     private fun completeRecognition(transcript: String) {
         val callback = finalTranscriptCallback
-        val noResult = noResultCallback
         val cleaned = briefingTranscript(transcript, briefingText, dismissedBriefingWake)
+        if (cleaned.isBlank()) {
+            finishRecognition(errorMessage = "No speech was detected")
+            return
+        }
         cancelRecognition()
         finalTranscriptCallback = null
         noResultCallback = null
         latestPartialTranscript = ""
         audioFocus.abandon()
         dispatch(VoiceRuntimeEvent.ListeningStopped)
-        if (cleaned.isNotBlank()) {
-            callback?.invoke(cleaned.trim().take(MAX_TRANSCRIPT_CHARS))
-        } else {
-            noResult?.invoke()
-        }
+        callback?.invoke(cleaned.trim().take(MAX_TRANSCRIPT_CHARS))
     }
 
     private fun cancelRecognition() {
@@ -1034,6 +1044,8 @@ class AndroidVoiceRuntime internal constructor(
                 latestPartialTranscript.isNotBlank()
             ) {
                 completeRecognition(latestPartialTranscript)
+            } else if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT && !manualEndpoint) {
+                finishRecognition()
             } else {
                 finishRecognition(
                     errorMessage = systemRecognitionErrorMessage(error),

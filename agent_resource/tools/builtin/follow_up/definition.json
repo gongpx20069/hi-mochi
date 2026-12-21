@@ -2,11 +2,25 @@
   "type": "function",
   "function": {
     "name": "follow_up",
-    "description": "Wait for web changes or unread messages without holding a turn. Check existing AgentLink subscriptions. Watches are periodic, not real-time; a match, expiry or blocker returns to Main. Never send to establish a watch.",
+    "description": "Resume a task when a condition is met. For fixed times or recurring runs, use manage_mochi_schedule.",
     "parameters": {
       "type": "object",
       "properties": {
-        "operation": { "type": "string", "enum": ["create", "list", "check", "cancel"] },
+        "operation": { "type": "string", "enum": ["create", "list", "check", "cancel"], "description": "Create a watch (up to 10 active), list active watches, check now, or cancel by ID." },
+        "context": { "type": "string", "maxLength": 1000, "description": "Create: only essential background missing from the original request. The new run has no recent conversation history. Never include secrets." },
+        "inputs": {
+          "type": "array", "minItems": 1, "maxItems": 4,
+          "description": "For create with predicate instead of top-level source and conditions. Each read-only input has a unique name.",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["name", "source", "arguments"],
+            "properties": {
+              "name": { "type": "string", "description": "Unique ASCII identifier starting with a letter, up to 32 characters." },
+              "source": { "type": "string", "enum": ["browser", "github_pr"], "description": "browser: current page condition gives matched; reply gives replied (preview only). github_pr: public GitHub PR only; returns merged, state, headSha, comments, reviewComments. No CI or private access." },
+              "arguments": { "type": "object", "description": "browser: pass condition and its fields or conditions as below, or bind up to 8 named fields, e.g. {\"fields\":{\"price\":{\"type\":\"number\",\"label\":\"Price\"},\"inStock\":{\"type\":\"button\",\"label\":\"Buy\"}}}. Never send to establish a watch. github_pr: owner, repo and integer pull_number only." }
+            }
+          }
+        },
+        "predicate": { "type": "string", "maxLength": 2048, "description": "For inputs: pure JS expression over current and baseline. Use field access, strict comparisons, boolean or arithmetic operators, ternary, every/some/filter and length. No scripts or I/O. True resumes, false waits, null is unknown. Example: current.pr.merged === true" },
         "source": { "type": "string", "enum": ["browser", "agentlink"], "description": "Create uses the current browser page by default. Only supply agentlink for check with target_id. For ordinary check or cancel supply id only." },
         "target_id": { "type": "string", "maxLength": 256, "description": "Only for AgentLink check: exact submitted operation ID." },
         "conditions": {
@@ -27,7 +41,8 @@
         "threshold": { "type": "number", "minimum": 0, "description": "Only for number_below, in the displayed unit." },
         "peer": { "type": "string", "description": "Only for reply: exact visible recipient." },
         "sent": { "type": "string", "description": "Only for reply: exact last sent text, never credentials." },
-        "minutes": { "type": "integer", "minimum": 1, "maximum": 1440, "default": 360 },
+        "interval_minutes": { "type": "integer", "minimum": 15, "maximum": 43199, "default": 30, "description": "Create: requested time between checks, foreground and background. Must be shorter than the lifetime. Android may delay checks." },
+        "minutes": { "type": "integer", "minimum": 16, "maximum": 43200, "default": 10080, "description": "Create: lifetime in minutes (7 days by default, max 30 days). Omit both timings on renewal to keep the original interval and deadline." },
         "id": { "type": "string", "description": "Follow-up ID for check or cancel." }
       },
       "required": ["operation"],

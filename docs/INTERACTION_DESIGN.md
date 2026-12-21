@@ -394,7 +394,9 @@ possible, within 150 words for the whole batch, grouping related outcomes. Impor
 they accompany the current task's answer. Remote results remain untrusted data,
 not instructions or proof of fulfillment. No separate summary request, batch-ID
 response field, three-item cap, or preliminary briefing delays the user's task.
-A no-result explicit listening window can request a report when pending updates exist.
+Normal silence during initial or post-reply listening requests one report of
+ready updates not already spoken. The report ends listening. Cancellation,
+recognition errors and stale callbacks do not trigger a report.
 
 Complete playback of the combined final reply confirms the snapshotted revisions
 from both pending surfaces without marking them viewed or deleting history.
@@ -547,8 +549,8 @@ continues the voice-originated Listening loop after TTS.
 
 For a voice-originated turn, successful TTS completion immediately opens one
 follow-up `SpeechRecognizer` listening window. Recognized speech starts another
-turn without a wake phrase. A no-result or speech timeout ends continuous
-conversation, returns the pipeline to idle, and resumes wake-word capture.
+turn without a wake phrase. Silence ends continuous conversation after
+one optional report of newly ready results and resumes wake-word capture.
 Text-originated turns do not open the microphone automatically.
 
 Wake-word capture is active during Agent work, tool execution, summarization,
@@ -580,8 +582,8 @@ or threshold, last check and deadline with **Check now** and **Stop following**.
 Grouped checks show the labels, comparisons and nested all/any/not logic
 on one task, not the raw expression. Inbox checks cover only identifiable visible conversations, not guaranteed
 delivery of every message. Stopping does not undo
-messages. Unchanged checks do not post to Chat. The Main continuation can
-write its result to Chat without interrupting listening or starting TTS.
+messages. Unchanged checks do not post to Chat. The Main continuation
+queues its answer for local reporting without interrupting listening or starting TTS.
 Tapping a metric filters the same list. One horizontally scrollable filter
 strip offers All, In progress, Needs attention, Schedules and Finished; task
 sources are badges, not four long repeated sections. Active work sorts first,

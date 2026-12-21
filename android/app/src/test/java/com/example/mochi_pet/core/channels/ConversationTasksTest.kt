@@ -64,7 +64,16 @@ class ConversationTasksTest {
         assertEquals(first.id, duplicate.id)
         assertEquals(ConversationTaskStatus.COMPLETED, duplicate.status)
         assertEquals(event, duplicate.source)
-        assertEquals(first.id, memories.observeHistory().first().single().taskId)
+        assertTrue(memories.observeHistory().first().isEmpty())
+        val dao = database.conversationTaskDao()
+        val pending = dao.pendingFollowUps().first().single()
+        assertEquals("Handled", pending.result)
+        assertTrue(store.recentLocalReplies().isEmpty())
+        assertTrue(store.pendingDeliveryIds().isEmpty())
+        dao.acknowledgeFollowUp(first.id, pending.revision + 1)
+        assertEquals(pending, dao.pendingFollowUps().first().single())
+        dao.acknowledgeFollowUp(first.id, pending.revision)
+        assertTrue(dao.pendingFollowUps().first().isEmpty())
         assertTrue(store.queued().isEmpty())
     }
 

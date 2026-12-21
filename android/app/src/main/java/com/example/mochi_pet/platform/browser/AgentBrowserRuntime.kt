@@ -238,7 +238,7 @@ class AgentBrowserRuntime(
                         }
                     }
                 }
-                if (result["state"]?.jsonPrimitive?.content in setOf("reply", "changed", "waiting", "ambiguous")) break
+                if (result["state"]?.jsonPrimitive?.content in setOf("reply", "changed", "waiting", "ambiguous", "sample")) break
             }
             result
         } finally {

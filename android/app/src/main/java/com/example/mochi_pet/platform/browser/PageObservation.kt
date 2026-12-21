@@ -2,6 +2,7 @@ package com.example.mochi_pet.platform.browser
 
 import com.example.mochi_pet.core.resources.AgentResourceCatalog
 import com.example.mochi_pet.core.followup.Condition
+import com.example.mochi_pet.core.followup.Logic
 import com.example.mochi_pet.core.followup.evaluate
 import com.example.mochi_pet.core.followup.leaves
 import kotlinx.serialization.Serializable
@@ -13,7 +14,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
 
-enum class PageCondition { UNREAD, TEXT_CHANGED, NUMBER_BELOW, BUTTON_ENABLED, NEW_ITEM, CUSTOM }
+enum class PageCondition { UNREAD, TEXT_CHANGED, NUMBER_BELOW, BUTTON_ENABLED, NEW_ITEM, CUSTOM, FIELDS }
+
+@Serializable
+data class PageValue(val label: String, val type: String)
 
 @Serializable
 data class PageRule(
@@ -21,17 +25,28 @@ data class PageRule(
     val label: String = "",
     val threshold: String? = null,
     val expression: JsonObject? = null,
+    val fields: Map<String, PageValue> = emptyMap(),
 ) {
     init {
         require((condition == PageCondition.CUSTOM) == (expression != null)) { "Invalid condition expression." }
         require(label.length <= 100 && label.none(Char::isISOControl) &&
-            (condition == PageCondition.UNREAD || condition == PageCondition.CUSTOM || label.isNotBlank())) { "Use an exact visible label." }
+            (condition == PageCondition.UNREAD || condition == PageCondition.CUSTOM || condition == PageCondition.FIELDS || label.isNotBlank())) { "Use an exact visible label." }
+        require(if (condition == PageCondition.FIELDS) fields.size in 1..8 else fields.isEmpty())
         require(if (condition == PageCondition.NUMBER_BELOW) {
             threshold != null && decimal.matches(threshold)
         } else threshold == null) { "Only number_below takes a non-negative decimal threshold." }
     }
 
     @Transient internal val test = when (condition) {
+        PageCondition.FIELDS -> Condition.Group(Logic.ALL, fields.map { (name, field) ->
+            require(name.matches(Regex("[a-zA-Z][a-zA-Z0-9_]{0,31}")) && field.label.isNotBlank() &&
+                field.label.length <= 100 && field.label.none(Char::isISOControl))
+            Condition.Leaf(when (field.type) {
+                "number" -> PagePredicate(Binding(PageSource.NUMBER, field.label), Comparison.INCREASED)
+                "button" -> PagePredicate(Binding(PageSource.BUTTON, field.label), Comparison.ENABLED)
+                else -> throw IllegalArgumentException("Fields support number or button.")
+            })
+        })
         PageCondition.CUSTOM -> parsePageConditions(requireNotNull(expression))
         PageCondition.UNREAD -> Condition.Leaf(PagePredicate(Binding(PageSource.INBOX, label), Comparison.UNREAD))
         PageCondition.NEW_ITEM -> Condition.Leaf(PagePredicate(Binding(PageSource.LIST, label), Comparison.NEW_ITEM))
@@ -39,7 +54,9 @@ data class PageRule(
         PageCondition.BUTTON_ENABLED -> Condition.Leaf(PagePredicate(Binding(PageSource.BUTTON, label), Comparison.ENABLED))
         PageCondition.TEXT_CHANGED -> Condition.Leaf(PagePredicate(Binding(PageSource.TEXT, label), Comparison.CHANGED))
     }
-    @Transient internal val bindings = test.leaves().map { it.binding }.distinct()
+    @Transient internal val bindings = test.leaves().map { it.binding }.distinct().also {
+        require(fields.isEmpty() || it.size == fields.size) { "Use distinct field bindings." }
+    }
 
     override fun toString() = "PageRule($condition)"
 }
@@ -71,7 +88,7 @@ private fun amount(value: String) = price.matchEntire(value)?.groupValues?.get(2
 
 // Keep legacy keys for existing watches; isolate all slots in expressions.
 private fun PageRule.identity(field: PageField) =
-    AgentResourceCatalog.sha256(if (expression == null) field.key else "${field.slot}:${field.key}")
+    AgentResourceCatalog.sha256(if (expression == null && fields.isEmpty()) field.key else "${field.slot}:${field.key}")
 
 internal fun PageRule.baseline(fields: List<PageField>): Map<String, PageMark> {
     val increased = test.leaves().filter { it.operator == Comparison.INCREASED && it.binding.source == PageSource.NUMBER }
@@ -80,7 +97,7 @@ internal fun PageRule.baseline(fields: List<PageField>): Map<String, PageMark> {
         val number = if (it.slot in increased) amount(it.value)?.toPlainString() else null
         identity(it) to PageMark(AgentResourceCatalog.sha256(it.value), it.unread, number)
     }
-    check(compare(fields, marks)["state"] == JsonPrimitive("waiting")) {
+    check(this.fields.isNotEmpty() || compare(fields, marks)["state"] == JsonPrimitive("waiting")) {
         "The condition is already satisfied. Report it instead of waiting."
     }
     return marks
@@ -106,7 +123,24 @@ private fun PagePredicate.matches(field: PageField, old: PageMark?): Boolean {
     }
 }
 
+internal fun PageRule.values(marks: Map<String, PageMark>): JsonObject = buildJsonObject {
+    require(fields.size == marks.size)
+    fields.keys.zip(marks.values).forEach { (name, mark) ->
+        if (mark.number != null) put(name, mark.number.toBigDecimal())
+        else put(name, mark.digest == AgentResourceCatalog.sha256("enabled"))
+    }
+}
+
 internal fun PageRule.compare(fields: List<PageField>, previous: Map<String, PageMark>): JsonObject {
+    if (this.fields.isNotEmpty()) {
+        val marks = baseline(fields.sortedBy { it.slot })
+        return buildJsonObject {
+            if (marks.keys != previous.keys) put("state", "unavailable") else {
+                put("state", "sample")
+                put("values", values(marks))
+            }
+        }
+    }
     val samples = fields.associateWith { previous[identity(it)] }
     val groups = fields.groupBy { it.slot }
     val evidence = test.evaluate { node ->

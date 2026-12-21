@@ -13,7 +13,7 @@ class AgentPromptBuilder(
     fun pendingUpdates(request: AgentRunRequest): com.example.mochi_pet.core.agent.llm.OpenAiChatMessage? =
         pendingUpdates(request.pendingReport)
 
-    fun pendingUpdates(report: com.example.mochi_pet.core.agentlink.AgentLinkReport?): com.example.mochi_pet.core.agent.llm.OpenAiChatMessage? =
+    fun pendingUpdates(report: PendingReport?): com.example.mochi_pet.core.agent.llm.OpenAiChatMessage? =
         report?.takeIf { it.tasks.isNotEmpty() || it.remainingCount > 0 }?.let {
             com.example.mochi_pet.core.agent.llm.OpenAiChatMessage(
                 role = "developer",

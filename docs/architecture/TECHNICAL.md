@@ -206,9 +206,9 @@ Local Main can register event watches through `follow_up`. `core.followup`
 owns the tool lifecycle, bounded condition tree, encrypted watch storage,
 deadlines, cancellation and serialized checks. A typed observer owns target
 binding, source permissions, identity, evidence and delivery to Main. The
-source router binds [web follow-ups](AGENT_BROWSER.md#web-follow-ups).
-It skips retired local watches, accepts both web target formats and keeps
-the existing encryption alias and worker identity. AgentLink uses its native
+source router binds [web follow-ups](AGENT_BROWSER.md#web-follow-ups)
+and named read-only inputs, including public GitHub PR snapshots. A bounded
+expression interpreter operates on typed data only. AgentLink uses its native
 receipt subscription instead of acquiring a second watch.
 Adding a source requires an explicit schema and authorization policy, not
 arbitrary tool execution from a watch.

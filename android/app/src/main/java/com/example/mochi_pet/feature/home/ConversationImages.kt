@@ -214,7 +214,7 @@ internal fun FileDeliveryTag(
             ConversationDeliveryStatus.UNKNOWN -> "File send result unknown"
             ConversationDeliveryStatus.PENDING -> "Preparing file delivery"
             ConversationDeliveryStatus.SENDING -> "Sending file"
-            ConversationDeliveryStatus.NONE -> "File send result unknown"
+            ConversationDeliveryStatus.NONE, ConversationDeliveryStatus.REPORT_PENDING -> "File send result unknown"
         }
         localizeUiText("Send to %s: %s").format(destination, localizeUiText(status))
     }

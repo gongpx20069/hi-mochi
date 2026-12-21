@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.mochi_pet.core.agentlink.FollowedAgentLinkTask
+import com.example.mochi_pet.core.agent.PendingUpdate
 
 @Composable
 internal fun CompanionTaskUpdates(
@@ -46,7 +47,7 @@ internal fun CompanionTaskUpdates(
 
 @Composable
 internal fun RemoteUpdates(
-    tasks: List<FollowedAgentLinkTask>,
+    tasks: List<PendingUpdate>,
     onOpen: (FollowedAgentLinkTask) -> Unit,
     onAcknowledge: () -> Unit,
     compact: Boolean = false,
@@ -63,7 +64,7 @@ internal fun RemoteUpdates(
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Remote updates", modifier = Modifier.weight(1f),
+                Text("Pending updates", modifier = Modifier.weight(1f),
                     fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.secondary)
                 TextButton(onClick = onAcknowledge, modifier = Modifier.testTag("acknowledge-remote-updates")) {
                     Text("All noted", style = MaterialTheme.typography.labelMedium)
@@ -89,14 +90,15 @@ internal fun RemoteUpdates(
     if (expanded) {
         AlertDialog(
             onDismissRequest = { expanded = false },
-            title = { Text("Remote updates") },
+            title = { Text("Pending updates") },
             text = {
                 LazyColumn(Modifier.heightIn(max = 400.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     items(tasks, key = { it.key }) { task ->
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             MaterialText(task.title, fontWeight = FontWeight.SemiBold)
                             Text(remoteUpdateStatus(task))
-                            task.receipt?.resultText?.takeIf(String::isNotBlank)?.let { MaterialText(it) }
+                            task.result.takeIf(String::isNotBlank)?.let { MaterialText(it) }
+                            if (task !is FollowedAgentLinkTask) return@Column
                             if (task.receipt?.resultTruncated == true) {
                                 Text("Result excerpt shortened. Open AgentLink for the full answer.")
                             }
@@ -112,7 +114,7 @@ internal fun RemoteUpdates(
     }
 }
 
-private fun remoteUpdateStatus(task: FollowedAgentLinkTask): String = when (task.receipt?.state) {
+private fun remoteUpdateStatus(task: PendingUpdate): String = if (task !is FollowedAgentLinkTask) "Follow-up" else when (task.state) {
     "completed" -> "Remote run ended"
     "waitingApproval" -> "Waiting for your approval"
     "failed" -> "Failed"

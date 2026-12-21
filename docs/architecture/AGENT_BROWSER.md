@@ -264,20 +264,19 @@ is still subject to Android lifecycle limits.
 ### Web follow-ups
 
 On explicit request local Main chooses a [declarative condition](AGENT_TOOLS.md)
-from the current page, never executable code or a selector. Up to three watches
+from the current page, never executable code or a selector. Up to ten watches
 share one Keystore-encrypted no-backup DataStore. It holds the query-free HTTPS
-URL, mode, deadline, original task ID, condition and baseline. Watches do not
+URL, mode, timing, original request and task ID, context, condition, progress and baseline. Watches do not
 store cookies, element references or live pages. Clearing site data removes
 matching watches.
 
-One foreground loop while resumed waits two minutes between passes, a product
-trade-off between latency and repeated page loads. A network-constrained
-WorkManager job has a two-minute initial delay and uses the minimum periodic
-interval (15 minutes, subject to OS delays). Both share serialized checks and
-skip recently checked watches. A check takes the idle gate, briefly opens the same URL without mounting
+The resumed foreground loop and network-constrained one-time WorkManager
+job share the earliest due time, serialized checks and a per-watch interval
+(default 30 minutes, subject to OS delays). Manual checks bypass the delay.
+A check takes the idle gate, briefly opens the same URL without mounting
 UI, and destroys the page before releasing the gate. It never clicks or types.
 Checks stop on conclusive evidence, allowing up to 15 one-second samples
-within a 20-second overall budget. Preemption leaves the watch due. An
+within the watch's bounded sampling budget. Preemption leaves the watch due. An
 unchanged page invokes no model.
 
 For page conditions the runtime requires two stable samples, at most 64

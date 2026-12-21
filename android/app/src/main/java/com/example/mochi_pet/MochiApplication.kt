@@ -1,5 +1,10 @@
 package com.example.mochi_pet
 
+import androidx.room.withTransaction
+import com.example.mochi_pet.core.agent.UpdateVersion
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+
 import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
@@ -53,6 +58,7 @@ import com.example.mochi_pet.core.update.AppUpdateClient
 import com.example.mochi_pet.platform.browser.AgentBrowserRuntime
 import com.example.mochi_pet.platform.browser.withBrowserTurn
 import com.example.mochi_pet.platform.browser.scheduleReplyChecks
+import com.example.mochi_pet.platform.browser.reconcileReplyChecks
 import com.example.mochi_pet.platform.browser.runReplyCheck
 import com.example.mochi_pet.platform.followup.FollowUps
 import com.example.mochi_pet.platform.browser.BrowserFollowUpObserver
@@ -120,7 +126,7 @@ class MochiApplication : Application() {
         super.onCreate()
         conversationRuntime.start()
         applicationScope.launch {
-            runReplyCheck { followUps.reconcile() }
+            runReplyCheck { reconcileReplyChecks(followUps) }
         }
         requestUploadCleanup()
         applicationScope.launch {
@@ -368,6 +374,20 @@ class MochiApplication : Application() {
 
     val agentLinkClient: AndroidAgentLinkClient by lazy {
         AndroidAgentLinkClient(this, toolDataStore, agentLinkResults) { scheduleAgentLinkResultCollection(this) }
+    }
+
+    val followUpReports by lazy {
+        database.conversationTaskDao().pendingFollowUps().stateIn(applicationScope, SharingStarted.Eagerly, emptyList())
+    }
+
+    suspend fun acknowledgeReports(versions: List<UpdateVersion>, viewed: Boolean) {
+        val (local, remote) = versions.partition { it.key.startsWith("follow_up:") }
+        if (local.isNotEmpty()) database.withTransaction {
+            for (version in local) database.conversationTaskDao().acknowledgeFollowUp(
+                version.key.removePrefix("follow_up:"), version.revision,
+            )
+        }
+        if (remote.isNotEmpty()) agentLinkResults.acknowledge(remote, viewed, announced = true)
     }
 
     val agentLinkResults by lazy {

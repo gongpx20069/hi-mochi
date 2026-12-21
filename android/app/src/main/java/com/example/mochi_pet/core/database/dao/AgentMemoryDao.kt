@@ -93,6 +93,30 @@ interface AgentMemoryDao {
         messageLimit: Int,
     ): List<AgentMemoryEntity>
 
+    @Query("""
+        SELECT m.* FROM agent_memories AS m
+        WHERE m.type IN ('user_msg', 'assistant_msg') OR (
+            m.type = 'pending_user_msg' AND m.role = 'user'
+            AND m.source_connection_id IS NULL AND m.source_platform = 'local'
+            AND m.source_run_id IS NULL AND m.task_status IN ('FAILED', 'INTERRUPTED')
+            AND EXISTS (
+                SELECT 1 FROM conversation_tasks AS task
+                WHERE task.id = m.task_id AND task.status = m.task_status AND task.reply IS NULL
+                    AND task.connectionId IS NULL AND task.platform = 'local'
+                    AND task.conversationId = '' AND task.messageId NOT LIKE 'follow-up:%'
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM agent_memories AS reply
+                WHERE reply.task_id = m.task_id AND reply.type = 'assistant_msg'
+            )
+        )
+        ORDER BY m.created_at_epoch_millis DESC, m.id DESC LIMIT :messageLimit
+    """)
+    suspend fun listRecentLocalContext(messageLimit: Int): List<AgentMemoryEntity>
+
+    @Query("SELECT id FROM agent_memories WHERE task_id = :taskId AND type IN ('user_msg', 'assistant_msg')")
+    suspend fun taskMessageIds(taskId: String): List<String>
+
     @Query(
         """
         SELECT memories.*

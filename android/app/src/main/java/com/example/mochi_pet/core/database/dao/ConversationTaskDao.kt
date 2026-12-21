@@ -7,6 +7,7 @@ import androidx.room.Update
 import com.example.mochi_pet.core.database.entity.ConversationTaskEntity
 import com.example.mochi_pet.core.channels.ConversationTaskSummary
 import com.example.mochi_pet.core.channels.CompletedLocalReply
+import com.example.mochi_pet.core.channels.FollowUpUpdate
 import kotlinx.coroutines.flow.Flow
 
 data class ChannelRouteAvailability(val connectionId: String, val connectionRevision: Long)
@@ -70,9 +71,21 @@ interface ConversationTaskDao {
 
     @Query("""
         SELECT id, substr(`query`, 1, 2000) AS `query`, substr(reply, 1, 2000) AS reply FROM conversation_tasks
-        WHERE connectionId IS NULL AND status = 'COMPLETED' ORDER BY updatedAt DESC, id DESC LIMIT 10
+        WHERE connectionId IS NULL AND status = 'COMPLETED' AND messageId NOT GLOB 'follow-up:*'
+        ORDER BY updatedAt DESC, id DESC LIMIT 10
     """)
     suspend fun recentLocalReplies(): List<CompletedLocalReply>
+
+    @Query("""
+        SELECT id, `query` AS title, reply AS result, updatedAt FROM conversation_tasks
+        WHERE delivery = 'REPORT_PENDING' AND connectionId IS NULL AND messageId GLOB 'follow-up:*'
+        AND status = 'COMPLETED' AND reply IS NOT NULL ORDER BY updatedAt DESC, id DESC
+    """)
+    fun pendingFollowUps(): Flow<List<FollowUpUpdate>>
+
+    @Query("""UPDATE conversation_tasks SET delivery = 'NONE' WHERE id = :id AND updatedAt = :revision
+        AND delivery = 'REPORT_PENDING' AND connectionId IS NULL AND messageId GLOB 'follow-up:*'""")
+    suspend fun acknowledgeFollowUp(id: String, revision: Long)
 
     @Query("SELECT * FROM conversation_tasks WHERE id = :id")
     suspend fun get(id: String): ConversationTaskEntity?

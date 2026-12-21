@@ -97,7 +97,7 @@ The task center observes these owners rather than executing their work.
 | `MochiForegroundService` | Shared microphone/data-sync foreground lifecycle, mode-specific notification, bounded CPU wake protection and exact-run Stop |
 | `TaskCenterViewModel` | Read-only source aggregation, explicit source-specific actions and cancellable configuration reports |
 | `AgentBrowserRuntime` | per-turn WebView, mode, snapshots, handoff and serialized cleanup/deletion |
-| `ReplyFollowUps` | up to three encrypted web conditions, serialized checks and deduplicated handoff to the existing conversation queue |
+| `FollowUpManager` | up to ten encrypted watches, serialized checks and deduplicated handoff to the conversation queue |
 | `CardHtml` / `CardWebView` | bounded jsoup parsing and allowlist reconstruction / on-demand offline, scriptless Companion HTML/SVG rendering; no Browser session ownership |
 | `MediaToolRuntime` / `AndroidMediaPlatform` | typed media actions, live Tool gates, serialized outcome checks, ephemeral player/session IDs, native discovery and search dispatch, weak resumed-Activity launch ownership and local media volume |
 | `AppToolRuntime` / `AppPlatform` | five foreground-only app Tools, generic app discovery, navigation and control contracts without media access, one shared reference owner per registry; production uses AndroidMediaPlatform with a mutex shared with MediaToolRuntime |
@@ -421,7 +421,7 @@ uses the exact owning Job, while scheduled cancellation uses its unique
 WorkManager name without removing the next alarm. Cancelled claimed schedules
 record `CANCELLED` in the nullable text result column and reschedule recurrence.
 Its diagnostic dashboard excludes duplicate foreground run/child observations.
-Web follow-ups, schedule-associated runs, independent Termux tasks and
+Event follow-ups, schedule-associated runs, independent Termux tasks and
 AgentLink work contribute to dashboard counters. Ordinary conversation receipts
 stay in their conversation surfaces.
 Completed conversation text remains in Chat. Merely taking longer or moving the
@@ -440,8 +440,9 @@ in-flight replies after local switch/revoke changes. Each dashboard source
 refresh is bounded to 20 seconds and reports failure independently. Terminal
 Termux snapshots are retained without repeatedly reading output.
 
-Home projects pending AgentLink reports from actionable, unannounced revisions
-within the readable machine set. Companion's compact list and Chat's aggregate
+Home combines actionable, unannounced AgentLink revisions within the readable
+machine set with completed follow-up receipts awaiting local reporting.
+Companion's compact list and Chat's aggregate
 card share that projection; no additional queue, table, summary request or UI poll
 is introduced. `ConversationRuntime` snapshots all authorized pending receipts for
 local tasks only and carries its versions in the process-local completion event,

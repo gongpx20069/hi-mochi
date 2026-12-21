@@ -22,7 +22,7 @@ enum class ConversationTaskStatus {
     QUEUED, RUNNING, PAUSING, PAUSED, COMPLETED, FAILED, CANCELLED, INTERRUPTED, EXPIRED,
 }
 
-enum class ConversationDeliveryStatus { NONE, PENDING, SENDING, SENT, FAILED, UNKNOWN }
+enum class ConversationDeliveryStatus { NONE, PENDING, SENDING, SENT, FAILED, UNKNOWN, REPORT_PENDING }
 
 data class ConversationSource(
     val connectionId: String? = null,
@@ -75,6 +75,18 @@ data class ConversationTaskSummary(
 }
 
 data class CompletedLocalReply(val id: String, val query: String, val reply: String)
+
+data class FollowUpUpdate(
+    val id: String,
+    override val title: String,
+    override val result: String,
+    override val updatedAt: Long,
+) : com.example.mochi_pet.core.agent.PendingUpdate {
+    override val source get() = "follow_up"
+    override val key get() = "follow_up:$id"
+    override val revision get() = updatedAt
+    override val state get() = "completed"
+}
 
 interface ConversationTaskStore {
     suspend fun find(source: ConversationSource): ConversationTask?
@@ -221,15 +233,19 @@ class RoomConversationTaskStore(
                     "Conversation input is missing or corrupt"
                 }
                 memories.insertSearchRows(listOf(AgentMemoryFtsEntity(memoryId = "${task.id}:user", searchText = searchText)))
+                memories.insertAll(listOf(task.memory(
+                    role = "assistant", text = reply,
+                    time = maxOf(clock.millis(), task.createdAt + 1), source = source,
+                )))
             }
-            memories.insertAll(listOf(task.memory(
-                role = "assistant", text = reply,
-                time = maxOf(clock.millis(), task.createdAt + 1), source = source,
-            )))
             dao.update(task.copy(
                 status = ConversationTaskStatus.COMPLETED.name, reply = reply, error = null, step = "",
                 updatedAt = clock.millis(),
-                delivery = if (source.local) ConversationDeliveryStatus.NONE.name else ConversationDeliveryStatus.PENDING.name,
+                delivery = when {
+                    source.replyEvent -> ConversationDeliveryStatus.REPORT_PENDING
+                    source.local -> ConversationDeliveryStatus.NONE
+                    else -> ConversationDeliveryStatus.PENDING
+                }.name,
                 deliveryPartsTotal = if (source.local) 0 else splitChannelReply(reply).size,
             ))
         }
@@ -388,7 +404,7 @@ private fun validateSource(source: ConversationSource) {
     require(source.connectionName.length <= 200 && source.connectionName.none(Char::isISOControl)) {
         "Connection display name is invalid"
     }
-    require(source.replyContext.length <= 16_384) { "Reply context is too large" }
+    require(source.replyContext.length <= if (source.replyEvent) 160_000 else 16_384) { "Reply context is too large" }
     require(source.local == (source.platform == "local")) { "Source platform does not match its connection" }
 }
 

@@ -11,7 +11,7 @@ Three paths share saved evidence without becoming one execution pipeline:
 
 | Path | Purpose | Activation |
 | --- | --- | --- |
-| Automatic conversation context | Recent messages plus relevant older messages in the normal Agent request | Existing conversation flow; independent of Daily journal |
+| Automatic conversation context | Recent history plus lexical recall for ordinary requests; recall alone for background follow-ups | Independent of Daily journal |
 | Daily journal | A concise derived account of a closed day, using conversations, user schedules and Mochi runs | Default-off Daily journal setting; independent Worker |
 | `recall_memory` + `memory-recall` Skill | Explicit search and bounded reading of journals and original conversation turns | Foreground Main Agent only; governed by the same Daily journal setting |
 
@@ -25,7 +25,7 @@ or automatic copying of journal paragraphs into conversation history.
 | Component | Owns |
 | --- | --- |
 | `ConversationTaskStore` / `RoomConversationTaskStore` | Durable local/channel admission, receipt deduplication, execution/delivery status and atomic final-turn publication |
-| `AgentMemoryRepository` | Legacy/scheduled successful-turn persistence, `observeHistory`, `loadContext` and automatic recall formatting |
+| `AgentMemoryRepository` | Legacy/scheduled successful-turn persistence, `observeHistory`, source-specific context assembly and automatic recall formatting |
 | `MemoryLexicalSearch` | Shared ICU tokenization, portable FTS4 query construction, automatic-recall lexical ranking |
 | `JournalRepository` / `JournalDao` | Journal evidence, settings, lifecycle, claim-fenced publication and synchronized journal index |
 | `RoomMemoryRecallStore` / `MemoryRecallDao` | Explicit time-filtered search, versioned journal reads, complete conversation turns and bounded text pages |
@@ -78,15 +78,17 @@ These values describe the original receipt; a later connection rename does
 not rewrite it. Display names are untrusted labels, not instructions.
 A `user` role alone does not identify a local request.
 
-Admission transactionally writes one task and its original input as
+Ordinary admission transactionally writes one task and its original input as
 `pending_user_msg`. The input is immediately available from the repository's
-history stream, but has no FTS entry and is ineligible for automatic context,
-explicit recall and journal conversation evidence. Successful completion
+history stream, but has no FTS entry and is ineligible for lexical recall
+and journal conversation evidence. Successful completion
 promotes that row to `user_msg`, indexes it, appends exactly one indexed
 `assistant_msg`, and publishes the result/status in one transaction.
 Repeated completion cannot append another reply. Failed, cancelled,
 interrupted and expired inputs remain history records without becoming
-successful conversation evidence. Intermediate Tool traces remain run-local.
+successful conversation evidence. Background follow-up events are not user
+turns and do not publish their inputs or results to Chat memory. Intermediate
+Tool traces remain run-local.
 
 `saveTurn` remains available for legacy callers: it trims both strings,
 skips an empty pair, and writes a shared turn ID plus both message/FTS rows in
@@ -127,9 +129,10 @@ task status remain available independently of the task table.
 
 ### 1.2 Automatic context flow
 
-1. Read the latest `2 * N` eligible messages (`user_msg` / `assistant_msg`)
-   and reverse into chronological
-   order. DataStore owns `N`: default 20 turns, allowed 1-50.
+1. For ordinary requests, read the latest `2 * N` eligible messages
+   (`user_msg` / `assistant_msg`, plus local recovery pairs as described
+   below) and reverse into chronological order. DataStore owns `N`:
+   default 20 turns, allowed 1-50.
 2. Tokenize the current input. Search older messages, excluding recent IDs in
    SQL **before** ordering and limiting. Joint primary terms are preferred;
    OR matches fill remaining slots, excluding already selected IDs.
@@ -146,6 +149,22 @@ once. The current request is appended once with `(from source) text`.
 No match adds no unrelated recency filler. An admitted current request remains
 ineligible until successful completion, so loading context does not append
 its pending input a second time.
+
+`loadLocalContext` additionally admits a `pending_user_msg` only for a
+matching retained local Chat receipt (`conversationId` empty) confirmed
+`FAILED` or `INTERRUPTED`, with no final reply in either store. Channel,
+scheduled, background, cancelled, expired and unfinished requests cannot
+produce these pairs. Each task contributes its original user text once,
+immediately followed in model history by `该 query 中断，操作结果未知。`
+because prior operations may have completed. Both messages must fit the
+recent window together. No attachment is re-sent. The marker is never
+stored, indexed, shown in Chat or added to pending reports.
+
+`loadFollowUpContext` searches with only the original request text, not
+event evidence or task context. It supplies no recent history. Instead of
+excluding a recent window, it excludes the original task's message IDs
+before candidate limits and again after neighbor expansion. Other recent
+matches remain eligible. No match yields no memory lines.
 
 Recent `OpenAiChatMessage` content and older recall lines add compact
 application-recorded source labels only to user messages:
@@ -167,8 +186,9 @@ It does not decrypt reply context or confer recall eligibility. `loadContext`
 remains the successful-conversation context API, not the pending-task history
 API.
 
-The automatic path needs at most four DAO reads: recent history, preferred
-matches, optional OR matches and optional neighbors. Row limits do not bound
+The automatic path needs at most four DAO reads: recent history or original
+task message IDs, preferred matches, optional OR matches and optional
+neighbors. Row limits do not bound
 all SQLite scan/sort work or end-to-end latency.
 
 ### 1.3 Shared lexical search

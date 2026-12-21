@@ -63,12 +63,23 @@ class AgentOrchestratorTest {
         }
     }
 
+    @Test fun `follow up uses a developer event with original recall and no user channel`() = runBlocking {
+        val client = QueueChatClient(finalResponse("Done"))
+        val input = request().copy(query = "Follow-up triggered.", followUpEvent = true,
+            recalledMemories = listOf("Relevant task detail"))
+        orchestrator(client).run(input)
+        val messages = client.requests.single().messages
+        assertEquals(listOf("system", "developer"), messages.map { it.role })
+        assertTrue(messages.first().content.orEmpty().contains("Relevant task detail"))
+        assertEquals(input.query, messages.last().content)
+    }
+
     @Test fun `all pending updates remain once before current input through tool rounds and reply repair`() = runBlocking {
         val tasks = (1..5).map {
             com.example.mochi_pet.core.agentlink.followed().copy(taskId = "$it",
                 receipt = com.example.mochi_pet.core.agentlink.receipt().copy(taskId = "$it", resultText = "Result $it"))
         }
-        val pending = com.example.mochi_pet.core.agentlink.AgentLinkReport(tasks)
+        val pending = PendingReport(tasks)
         val client = QueueChatClient(
             toolResponse("one", "echo", """{"value":"one"}"""),
             toolResponse("two", "echo", """{"value":"two"}"""),
