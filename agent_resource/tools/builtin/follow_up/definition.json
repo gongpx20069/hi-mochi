@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "follow_up",
-    "description": "Resume a task when a condition is met. For fixed times or recurring runs, use manage_mochi_schedule.",
+    "description": "Monitor replies, price changes, availability, status updates, or other supported conditions. Resume the agent only when triggered.",
     "parameters": {
       "type": "object",
       "properties": {

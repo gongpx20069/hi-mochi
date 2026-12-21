@@ -16,6 +16,7 @@ import com.example.mochi_pet.core.agent.tool.ToolDiscovery
 import com.example.mochi_pet.core.agent.tool.ToolDisclosurePolicy
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.agent.tool.ToolSchemaLanguage
+import com.example.mochi_pet.core.followup.FollowUpTool
 import com.example.mochi_pet.core.model.MochiSurface
 import com.example.mochi_pet.core.skills.SkillToolDirectory
 import com.example.mochi_pet.core.tools.readyToolNames
@@ -207,6 +208,7 @@ class LiveToolSearchQueryDiagnosticTest {
                 },
                 onWeatherLoaded = { error("Live query evaluation must not access weather or location") },
                 includeBrowser = true,
+                followUpTool = FollowUpTool(app.followUps, "tool-search-diagnostic"),
                 taskTitle = "Model-generated Tool query diagnostic",
                 chatClient = client,
             )

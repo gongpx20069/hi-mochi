@@ -26,6 +26,7 @@ import com.example.mochi_pet.core.skills.resolveTools
 import com.example.mochi_pet.core.skills.SkillToolDirectory
 import com.example.mochi_pet.core.agent.tool.ToolDirectorySnapshot
 import com.example.mochi_pet.core.tools.readyToolNames
+import com.example.mochi_pet.core.followup.FollowUpTool
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -164,6 +165,7 @@ class ToolSearchDiagnosticTest {
             },
             onWeatherLoaded = { error("Retrieval must not execute weather") },
             includeBrowser = true, taskTitle = "Tool retrieval diagnostic", chatClient = client,
+            followUpTool = FollowUpTool(app.followUps, "tool-search-diagnostic"),
         )
         val cache = app.cacheDir.resolve("english-tool-schemas")
         val cacheEntriesBefore = cache.listFiles { file -> file.extension == "json" }.orEmpty().size

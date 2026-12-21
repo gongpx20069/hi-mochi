@@ -59,8 +59,8 @@ See [Card presentation](CARD_PRESENTATION.md) for its immediate-display contract
 
 The system prompt contains a **Mochi capability index**, not another schema
 list: `recall_memory`, `navigate_mochi_ui`, `manage_mochi_calendar`,
-`manage_mochi_schedule`, `get_current_weather`, `camera_capture`, and
-`run_sandboxed_javascript`. These seven schemas are deferred. Skill
+`manage_mochi_schedule`, `follow_up`, `get_current_weather`, `camera_capture`, and
+`run_sandboxed_javascript`. These eight schemas are deferred. Skill
 associations, settings and execution permissions apply independently of disclosure.
 The shared initial Tools are not repeated in that index. Search covers every
 authorized Tool, not just the index.
@@ -117,9 +117,9 @@ sequenceDiagram
 ```
 
 Initially disclosed Tools can be called immediately, skipping search. Browser remains an initial
-group for page actions only. Local `follow_up` is deferred, absent from the
-initial capability index and discoverable
-through Skill associations or `tool_search`. App and Media workflows use the existing `app-assistant` Skill directory
+group for page actions only. The index distinguishes scheduled Agent runs
+from local `follow_up` checks, which monitor conditions without invoking
+an Agent on each check. App and Media workflows use the existing `app-assistant` Skill directory
 and `tool_search`; all nine Tools are optional Skill associations. A missing
 schema means undisclosed, not necessarily disabled or absent. Only live
 discovery/readiness establishes unavailability. A request to put a shopping comparison into
@@ -456,7 +456,7 @@ array crosses 32 KiB; rerun it when a base schema changes.
 
 Acceptance covers:
 
-- All available base Tools work without search, including App and Media.
+- Available base Tools work without search. App and Media Tools require discovery.
 - Unrelated document schemas are absent initially, but discoverable by
   English capability queries and exact names. Non-English queries are not
   rejected by a character-set validator.
