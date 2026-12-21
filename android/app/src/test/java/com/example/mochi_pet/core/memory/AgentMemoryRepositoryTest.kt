@@ -3,10 +3,18 @@ package com.example.mochi_pet.core.memory
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.mochi_pet.core.channels.ConversationSource
+import com.example.mochi_pet.core.channels.ConversationTaskStatus
+import com.example.mochi_pet.core.channels.RoomConversationTaskStore
 import com.example.mochi_pet.core.database.MochiDatabase
 import com.example.mochi_pet.core.database.dao.AgentMemoryDao
 import com.example.mochi_pet.core.database.entity.AgentMemoryEntity
+import com.example.mochi_pet.core.settings.ApiKeyCipher
+import com.example.mochi_pet.core.settings.EncryptedSecret
+import java.time.Clock
+import java.time.Instant
 import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 import org.junit.After
@@ -36,6 +44,80 @@ class AgentMemoryRepositoryTest {
     fun tearDown() {
         database.close()
     }
+
+    @Test
+    fun `follow-up searches even the newest messages but never repeats original hits or neighbors`() = runBlocking {
+        val dao = database.agentMemoryDao()
+        dao.insertAll(listOf(
+            memory("a", "user", "hotel booking", 1).copy(taskId = "original"),
+            memory("b", "assistant", "booking received", 2).copy(taskId = "original"),
+            memory("c", "user", "hotel preference", 3),
+            memory("d", "assistant", "near the station", 4),
+        ))
+        val recording = RecordingMemoryDao(dao)
+        val repository = RoomAgentMemoryRepository(recording)
+        val context = repository.loadFollowUpContext("hotel", "original")
+
+        assertTrue(context.recentMessages.isEmpty())
+        assertTrue(context.recentConversation.isEmpty())
+        assertEquals(listOf("c"), recording.searchResults.flatten().map { it.id })
+        assertEquals(listOf("User: (from unknown) hotel preference", "Mochi: near the station"),
+            context.recalledLines.map { it.substringAfter("] ") })
+        assertTrue(repository.loadFollowUpContext("unrelated", "original").recalledLines.isEmpty())
+    }
+
+    @Test
+    fun `only confirmed local failures produce transient adjacent history markers`() = runBlocking {
+        val dao = database.agentMemoryDao()
+        val repository = RoomAgentMemoryRepository(dao)
+        val tasks = taskStore()
+        val local = ConversationSource()
+        val failed = tasks.admit("parcel", local, imageId = "00000000-0000-0000-0000-000000000001")
+        tasks.updateStatus(failed.id, ConversationTaskStatus.FAILED, error = "private diagnostic")
+        dao.insertMemoryRows(listOf(checkNotNull(dao.taskInput(failed.id)).copy(id = "duplicate")))
+        val interrupted = tasks.admit("transfer", local)
+        tasks.updateStatus(interrupted.id, ConversationTaskStatus.INTERRUPTED)
+        tasks.admit("queued", local)
+        tasks.updateStatus(tasks.admit("running", local).id, ConversationTaskStatus.RUNNING)
+        tasks.updateStatus(tasks.admit("cancelled", local).id, ConversationTaskStatus.CANCELLED)
+        for (source in listOf(
+            ConversationSource(connectionId = "channel", platform = "wechat", messageId = "remote"),
+            ConversationSource(conversationId = "another"),
+            ConversationSource(messageId = "follow-up:background"),
+        )) {
+            tasks.updateStatus(tasks.admit("not local input", source).id, ConversationTaskStatus.FAILED)
+        }
+        val history = repository.observeHistory().first()
+        val messages = repository.loadLocalContext("retry", 20).recentMessages
+        assertEquals(listOf("user", "assistant", "user", "assistant"), messages.map { it.role })
+        assertEquals(setOf("(from local) parcel\n[Historical image omitted; do not claim to see it.]",
+            "(from local) transfer"), messages.filter { it.role == "user" }.map { it.content }.toSet())
+        assertTrue(messages.filter { it.role == "assistant" }.all { it.content == "该 query 中断，操作结果未知。" })
+        assertTrue(messages.all { it.contentParts == null })
+        assertEquals(history, repository.observeHistory().first())
+        assertTrue(repository.loadContext("parcel", 20).recentMessages.isEmpty())
+        assertTrue(repository.loadFollowUpContext("parcel", "other").recalledLines.isEmpty())
+    }
+
+    @Test
+    fun `local history drops an entire failure pair at the boundary and skips tasks with final replies`() = runBlocking {
+        val tasks = taskStore()
+        val failed = tasks.admit("parcel", ConversationSource())
+        tasks.updateStatus(failed.id, ConversationTaskStatus.FAILED)
+        val dao = database.agentMemoryDao()
+        val repository = RoomAgentMemoryRepository(dao)
+        dao.insertAll(listOf(memory("newer", "assistant", "newer answer", 2)))
+        assertEquals(listOf("newer answer"), repository.loadLocalContext("retry", 1).recentMessages.map { it.content })
+        assertEquals(3, repository.loadLocalContext("retry", 2).recentMessages.size)
+        dao.insertAll(listOf(memory("reply", "assistant", "final answer", 3).copy(taskId = failed.id)))
+        assertEquals(listOf("newer answer", "final answer"),
+            repository.loadLocalContext("retry", 2).recentMessages.map { it.content })
+    }
+
+    private fun taskStore() = RoomConversationTaskStore(database, object : ApiKeyCipher {
+        override fun encrypt(plaintext: String): EncryptedSecret = error("Unexpected reply context")
+        override fun decrypt(secret: EncryptedSecret): String = error("Unexpected reply context")
+    }, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
 
     @Test
     fun `history exposes image references but model history and recall never load image bytes`() = runBlocking {

@@ -25,6 +25,7 @@ import com.example.mochi_pet.core.voice.WakeBriefingResult
 import com.example.mochi_pet.platform.wake.BriefingKeywordDetector
 import com.example.mochi_pet.core.voice.SpeechVoice
 import com.example.mochi_pet.core.voice.IFLYTEK_BASIC_VOICES
+import com.example.mochi_pet.core.voice.DOUBAO_VOICES
 import com.example.mochi_pet.core.voice.VoiceRuntime
 import com.example.mochi_pet.core.voice.VoiceRuntimeEvent
 import com.example.mochi_pet.core.voice.VoiceRuntimeState
@@ -222,7 +223,7 @@ class AndroidVoiceRuntime internal constructor(
                         }
                         is SpeechRuntimeConfig.IFlytek ->
                             startIFlytekLiveCapture(config, version)
-                        is SpeechRuntimeConfig.Azure ->
+                        is SpeechRuntimeConfig.Doubao, is SpeechRuntimeConfig.Azure ->
                             startCloudCapture(config, version)
                     }
                 }
@@ -320,6 +321,7 @@ class AndroidVoiceRuntime internal constructor(
                                 is SpeechRuntimeConfig.System -> savedConfig.copy(voice = previewVoiceId)
                                 is SpeechRuntimeConfig.IFlytek -> savedConfig.copy(voice = previewVoiceId)
                                 is SpeechRuntimeConfig.Azure -> savedConfig.copy(voice = previewVoiceId)
+                                is SpeechRuntimeConfig.Doubao -> savedConfig.copy(voice = previewVoiceId)
                             }
                         } else {
                             savedConfig
@@ -444,6 +446,7 @@ class AndroidVoiceRuntime internal constructor(
     override suspend fun availableVoices(provider: SpeechProvider, profileId: String?): List<SpeechVoice> =
         when (provider) {
             SpeechProvider.IFLYTEK -> IFLYTEK_BASIC_VOICES
+            SpeechProvider.DOUBAO -> DOUBAO_VOICES
             SpeechProvider.AZURE -> {
                 val config = if (profileId == null) speechSettingsRepository.loadRuntimeConfig()
                     else speechSettingsRepository.loadProfileRuntimeConfig(profileId)
@@ -499,7 +502,7 @@ class AndroidVoiceRuntime internal constructor(
             finishRecognition(
                 errorMessage =
                     "Android speech recognition is unavailable. " +
-                        "You can set up iFlytek or Azure Speech in Settings.",
+                        "You can set up cloud speech in Settings.",
                 offerSpeechSettings = true,
             )
             return
@@ -560,6 +563,7 @@ class AndroidVoiceRuntime internal constructor(
             endOnSilence = !manualEndpoint,
             echoCancellation = briefing != null,
             noSpeechTimeoutSeconds = if (briefing != null) 10f else 8f,
+            onSilence = { onCaptureSilence(version) },
             onReady = { ready -> mainHandler.post { briefingCaptureReady(ready, version) } },
             onSpeechStarted = { mainHandler.post { interruptBriefing(version) } },
             onAudioSamples = { samples, count -> inspectBriefingWake(samples, count, version) },
@@ -628,6 +632,7 @@ class AndroidVoiceRuntime internal constructor(
                 IFLYTEK_LOCAL_VAD_FALLBACK_SECONDS,
             noSpeechTimeoutSeconds =
                 if (briefing != null) 10f else IFLYTEK_NO_SPEECH_TIMEOUT_SECONDS,
+            onSilence = { onCaptureSilence(version) },
             onCaptured = { file ->
                 mainHandler.post {
                     if (version != interactionVersion) {
@@ -757,17 +762,14 @@ class AndroidVoiceRuntime internal constructor(
                             apiKey = config.apiKey,
                             apiSecret = config.apiSecret,
                         )
+                    is SpeechRuntimeConfig.Doubao -> DoubaoSpeechTranscriber(config.apiKey)
                     is SpeechRuntimeConfig.Azure ->
                         AzureSpeechTranscriber(
                             endpoint = config.endpoint,
                             apiKey = config.apiKey,
                         )
                 }
-                val providerName = when (config) {
-                    is SpeechRuntimeConfig.System -> "system"
-                    is SpeechRuntimeConfig.IFlytek -> "iflytek"
-                    is SpeechRuntimeConfig.Azure -> "azure"
-                }
+                val providerName = config.synthesisProviderName()
                 Log.i(
                     SPEECH_LOG_TAG,
                     "transcription_queued provider=$providerName audioMs=" +
@@ -845,6 +847,15 @@ class AndroidVoiceRuntime internal constructor(
         throw checkNotNull(lastError)
     }
 
+    private fun onCaptureSilence(version: Long) {
+        mainHandler.post {
+            if (version == interactionVersion && noResultCallback != null) {
+                speechCapture = null
+                finishRecognition(errorMessage = if (manualEndpoint) "No speech was detected" else null)
+            }
+        }
+    }
+
     private fun finishRecognition(
         errorMessage: String? = null,
         offerSpeechSettings: Boolean = false,
@@ -870,19 +881,18 @@ class AndroidVoiceRuntime internal constructor(
 
     private fun completeRecognition(transcript: String) {
         val callback = finalTranscriptCallback
-        val noResult = noResultCallback
         val cleaned = briefingTranscript(transcript, briefingText, dismissedBriefingWake)
+        if (cleaned.isBlank()) {
+            finishRecognition(errorMessage = "No speech was detected")
+            return
+        }
         cancelRecognition()
         finalTranscriptCallback = null
         noResultCallback = null
         latestPartialTranscript = ""
         audioFocus.abandon()
         dispatch(VoiceRuntimeEvent.ListeningStopped)
-        if (cleaned.isNotBlank()) {
-            callback?.invoke(cleaned.trim().take(MAX_TRANSCRIPT_CHARS))
-        } else {
-            noResult?.invoke()
-        }
+        callback?.invoke(cleaned.trim().take(MAX_TRANSCRIPT_CHARS))
     }
 
     private fun cancelRecognition() {
@@ -1034,6 +1044,8 @@ class AndroidVoiceRuntime internal constructor(
                 latestPartialTranscript.isNotBlank()
             ) {
                 completeRecognition(latestPartialTranscript)
+            } else if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT && !manualEndpoint) {
+                finishRecognition()
             } else {
                 finishRecognition(
                     errorMessage = systemRecognitionErrorMessage(error),
@@ -1200,11 +1212,11 @@ private fun systemRecognitionErrorMessage(error: Int): String =
         SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
         SpeechRecognizer.ERROR_SERVER,
         -> "Android speech recognition is unstable. Try again, or set up " +
-            "iFlytek/Azure Speech in Settings for more reliable recognition."
+            "cloud speech in Settings for more reliable recognition."
         SpeechRecognizer.ERROR_NO_MATCH,
         SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
         -> "Android did not recognize that. Try speaking again, or set up " +
-            "iFlytek/Azure Speech in Settings."
+            "cloud speech in Settings."
         else -> "Android speech recognition failed"
     }
 

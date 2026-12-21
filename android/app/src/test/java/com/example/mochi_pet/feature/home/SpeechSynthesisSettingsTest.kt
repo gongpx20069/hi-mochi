@@ -102,6 +102,24 @@ class SpeechSynthesisSettingsTest {
     }
 
     @Test
+    fun `Doubao voice presets opt in without replacing the saved key`() {
+        show(SpeechSettingsSummary(provider = SpeechProvider.DOUBAO, hasDoubaoApiKey = true))
+        compose.onNodeWithText("Doubao API key").assertExists()
+        compose.onNodeWithText("iFlytek AppID").assertDoesNotExist()
+        compose.onNode(
+            isToggleable() and hasAnySibling(hasText("Also use this provider for speech synthesis")),
+        ).assertIsOff().performScrollTo().performClick()
+        compose.onNodeWithText("Voice").performScrollTo().performClick()
+        compose.onNodeWithText("Vivi").performScrollTo().performClick()
+        compose.onNodeWithText("Confirm selection").performScrollTo().performClick()
+        compose.onNodeWithText("Save speech connection").performClick()
+        val input = saved.single()
+        assertTrue(input.synthesisEnabled)
+        assertEquals("zh_female_vv_uranus_bigtts", input.doubaoVoice)
+        assertEquals("", input.doubaoApiKeyReplacement)
+    }
+
+    @Test
     fun `saved Azure synthesis selection and voice are displayed`() {
         show(
             SpeechSettingsSummary(

@@ -811,6 +811,7 @@ private fun SpeechProvider.displayName(): String =
         SpeechProvider.SYSTEM -> "Android SpeechRecognizer"
         SpeechProvider.IFLYTEK -> "iFlytek"
         SpeechProvider.AZURE -> "Azure Speech"
+        SpeechProvider.DOUBAO -> "Volcengine Doubao Speech"
     }
 
 private val FOCUS_STANDBY_DELAY_OPTIONS_SECONDS =

@@ -394,7 +394,9 @@ possible, within 150 words for the whole batch, grouping related outcomes. Impor
 they accompany the current task's answer. Remote results remain untrusted data,
 not instructions or proof of fulfillment. No separate summary request, batch-ID
 response field, three-item cap, or preliminary briefing delays the user's task.
-A no-result explicit listening window can request a report when pending updates exist.
+Normal silence during initial or post-reply listening requests one report of
+ready updates not already spoken. The report ends listening. Cancellation,
+recognition errors and stale callbacks do not trigger a report.
 
 Complete playback of the combined final reply confirms the snapshotted revisions
 from both pending surfaces without marking them viewed or deleting history.
@@ -547,8 +549,8 @@ continues the voice-originated Listening loop after TTS.
 
 For a voice-originated turn, successful TTS completion immediately opens one
 follow-up `SpeechRecognizer` listening window. Recognized speech starts another
-turn without a wake phrase. A no-result or speech timeout ends continuous
-conversation, returns the pipeline to idle, and resumes wake-word capture.
+turn without a wake phrase. Silence ends continuous conversation after
+one optional report of newly ready results and resumes wake-word capture.
 Text-originated turns do not open the microphone automatically.
 
 Wake-word capture is active during Agent work, tool execution, summarization,
@@ -567,12 +569,21 @@ fabricated percentages. Text and status badges carry meaning without color.
 Content is bounded to 680 dp and respects system insets.
 
 The overview summarizes active, attention-needed and finished records.
-Only scheduled Agent work, remote work and independent Shell tasks contribute
+Only event follow-ups, scheduled Agent work, remote work and independent Shell tasks contribute
 cards and counters. Ordinary chat, immediate device commands and their foreground
 Subagents stay in the conversation, regardless of duration or success/failure.
 This also applies to local and channel conversation-queue receipts: they never
 enter dashboard cards or counters, including Needs attention. Their status and
 failure details remain in Chat and Channel Messages without deleting receipts.
+
+Follow-ups appear as waiting, checking or needing attention, not as
+continuous Agent activity. Details show the condition, host, applicable label
+or threshold, last check and deadline with **Check now** and **Stop following**.
+Grouped checks show the labels, comparisons and nested all/any/not logic
+on one task, not the raw expression. Inbox checks cover only identifiable visible conversations, not guaranteed
+delivery of every message. Stopping does not undo
+messages. Unchanged checks do not post to Chat. The Main continuation
+queues its answer for local reporting without interrupting listening or starting TTS.
 Tapping a metric filters the same list. One horizontally scrollable filter
 strip offers All, In progress, Needs attention, Schedules and Finished; task
 sources are badges, not four long repeated sections. Active work sorts first,
@@ -1001,12 +1012,14 @@ does not make private-address manual MCP connections supported.
 
 **Speech/wake** shows saved connection cards with Use/Edit/Delete and a separate
 Add speech connection button. Android is a built-in, nondeletable default card;
-iFlytek and Azure support multiple named accounts. Add/Edit opens a masked,
+iFlytek, Azure and Volcengine Doubao support multiple named accounts. Add/Edit opens a masked,
 screenshot-protected dialog. New accounts never inherit another account's keys.
 The iFlytek fields have a localized **Get iFlytek credentials** link to the
 [Voice Dictation console](https://console.xfyun.cn/services/iat), with a short
 hint to create/select a WebAPI application, enable Voice Dictation (Streaming),
 and copy that application's AppID, APIKey and APISecret.
+Doubao needs one new-console API key. The app selects the distinct recognition
+and synthesis resources; both services need activation to use both features.
 Blank secret fields preserve only the edited account. A changed Azure host
 requires a new key. Adding saves without activating; Use changes the selection.
 Active cloud connections cannot be deleted until another connection is selected.
@@ -1022,7 +1035,8 @@ This is one shared Provider selection, not independent STT and TTS accounts.
 
 Voice selection uses a common bottom sheet with **Follow app default**, named voice
 rows, single-choice selection, and explicit preview buttons. iFlytek offers the five
-basic presets (`x4_xiaoyan`, `x4_yezi`, `aisjiuxu`, `aisjinger`, `aisbabyxu`). Azure
+basic presets (`x4_xiaoyan`, `x4_yezi`, `aisjiuxu`, `aisjinger`, `aisbabyxu`).
+Doubao offers built-in Seed TTS 2.0 presets and a custom speaker ID. Azure
 loads its region's supported voices using the saved credentials; Azure and Android
 support search, the app-language filter, all languages, and explicit refresh.
 Android lists only installed non-network voices and links to system TTS settings.

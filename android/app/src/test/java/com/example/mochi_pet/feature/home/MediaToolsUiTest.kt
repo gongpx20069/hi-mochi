@@ -117,7 +117,7 @@ class MediaToolsUiTest {
             "Tencent Docs", "Feishu", "Notion", "Custom MCP", "Fixture REST",
             "Mi Home", "Termux", "WebDAV Files", "AgentLink").forEach { check(it, titleStyle) }
         listOf(
-            "Memory, schedules, camera, weather, navigation, sandbox, and channel messages · 2 tools",
+            "Memory, schedules, follow-ups, camera, weather, navigation, sandbox, and channel messages · 2 tools",
             "Browse, search, read, write, and deliver files · 5 tools",
             "Private per-turn WebView · 0 tools", "Read and operate the apps you explicitly allow.",
             "Control playback, request songs and adjust media volume.", "Web Service Key required",
@@ -153,13 +153,16 @@ class MediaToolsUiTest {
         compose.onNodeWithText("Open Mochi while another app is in the foreground").assertIsDisplayed()
     }
 
-    @Test fun `phone camera stays inside Mochi builtins while media keeps its own group`() {
+    @Test fun `camera and follow-up stay inside Mochi builtins while media keeps its own group`() {
         var managedBrowser = false
         compose.setContent {
             MochiTheme {
                 ToolsSurface(
                     state = ToolsUiState(catalog = ToolCatalogSummary(media = summary, appControl = appSummary,
-                        builtInTools = listOf(BuiltInToolSummary("camera_capture", "Phone Camera", "Take a photo", false)),
+                        builtInTools = listOf(
+                            BuiltInToolSummary("camera_capture", "Phone Camera", "Take a photo", false),
+                            BuiltInToolSummary("follow_up", "Follow-up", "Watch conditions", true),
+                        ),
                     ), isLoading = false),
                     onSetBuiltInEnabled = { _, _ -> }, onConnectNotion = {}, onDisconnectNotion = {},
                     onFeishuAction = {}, onDingTalkAction = {}, onOpenTencentDocsTokenPage = {}, onConfigureTencentDocs = {},
@@ -177,10 +180,13 @@ class MediaToolsUiTest {
         compose.onNodeWithTag("tools-list").performScrollToIndex(1)
         compose.onNodeWithText("Mochi Built-ins").assertIsDisplayed()
         compose.onNodeWithText("Phone Camera").assertDoesNotExist()
-        compose.onNodeWithText("Show tools (1)").performClick()
+        compose.onNodeWithText("Follow-up").assertDoesNotExist()
+        compose.onNodeWithText("Show tools (2)").performClick()
         compose.onNodeWithText("Phone Camera").assertIsDisplayed()
         compose.onNodeWithText("camera_capture").assertIsDisplayed()
-        compose.onNodeWithText("Hide tools (1)").performClick()
+        compose.onNodeWithText("Follow-up").assertIsDisplayed()
+        compose.onNodeWithText("Hide tools (2)").performClick()
+        compose.onNodeWithText("Follow-up").assertDoesNotExist()
         compose.onNodeWithText("Phone Camera").assertDoesNotExist()
         compose.onNodeWithTag("tools-list").performScrollToIndex(2)
         compose.onNodeWithText("Agent Browser").assertIsDisplayed()

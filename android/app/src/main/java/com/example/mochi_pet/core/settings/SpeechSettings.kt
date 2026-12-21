@@ -19,6 +19,7 @@ enum class SpeechProvider {
     SYSTEM,
     IFLYTEK,
     AZURE,
+    DOUBAO,
 }
 
 @Serializable
@@ -33,6 +34,8 @@ data class SpeechSettingsSummary(
     val iFlytekVoice: String = "",
     val azureVoice: String = "",
     val systemVoice: String = "",
+    val hasDoubaoApiKey: Boolean = false,
+    val doubaoVoice: String = "",
 ) {
     val isReady: Boolean
         get() = when (provider) {
@@ -43,6 +46,7 @@ data class SpeechSettingsSummary(
                     hasIFlytekApiSecret
             SpeechProvider.AZURE ->
                 azureEndpoint.isNotBlank() && hasAzureApiKey
+            SpeechProvider.DOUBAO -> hasDoubaoApiKey
         }
 }
 
@@ -57,6 +61,8 @@ data class SpeechSettingsInput(
     val iFlytekVoice: String? = null,
     val azureVoice: String? = null,
     val systemVoice: String? = null,
+    val doubaoApiKeyReplacement: String? = null,
+    val doubaoVoice: String? = null,
 )
 
 internal fun SpeechSettingsInput.validate() {
@@ -64,7 +70,7 @@ internal fun SpeechSettingsInput.validate() {
         "Invalid system voice ID"
     }
     require(
-        listOfNotNull(iFlytekVoice, azureVoice).all {
+        listOfNotNull(iFlytekVoice, azureVoice, doubaoVoice).all {
             it.trim().isEmpty() ||
                 it.trim().matches(Regex("[A-Za-z0-9_:-]{1,100}"))
         },
@@ -79,10 +85,23 @@ internal fun SpeechSettingsInput.validate() {
     if (provider == SpeechProvider.AZURE) {
         requireValidHttpsEndpoint(azureEndpoint.trim().trimEnd('/'))
     }
+    if (provider == SpeechProvider.DOUBAO) {
+        require(doubaoApiKeyReplacement.orEmpty().trim().all { it in '!'..'~' }) {
+            "Invalid Doubao API key"
+        }
+    }
 }
 
 sealed interface SpeechRuntimeConfig {
     data class System(val voice: String = "") : SpeechRuntimeConfig
+
+    data class Doubao(
+        val apiKey: String,
+        val synthesisEnabled: Boolean = false,
+        val voice: String = "",
+    ) : SpeechRuntimeConfig {
+        override fun toString() = "Doubao(synthesisEnabled=$synthesisEnabled)"
+    }
 
     data class IFlytek(
         val appId: String,
@@ -218,6 +237,11 @@ class DataStoreSpeechSettingsRepository(
         check(summary.isReady) { "Complete the selected speech provider credentials" }
         return when (summary.provider) {
             SpeechProvider.SYSTEM -> SpeechRuntimeConfig.System(summary.systemVoice)
+            SpeechProvider.DOUBAO -> SpeechRuntimeConfig.Doubao(
+                apiKey = secretCipher.decrypt(checkNotNull(profile.key)),
+                synthesisEnabled = summary.synthesisEnabled,
+                voice = summary.doubaoVoice,
+            )
             SpeechProvider.IFLYTEK -> SpeechRuntimeConfig.IFlytek(
                 appId = summary.iFlytekAppId,
                 apiKey = secretCipher.decrypt(checkNotNull(profile.key)),
@@ -268,6 +292,7 @@ class DataStoreSpeechSettingsRepository(
             SpeechProvider.SYSTEM -> null
             SpeechProvider.IFLYTEK -> value.iFlytekApiKeyReplacement.toSecret() ?: old?.key
             SpeechProvider.AZURE -> value.azureApiKeyReplacement.toSecret() ?: old?.key
+            SpeechProvider.DOUBAO -> value.doubaoApiKeyReplacement.toSecret() ?: old?.key
         }
         val secret = if (value.provider == SpeechProvider.IFLYTEK) {
             value.iFlytekApiSecretReplacement.toSecret() ?: old?.secret
@@ -279,6 +304,8 @@ class DataStoreSpeechSettingsRepository(
             hasIFlytekApiSecret = secret != null,
             azureEndpoint = if (value.provider == SpeechProvider.AZURE) value.azureEndpoint.trim().trimEnd('/') else "",
             hasAzureApiKey = value.provider == SpeechProvider.AZURE && key != null,
+            hasDoubaoApiKey = value.provider == SpeechProvider.DOUBAO && key != null,
+            doubaoVoice = if (value.provider == SpeechProvider.DOUBAO) value.doubaoVoice?.trim() ?: old?.settings?.doubaoVoice.orEmpty() else "",
             synthesisEnabled = value.synthesisEnabled && value.provider != SpeechProvider.SYSTEM,
             iFlytekVoice = if (value.provider == SpeechProvider.IFLYTEK) value.iFlytekVoice?.trim() ?: old?.settings?.iFlytekVoice.orEmpty() else "",
             azureVoice = if (value.provider == SpeechProvider.AZURE) value.azureVoice?.trim() ?: old?.settings?.azureVoice.orEmpty() else "",

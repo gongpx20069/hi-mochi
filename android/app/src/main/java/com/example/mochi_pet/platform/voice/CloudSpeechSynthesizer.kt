@@ -75,6 +75,7 @@ internal fun SpeechRuntimeConfig.synthesisProviderName(): String =
         is SpeechRuntimeConfig.System -> "system"
         is SpeechRuntimeConfig.IFlytek -> "iflytek"
         is SpeechRuntimeConfig.Azure -> "azure"
+        is SpeechRuntimeConfig.Doubao -> "doubao"
     }
 
 internal fun interface SpeechSynthesizer {
@@ -109,6 +110,7 @@ internal class CloudSpeechSynthesizer(
             when (config) {
                 is SpeechRuntimeConfig.IFlytek -> synthesizeIFlytek(config, text)
                 is SpeechRuntimeConfig.Azure -> synthesizeAzure(config, text, locale)
+                is SpeechRuntimeConfig.Doubao -> synthesizeDoubao(client, config, text)
                 is SpeechRuntimeConfig.System -> error("Cloud speech provider is required")
             }
         } ?: throw SpeechSynthesisException(SynthesisFailure.TIMEOUT)

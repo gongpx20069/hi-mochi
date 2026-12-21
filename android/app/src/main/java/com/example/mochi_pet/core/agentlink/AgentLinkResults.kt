@@ -6,9 +6,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
+import com.example.mochi_pet.core.agent.PendingUpdate
+import com.example.mochi_pet.core.agent.PendingReport
 
 @Serializable
 data class AgentLinkReceipt(
@@ -30,12 +29,17 @@ data class FollowedAgentLinkTask(
     val machineId: String,
     val chatId: String,
     val taskId: String,
-    val title: String,
+    override val title: String,
     val receipt: AgentLinkReceipt? = null,
     val viewedRevision: Long = -1,
     val announcedRevision: Long = -1,
-) {
-    val key: String get() = "${machineId.length}:$machineId:${chatId.length}:$chatId:$taskId"
+) : PendingUpdate {
+    override val key: String get() = "${machineId.length}:$machineId:${chatId.length}:$chatId:$taskId"
+    override val source get() = "agentlink"
+    override val revision get() = checkNotNull(receipt).revision
+    override val state get() = checkNotNull(receipt).state
+    override val result get() = checkNotNull(receipt).resultText
+    override val updatedAt get() = checkNotNull(receipt).updatedAt
     val unread: Boolean get() = receipt?.let { it.actionable && it.revision > viewedRevision } == true
     val pendingAnnouncement: Boolean get() = receipt?.let { it.actionable && it.revision > announcedRevision } == true
     val link: AgentLinkChatLink get() = AgentLinkChatLink(machineId, chatId, title, taskId = taskId)
@@ -47,34 +51,14 @@ data class AgentLinkResultState(
     val error: String? = null,
     val readableMachineIds: Set<String> = emptySet(),
 ) {
-    val pendingReports: List<FollowedAgentLinkTask> get() =
-        tasks.filter { it.pendingAnnouncement && it.machineId in readableMachineIds }
-            .sortedWith(compareBy<FollowedAgentLinkTask> {
-                if (it.receipt?.state in setOf("waitingApproval", "failed", "interrupted")) 0 else 1
-            }.thenByDescending { it.receipt?.updatedAt })
+    val pendingReports get() = pendingReport()?.tasks.orEmpty()
 }
 
-data class AgentLinkResultVersion(val key: String, val revision: Long)
-data class AgentLinkReport(val tasks: List<FollowedAgentLinkTask>, val remainingCount: Int = 0) {
-    val versions: List<AgentLinkResultVersion> get() =
-        tasks.map { AgentLinkResultVersion(it.key, checkNotNull(it.receipt).revision) }
+typealias AgentLinkResultVersion = com.example.mochi_pet.core.agent.UpdateVersion
 
-    fun contextData(): String = buildJsonArray {
-        tasks.forEach { task ->
-            val receipt = checkNotNull(task.receipt)
-            add(buildJsonObject {
-                put("title", task.title)
-                put("state", receipt.state)
-                put("result", receipt.resultText)
-                put("result_truncated", receipt.resultTruncated)
-            })
-        }
-    }.toString()
-
-    fun isReadable(state: AgentLinkResultState): Boolean =
-        state.canAnnounce && tasks.all { task ->
-            task.machineId in state.readableMachineIds && state.tasks.any { it.key == task.key }
-        }
+fun PendingReport.isReadable(state: AgentLinkResultState): Boolean = tasks.all { task ->
+    task !is FollowedAgentLinkTask || (state.canAnnounce && task.machineId in state.readableMachineIds &&
+        state.tasks.any { it.key == task.key })
 }
 
 interface AgentLinkResultRepository {
@@ -87,8 +71,15 @@ interface AgentLinkResultRepository {
     fun availability(allowed: Boolean, error: String? = null, readableMachineIds: Set<String> = emptySet())
 }
 
-fun AgentLinkResultState.pendingReport(): AgentLinkReport? =
-    if (canAnnounce) pendingReports.takeIf { it.isNotEmpty() }?.let(::AgentLinkReport) else null
+fun AgentLinkResultState.pendingReport(
+    local: List<PendingUpdate> = emptyList(),
+    versions: Set<AgentLinkResultVersion>? = null,
+): PendingReport? {
+    val eligible = if (!canAnnounce) local else local + tasks.filter {
+        it.pendingAnnouncement && it.machineId in readableMachineIds
+    }
+    return PendingReport.snapshot(if (versions == null) eligible else eligible.filter { it.version in versions })
+}
 
 fun parseAgentLinkReceipt(data: JsonObject, expected: FollowedAgentLinkTask): AgentLinkReceipt {
     check((data["online"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true) { "Remote observation is not live" }

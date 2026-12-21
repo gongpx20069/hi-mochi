@@ -3,6 +3,7 @@ package com.example.mochi_pet.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.mochi_pet.MochiApplication
+import com.example.mochi_pet.platform.followup.Watch
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.agentlink.AgentLinkState
 import com.example.mochi_pet.core.agentlink.FollowedAgentLinkTask
@@ -26,6 +27,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -58,6 +60,8 @@ data class TaskCenterUiState(
     val checkCancelled: Boolean = false,
     val remoteResults: List<FollowedAgentLinkTask> = emptyList(),
     val remoteFollowUpError: String? = null,
+    val replyWatches: List<Watch> = emptyList(),
+    val checkingReply: String? = null,
     val telemetry: DiagnosticsTelemetryState = DiagnosticsTelemetryState(),
 )
 
@@ -75,6 +79,14 @@ class TaskCenterViewModel(private val app: MochiApplication) : ViewModel() {
     private val termuxMutex = Mutex()
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            app.followUps.watches.catch {
+                mutableState.update { it.copy(errors = it.errors + "Could not load follow-ups.") }
+            }.collect { watches -> mutableState.update { it.copy(replyWatches = watches) } }
+        }
+        viewModelScope.launch {
+            app.followUps.checking.collect { id -> mutableState.update { it.copy(checkingReply = id) } }
+        }
         viewModelScope.launch {
             app.modelTelemetry.error.collect { error ->
                 mutableState.update { it.copy(telemetry = it.telemetry.copy(collectionError = error)) }
@@ -83,6 +95,14 @@ class TaskCenterViewModel(private val app: MochiApplication) : ViewModel() {
         viewModelScope.launch {
             app.agentLinkResults.state.collect { results ->
                 mutableState.update { it.copy(remoteResults = results.tasks, remoteFollowUpError = results.error) }
+            }
+        }
+    }
+
+    fun manageReplyWatch(id: String, stop: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            checkSource("Could not update the follow-up. Check the source and try again.") {
+                if (stop) app.followUps.stop(id) else app.followUps.refresh(id)
             }
         }
     }

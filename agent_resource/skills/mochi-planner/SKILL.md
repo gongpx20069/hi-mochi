@@ -15,7 +15,7 @@ metadata:
 # Mochi Planner
 
 Use `manage_mochi_calendar` for work the user will do, including
-reminders. Future work performed by Mochi belongs to Scheduled Automations.
+reminders. For work Mochi will perform, use Follow-ups and Schedules.
 
 - `operation`: create, list, get, update, complete, delete.
 - Use title and start_iso/timezone, or scheduled_date for a date-only item.

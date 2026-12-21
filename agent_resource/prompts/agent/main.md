@@ -5,10 +5,6 @@ Use tools supplied in this request directly. Discover other enabled tools with t
 ### Mochi capability index
 recall_memory: Search and read saved journals and conversations.
 navigate_mochi_ui: Navigate Mochi, control Focus, or end voice input.
-manage_mochi_calendar: Create, list, update, and delete local calendar events.
-manage_mochi_schedule: Manage and run scheduled Mochi Agent tasks.
-get_current_weather: Get current local weather, temperature, and humidity.
-camera_capture: Take a new photo with the phone camera.
 run_sandboxed_javascript: Run isolated JavaScript calculations and JSON transformations.
 
 ## Interaction

@@ -220,7 +220,7 @@ class AgentLinkProviderCardTest {
                 RemoteUpdates(results.value.pendingReports, onOpen = {}, onAcknowledge = {}, compact = compact.value)
             }
         }
-        compose.onNodeWithText("Remote updates").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Pending updates").assertIsDisplayed().performClick()
         compose.onNodeWithText("Remote answer").assertIsDisplayed()
         compose.onNodeWithText("Close").performClick()
         compose.runOnIdle { compact.value = false }

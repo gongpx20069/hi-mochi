@@ -164,6 +164,21 @@ class MochiDatabaseTest {
     }
 
     @Test
+    fun `automations defaults on independently of retired schedule settings and respects opt out`() = runBlocking {
+        val dao = database.skillDao()
+        val repository = RoomSkillRepository(dao)
+        val id = "builtin:automations"
+        repository.setEnabled(id, false)
+        val disabled = checkNotNull(dao.getById(id))
+        dao.delete(disabled)
+        dao.upsert(disabled.copy(id = "builtin:scheduled-automations"))
+        assertTrue(repository.listSkills().single { it.id == id }.enabled)
+        assertNull(dao.getById("builtin:scheduled-automations"))
+        repository.setEnabled(id, false)
+        assertNull(RoomSkillRepository(dao).loadEnabledSkill("automations"))
+    }
+
+    @Test
     fun `DingTalk merge preserves either enabled preference and canonical opt out wins`() = runBlocking {
         val dao = database.skillDao()
         val repository = RoomSkillRepository(dao)
@@ -942,11 +957,12 @@ class MochiDatabaseTest {
             listOf("app-assistant", "browser", "product-search", "douban-ratings", "travel-planning"),
             repository.listEnabledMetadata(reads).map { it.name },
         )
-        val foreground = reads +
-            setOf("browser_click", "browser_input", "request_user_assistance")
+        val scheduled = reads + setOf("browser_click", "browser_input")
+        val foreground = scheduled + "request_user_assistance"
         val registries = listOf(
             reads to reads,
             (reads + "browser_click") to (reads + "browser_click"),
+            scheduled to scheduled,
             foreground to foreground,
             (foreground + "manage_mochi_todo") to foreground,
         )
@@ -962,6 +978,9 @@ class MochiDatabaseTest {
                 .first { it.startsWith("allowed-tools: ") }
                 .removePrefix("allowed-tools: ").split(" ").toSet()
             assertEquals(expected, declared)
+            if (available == scheduled) {
+                assertTrue(document.contains("Scheduled runs may click and type"))
+            }
             assertTrue(document.contains("no model-facing tool"))
             assertTrue(document.contains("Handoff's Accounts"))
             assertTrue(document.contains("is not proof of login failure"))
@@ -1072,6 +1091,7 @@ class MochiDatabaseTest {
                     "browser_scroll",
                     "run_sandboxed_javascript",
                     "manage_mochi_schedule",
+                    "follow_up",
                 ),
             )
             val context = ToolExecutionContext(
@@ -1195,9 +1215,12 @@ class MochiDatabaseTest {
             assertTrue(stock.data.toString().contains("resistance level"))
             assertTrue(stock.data.toString().contains("bullish/bearish"))
 
+            val automation = checkNotNull(repository.loadEnabledSkill("automations"))
+            assertFalse(automation.readiness(setOf("manage_mochi_schedule")).isReady)
+            assertFalse(automation.readiness(setOf("follow_up")).isReady)
             val schedules = tool.execute(
                 buildJsonObject {
-                    put("skill_name", "scheduled-automations")
+                    put("skill_name", "automations")
                 },
                 context,
             )
@@ -1206,7 +1229,7 @@ class MochiDatabaseTest {
                 schedules.data.toString().contains("manage_mochi_schedule"),
             )
             assertTrue(
-                schedules.data.toString().contains("same provider"),
+                schedules.data.toString().contains("follow_up"),
             )
 
             repository.setEnabled("builtin:browser", false)

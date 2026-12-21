@@ -113,17 +113,17 @@ class ContextManagement(val knowledge: ContextKnowledge, private val telemetry: 
     suspend fun snapshot(provider: OpenAiProviderConfig) = knowledge.snapshot(provider)
 
     suspend fun admitReport(
-        report: com.example.mochi_pet.core.agentlink.AgentLinkReport?,
+        report: com.example.mochi_pet.core.agent.PendingReport?,
         goal: String,
         snapshot: ContextSnapshot,
-    ): com.example.mochi_pet.core.agentlink.AgentLinkReport? = withContext(Dispatchers.Default) {
+    ): com.example.mochi_pet.core.agent.PendingReport? = withContext(Dispatchers.Default) {
         if (report == null || report.tasks.isEmpty()) return@withContext report
         val budget = SummaryBudget(snapshot.limits, snapshot.calibration)
         val counter = RequestTokenEstimator()
         val builder = com.example.mochi_pet.core.agent.AgentPromptBuilder()
         val header = counter.text(budget.instruction(budget.outputReserve, budget.outputReserve)) +
             counter.text(SummaryBudget.header(goal)) + 32
-        suspend fun fits(candidate: com.example.mochi_pet.core.agentlink.AgentLinkReport): Boolean =
+        suspend fun fits(candidate: com.example.mochi_pet.core.agent.PendingReport): Boolean =
             budget.admits(counter.text(builder.pendingUpdates(candidate)!!.content!!), header)
         if (fits(report)) return@withContext report
         fun prefix(size: Int) = report.copy(
@@ -353,7 +353,7 @@ class ContextSession(
         }.toMutableList()
         val allowedReferences = selected.mapNotNull { it.toolCallId }.toSet() +
             context.summary?.references.orEmpty()
-        val goal = context.fixed.lastOrNull { it.role == "user" }?.content.orEmpty()
+        val goal = context.fixed.lastOrNull { it.role == "user" || it.role == "developer" }?.content.orEmpty()
         var offset = 0
         var summary = context.summary
         var repairing = false

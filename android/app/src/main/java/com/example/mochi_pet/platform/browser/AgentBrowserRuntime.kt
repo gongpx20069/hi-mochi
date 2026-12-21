@@ -54,7 +54,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -120,6 +120,7 @@ private class BrowserPageChangedException : AgentBrowserException("The browser d
 class AgentBrowserRuntime(
     private val applicationContext: Context,
     val settings: BrowserSettings? = null,
+    private val forgetWatches: suspend (String?) -> Unit = {},
 ) {
     val assistance = UserAssistanceCoordinator()
     private var activeMode = BrowserMode.MOBILE
@@ -130,7 +131,7 @@ class AgentBrowserRuntime(
     val state: StateFlow<AgentBrowserUiState> = mutableState.asStateFlow()
     val credentialCapture = BrowserCredentialCapture { mutableState.value.userControl }
 
-    private val turnMutex = Mutex()
+    private val gate = BrowserGate()
     private var turnActive = false
     @Volatile private var deletionPending = false
     private var actorLabel: String? = null
@@ -148,9 +149,10 @@ class AgentBrowserRuntime(
     private var redirectScope =
         CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private suspend fun currentTurn() = currentCoroutineContext()[BrowserTurn]?.takeIf { it.runtime === this }
+
     suspend fun beginTurn(wait: Boolean = true) {
-        if (wait) turnMutex.lock()
-        else check(turnMutex.tryLock()) { "Stop the active browser task before opening a website manually." }
+        gate.acquire(wait, currentTurn()?.background == true)
         try {
             check(!deletionPending) { "Website data deletion is still running. Wait before opening the browser." }
             resetTurnResources()
@@ -163,25 +165,92 @@ class AgentBrowserRuntime(
             modeLocked = false
             turnActive = true
         } catch (error: Exception) {
-            turnMutex.unlock()
+            gate.release()
             throw error
         }
     }
 
     suspend fun closeTurn() {
+        if (!turnActive) return
         assistance.cancel()
         turnActive = false
         actorLabel = null
         try {
             resetTurnResources()
         } finally {
-            if (turnMutex.isLocked) {
-                turnMutex.unlock()
+            gate.release()
+        }
+    }
+
+    internal suspend fun bindFollowUp(peer: String, sent: String, rule: PageRule?): ReplyTarget = withContext(Dispatchers.Main.immediate) {
+        check(currentTurn()?.acquired == true && pendingObservation == null &&
+            turnActive && !mutableState.value.userControl) { "Read the current page before following it." }
+        val page = checkNotNull(webView) { "Open the page first." }
+        val url = page.url.orEmpty()
+        check(url.startsWith("https://") && url == safeBrowserUrl(url)) {
+            "Follow-up requires a stable HTTPS page without query parameters or fragments."
+        }
+        if (rule != null) {
+            val script = pageObservationScript(rule)
+            suspend fun sample(): List<PageField>? {
+                check(page.url == url && !mutableState.value.loading) { "Wait for the page to finish loading." }
+                return rule.readFields(redactSnapshot(evaluate(page, script)).jsonObject)
             }
+            val fields = checkNotNull(sample()) { "Cannot uniquely identify the requested visible fields. Check the page and label." }
+            delay(500)
+            check(sample() == fields && page.url == url) { "The page changed. Read it again before registering." }
+            return@withContext ReplyTarget(url, activeMode, rule = rule, baseline = rule.baseline(fields))
+        }
+        val match = evaluate(page, replyScript(peer, sent, ""))
+        val layout = match["layout"]?.jsonPrimitive?.content.orEmpty()
+        check(page.url == url && match["state"]?.jsonPrimitive?.content == "waiting" && layout.isNotBlank()) {
+            "Cannot reliably identify a unique recipient and last sent message. Check the inbox or follow up manually."
+        }
+        ReplyTarget(url, activeMode, peer, sent, layout)
+    }
+
+    internal suspend fun observeReply(target: ReplyTarget): JsonObject? = gate.observe {
+        check(!deletionPending) { "Website data is being cleared." }
+        // Isolate observer state from the UI. The shared gate excludes every other WebView.
+        val hidden = AgentBrowserRuntime(applicationContext)
+        hidden.beginTurn()
+        try {
+            val page = hidden.ensureWebView()
+            hidden.navigate("goto", target.url, target.mode.name, 2)
+            val rule = target.rule
+            val script = rule?.let(::pageObservationScript) ?: replyScript(target.peer, target.sent, target.layout)
+            var previous: List<PageField>? = null
+            var result = buildJsonObject { put("state", "unavailable") }
+            for (attempt in 1..15) {
+                delay(1_000)
+                result = withContext(Dispatchers.Main.immediate) {
+                    if (page.url != target.url || hidden.state.value.loading) {
+                        buildJsonObject { put("state", "unavailable") }
+                    } else {
+                        val read = hidden.evaluate(page, script)
+                        check(page.url == target.url) { "The conversation changed during observation." }
+                        if (rule == null) read else {
+                            val fields = rule.readFields(hidden.redactSnapshot(read).jsonObject)
+                            val last = previous
+                            previous = fields
+                            if (fields != null && fields == last) rule.compare(fields, target.baseline)
+                            else buildJsonObject { put("state", "unavailable") }
+                        }
+                    }
+                }
+                if (result["state"]?.jsonPrimitive?.content in setOf("reply", "changed", "waiting", "ambiguous", "sample")) break
+            }
+            result
+        } finally {
+            withContext(NonCancellable) { hidden.closeTurn() }
         }
     }
 
     suspend fun setActor(label: String?) {
+        currentTurn()?.let {
+            it.actor = label
+            if (!it.acquired) return
+        }
         val normalized = label?.trim()?.takeIf(String::isNotEmpty)
         actorLabel = normalized
         withContext(Dispatchers.Main.immediate) {
@@ -302,7 +371,13 @@ class AgentBrowserRuntime(
         url: String?,
         mode: String = "auto",
         waitSeconds: Long = 30,
-    ): JsonObject = observePage(waitSeconds, replace = true) { navigatePage(operation, url, mode) }
+    ): JsonObject {
+        val event = currentTurn()?.continuation
+        if (event != null && (operation != "goto" || url != event.url)) {
+            throw AgentBrowserException("Reopen only the verified follow-up URL.", ToolErrorReason.BROWSER_URL_BLOCKED)
+        }
+        return observePage(waitSeconds, replace = true) { navigatePage(operation, url, mode) }
+    }
 
     suspend fun click(ref: String, waitSeconds: Long = 30): JsonObject =
         observePage(waitSeconds) { clickPage(ref) }
@@ -329,6 +404,13 @@ class AgentBrowserRuntime(
         replace: Boolean = false,
         action: (suspend () -> JsonObject)? = null,
     ): JsonObject = withContext(Dispatchers.Main.immediate) {
+        val turn = currentTurn()
+        turn?.acquire()
+        turn?.continuation?.let { event ->
+            if (System.currentTimeMillis() >= event.expiresAt || (!replace && webView?.url != event.url)) {
+                throw AgentBrowserException("The follow-up page changed or expired.", ToolErrorReason.BROWSER_URL_BLOCKED)
+            }
+        }
         require(waitSeconds in 0..Long.MAX_VALUE / 1_000) {
             "wait_seconds must be a non-negative integer representable in milliseconds."
         }
@@ -820,6 +902,8 @@ class AgentBrowserRuntime(
                 )
                 webViewClient = BrowserWebViewClient()
                 webChromeClient = BrowserWebChromeClient()
+                // Chat and background turns may never mount a UI host. A mounted host relays its own size.
+                layout(0, 0, 1080, 2100)
             }
             webView = created
             val credentialSaveAvailable = credentialCapture.attach(created)
@@ -1006,6 +1090,7 @@ class AgentBrowserRuntime(
     }
 
     suspend fun requestAssistance(message: String, browser: Boolean, options: List<String>): UserAssistanceAnswer {
+        currentTurn()?.acquire()
         check(turnActive) { "No active Agent interaction." }
         check(assistance.request.value == null) { "A user assistance request is already pending." }
         val origin = withContext(Dispatchers.Main.immediate) {
@@ -1070,7 +1155,7 @@ class AgentBrowserRuntime(
     }
 
     suspend fun clearData(site: String? = null, cacheOnly: Boolean = false) {
-        check(turnMutex.tryLock()) { "Stop the active browser task before clearing website data." }
+        gate.acquire(wait = false)
         try {
             withContext(NonCancellable + Dispatchers.Main.immediate) {
                 check(!turnActive)
@@ -1102,11 +1187,12 @@ class AgentBrowserRuntime(
                     check(kotlinx.coroutines.withTimeoutOrNull(30_000) { finished.await(); true } == true) {
                         "Website data deletion has not finished. Browser use remains blocked until it completes."
                     }
+                    forgetWatches(deletedSite)
                     settings?.forget(deletedSite)
                 }
             }
         } finally {
-            turnMutex.unlock()
+            gate.release()
         }
     }
 

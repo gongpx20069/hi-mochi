@@ -8,6 +8,7 @@ import com.example.mochi_pet.core.schedule.AgentScheduleResult
 import com.example.mochi_pet.core.schedule.AgentScheduleType
 import com.example.mochi_pet.core.tasks.AgentTaskView
 import com.example.mochi_pet.core.tasks.TaskStatus
+import com.example.mochi_pet.platform.browser.PageCondition
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -17,6 +18,7 @@ internal enum class TaskFilter(val label: String) {
 }
 
 internal sealed interface TaskReference {
+    data class Reply(val watch: com.example.mochi_pet.platform.followup.Watch) : TaskReference
     data class Agent(val value: AgentTaskView) : TaskReference
     data class Schedule(val value: AgentSchedule) : TaskReference
     data class Shell(val value: TermuxTaskView) : TaskReference
@@ -50,6 +52,29 @@ internal fun taskDashboard(
     agents: List<AgentTaskView>,
     termux: List<TermuxTaskView>,
 ): List<DashboardTask> = buildList {
+    state.replyWatches.forEach { watch ->
+        val checking = state.checkingReply == watch.id
+        val web = watch.target as? com.example.mochi_pet.platform.followup.BrowserTarget
+        val rule = web?.rule
+        add(DashboardTask(
+            "reply:${watch.id}", watch.target.title, if (web == null) "Follow-up" else "Browser follow-up",
+            if (checking) TaskStatus.RUNNING else TaskStatus.QUEUED,
+            when {
+                checking -> "Checking"
+                watch.unavailable -> if (web == null) "Source unavailable" else "Page unavailable"
+                web == null -> "Waiting for conditions"
+                rule != null -> when (rule.condition) {
+                    PageCondition.UNREAD -> "Waiting for unread messages"
+                    PageCondition.TEXT_CHANGED -> "Waiting for text to change"
+                    PageCondition.NUMBER_BELOW -> "Waiting for a lower value"
+                    PageCondition.BUTTON_ENABLED -> "Waiting for the button to become available"
+                    PageCondition.NEW_ITEM -> "Waiting for a new list item"
+                    PageCondition.CUSTOM, PageCondition.FIELDS -> "Waiting for web conditions"
+                }
+                else -> "Waiting for a reply"
+            }, TaskReference.Reply(watch), Instant.ofEpochMilli(watch.expiresAt), attention = watch.unavailable,
+        ))
+    }
     agents.filter { it.scheduleId != null }.forEach { task ->
         val mergedSchedule = task.active && task.actor == "main" &&
             state.schedules.any { it.id == task.scheduleId }

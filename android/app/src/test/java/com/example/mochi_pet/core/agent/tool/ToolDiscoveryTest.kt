@@ -72,9 +72,9 @@ class ToolDiscoveryTest {
         assertEquals(setOf("tool_search"), discovery.names())
     }
 
-    @Test fun `capability index tools are deferred until discovered and still obey revocation`() = runBlocking {
+    @Test fun `indexed and unlisted tools are deferred until discovered and still obey revocation`() = runBlocking {
         val names = listOf("recall_memory", "navigate_mochi_ui", "manage_mochi_calendar", "manage_mochi_schedule",
-            "get_current_weather", "camera_capture", "run_sandboxed_javascript")
+            "follow_up", "get_current_weather", "camera_capture", "run_sandboxed_javascript")
         var enabled = true
         val discovery = ToolDiscovery(ToolRegistry(names.map { fixture(it, "Capability") }, isAvailable = { enabled }))
         assertEquals(setOf("tool_search"), discovery.names())

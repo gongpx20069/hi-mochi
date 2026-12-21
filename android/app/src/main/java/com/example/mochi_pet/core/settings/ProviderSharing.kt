@@ -79,6 +79,8 @@ internal data class SharedSpeechProvider(
     val synthesisEnabled: Boolean = false,
     val iFlytekVoice: String = "",
     val azureVoice: String = "",
+    val doubaoApiKey: String? = null,
+    val doubaoVoice: String? = null,
 )
 
 @Serializable
@@ -194,6 +196,9 @@ class ProviderShareManager(
             val speech = profile.config
             when (speech.provider) {
                 SpeechProvider.SYSTEM -> Unit
+                SpeechProvider.DOUBAO -> require(!speech.doubaoApiKey.isNullOrBlank()) {
+                    "Shared Doubao API key is required"
+                }
                 SpeechProvider.IFLYTEK -> require(
                     speech.iFlytekApiKey.isNotBlank() &&
                         speech.iFlytekApiSecret.isNotBlank(),
@@ -219,6 +224,8 @@ class ProviderShareManager(
                 synthesisEnabled = speech.synthesisEnabled,
                 iFlytekVoice = speech.iFlytekVoice.takeIf { speech.provider == SpeechProvider.IFLYTEK },
                 azureVoice = speech.azureVoice.takeIf { speech.provider == SpeechProvider.AZURE },
+                doubaoApiKeyReplacement = speech.doubaoApiKey,
+                doubaoVoice = speech.doubaoVoice.takeIf { speech.provider == SpeechProvider.DOUBAO },
             ).also { it.validate() })
         }
         val preparedTools =
@@ -246,6 +253,12 @@ class ProviderShareManager(
         when (this) {
             is SpeechRuntimeConfig.System ->
                 SharedSpeechProvider(provider = SpeechProvider.SYSTEM)
+            is SpeechRuntimeConfig.Doubao -> SharedSpeechProvider(
+                provider = SpeechProvider.DOUBAO,
+                doubaoApiKey = apiKey,
+                synthesisEnabled = synthesisEnabled,
+                doubaoVoice = voice,
+            )
             is SpeechRuntimeConfig.IFlytek -> SharedSpeechProvider(
                 provider = SpeechProvider.IFLYTEK,
                 iFlytekAppId = appId,

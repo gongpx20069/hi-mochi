@@ -22,7 +22,7 @@ enum class ConversationTaskStatus {
     QUEUED, RUNNING, PAUSING, PAUSED, COMPLETED, FAILED, CANCELLED, INTERRUPTED, EXPIRED,
 }
 
-enum class ConversationDeliveryStatus { NONE, PENDING, SENDING, SENT, FAILED, UNKNOWN }
+enum class ConversationDeliveryStatus { NONE, PENDING, SENDING, SENT, FAILED, UNKNOWN, REPORT_PENDING }
 
 data class ConversationSource(
     val connectionId: String? = null,
@@ -36,6 +36,7 @@ data class ConversationSource(
     val replyContext: String = "",
 ) {
     val local get() = connectionId == null
+    val replyEvent get() = local && messageId.startsWith("follow-up:")
 
     override fun toString(): String =
         "ConversationSource(platform=$platform, local=$local, replyContext=<redacted>)"
@@ -68,11 +69,24 @@ data class ConversationTaskSummary(
     val deliveryPartsSent: Int,
     val deliveryPartsTotal: Int,
     val requestPreview: String = "",
+    val replyEvent: Boolean = false,
 ) {
     val local get() = connectionId == null
 }
 
 data class CompletedLocalReply(val id: String, val query: String, val reply: String)
+
+data class FollowUpUpdate(
+    val id: String,
+    override val title: String,
+    override val result: String,
+    override val updatedAt: Long,
+) : com.example.mochi_pet.core.agent.PendingUpdate {
+    override val source get() = "follow_up"
+    override val key get() = "follow_up:$id"
+    override val revision get() = updatedAt
+    override val state get() = "completed"
+}
 
 interface ConversationTaskStore {
     suspend fun find(source: ConversationSource): ConversationTask?
@@ -103,6 +117,7 @@ class RoomConversationTaskStore(
     override val tasks = dao.observeTasks().distinctUntilChanged()
     override fun connectionTasks(connectionId: String) = dao.observeConnectionTasks(connectionId).distinctUntilChanged()
     override suspend fun summary(id: String) = dao.summary(id)
+    fun observeSummary(id: String) = dao.observeSummary(id)
     override suspend fun queued() = dao.queued()
     override suspend fun pendingDeliveryIds(afterId: String) = dao.pendingDeliveryIds(afterId)
     override suspend fun recentLocalReplies() = dao.recentLocalReplies().asReversed()
@@ -133,10 +148,14 @@ class RoomConversationTaskStore(
             expireQueued(now)
             // History rows retain their source/status after the bounded receipt is retired.
             dao.pruneReceipts(now - RECEIPT_RETENTION_MILLIS)
-            val dedupeKey = if (source.local) null else JsonArray(
-                listOf(source.connectionId!!, source.platform, source.accountId, source.messageId)
-                    .map(::JsonPrimitive),
-            ).toString()
+            val dedupeKey = when {
+                source.replyEvent -> source.messageId
+                source.local -> null
+                else -> JsonArray(
+                    listOf(source.connectionId!!, source.platform, source.accountId, source.messageId)
+                        .map(::JsonPrimitive),
+                ).toString()
+            }
             dedupeKey?.let { key -> dao.findReceipt(key)?.let { return@withTransaction it.toDomain() } }
             check(dao.count() < MAX_RETAINED_TASKS) {
                 "Conversation receipt storage is full; retained receipts expire after 30 days"
@@ -163,7 +182,9 @@ class RoomConversationTaskStore(
                 delivery = ConversationDeliveryStatus.NONE.name, deliveryError = null, step = "",
             )
             dao.insert(task)
-            memories.insertMemoryRows(listOf(task.memory("user", query, now, source).copy(imageId = imageId, fileId = fileId)))
+            if (!source.replyEvent) {
+                memories.insertMemoryRows(listOf(task.memory("user", query, now, source).copy(imageId = imageId, fileId = fileId)))
+            }
             task.toDomain()
         }
     }
@@ -206,19 +227,25 @@ class RoomConversationTaskStore(
             val task = requireTask(id)
             if (task.validStatus() in TERMINAL_STATUSES) return@withTransaction
             val source = task.sourceMetadata()
-            val searchText = MemoryLexicalSearch.searchableText(task.query)
-            check(memories.promoteTaskInput("${task.id}:user", searchText) == 1) {
-                "Conversation input is missing or corrupt"
+            if (!source.replyEvent) {
+                val searchText = MemoryLexicalSearch.searchableText(task.query)
+                check(memories.promoteTaskInput("${task.id}:user", searchText) == 1) {
+                    "Conversation input is missing or corrupt"
+                }
+                memories.insertSearchRows(listOf(AgentMemoryFtsEntity(memoryId = "${task.id}:user", searchText = searchText)))
+                memories.insertAll(listOf(task.memory(
+                    role = "assistant", text = reply,
+                    time = maxOf(clock.millis(), task.createdAt + 1), source = source,
+                )))
             }
-            memories.insertSearchRows(listOf(AgentMemoryFtsEntity(memoryId = "${task.id}:user", searchText = searchText)))
-            memories.insertAll(listOf(task.memory(
-                role = "assistant", text = reply,
-                time = maxOf(clock.millis(), task.createdAt + 1), source = source,
-            )))
             dao.update(task.copy(
                 status = ConversationTaskStatus.COMPLETED.name, reply = reply, error = null, step = "",
                 updatedAt = clock.millis(),
-                delivery = if (source.local) ConversationDeliveryStatus.NONE.name else ConversationDeliveryStatus.PENDING.name,
+                delivery = when {
+                    source.replyEvent -> ConversationDeliveryStatus.REPORT_PENDING
+                    source.local -> ConversationDeliveryStatus.NONE
+                    else -> ConversationDeliveryStatus.PENDING
+                }.name,
                 deliveryPartsTotal = if (source.local) 0 else splitChannelReply(reply).size,
             ))
         }
@@ -377,7 +404,7 @@ private fun validateSource(source: ConversationSource) {
     require(source.connectionName.length <= 200 && source.connectionName.none(Char::isISOControl)) {
         "Connection display name is invalid"
     }
-    require(source.replyContext.length <= 16_384) { "Reply context is too large" }
+    require(source.replyContext.length <= if (source.replyEvent) 160_000 else 16_384) { "Reply context is too large" }
     require(source.local == (source.platform == "local")) { "Source platform does not match its connection" }
 }
 

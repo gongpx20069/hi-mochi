@@ -22,7 +22,7 @@ Preserve these boundaries:
   and history/recall already selected for this run.
 - Child fixed input includes its role rules and the delegated task, constraints,
   and supplied material. It does not acquire the parent's conversation history.
-- Same-task execution trajectory and the run's pending remote-update developer
+- Same-task execution trajectory and the run's pending-update developer
   message are eligible for summarization. The latter is untrusted receipt data,
   not user input; the reporting policy is retained in its replacement summary,
   and user-message protection remains intact. Initial message assembly belongs
@@ -193,7 +193,7 @@ No telemetry query or successful-request history list is needed.
 
 Let `W` be the context window, `I` the independent input limit, `E` the complete
 calibrated request estimate, and `H` the raw token estimate of the selected
-old content: previous summary JSON, pending remote updates, and complete old blocks.
+old content: previous summary JSON, pending updates, and complete old blocks.
 Unknown constraints are omitted:
 
 ```text
@@ -248,7 +248,7 @@ assistant Tool-call response plus all matching results. Never split the pair or
 compact a block while some of its Tools are still executing.
 
 Evaluate the request before every inference, including final-response repair.
-Pending remote updates can be compacted before the first inference, even without
+Pending AgentLink and follow-up updates can be compacted before the first inference, even without
 completed Tools. Later compaction happens at completed Tool boundaries, outside Tool
 execution and user-assistance waiting. Prefer retaining the latest two complete blocks, but
 allow older completed content within that preference to be summarized when a
@@ -274,7 +274,7 @@ Business IDs, paths and URLs needed to continue or verify work remain in the
 
 Build a candidate without changing the live context:
 
-1. Select pending remote updates, eligible complete old blocks, and the previous summary.
+1. Select pending updates, eligible complete old blocks, and the previous summary.
 2. Generate and validate a replacement summary.
 3. Rebuild and re-estimate the complete outgoing request.
 4. Commit the replacement atomically only after it frees useful space and
@@ -369,7 +369,7 @@ minus `N`, including when the endpoint cannot enforce an output field.
 Unknown summary capacity uses a local 32,768-token batching bound, not a discovered
 model limit. Known batching is capped at 65,536 tokens.
 
-Large remote-report backlogs are bounded before Agent execution by the reporting
+Large report backlogs are bounded before Agent execution by the reporting
 owner's [admission policy](APP_ARCHITECTURE.md#6-error-model), not by
 retrying a whole Agent after Tools may have executed. Only admitted complete
 receipts enter compaction. Remaining receipts stay pending; their program-owned

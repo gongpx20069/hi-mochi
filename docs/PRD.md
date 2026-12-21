@@ -149,7 +149,7 @@ five file Tools share a separate File Management settings group.
    The reply briefly covers all updates, with important updates first or alongside
    the current answer; no separate briefing delays execution.
 2. Recognize speech with Android `SpeechRecognizer` by default, or with an
-   optional user-configured iFlytek/Azure Speech connection.
+   optional user-configured iFlytek, Azure Speech or Volcengine Doubao connection.
 3. Run the local agent loop against the user's BYOK model.
 4. Execute local tools.
 5. Apply a validated UI directive.
@@ -201,7 +201,7 @@ manual choices are retained; unset preferences follow the device language.
 Only the resolved phrase triggers. The choice is independent of Mochi's interface
 language and survives app restarts, including while capture is disabled.
 Cloud STT is an optional reliability recommendation, never a prerequisite.
-Cloud synthesis is also optional and default-off. iFlytek and Azure Speech
+Cloud synthesis is also optional and default-off. iFlytek, Azure Speech and Volcengine Doubao
 reuse their recognition credentials through **Also use this provider for
 speech synthesis**, with an optional voice ID. Enabling it sends assistant
 reply text to that Provider; service/voice access and quota must be available.
@@ -391,7 +391,7 @@ contract are defined in [Memory design](architecture/MEMORY_DESIGN.md#17-daily-j
   OLED power-saving note is qualified, not a battery-life guarantee. Pure-black
   fullscreen standby is independent of appearance.
 - Speech also uses named connection cards and a secure editor, including multiple
-  iFlytek/Azure accounts with independent credentials, voice and synthesis opt-in.
+  iFlytek/Azure/Doubao accounts with independent credentials, voice and synthesis opt-in.
   Android is the built-in, nondeletable zero-configuration connection. Adding
   cloud speech does not activate it; Use switches explicitly. Switch away before
   deleting an active cloud account. Legacy active and inactive accounts migrate.
@@ -487,7 +487,23 @@ a permission status, and an unconfirmed return is an explicit Tool error.
 
 - The Agent may use one lightweight Android System WebView through
   five typed Tools: read, navigate, click, input, and scroll.
-- Browser allocation is lazy and scoped to one conversation turn.
+- Scheduled Main may use all five enabled Browser Tools within the scheduled
+  request. It reports login or verification blockers without opening Mochi UI
+  or requesting live assistance. Its delegated agents retain read-only browsing.
+- Browser ownership starts on demand. Only one Agent Browser WebView may be
+  active. Foreground demand preempts a read-only reply check, not a submission.
+- On explicit request local Main may run up to ten condition-driven follow-ups.
+  A watch checks every 30 minutes for seven days by default, with a 30-day maximum.
+  It can combine website observations and public GitHub PR status, commit and
+  comment counts. No private PR or required-check access is assumed. AgentLink operations
+  already have subscriptions and do not take another slot. Main can combine
+  up to eight checks on one page using AND, OR and NOT (two levels). It chooses
+  visible inbox activity, a specific reply, a text change, numeric threshold,
+  button availability or list additions. A visible inbox uses one slot, not one
+  per seller. Checks are periodic, not real-time. A match, timeout or blocker returns to
+  Main within the original request; waiting never authorizes a send. The answer joins
+  pending updates for the next local request or silence after voice input opens.
+  Unsupported or ambiguous targets must be reported, not guessed.
 - Each Browser Tool observes for up to 30 seconds by default; the Agent may
   choose another duration per call, without a policy upper limit. Readable
   partial content can return early. Waiting expiry returns the current page
@@ -504,8 +520,8 @@ a permission status, and an unconfirmed return is an explicit Tool error.
 - Entering the background does not itself pause or cancel Browser execution.
   Pending user assistance is exposed by a private notification when enabled;
   Android process/background limits still apply.
-- The Tools surface groups the Agent Browser provider switch and all five
-  individual Browser Tool switches in one card.
+- The Tools surface groups the Agent Browser provider switch and five page
+  actions in one card. Event follow-up has its own switch under Mochi Built-ins.
 - The Agent chooses auto/mobile/desktop mode according to the task, without
   asking the user to configure it. Mode switches must not replay forms.
 - Existing website login is reused without repeated prompts. When real login,
@@ -623,7 +639,8 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   is preserved across upgrades without showing duplicate Skills.
 - Specialized Skills retain separate provider and action boundaries. Product
   Search opens supplied product links before searching. It is read-only by
-  default; an explicit user request may add a verified matching SKU to a cart
+  default; an explicit request may contact a verified seller within the user's
+  terms or add a verified matching SKU to a cart
   once, with duplicate and cart-readback checks. It never orders, selects
   addresses or pays. Stock analysis collects
   only requested companies/fields. Planner records and their reminders, future
@@ -766,7 +783,7 @@ available directly in its details.
   Subagents do not appear in Tasks, including failed/finished runs. Their
   progress, results and cancellation stay in the conversation. Internal
   diagnostics still retain up to 100 finished runs plus active runs.
-  Scheduled Agent runs/children, independent Termux work and AgentLink work
+  Event follow-ups, scheduled Agent runs/children, independent Termux work and AgentLink work
   remain visible with their existing progress, cancellation and result entry.
   Duration alone does not promote a chat into an independent background task.
 - All persisted schedules appear regardless of their next run date. Actual

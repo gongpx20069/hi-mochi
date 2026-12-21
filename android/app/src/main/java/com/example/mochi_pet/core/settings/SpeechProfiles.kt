@@ -7,6 +7,7 @@ val SpeechProvider.connectionTitle: String
         SpeechProvider.SYSTEM -> "Android default"
         SpeechProvider.IFLYTEK -> "iFlytek Speech"
         SpeechProvider.AZURE -> "Azure Speech"
+        SpeechProvider.DOUBAO -> "Volcengine Doubao Speech"
     }
 
 data class SpeechProfileSummary(val id: String, val name: String, val settings: SpeechSettingsSummary)

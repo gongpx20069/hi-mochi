@@ -358,7 +358,7 @@ class ContextManagementTest {
     }
 
     @Test fun `compaction summarizes developer updates while preserving fixed user input`() = runBlocking {
-        val pending = com.example.mochi_pet.core.agentlink.AgentLinkReport(listOf(
+        val pending = com.example.mochi_pet.core.agent.PendingReport(listOf(
             com.example.mochi_pet.core.agentlink.followed().copy(receipt = com.example.mochi_pet.core.agentlink.receipt()),
         ))
         val request = AgentRunRequest(provider, "Current task",
@@ -509,7 +509,7 @@ class ContextManagementTest {
     @Test fun `one hundred Chinese receipts fit cold 32K context through complete rolling processing`() = runBlocking {
         val report = chineseReport()
         assertEquals(100, report.tasks.size)
-        assertTrue(report.tasks.all { it.receipt!!.resultText.codePointCount(0, it.receipt!!.resultText.length) <= 2000 })
+        assertTrue(report.tasks.all { it.result.codePointCount(0, it.result.length) <= 2000 })
         val notice = com.example.mochi_pet.core.agent.AgentPromptBuilder().pendingUpdates(report)!!
         val context = AgentRunContext(listOf(OpenAiChatMessage("user", "Hello")), notice)
         val counter = RequestTokenEstimator()
@@ -557,7 +557,9 @@ class ContextManagementTest {
         assertEquals(report.tasks.take(selected.tasks.size), selected.tasks)
         assertEquals(100 - selected.tasks.size, selected.remainingCount)
         val repository = com.example.mochi_pet.core.agentlink.ResultsFake(
-            com.example.mochi_pet.core.agentlink.AgentLinkResultState(report.tasks, true, readableMachineIds = setOf("machine")))
+            com.example.mochi_pet.core.agentlink.AgentLinkResultState(
+                report.tasks.filterIsInstance<com.example.mochi_pet.core.agentlink.FollowedAgentLinkTask>(),
+                true, readableMachineIds = setOf("machine")))
         repository.acknowledge(selected.versions, viewed = false, announced = true)
         assertEquals(selected.remainingCount, repository.state.value.pendingReports.size)
         assertTrue(repository.state.value.pendingReports.none { it.key in selected.versions.map { version -> version.key } })
@@ -990,14 +992,14 @@ class ContextManagementTest {
                     resultText = "任务执行完毕，需要核对结果。".repeat(120)))
         }
 
-        val report = com.example.mochi_pet.core.agentlink.AgentLinkReport(tasks, remainingCount = 7)
+        val report = com.example.mochi_pet.core.agent.PendingReport(tasks, remainingCount = 7)
         val request = AgentRunRequest(provider, "Hello",
             ToolExecutionContext(LocalDate.now(), MochiSurface.Conversation), pendingReport = report)
         return AgentRunContext(listOf(OpenAiChatMessage("user", "Hello")),
             com.example.mochi_pet.core.agent.AgentPromptBuilder().pendingUpdates(request), remainingReports = report.remainingCount)
     }
 
-    private fun chineseReport(): com.example.mochi_pet.core.agentlink.AgentLinkReport {
+    private fun chineseReport(): com.example.mochi_pet.core.agent.PendingReport {
         val tasks = (1..100).map { index ->
             com.example.mochi_pet.core.agentlink.followed().copy(taskId = "$index", title = "远程任务 $index",
                 receipt = com.example.mochi_pet.core.agentlink.receipt().copy(taskId = "$index",

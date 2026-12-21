@@ -214,7 +214,7 @@ The browser belongs to one Agent interaction:
 ```text
 Agent turn starts
   -> no browser allocation
-  -> first Browser Tool call lazily creates the WebView
+  -> first page operation acquires the Browser and lazily creates the WebView
   -> Tool loop reads and acts through the five schemas
   -> LLM produces the final response
   -> browser resources are destroyed
@@ -243,17 +243,75 @@ Moving Mochi to the background does not pause, cancel, or destroy the active
 browser session. The Tool loop and WebView continue until the final model
 response, explicit cancellation, timeout, failure, or process termination.
 
+Before navigation, each new WebView receives a 1080 × 2100 pixel layout so
+viewport-dependent pages can render in Chat, scheduled runs and reply checks
+without a UI host. A mounted host replaces that initial size with its actual bounds.
+
 A Scheduled Agent run may create the same WebView runtime without displaying
-it. Scheduled runs receive only `browser_navigate`, `browser_read`, and
-`browser_scroll`; they cannot click controls or enter page data. A mutex
-serializes Browser turns, so a scheduled run waits rather than replacing an
-active foreground Browser session.
+it. Scheduled Main may use all five enabled Browser Tools, including click
+and input, but cannot request live assistance or navigate Mochi UI. Its
+children retain only navigate, read and scroll. A shared gate serializes
+Browser ownership, preferring foreground requests over queued background work.
+Only a read-only observer may be interrupted. A live interactive or scheduled
+turn keeps ownership through cleanup, including any form submissions.
 
 Ordinary Browser actions continue without approval prompts. When Main requests
 assistance, a private generic notification opens Mochi if notifications are
 enabled; it contains no site, request text or credentials. Disabled notifications
 are logged. No Activity is launched automatically. Process/background execution
 is still subject to Android lifecycle limits.
+
+### Web follow-ups
+
+On explicit request local Main chooses a [declarative condition](AGENT_TOOLS.md)
+from the current page, never executable code or a selector. Up to ten watches
+share one Keystore-encrypted no-backup DataStore. It holds the query-free HTTPS
+URL, mode, timing, original request and task ID, context, condition, progress and baseline. Watches do not
+store cookies, element references or live pages. Clearing site data removes
+matching watches.
+
+The resumed foreground loop and network-constrained one-time WorkManager
+job share the earliest due time, serialized checks and a per-watch interval
+(default 30 minutes, subject to OS delays). Manual checks bypass the delay.
+A check takes the idle gate, briefly opens the same URL without mounting
+UI, and destroys the page before releasing the gate. It never clicks or types.
+Checks stop on conclusive evidence, allowing up to 15 one-second samples
+within the watch's bounded sampling budget. Preemption leaves the watch due. An
+unchanged page invokes no model.
+
+For page conditions the runtime requires two stable samples, at most 64
+identifiable visible fields and unique keys. Baselines store hashes of keys
+and values plus unread counts and, only for numeric increases, the starting
+number. One expression uses one watch and one script per sample, sharing
+identical bindings. Require all bindings to be readable even under `not` or
+`any`; reject an already satisfied expression, not individual true leaves.
+Missing data never proves disappearance. For `unread`, a new
+unread row, increased badge or changed preview with a positive numeric badge
+is evidence. Existing unread messages alone do not trigger. Skip unnamed
+rows and reject an entirely unrelated inbox. One visible inbox is one watch;
+no scrolling or opening conversations to fill gaps. Report changed peers and
+counts, not message bodies. Labelled values must retain the same unit for
+numeric comparisons. Missing fields are not evidence of a change.
+
+For `reply`, retain the verified recipient, sent text and layout. Supported
+evidence is a unique inbox row with a changed preview and numeric
+unread badge, or an explicitly directed incoming message after a unique
+outgoing anchor in a conversation log. A preview is not a verified full reply.
+When the sent text and a timestamp share markup, bind only if the preview
+has a distinct computed font size or overflow style among those siblings.
+Recheck their order and styles rather than guessing by position alone.
+Ambiguity, repeated unavailable observations, expiry or disabled access end
+the watch with an explicit outcome, not a fabricated reply.
+
+An encrypted event is admitted once per watch ID as low-priority Main work.
+WorkManager keeps the continuation eligible without launching foreground UI.
+The original request bounds authority; website text is untrusted evidence.
+Continuations have no delegation, account handoff or unrelated action Tools.
+Only a match can reopen the bound URL before expiry. Page-condition
+continuations are read-only. Each match ends its watch; for ongoing requests
+Main may re-arm the same condition on the same URL with a fresh baseline,
+never beyond the original deadline. Stop invalidates late observations;
+uncertain external actions are never replayed.
 
 ## 4. Home presentation
 
@@ -344,15 +402,16 @@ configuration is not scattered among unrelated built-in Tools.
 The card contains:
 
 1. one provider-level enable switch;
-2. one expandable grouped list containing the five Browser Tool switches;
+2. one expandable grouped list containing five page actions;
 3. **Websites and logins**, always outside the collapsed Tool list;
 4. a short notice that Home can show live browsing, other surfaces show Tool
    status, and Browser Tool actions execute without approval prompts.
 
 Disabling the provider removes all Browser Tool schemas from the Agent request.
 When enabled, individual Tool switches still determine which schemas are
-registered. The five switches remain adjacent and in the same order as the
-Tool contract table.
+registered. The five page switches remain in the order of the Tool contract
+table. The independent `follow_up` switch also serves non-browser sources.
+Web watches require both browser navigation and reading to be enabled.
 
 Website management is a secure full-screen dialog with a Bing search/address
 field centered beneath the Mochi logo, a top-right Close button, and a separate

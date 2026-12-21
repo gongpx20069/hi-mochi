@@ -251,6 +251,7 @@ fun MochiApp(
     if (taskCenterState.visible) {
         TaskCenterDialog(
             onViewRemoteResult = taskCenter::viewRemoteResult,
+            onReplyWatch = taskCenter::manageReplyWatch,
             state = taskCenterState, agents = agentTasks, termux = termuxTasks,
             onClose = taskCenter::close, onPage = taskCenter::showDiagnostics,
             onRefresh = { taskCenter.refresh() }, onCheck = taskCenter::checkConfiguration,

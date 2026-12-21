@@ -52,6 +52,7 @@ private val MOCHI_BUILT_IN_TOOL_NAMES = setOf(
     "recall_memory",
     "manage_mochi_calendar",
     "manage_mochi_schedule",
+    "follow_up",
     "get_current_location",
     "get_current_weather",
     "navigate_mochi_ui",
@@ -246,7 +247,7 @@ internal fun ToolsSurface(
                 item {
                     BuiltInToolGroupCard(
                         title = "Mochi Built-ins",
-                        subtitle = "Memory, schedules, camera, weather, navigation, sandbox, and channel messages",
+                        subtitle = "Memory, schedules, follow-ups, camera, weather, navigation, sandbox, and channel messages",
                         tools = mochiTools,
                         expanded = mochiToolsExpanded,
                         disabled = state.isLoading,

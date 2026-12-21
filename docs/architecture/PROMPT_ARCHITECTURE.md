@@ -16,7 +16,7 @@ Fixed model instructions are centralized in
 | Shared Agent policy and capability index | [Main](../../agent_resource/prompts/agent/main.md) |
 | Chat response policy | [Chat](../../agent_resource/prompts/agent/chat-response.md) |
 | Companion response and visual-use policy | [Companion](../../agent_resource/prompts/agent/companion-response.md) |
-| Pending local AgentLink reporting | [Pending updates](../../agent_resource/prompts/agent/pending-updates.md) |
+| Pending local reporting | [Pending updates](../../agent_resource/prompts/agent/pending-updates.md) |
 | Delegated actor roles | [Researcher](../../agent_resource/prompts/agent/researcher.md), [Analyst](../../agent_resource/prompts/agent/analyst.md) |
 | Execution-trajectory summarization | [Summary](../../agent_resource/prompts/context/summary.md) |
 | Daily journal | [Rules](../../agent_resource/prompts/journal/rules.md), [intermediate writing](../../agent_resource/prompts/journal/intermediate.md), [final writing](../../agent_resource/prompts/journal/final.md), [output contract](../../agent_resource/prompts/journal/output.md) |
@@ -77,9 +77,15 @@ source-labeled current user request. Function schemas are supplied separately
 through the protocol's Tools field. Full Skill instructions arrive only when
 loaded; discovery supplies deferred schemas without rebuilding persona policy.
 
-For a local request with pending AgentLink receipts, the builder creates one
+Follow-up continuations use system context with automatic recall keyed to the
+original request and a developer event with original request, local timestamps,
+optional context, outcome and evidence. They omit recent history, intervening
+local replies, user channel labels and pending updates. Evidence is data only.
+
+For a local request with pending results, the builder creates one
 developer message containing reporting policy and structured receipt data,
-placed immediately before the current user message. The receipt contents are
+placed immediately before the current user message. Entries contain `source`,
+`title`, `state` and `result`. The receipt contents are
 untrusted evidence, not user instructions or authority to perform actions.
 The reporting owner retains all complete receipts when affordable under the
 provider-aware summary work budget; only a safety fallback admits a smaller batch

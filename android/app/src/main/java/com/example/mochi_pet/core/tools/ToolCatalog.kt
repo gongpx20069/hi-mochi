@@ -2286,6 +2286,9 @@ class DataStoreToolCatalogRepository(
             it.id == LEGACY_DIANPING_SERVER_ID
         }
         val migratedBuiltIns = builtInEnabled.toMutableMap()
+        migratedBuiltIns.remove("browser_follow_up")?.let { previous ->
+            migratedBuiltIns["follow_up"] = previous && migratedBuiltIns["follow_up"] != false
+        }
         if ("manage_mochi_todo" in migratedBuiltIns) {
             migratedBuiltIns["manage_mochi_calendar"] = migratedBuiltIns["manage_mochi_calendar"] != false &&
                 migratedBuiltIns["manage_mochi_todo"] != false
@@ -2914,6 +2917,12 @@ val BUILT_IN_TOOLS = listOf(
         name = "browser_scroll",
         displayName = "Scroll",
         description = "Scroll the current browser page.",
+        defaultEnabled = true,
+    ),
+    BuiltInToolDescriptor(
+        name = "follow_up",
+        displayName = "Follow-up",
+        description = "Resume a task when a website or public GitHub pull request meets a condition.",
         defaultEnabled = true,
     ),
     BuiltInToolDescriptor(

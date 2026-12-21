@@ -29,6 +29,7 @@ internal class RecordedSpeechCapture(
         NO_SPEECH_TIMEOUT_SECONDS,
     private val onCaptured: (File) -> Unit,
     private val onFailure: (String) -> Unit,
+    private val onSilence: () -> Unit,
     private val echoCancellation: Boolean = false,
     private val onReady: (Boolean) -> Unit = {},
     private val onSpeechStarted: () -> Unit = {},
@@ -184,6 +185,7 @@ internal class RecordedSpeechCapture(
         val samples = ShortArray(CHUNK_SAMPLES)
         var detector: SherpaSpeechEndpointDetector? = null
         var captured = false
+        var silence = false
         var failure: String? = null
         val captureStartedAt = SystemClock.elapsedRealtime()
         var speechStartLogged = false
@@ -256,7 +258,7 @@ internal class RecordedSpeechCapture(
                                         (SystemClock.elapsedRealtime() -
                                             captureStartedAt),
                                 )
-                                failure = "No speech was detected"
+                                silence = true
                                 break
                             }
                         }
@@ -314,6 +316,8 @@ internal class RecordedSpeechCapture(
                 file.delete()
                 if (failure != null) {
                     onFailure(failure)
+                } else if (silence) {
+                    onSilence()
                 }
             }
         }
