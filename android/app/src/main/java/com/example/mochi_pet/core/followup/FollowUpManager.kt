@@ -17,7 +17,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.KSerializer
-import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -48,9 +47,9 @@ internal enum class FollowUpOutcome { MATCHED, EXPIRED, DISABLED, UNAVAILABLE }
 
 internal interface FollowUpObserver<T> {
     fun source(target: T): String
-    val serializer: KSerializer<T>
+    val serializer: KSerializer<List<FollowUpWatch<T>>>
     suspend fun enabled(source: String): Boolean
-    suspend fun bind(source: String, arguments: JsonObject, deadline: Long): T
+    suspend fun bind(source: String, arguments: JsonObject): T
     suspend fun checkSubscription(source: String, targetId: String): JsonObject
     fun describe(target: T): JsonObject
     fun sameSubject(previous: T, target: T): Boolean
@@ -67,7 +66,7 @@ class FollowUpManager<T> internal constructor(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val key = stringPreferencesKey("watches")
-    private val codec = ListSerializer(FollowUpWatch.serializer(observer.serializer))
+    private val codec = observer.serializer
     private val changes = Mutex()
     private val checks = Mutex()
     private val active = MutableStateFlow<String?>(null)

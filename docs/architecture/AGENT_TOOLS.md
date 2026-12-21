@@ -244,18 +244,10 @@ Agent Browser provides five page operations:
 - `browser_scroll`.
 
 Local Main also has deferred `follow_up` (`create`, `list`, `check`,
-`cancel`). Three watches total across sources; `minutes` defaults to 360
+`cancel`). Up to three web watches; `minutes` defaults to 360
 (1–1440). Check and cancel take the returned `id`. Each source requires its
 own enabled tools, independently of the global follow-up switch.
 
-- `calendar`: use a verified `target_id` from `manage_mochi_calendar` and
-  `started`, `ended` or `changed` (revision change). For recurring events use
-  `occurrence_id`; the revision belongs to the series. Time boundaries must
-  exist and fall before expiry. Re-read the current times on each check.
-- `schedule`: use a plan `target_id` from `manage_mochi_schedule` and
-  `finished`, `success` or `failed`. Match the first corresponding completion
-  after registration, including manual runs, without reading prompt or output
-  into the result. Local matches are one-shot, status-only reports.
 - `agentlink`: `check` with `target_id` reads a unique already-followed
   operation on a readable machine. Returns last known status, not live output.
   Never create a second watch, acknowledge a receipt or cancel the remote task.

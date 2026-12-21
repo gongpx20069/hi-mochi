@@ -575,7 +575,7 @@ enter dashboard cards or counters, including Needs attention. Their status and
 failure details remain in Chat and Channel Messages without deleting receipts.
 
 Follow-ups appear as waiting, checking or needing attention, not as
-continuous Agent activity. Details show the condition, host or local title, applicable label
+continuous Agent activity. Details show the condition, host, applicable label
 or threshold, last check and deadline with **Check now** and **Stop following**.
 Grouped checks show the labels, comparisons and nested all/any/not logic
 on one task, not the raw expression. Inbox checks cover only identifiable visible conversations, not guaranteed

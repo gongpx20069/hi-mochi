@@ -6,8 +6,6 @@ import com.example.mochi_pet.platform.browser.PageSource
 import com.example.mochi_pet.core.followup.Condition
 import com.example.mochi_pet.core.followup.Logic
 import com.example.mochi_pet.platform.browser.PagePredicate
-import com.example.mochi_pet.platform.followup.BrowserTarget
-import com.example.mochi_pet.platform.followup.LocalTarget
 
 import com.example.mochi_ui.mochiColor
 
@@ -497,10 +495,8 @@ private fun TaskDetails(
             when (val reference = task.reference) {
                 is TaskReference.Reply -> {
                     val watch = reference.watch
-                    val page = watch.target as? BrowserTarget
-                    if (page != null) Text(page.url.toUri().host.orEmpty())
-                    (watch.target as? LocalTarget)?.let { DetailLine("Watch conditions", localizeUiText(it.condition.status)) }
-                    val rule = page?.rule
+                    Text(watch.target.url.toUri().host.orEmpty())
+                    val rule = watch.target.rule
                     if (rule?.expression != null) DetailLine("Watch conditions", rule.test.displayCondition())
                     if (rule?.bindings?.any { it.source == PageSource.INBOX } == true) {
                         Text("Only identifiable conversations visible on the page are checked.")
@@ -508,7 +504,7 @@ private fun TaskDetails(
                     rule?.threshold?.let { DetailLine("Below", it) }
                     DetailLine("Last checked", taskTime(Instant.ofEpochMilli(watch.lastCheck)))
                     DetailLine("Follow until", taskTime(Instant.ofEpochMilli(watch.expiresAt)))
-                    if (watch.unavailable && page != null) Text("Check the signed-in account and page before trying again.")
+                    if (watch.unavailable) Text("Check the signed-in account and page before trying again.")
                 }
                 is TaskReference.Agent -> {
                     task.time?.let { Text(taskTime(it), style = MaterialTheme.typography.bodySmall) }

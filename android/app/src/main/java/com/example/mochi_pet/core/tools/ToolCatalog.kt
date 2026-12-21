@@ -2922,7 +2922,7 @@ val BUILT_IN_TOOLS = listOf(
     BuiltInToolDescriptor(
         name = "follow_up",
         displayName = "Follow-up",
-        description = "Watch web pages, calendar events and scheduled runs for requested changes.",
+        description = "Watch web pages for changes or check existing AgentLink subscriptions.",
         defaultEnabled = true,
     ),
     BuiltInToolDescriptor(

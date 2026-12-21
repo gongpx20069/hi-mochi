@@ -2,13 +2,13 @@
   "type": "function",
   "function": {
     "name": "follow_up",
-    "description": "Wait for web changes, unread messages, calendar events or scheduled task results without holding a turn. Check existing AgentLink subscriptions. Watches are periodic, not real-time; a match, expiry or blocker returns to Main. Never send to establish a watch.",
+    "description": "Wait for web changes or unread messages without holding a turn. Check existing AgentLink subscriptions. Watches are periodic, not real-time; a match, expiry or blocker returns to Main. Never send to establish a watch.",
     "parameters": {
       "type": "object",
       "properties": {
         "operation": { "type": "string", "enum": ["create", "list", "check", "cancel"] },
-        "source": { "type": "string", "enum": ["browser", "calendar", "schedule", "agentlink"], "default": "browser", "description": "Create: browser uses the current page; calendar or schedule uses a verified local target_id and condition. AgentLink already follows submitted tasks: use check only with source agentlink and target_id, never create a second watch." },
-        "target_id": { "type": "string", "maxLength": 256, "description": "Exact ID from manage_mochi_calendar (occurrence ID for recurring events), manage_mochi_schedule (plan ID), or a submitted AgentLink operation. Not the follow-up id." },
+        "source": { "type": "string", "enum": ["browser", "agentlink"], "description": "Create uses the current browser page by default. Only supply agentlink for check with target_id. For ordinary check or cancel supply id only." },
+        "target_id": { "type": "string", "maxLength": 256, "description": "Only for AgentLink check: exact submitted operation ID." },
         "conditions": {
           "type": "object",
           "description": "For create instead of shorthand fields. Use a leaf {target,operator,value?} or {all:[...]}, {any:[...]}, {not:one_node}. Max 8 leaves and 2 group levels on the same page. Example: {\"all\":[{\"target\":\"Price\",\"operator\":\"lt\",\"value\":1800},{\"target\":\"Buy\",\"operator\":\"enabled\"}]}.",
@@ -22,7 +22,7 @@
           },
           "additionalProperties": false
         },
-        "condition": { "type": "string", "enum": ["unread", "text_changed", "number_below", "button_enabled", "new_item", "reply", "started", "ended", "changed", "finished", "success", "failed"], "description": "Calendar: started, ended, changed. Schedule: finished, success or failed for a run finishing after registration. Browser: unread for new inbox activity, reply to verify a specific sent message, or a labelled web condition. Local matches only report status." },
+        "condition": { "type": "string", "enum": ["unread", "text_changed", "number_below", "button_enabled", "new_item", "reply"], "description": "For create: unread for new inbox activity, reply to verify a specific sent message, or a labelled web condition." },
         "label": { "type": "string", "maxLength": 100, "description": "For unread omit for the whole inbox, or give one exact visible peer name. Otherwise exact visible button text or unique label immediately before the value or list. Never a selector." },
         "threshold": { "type": "number", "minimum": 0, "description": "Only for number_below, in the displayed unit." },
         "peer": { "type": "string", "description": "Only for reply: exact visible recipient." },

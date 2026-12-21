@@ -39,7 +39,7 @@ internal fun JsonObject.followUpRule(): PageRule? {
 }
 
 internal suspend fun FollowUps.forgetSite(site: String?) = forget {
-    val host = (it as? ReplyTarget)?.url?.toHttpUrl()?.host ?: return@forget false
+    val host = it.url.toHttpUrl().host
     site == null || host == site || host.endsWith(".$site")
 }
 

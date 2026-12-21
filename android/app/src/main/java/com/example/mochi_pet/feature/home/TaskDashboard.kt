@@ -9,8 +9,6 @@ import com.example.mochi_pet.core.schedule.AgentScheduleType
 import com.example.mochi_pet.core.tasks.AgentTaskView
 import com.example.mochi_pet.core.tasks.TaskStatus
 import com.example.mochi_pet.platform.browser.PageCondition
-import com.example.mochi_pet.platform.followup.BrowserTarget
-import com.example.mochi_pet.platform.followup.LocalTarget
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -57,24 +55,13 @@ internal fun taskDashboard(
 ): List<DashboardTask> = buildList {
     state.replyWatches.forEach { watch ->
         val checking = state.checkingReply == watch.id
-        val page = watch.target as? BrowserTarget
-        val local = watch.target as? LocalTarget
-        val rule = page?.rule
-        val title = when (val target = watch.target) {
-            is BrowserTarget -> rule?.label?.ifEmpty { target.url.toHttpUrl().host } ?: target.peer
-            is LocalTarget -> target.title
-        }
+        val rule = watch.target.rule
         add(DashboardTask(
-            "reply:${watch.id}", title, when (local?.source) {
-                "calendar" -> "Calendar follow-up"
-                "schedule" -> "Schedule follow-up"
-                else -> "Browser follow-up"
-            },
+            "reply:${watch.id}", rule?.label?.ifEmpty { watch.target.url.toHttpUrl().host } ?: watch.target.peer, "Browser follow-up",
             if (checking) TaskStatus.RUNNING else TaskStatus.QUEUED,
             when {
                 checking -> "Checking"
-                watch.unavailable -> if (local == null) "Page unavailable" else "Source unavailable"
-                local != null -> local.condition.status
+                watch.unavailable -> "Page unavailable"
                 rule != null -> when (rule.condition) {
                     PageCondition.UNREAD -> "Waiting for unread messages"
                     PageCondition.TEXT_CHANGED -> "Waiting for text to change"

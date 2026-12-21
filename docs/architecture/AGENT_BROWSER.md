@@ -270,9 +270,11 @@ URL, mode, deadline, original task ID, condition and baseline. Watches do not
 store cookies, element references or live pages. Clearing site data removes
 matching watches.
 
-One foreground loop while resumed (two-minute checks) and one network-constrained
-periodic WorkManager job (15 minutes, subject to OS delays) share serialized
-checks. A check takes the idle gate, briefly opens the same URL without mounting
+One foreground loop while resumed waits two minutes between passes, a product
+trade-off between latency and repeated page loads. A network-constrained
+WorkManager job has a two-minute initial delay and uses the minimum periodic
+interval (15 minutes, subject to OS delays). Both share serialized checks and
+skip recently checked watches. A check takes the idle gate, briefly opens the same URL without mounting
 UI, and destroys the page before releasing the gate. It never clicks or types.
 Checks stop on conclusive evidence, allowing up to 15 one-second samples
 within a 20-second overall budget. Preemption leaves the watch due. An

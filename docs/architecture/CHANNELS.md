@@ -84,7 +84,7 @@ channel receipts and 12 terminal failures. There is no second history store or U
 Queries omit reply ciphertext, reply context and full request/reply bodies.
 Execution and delivery load a full record only by task ID. Startup reads queued
 summaries and pending-delivery IDs in batches of 64, not the UI history window.
-Local web, calendar and scheduled-run follow-up events are identified in that projection by a reserved
+Local web follow-up events are identified in that projection by a reserved
 `follow-up:` message ID. A unique one-time worker submits the receipt behind
 local requests and observes it until terminal. Only the assistant result enters
 Chat; the encrypted event is neither user input nor a channel delivery.

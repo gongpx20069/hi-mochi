@@ -421,7 +421,7 @@ uses the exact owning Job, while scheduled cancellation uses its unique
 WorkManager name without removing the next alarm. Cancelled claimed schedules
 record `CANCELLED` in the nullable text result column and reschedule recurrence.
 Its diagnostic dashboard excludes duplicate foreground run/child observations.
-Web, calendar and schedule follow-ups, schedule-associated runs, independent Termux tasks and
+Web follow-ups, schedule-associated runs, independent Termux tasks and
 AgentLink work contribute to dashboard counters. Ordinary conversation receipts
 stay in their conversation surfaces.
 Completed conversation text remains in Chat. Merely taking longer or moving the

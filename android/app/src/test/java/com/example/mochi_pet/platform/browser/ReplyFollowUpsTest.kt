@@ -5,15 +5,12 @@ import com.example.mochi_pet.core.browser.BrowserMode
 import com.example.mochi_pet.core.followup.FollowUpTool
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.model.MochiSurface
-import com.example.mochi_pet.core.model.CalendarEvent
 import com.example.mochi_pet.core.agentlink.AgentLinkResultState
 import com.example.mochi_pet.core.agentlink.FollowedAgentLinkTask
 import com.example.mochi_pet.platform.followup.FollowUpSources
 import com.example.mochi_pet.platform.followup.FollowUpEvent
 import com.example.mochi_pet.platform.followup.FollowUps
-import com.example.mochi_pet.platform.followup.Watch
-import com.example.mochi_pet.platform.followup.WatchTargetCodec
-import java.time.Instant
+import com.example.mochi_pet.platform.followup.WatchListCodec
 import com.example.mochi_pet.core.settings.ApiKeyCipher
 import com.example.mochi_pet.core.settings.EncryptedSecret
 import java.io.File
@@ -56,9 +53,6 @@ class ReplyFollowUpsTest {
     private val schedule = mutableListOf<Boolean>()
     private var now = 100L
     private var enabled = true
-    private var event = CalendarEvent("event", "Meeting", null, Instant.ofEpochMilli(200), Instant.ofEpochMilli(500),
-        false, java.time.ZoneOffset.UTC, null, null, null, Instant.EPOCH, Instant.EPOCH)
-    private var runState: String? = null
     private var subscriptions = AgentLinkResultState()
     private val target = ReplyTarget("https://example.org/im", BrowserMode.DESKTOP, "Store", "A question", "thread")
     private val reply = buildJsonObject { put("state", "reply"); put("preview", "Available") }
@@ -76,11 +70,7 @@ class ReplyFollowUpsTest {
                     read = { read(it) },
                 ),
                 availableTools = { if (enabled) it else emptySet() },
-                calendar = { id -> event.takeIf { it.id == id } },
-                scheduleName = { if (it == "plan") "Report" else null },
-                finished = { _, _, filter -> runState?.takeIf { filter == null || filter == it } },
                 subscriptions = { subscriptions },
-                now = { now },
                 submit = { _, event -> events.add(event) },
             ),
             schedule = { schedule.add(it) }, now = { now },
@@ -89,32 +79,30 @@ class ReplyFollowUpsTest {
 
     @After fun close() = runBlocking { job.cancelAndJoin() }
 
-    @Test fun `mixed watches share slots and site cleanup never removes local watches`() = runBlocking {
-        val legacy = Json.decodeFromString(WatchTargetCodec, """{"url":"https://example.org/im","mode":"DESKTOP",
-            "rule":{"condition":"UNREAD"},"baseline":{"key":{"digest":"hash","unread":2}}}""")
-        assertEquals(2, (legacy as ReplyTarget).baseline.getValue("key").unread)
-        manager.register(legacy, "web", 1000)
-        suspend fun local(source: String, id: String, condition: String): Watch {
-            val args = buildJsonObject { put("target_id", id); put("condition", condition) }
-            return manager.register(manager.observer.bind(source, args, 1000), "local", 1000)
+    @Test fun `retiring local watches preserves both generations of browser watches`() {
+        val watches = Json.decodeFromString(WatchListCodec, """[
+            {"id":"one","originalTask":"a","expiresAt":1000,"lastCheck":100,
+             "target":{"url":"https://example.org/im","mode":"DESKTOP"}},
+            {"id":"plan","originalTask":"b","expiresAt":900,"lastCheck":100,
+             "target":{"type":"local","id":"plan","title":"Report","condition":"FAILED","baseline":1}},
+            {"id":"two","originalTask":"c","expiresAt":800,"lastCheck":100,
+             "target":{"type":"browser","url":"https://example.org/im","mode":"DESKTOP",
+             "rule":{"condition":"UNREAD"},"baseline":{"key":{"digest":"hash","unread":2}}}}
+        ]""")
+        assertEquals(listOf("one", "two"), watches.map { it.id })
+        assertEquals(800L, watches.last().expiresAt)
+        assertEquals(2, watches.last().target.baseline.getValue("key").unread)
+    }
+
+    @Test fun `calendar and schedule cannot create follow ups`() = runBlocking {
+        val tool = FollowUpTool(manager, "original")
+        val context = ToolExecutionContext(java.time.LocalDate.of(2026, 12, 18), MochiSurface.Face)
+        for ((source, condition) in listOf("calendar" to "ended", "schedule" to "failed")) {
+            val args = buildJsonObject {
+                put("operation", "create"); put("source", source); put("condition", condition); put("target_id", "id")
+            }
+            assertTrue(runCatching { tool.execute(args, context) }.exceptionOrNull() is IllegalArgumentException)
         }
-        val calendar = local("calendar", "event", "ended")
-        val plan = local("schedule", "plan", "failed")
-        assertTrue(runCatching { local("calendar", "event", "changed") }.isFailure)
-        manager.forgetSite(null)
-        assertEquals(setOf(calendar, plan), manager.watches.first().toSet())
-        now = 501
-        event = event.copy(endAt = Instant.ofEpochMilli(600))
-        manager.refresh(calendar.id)
-        runState = "SUCCESS"
-        manager.refresh(plan.id)
-        assertTrue(events.isEmpty())
-        now = 601
-        manager.refresh(calendar.id)
-        runState = "FAILED"
-        manager.refresh(plan.id)
-        assertEquals(listOf("calendar", "schedule"), events.map { it.source })
-        assertEquals(listOf("ended", "failed"), events.map { it.preview })
         assertTrue(manager.watches.first().isEmpty())
     }
 
@@ -176,7 +164,7 @@ class ReplyFollowUpsTest {
         val ready = status.copy(value = "Ready")
         val base = rule.baseline(listOf(price, status))
         val watch = manager.register(ReplyTarget(target.url, target.mode, rule = rule, baseline = base), "original", 600_000)
-        val restored = checkNotNull((manager.watches.first().single().target as ReplyTarget).rule)
+        val restored = checkNotNull(manager.watches.first().single().target.rule)
         assertEquals("unavailable", restored.compare(listOf(price), base)["state"]?.jsonPrimitive?.content)
         assertEquals("unavailable", restored.compare(listOf(price.copy(key = "other"), ready), base)["state"]?.jsonPrimitive?.content)
         read = { restored.compare(listOf(price.copy(value = "¥1800"), ready), it.baseline) }

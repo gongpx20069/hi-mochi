@@ -488,9 +488,6 @@ class MochiApplication : Application() {
             observer = FollowUpSources(
                 browser = BrowserFollowUpObserver(agentBrowserRuntime::bindFollowUp, agentBrowserRuntime::observeReply),
                 availableTools = toolCatalogRepository::availableToolNames,
-                calendar = plannerStore::getCalendarEvent,
-                scheduleName = { agentScheduleStore.get(it)?.name },
-                finished = database.agentScheduleDao()::firstFinishedState,
                 subscriptions = {
                     check(agentLinkClient.taskFollowUpEnabled()) { "AgentLink follow-up is disabled." }
                     agentLinkClient.refresh()

@@ -41,7 +41,7 @@ internal class FollowUpTool<T>(
                 }
                 require(minutes in 1..1440) { "Use a deadline of 1-1440 minutes." }
                 val deadline = minOf(System.currentTimeMillis() + minutes * 60_000L, continuation?.expiresAt ?: Long.MAX_VALUE)
-                val target = observer.bind(source, JsonObject(arguments - setOf("operation", "source", "minutes")), deadline)
+                val target = observer.bind(source, JsonObject(arguments - setOf("operation", "source", "minutes")))
                 require(continuation == null || continuation.permits(target)) { "A continuation cannot change its target." }
                 summary(manager.register(target, originalTask, deadline))
             }

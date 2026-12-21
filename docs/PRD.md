@@ -492,8 +492,7 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   or requesting live assistance. Its delegated agents retain read-only browsing.
 - Browser ownership starts on demand. Only one Agent Browser WebView may be
   active. Foreground demand preempts a read-only reply check, not a submission.
-- On explicit request local Main may run up to three watches total across web,
-  calendar starts/ends/edits and scheduled run results. AgentLink operations
+- On explicit request local Main may run up to three web watches. AgentLink operations
   already have subscriptions and do not take another slot. Main can combine
   up to eight checks on one page using AND, OR and NOT (two levels). It chooses
   visible inbox activity, a specific reply, a text change, numeric threshold,
