@@ -243,6 +243,10 @@ Agent Browser provides five page operations:
 - `browser_input`;
 - `browser_scroll`.
 
+The `scheduled-automations` Skill requires both `follow_up` for conditions
+and `manage_mochi_schedule` for timed Agent runs. Each Tool has its own
+switch under Mochi Built-ins and can be discovered independently.
+
 Local Main also has deferred `follow_up` (`create`, `list`, `check`,
 `cancel`). Up to ten active watches. `minutes` defaults to 10080 (16–43200).
 `interval_minutes` defaults to 30, at least 15 and shorter than the lifetime.

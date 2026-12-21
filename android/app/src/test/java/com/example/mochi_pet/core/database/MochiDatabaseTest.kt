@@ -1076,6 +1076,7 @@ class MochiDatabaseTest {
                     "browser_scroll",
                     "run_sandboxed_javascript",
                     "manage_mochi_schedule",
+                    "follow_up",
                 ),
             )
             val context = ToolExecutionContext(
@@ -1199,6 +1200,9 @@ class MochiDatabaseTest {
             assertTrue(stock.data.toString().contains("resistance level"))
             assertTrue(stock.data.toString().contains("bullish/bearish"))
 
+            val automation = checkNotNull(repository.loadEnabledSkill("scheduled-automations"))
+            assertFalse(automation.readiness(setOf("manage_mochi_schedule")).isReady)
+            assertFalse(automation.readiness(setOf("follow_up")).isReady)
             val schedules = tool.execute(
                 buildJsonObject {
                     put("skill_name", "scheduled-automations")
@@ -1210,7 +1214,7 @@ class MochiDatabaseTest {
                 schedules.data.toString().contains("manage_mochi_schedule"),
             )
             assertTrue(
-                schedules.data.toString().contains("same provider"),
+                schedules.data.toString().contains("follow_up"),
             )
 
             repository.setEnabled("builtin:browser", false)

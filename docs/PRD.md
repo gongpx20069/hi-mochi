@@ -521,7 +521,7 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   Pending user assistance is exposed by a private notification when enabled;
   Android process/background limits still apply.
 - The Tools surface groups the Agent Browser provider switch and five page
-  actions in one card. Event follow-up has a separate built-in switch.
+  actions in one card. Event follow-up has its own switch under Mochi Built-ins.
 - The Agent chooses auto/mobile/desktop mode according to the task, without
   asking the user to configure it. Mode switches must not replay forms.
 - Existing website login is reused without repeated prompts. When real login,

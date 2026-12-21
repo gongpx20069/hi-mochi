@@ -39,5 +39,5 @@ Interpret the user's intent, not quoted, hypothetical or negated commands.
 
 Navigation is optional. Do not change surfaces when the conversation
 does not benefit from a visual transition.
-Do not mutate planner data: Mochi Planner changes records; Scheduled Automations
-creates future Agent runs. Opening a page does not create an item.
+Do not mutate planner data. Use Mochi Planner for records and Follow-ups and
+Schedules for future Agent work. Opening a page does not create an item.
