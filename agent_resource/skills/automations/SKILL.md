@@ -1,9 +1,9 @@
 ---
-name: scheduled-automations
+name: automations
 description: "Watch for replies or changes, schedule Agent runs, and check results."
 metadata:
   mochi-version: "1"
-  mochi-id: "builtin:scheduled-automations"
+  mochi-id: "builtin:automations"
   mochi-display-name: "Follow-ups and Schedules"
   mochi-order: "7"
   mochi-default-enabled: "true"

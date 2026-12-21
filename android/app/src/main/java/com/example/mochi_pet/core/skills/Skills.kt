@@ -605,6 +605,7 @@ fun MochiSkill.resolveTools(availableToolNames: Set<String>): SkillToolResolutio
 private val BUILT_IN_SKILLS get() = AgentResources.catalog.builtInSkills
 
 private val RETIRED_BUILT_IN_SKILL_IDS = setOf(
+    "builtin:scheduled-automations",
     "builtin:travel-transport",
     "builtin:dianping-discovery",
 )

@@ -58,17 +58,16 @@ Chat, channels, scheduled runs and Subagents, including their search results.
 See [Card presentation](CARD_PRESENTATION.md) for its immediate-display contract.
 
 The system prompt contains a **Mochi capability index**, not another schema
-list: `recall_memory`, `navigate_mochi_ui`, `manage_mochi_calendar`,
-`manage_mochi_schedule`, `follow_up`, `get_current_weather`, `camera_capture`, and
-`run_sandboxed_javascript`. These eight schemas are deferred. Skill
+list: `recall_memory`, `navigate_mochi_ui`, and `run_sandboxed_javascript`.
+These three schemas are deferred. Skill
 associations, settings and execution permissions apply independently of disclosure.
 The shared initial Tools are not repeated in that index. Search covers every
 authorized Tool, not just the index.
 
 This list does **not** enable disabled groups, grant Android permissions, install
 extensions, create logins, or change actor scope. In particular, memory still
-requires Daily journal and children never gain delegation, App Control, or
-Media Control or phone camera merely because these names are in the Main Agent base list.
+requires Daily journal and children never gain delegation, App Control,
+Media Control or phone camera through discovery.
 Scheduled/child runs use the intersection with their existing scoped registry.
 `load_skill` exists only when that registry has usable Skills.
 
@@ -117,9 +116,9 @@ sequenceDiagram
 ```
 
 Initially disclosed Tools can be called immediately, skipping search. Browser remains an initial
-group for page actions only. The index distinguishes scheduled Agent runs
-from local `follow_up` checks, which monitor conditions without invoking
-an Agent on each check. App and Media workflows use the existing `app-assistant` Skill directory
+group for page actions only. The `automations` Skill distinguishes scheduled
+Agent runs from local `follow_up` checks. Both Tools are searchable without
+the Skill. App and Media workflows use the existing `app-assistant` Skill directory
 and `tool_search`; all nine Tools are optional Skill associations. A missing
 schema means undisclosed, not necessarily disabled or absent. Only live
 discovery/readiness establishes unavailability. A request to put a shopping comparison into

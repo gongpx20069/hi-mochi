@@ -243,7 +243,7 @@ Agent Browser provides five page operations:
 - `browser_input`;
 - `browser_scroll`.
 
-The `scheduled-automations` Skill requires both `follow_up` for conditions
+The `automations` Skill is enabled by default and requires both `follow_up` for conditions
 and `manage_mochi_schedule` for timed Agent runs. Each Tool has its own
 switch under Mochi Built-ins and can be discovered independently.
 

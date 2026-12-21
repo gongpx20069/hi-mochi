@@ -164,6 +164,21 @@ class MochiDatabaseTest {
     }
 
     @Test
+    fun `automations defaults on independently of retired schedule settings and respects opt out`() = runBlocking {
+        val dao = database.skillDao()
+        val repository = RoomSkillRepository(dao)
+        val id = "builtin:automations"
+        repository.setEnabled(id, false)
+        val disabled = checkNotNull(dao.getById(id))
+        dao.delete(disabled)
+        dao.upsert(disabled.copy(id = "builtin:scheduled-automations"))
+        assertTrue(repository.listSkills().single { it.id == id }.enabled)
+        assertNull(dao.getById("builtin:scheduled-automations"))
+        repository.setEnabled(id, false)
+        assertNull(RoomSkillRepository(dao).loadEnabledSkill("automations"))
+    }
+
+    @Test
     fun `DingTalk merge preserves either enabled preference and canonical opt out wins`() = runBlocking {
         val dao = database.skillDao()
         val repository = RoomSkillRepository(dao)
@@ -1200,12 +1215,12 @@ class MochiDatabaseTest {
             assertTrue(stock.data.toString().contains("resistance level"))
             assertTrue(stock.data.toString().contains("bullish/bearish"))
 
-            val automation = checkNotNull(repository.loadEnabledSkill("scheduled-automations"))
+            val automation = checkNotNull(repository.loadEnabledSkill("automations"))
             assertFalse(automation.readiness(setOf("manage_mochi_schedule")).isReady)
             assertFalse(automation.readiness(setOf("follow_up")).isReady)
             val schedules = tool.execute(
                 buildJsonObject {
-                    put("skill_name", "scheduled-automations")
+                    put("skill_name", "automations")
                 },
                 context,
             )
