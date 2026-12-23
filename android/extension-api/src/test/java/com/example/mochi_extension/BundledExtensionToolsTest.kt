@@ -49,8 +49,8 @@ class BundledExtensionToolsTest {
     @Test
     fun workBuddyExposesOnlyPublicChatActions() {
         val properties = BundledExtensionTools.load("workbuddy").single().schema().getValue("properties").jsonObject
-        assertEquals(setOf("action", "content"), properties.keys)
-        assertEquals(listOf("status", "send", "read"),
+        assertEquals(setOf("action", "content", "conversation_id", "request_id", "page", "before_request_id"), properties.keys)
+        assertEquals(listOf("status", "list", "create", "read", "send", "cancel"),
             properties.getValue("action").jsonObject.getValue("enum").jsonArray.map { it.jsonPrimitive.content })
     }
 

@@ -592,10 +592,17 @@ ringtone, notification, alarm, or remote/cast volume; muting may silence Mochi.
 ## 1.1 AgentLink companion provider
 
 The shared Skill also supports a separate WorkBuddy extension. Its deferred
-foreground-only `workbuddy_chat` accepts `status`, `send` (text `content` only,
-1–4000 characters) and `read` (up to eight recent messages). Internal receipt
-checks and acknowledgements are not model actions. No remote cancellation,
-approval, shell, workspace or cloud-task API is exposed by this Tool.
+foreground-only `workbuddy_chat` accepts `status/list/create/read/send/cancel`
+on the computer selected by the user in extension setup. `list` takes `page`
+(1–100, default 1, up to 20 conversations); `create` returns a conversation ID.
+`read/send/cancel` require `conversation_id`. `read` projects up to 12 requests
+and returns `has_older` and an older-page `before_request_id`. `send` requires
+text `content` (1–4000 characters), and its `message_id` is a local receipt,
+not the remote request ID or evidence of completion. `cancel` additionally
+requires the latest running `request_id` returned by `read`; a successful
+response means cancellation was requested, not confirmed. Internal receipt
+checks and acknowledgements are not model actions. No approval, shell,
+workspace, arbitrary device selection or cloud-task API is exposed.
 
 Exactly three application-defined schemas are registered:
 

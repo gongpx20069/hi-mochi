@@ -16,15 +16,6 @@
             android:name=".WorkBuddyActivity"
             android:exported="true"
             android:permission="com.example.mochi_pet.permission.BIND_EXTENSION" />
-        <activity android:name=".OAuthCallbackActivity" android:exported="true"
-            android:excludeFromRecents="true" android:noHistory="true">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="mochi-workbuddy" android:host="oauth" android:path="/callback" />
-            </intent-filter>
-        </activity>
         <service
             android:name=".WorkBuddyService"
             android:exported="true"

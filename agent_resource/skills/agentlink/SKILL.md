@@ -29,10 +29,11 @@ with operation ID as target_id. Never create a second watch.
 
 ## WorkBuddy
 
-Use `workbuddy_chat` for the PC assistant: `status`, `send` or `read`.
-A message ID is a receipt, not completion. Replies share one conversation;
-do not attribute ambiguous replies or claim cancellation. Ask the user to
-handle approvals in WorkBuddy.
+The user selects the computer in extension setup. Use `status`, then `list`
+to ground conversation IDs or `create` for a new task. Read before `send` or
+`cancel`; cancel requires the current running request_id. Page older history
+using before_request_id. A send's message_id is a local receipt, not completion.
+Never infer success from a reply. Handle approvals in desktop WorkBuddy.
 
 ## AgentLink
 

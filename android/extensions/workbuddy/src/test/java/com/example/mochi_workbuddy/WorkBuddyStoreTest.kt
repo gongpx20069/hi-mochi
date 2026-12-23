@@ -2,106 +2,151 @@ package com.example.mochi_workbuddy
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 
 class WorkBuddyStoreTest {
-    private val broker = MockWebServer()
-    private val provider = MockWebServer()
-    private val api = WorkBuddyApi(broker.url("/").toString().trimEnd('/'), provider.url("/localassistant").toString())
     private var saved = Session()
-    private fun store() = WorkBuddyStore(api, saved) { saved = it }
-    private fun args(action: String) = buildJsonObject {
-        put("_connection", saved.revision)
-        put("action", action)
-        if (action == "send") put("content", "Sort documents")
+    private val requests = mutableListOf<JsonObject>()
+    private var calls = 0
+    private var permission = true
+    private var failSend = false
+    private var historyArgs = buildJsonArray {}
+    private val remote = object : WorkBuddyRemote {
+        override suspend fun account(cookie: String) = "owner"
+        override suspend fun devices(cookie: String, user: String) = listOf(buildJsonObject {
+            put("deviceId", "pc"); put("deviceName", "My computer"); put("remoteViewFlag", if (permission) 1 else 0)
+        })
+        override suspend fun invoke(session: Session, method: String, args: JsonArray): JsonElement {
+            calls++
+            return when (method.substringAfterLast(':')) {
+                "list" -> buildJsonArray {}
+                "requests" -> {
+                    historyArgs = args
+                    JsonArray(requests)
+                }
+                "cancel" -> JsonNull
+                "sendPrompt" -> {
+                    if (failSend) throw RemoteFailure("Disconnected after submission.")
+                    requests += buildJsonObject {
+                        put("id", "r1"); put("state", "running"); put("userMessage", args[1])
+                    }
+                    JsonNull
+                }
+                else -> error("Unexpected test method")
+            }
+        }
+        override fun close() = Unit
     }
-
-    @After fun stop() {
-        broker.shutdown()
-        provider.shutdown()
+    private fun store() = WorkBuddyStore(remote, saved) { saved = it }
+    private fun args(action: String, block: JsonObjectBuilder.() -> Unit = {}) = buildJsonObject {
+        put("action", action); put("_connection", saved.revision); block()
     }
+    private suspend fun connected(): WorkBuddyStore = store().apply {
+        signIn("own-browser-session")
+        chooseDevice("pc")
+    }
+    private suspend fun send(store: WorkBuddyStore) = store.execute(args("send") {
+        put("conversation_id", "chat"); put("content", "Draft an outline")
+    })
 
-    @Test fun `login binds the initiating device and rotates credentials without sending tasks to the broker`() = runBlocking {
+    @Test fun `selection requires live desktop permission and disconnect revokes stale handles`() = runBlocking {
         val store = store()
-        val state = store.begin()
-        assertTrue(runCatching { store.complete("not-the-state", "example") }.isFailure)
-        assertEquals(0, broker.requestCount)
-        broker.enqueue(MockResponse().setBody("""{"access_token":"old","refresh_token":"first","expires_in":1}"""))
-        store.complete(state, "example")
-        assertTrue(runCatching { store.complete(state, "example") }.isFailure)
-        assertEquals("/token", broker.takeRequest().path)
-        broker.enqueue(MockResponse().setBody("""{"access_token":"next","refresh_token":"rotated","expires_in":3600}"""))
-        provider.enqueue(MockResponse().setBody("""{"code":0,"data":{"online":true}}"""))
-        assertTrue(store.execute(args("status")).getValue("online").jsonPrimitive.boolean)
-        assertEquals("""{"refresh_token":"first"}""", broker.takeRequest().body.readUtf8())
-        assertEquals("rotated", saved.refresh)
-        assertEquals("Bearer next", provider.takeRequest().getHeader("Authorization"))
-        val stale = args("send")
+        store.signIn("own-browser-session")
+        permission = false
+        assertTrue(runCatching { store.chooseDevice("pc") }.isFailure)
+        assertEquals("", saved.revision)
+        assertEquals(0, calls)
+        permission = true
+        store.chooseDevice("pc")
+        val previous = args("read") { put("conversation_id", "chat") }
         store.disconnect()
-        assertTrue(runCatching { store.execute(stale) }.isFailure)
-        assertEquals(1, provider.requestCount)
+        assertEquals(Session(), saved)
+        assertTrue(runCatching { store.execute(previous) }.isFailure)
+        assertEquals(1, calls)
     }
 
-    @Test fun `one outstanding receipt survives restart and a reply is not a task completion`() = runBlocking {
-        saved = Session("one", "example", "refresh", Long.MAX_VALUE)
-        val first = store()
-        provider.enqueue(MockResponse().setBody("""{"code":0,"data":{"message_id":"a&b"}}"""))
-        assertEquals("submitted", first.execute(args("send")).text("state"))
-        val post = provider.takeRequest()
-        assertEquals("/localassistant/message", post.path)
-        assertEquals("""{"content":"Sort documents","msg_type":"text"}""", post.body.readUtf8())
+    @Test fun `send receipt survives restart and check does not consume report or use network`() = runBlocking {
+        val first = connected()
+        val id = send(first).text("message_id")
         val restored = store()
-        fun checkStatus(id: String) = JsonObject(args("_subscription") + ("target_id" to JsonPrimitive(id)))
-        assertEquals("waiting", restored.execute(checkStatus("a&b")).text("state"))
-        assertTrue(runCatching { restored.execute(checkStatus("unrelated")) }.isFailure)
-        assertEquals("already_waiting", restored.execute(args("send")).text("state"))
-        assertEquals(1, provider.requestCount)
-        provider.enqueue(MockResponse().setBody("""{"code":0,"data":{"messages":[
-            {"role":"assistant","msg_type":"text","content":["Working"],"metadata":{"ignored":"private"}}
-        ]}}"""))
-        val report = restored.execute(args("_check"))
-        assertEquals("/localassistant/message?message_id=a%26b", provider.takeRequest().path)
-        assertEquals("Working", report.text("reply"))
-        assertFalse(report.containsKey("state"))
-        assertEquals("""{"state":"reply_received"}""", restored.execute(checkStatus("a&b")).toString())
-        assertEquals("Working", saved.reply)
-        assertEquals(0, broker.requestCount)
-        fun ack(sent: Long) = JsonObject(args("_ack") + ("sent" to JsonPrimitive(sent)))
-        restored.execute(ack(saved.sent - 1))
-        assertEquals("report_pending", restored.execute(args("send")).text("state"))
-        assertEquals("Working", saved.reply)
-        restored.execute(ack(saved.sent))
+        assertEquals("already_waiting", send(restored).text("state"))
+        requests[0] = JsonObject(requests[0] + mapOf(
+            "state" to JsonPrimitive("completed"),
+            "assistantMessage" to buildJsonArray {
+                addJsonObject { put("type", "thinking"); put("text", "hidden") }
+                addJsonObject { put("type", "text"); put("text", "Outline ready") }
+            },
+        ))
+        assertTrue(restored.execute(args("_check")).text("reply")!!.contains("Outline ready"))
+        assertFalse(saved.reply.contains("hidden"))
+        val count = calls
+        assertEquals("reply_received", restored.execute(args("_subscription") { put("target_id", id) }).text("state"))
+        assertTrue(runCatching { restored.execute(args("_subscription") { put("target_id", "other") }) }.isFailure)
+        assertEquals(count, calls)
+        assertEquals("report_pending", send(restored).text("state"))
+        restored.execute(args("_ack") { put("sent", saved.sent - 1) })
+        assertTrue(saved.reply.isNotEmpty())
+        restored.execute(args("_ack") { put("sent", saved.sent) })
         assertEquals(0L, saved.sent)
-        assertEquals("reply_received", restored.execute(checkStatus("a&b")).text("state"))
-        assertEquals(2, provider.requestCount)
-        provider.enqueue(MockResponse().setBody("""{"code":0,"data":{"message_id":"next"}}"""))
-        assertEquals("next", restored.execute(args("send")).text("message_id"))
-        assertTrue(runCatching { restored.execute(checkStatus("a&b")) }.isFailure)
+        assertEquals("", saved.submittedText)
     }
 
-    @Test fun `expired receipt is reported without polling or silently replacing it`() = runBlocking {
-        saved = Session("one", "example", "refresh", Long.MAX_VALUE, messageId = "old", sent = 1)
-        val restored = store()
-        assertEquals("report_pending", restored.execute(args("send")).text("state"))
-        assertNotNull(restored.execute(args("_check")).text("reply"))
+    @Test fun `uncertain send is not repeated and different human input is not attributed to Mochi`() = runBlocking {
+        val store = connected()
+        failSend = true
+        assertTrue(runCatching { send(store) }.isFailure)
+        val count = calls
+        assertEquals("already_waiting", send(store).text("state"))
+        assertEquals(count, calls)
+        requests += buildJsonObject {
+            put("id", "human"); put("state", "completed"); put("userMessage", "another request")
+            put("assistantMessage", "Not Mochi's result")
+        }
+        store.execute(args("_check"))
+        assertEquals("conversation_changed", saved.outcome)
+        assertFalse(saved.reply.contains("Not Mochi"))
+    }
+
+    @Test fun `cancel requires current running request and expiry never resends`() = runBlocking {
+        val store = connected()
+        send(store)
+        assertTrue(runCatching {
+            store.execute(args("cancel") { put("conversation_id", "chat"); put("request_id", "old") })
+        }.isFailure)
+        assertEquals("cancel_requested", store.execute(args("cancel") {
+            put("conversation_id", "chat"); put("request_id", "r1")
+        }).text("state"))
+        saved = saved.copy(sent = 1)
+        val count = calls
+        store().execute(args("_check"))
         assertEquals("expired", saved.outcome)
-        assertEquals(0, provider.requestCount)
+        assertEquals(count, calls)
     }
 
-    @Test fun `intervening user input prevents attributing another reply`() = runBlocking {
-        saved = Session("one", "example", "refresh", Long.MAX_VALUE, messageId = "m", sent = System.currentTimeMillis())
-        val earlier = """{"role":"assistant","msg_type":"text","content":["progress"]},""".repeat(8)
-        provider.enqueue(MockResponse().setBody("""{"code":0,"data":{"messages":[
-            $earlier
-            {"role":"user","msg_type":"text","content":["another request"]},
-            {"role":"assistant","msg_type":"text","content":["unrelated answer"]}
-        ]}}"""))
-        val report = store().execute(args("_check"))
-        assertFalse(report.toString().contains("unrelated answer"))
-        assertTrue(report.text("reply")!!.contains("changed"))
+    @Test fun `read returns bounded older page cursor and rejects invalid fields before network`() = runBlocking {
+        val store = connected()
+        repeat(13) { index -> requests += buildJsonObject { put("id", "r$index"); put("state", "completed") } }
+        val result = store.execute(args("read") { put("conversation_id", "chat") })
+        assertEquals(12, result.getValue("requests").jsonArray.size)
+        assertTrue(result.getValue("has_older").jsonPrimitive.boolean)
+        assertEquals("r1", result.text("before_request_id"))
+        store.execute(args("read") { put("conversation_id", "chat"); put("before_request_id", "r1") })
+        assertEquals("r1", historyArgs[1].jsonObject.text("beforeRequestId"))
+        val count = calls
+        assertTrue(runCatching { store.execute(args("status") { put("device_id", "other") }) }.isFailure)
+        assertTrue(runCatching {
+            store.execute(args("read") { put("conversation_id", "chat"); put("before_request_id", 1) })
+        }.isFailure)
+        assertEquals(count, calls)
+    }
+
+    @Test fun `unknown desktop state does not become a completed receipt`() = runBlocking {
+        val store = connected()
+        send(store)
+        requests[0] = JsonObject(requests[0] + ("state" to JsonPrimitive("new-server-state")))
+        store.execute(args("_check"))
+        assertEquals("", saved.outcome)
+        assertEquals("", saved.reply)
     }
 }

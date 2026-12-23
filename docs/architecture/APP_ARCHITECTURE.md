@@ -92,7 +92,7 @@ The task center observes these owners rather than executing their work.
 | Termux extension process | Setup, command dispatch, task IDs and result callbacks; the bundled supervisor executes inside Termux |
 | WebDAV extension process | Encrypted scoped connection, HTTPS/DNS policy, conditional file operations, private staging and native SAF import/export |
 | Home Assistant extension process | Per-instance OAuth/token credentials, LAN consent, MCP discovery and selected remote Tools |
-| WorkBuddy extension process | Keystore-protected OAuth state, one PC message receipt and reply; host holds only an opaque grant revision and transient updates |
+| WorkBuddy extension process | Keystore-protected personal login and selected desktop, in-memory relay credentials, one request receipt and reply; host holds only an opaque grant revision and transient updates |
 | `TermuxRuntimeState` | Registry revocation generation and transient task views; no execution approval state |
 | `AgentTaskRuntime` | Bounded process-local run observations and exact foreground coroutine ownership |
 | `ExecutionSessions` / `AndroidExecutionHost` | Exact conversation-Job execution leases, foreground-start acknowledgement, progress and terminal notification identity; no second queue |

@@ -794,7 +794,10 @@ disconnected and incompatible states are not displayed as cached-live.
 **Manage access** and **Revoke** remain explicit user actions.
 
 The separate WorkBuddy extension card installs the matching signed APK and
-opens browser authorization. Returning with **Done** offers to enable its single
+opens the official login page inside the extension. After sign-in, **Read my
+devices** lists the account's online computers; those without mobile-connection
+permission cannot be selected. Selecting a computer checks its relay before
+returning with **Done**, which offers to enable its single
 Tool and the shared Skill, without enabling AgentLink. Connected means authorized,
 not that the PC is online. Task Center shows a waiting receipt or a new message,
 not completion. Disconnect forgets local credentials and tracking, not PC work.

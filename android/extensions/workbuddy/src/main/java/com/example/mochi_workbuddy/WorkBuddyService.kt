@@ -81,5 +81,5 @@ class WorkBuddyService : Service() {
         }
     }
     override fun onBind(intent: Intent): IBinder = binder
-    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+    override fun onDestroy() { scope.cancel(); store.closeChannel(); super.onDestroy() }
 }

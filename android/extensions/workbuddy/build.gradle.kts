@@ -15,9 +15,6 @@ android {
     compileSdk = 37
     defaultConfig {
         applicationId = "com.example.mochi_pet.extension.workbuddy"
-        val origin = providers.environmentVariable("WORKBUDDY_ORIGIN").orElse("").get().trimEnd('/')
-        require(origin.isEmpty() || origin.matches(Regex("""https://[a-zA-Z0-9.-]+""")))
-        buildConfigField("String", "OAUTH_ORIGIN", "\"$origin\"")
         minSdk = 26
         targetSdk = 37
         versionCode = 10_000 + patch

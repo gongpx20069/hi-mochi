@@ -74,7 +74,6 @@ jobs:
       - name: Verify and build signed release APK
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          WORKBUDDY_ORIGIN: ${{ vars.WORKBUDDY_ORIGIN }}
         run: |
           chmod +x gradlew
           ./gradlew verifyNative verifyRelease \

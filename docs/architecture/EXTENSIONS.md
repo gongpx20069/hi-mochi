@@ -40,7 +40,7 @@ android/
 | `:extensions:termux` | `com.example.mochi_pet.extension.termux` | Termux setup, background shell submission, task state and termination |
 | `:extensions:webdav` | `com.example.mochi_pet.extension.webdav` / `com.example.mochi_webdav` | HTTPS WebDAV, encrypted connection, scoped file operations, private binary staging and native file pickers |
 | `:extensions:homeassistant` | `com.example.mochi_pet.extension.homeassistant` / `com.example.mochi_ha` | HA MCP client, local OAuth/PKCE, encrypted multi-instance connections and explicitly selected remote tools |
-| `:extensions:workbuddy` | `com.example.mochi_pet.extension.workbuddy` / `com.example.mochi_workbuddy` | OAuth sign-in and direct PC assistant chat |
+| `:extensions:workbuddy` | `com.example.mochi_pet.extension.workbuddy` / `com.example.mochi_workbuddy` | Official-page sign-in and user-selected desktop conversations |
 
 All Mochi applications use `minSdk 26`, the same release version, and the same
 signing key. Each extension is one universal APK, bundling its dependencies'
@@ -155,23 +155,39 @@ and no separate background authorization.
 
 ### WorkBuddy PC assistant
 
-The signed setup Activity initiates browser login. Only the OAuth callback is
-public. A Cloudflare Worker binds the browser state with a ten-minute cookie,
-then returns an encrypted two-minute ticket redeemable with the initiating
-extension's verifier. The Worker performs token exchange and refresh only;
-neither the client secret nor Worker ticket key ships in Android. Bearer
-requests go directly to [WorkBuddy](https://open.workbuddy.cn/docs/openapi).
-The extension encrypts its session in no-backup storage. The host binds explicit
-enablement to the session revision, never to a provider credential.
+The signature-protected setup Activity opens the official WorkBuddy web page.
+The user signs into their own personal account, then selects one online desktop
+that permits mobile connections. The extension independently implements the
+unofficial desktop relay protocol; it is not the enterprise OpenAPI, an MCP
+server, CLI wrapper or additional desktop bridge. No publisher OAuth app,
+client secret, Worker or public callback is required. Protocol changes can
+break compatibility; local fixtures do not establish Windows interoperability.
+
+The login cookie stays in the extension's Keystore-encrypted no-backup file,
+never Binder, host storage or model arguments. The temporary login WebView
+clears cookies, web storage and cache when disposed. Short-lived relay credentials and
+channel keys stay in memory. HTTPS/WSS endpoints use normal TLS verification
+and exact WorkBuddy-host validation; replies require authenticated envelopes.
+Transport requests are bounded and uncertain writes are never automatically
+replayed. Service destruction closes the relay connection.
+
+`workbuddy_chat` remains one deferred, non-Base, foreground-only Tool, with
+`status/list/create/read/send/cancel`. The user, not the model, selects the
+desktop. Runtime validation enforces action-specific fields. Read results
+project bounded user/assistant text, not reasoning or tool payloads. Cancellation
+requires the latest running request ID and does not imply cancellation has
+completed. The host binds explicit enablement to the session revision, never
+to a provider credential.
 
 There is one outstanding PC conversation receipt. While resumed, Mochi checks
-for new messages after the sent ID every 30 seconds until a reply, intervening
+for a new request matching the submitted text every 30 seconds until a reply, intervening
 user input or a 24-hour timeout. A unique network-constrained WorkManager job
 can also check the existing receipt after 15 minutes with linear retry backoff.
 Only the internal `_check` call is permitted in that background context, never
 a model Tool. Acknowledgement matches the submitted version and removes the
 excerpt; the latest ID and status remain queryable until another send or disconnect.
-Until acknowledgement, a new send returns `already_waiting` or `report_pending`
+The receipt is persisted before send; a failed/uncertain acknowledgement must
+not cause replay. Until acknowledgement, a new send returns `already_waiting` or `report_pending`
 without contacting the provider or overwriting the receipt. Disabling the Tool
 cancels the job; re-enabling resumes checks. Disconnect clears the session.
 

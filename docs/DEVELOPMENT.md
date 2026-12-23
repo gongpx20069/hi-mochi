@@ -969,29 +969,29 @@ stops allocation rather than guessing a version. Run
 access. Git transfers use a bounded low-speed timeout; configure `gh`
 authentication as above before relying on the API fallback.
 
-### WorkBuddy sign-in (publisher setup)
+### WorkBuddy desktop sign-in
 
-Only the publisher needs a [WorkBuddy developer application](https://open.workbuddy.cn/docs/third-party-app).
-Request `user.localassistant.readable` and `user.localassistant.invokable`.
-Developer registration alone does not grant these scopes. End users sign in
-using their own WorkBuddy accounts.
+The optional extension uses a personal WorkBuddy account and its selected
+desktop. No developer application or publisher-operated authorization service
+is required.
 
-1. From `scripts\workbuddy-oauth`, run `node --test worker.test.mjs` with Node
-   22+ for offline mock coverage. The Cloudflare Worker uses no database.
-2. Choose the HTTPS Worker origin (no trailing slash). Register the exact
-   `<origin>/callback` URL with WorkBuddy. Configure `PUBLIC_ORIGIN`,
-   `CLIENT_ID`, `CLIENT_SECRET`, and `TICKET_KEY` with `npx wrangler secret put NAME`
-   for each binding, then `npx wrangler deploy`. Use a freshly generated 32-byte
-   random key encoded as standard Base64 for `TICKET_KEY`. Keep request logging,
-   tracing and preview URLs off. Do not put secrets in Gradle or the repository.
-3. Set `WORKBUDDY_ORIGIN` to the same public HTTPS origin in the build environment
-   or GitHub Actions repository variables. Rebuild the extension. Without it,
-   the extension explains that login is unavailable; no default proxy is used.
-4. Install matching signed host and extension builds. In Tools, connect and
-   enable WorkBuddy, verify PC status, send one benign request, and check that
-   a new reply appears in Task Center and pending updates. Verify disconnect
-   removes access. Test browser redirects on the intended networks; simulated
-   OAuth tests do not verify reachability or platform approval.
+1. Run `.\gradlew.bat :extensions:workbuddy:testDebugUnitTest
+   :extensions:workbuddy:lintDebug` from `android` for the offline fixtures.
+2. Install matching signed host and extension APKs. Keep desktop WorkBuddy
+   online with the same account and allow mobile connections there.
+3. In Mochi Tools, connect WorkBuddy, complete sign-in on the official page,
+   tap **Read my devices**, and select the intended computer. Enable the
+   provider, Tool and optional AgentLink Skill explicitly.
+4. Verify status, conversation listing and read-only history on that desktop.
+   With the owner's approval, create an isolated task, submit one benign prompt
+   and confirm the reply in pending updates/Task Center. Check disconnect,
+   cancellation, expired sessions and uncertain sends without replaying writes.
+
+The relay protocol is unofficial and version-sensitive. Offline test success
+does not prove official-page login, cookie compatibility, relay interoperability
+or Windows desktop support. These real-account checks remain required before
+claiming a usable connector. Do not record credentials or private task contents
+in test fixtures, logs, screenshots or reports.
 
 ### Optional CNB download mirror
 

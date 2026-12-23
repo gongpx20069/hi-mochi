@@ -1,11 +1,15 @@
 {
   "tools": [{
     "name": "workbuddy_chat",
-    "description": "Check WorkBuddy PC availability, send a desktop request or read recent assistant replies. Sending does not establish completion.",
+    "description": "List, create, read, continue or stop WorkBuddy desktop tasks on the computer selected in extension setup.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "action": { "type": "string", "enum": ["status", "send", "read"] },
+        "action": { "type": "string", "enum": ["status", "list", "create", "read", "send", "cancel"] },
+        "conversation_id": { "type": "string", "maxLength": 256, "description": "Required for read, send and cancel. Use an ID returned by list or create." },
+        "request_id": { "type": "string", "maxLength": 256, "description": "Cancel only: exact running request_id from the latest read. Never cancel an unknown or changed task." },
+        "page": { "type": "integer", "minimum": 1, "maximum": 100, "description": "List only; defaults to 1. Returns up to 20 conversations." },
+        "before_request_id": { "type": "string", "maxLength": 256, "description": "Read only: cursor returned with has_older, for an older page." },
         "content": { "type": "string", "description": "Required only for send.", "minLength": 1, "maxLength": 4000 }
       },
       "required": ["action"],

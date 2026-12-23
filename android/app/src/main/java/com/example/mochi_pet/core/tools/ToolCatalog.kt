@@ -1849,7 +1849,7 @@ class DataStoreToolCatalogRepository(
                     context: com.example.mochi_pet.core.agent.tool.ToolExecutionContext,
                 ): com.example.mochi_pet.core.agent.tool.ToolResultEnvelope {
                     val action = (arguments["action"] as? JsonPrimitive)?.content
-                    if (action !in setOf("status", "read", "send")) {
+                    if (action !in setOf("status", "list", "create", "read", "send", "cancel")) {
                         return com.example.mochi_pet.core.agent.tool.ToolResultEnvelope.error(
                             com.example.mochi_pet.core.agent.tool.ToolErrorCode.INVALID_ARGS, "Unknown WorkBuddy action.")
                     }

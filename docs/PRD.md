@@ -669,7 +669,9 @@ a permission status, and an unconfirmed return is an explicit Tool error.
 
 - WorkBuddy connects the foreground Main Agent to a user's PC assistant via
   the optional signed extension. End users sign in, not register developer
-  accounts. Receiving a message is not evidence of task completion. WorkBuddy
+  accounts, then select an online computer that permits mobile connections.
+  The Tool lists, creates, reads, continues and requests cancellation of desktop
+  conversations on that selected computer. Receiving a message is not evidence of task completion. WorkBuddy
   is not a general-purpose inbound channel or a replacement AgentLink Bridge.
 
 - The optional **WebDAV Files** extension manages a user-scoped folder on
