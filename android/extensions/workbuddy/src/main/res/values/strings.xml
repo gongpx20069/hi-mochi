@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Mochi WorkBuddy Extension</string>
+    <string name="connect">Connect WorkBuddy</string>
+    <string name="enable">Enable</string>
+    <string name="back">Back</string>
+    <string name="done">Done</string>
+    <string name="connected">Connected. Return to Mochi to enable the tool and Skill.</string>
+    <string name="help">Sign in to read and send messages to the PC assistant. Keep WorkBuddy running on your computer.</string>
+    <string name="consent">Mochi’s authorization service exchanges and refreshes credentials. Tasks go directly to WorkBuddy. Replies may be shared with your model provider.</string>
+    <string name="unconfigured">This build has no authorization service configured.</string>
+    <string name="failed">Could not connect. Check your network and try signing in again.</string>
+</resources>

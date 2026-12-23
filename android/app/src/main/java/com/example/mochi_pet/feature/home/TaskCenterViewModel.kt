@@ -59,6 +59,7 @@ data class TaskCenterUiState(
     val checkedAt: Instant? = null,
     val checkCancelled: Boolean = false,
     val remoteResults: List<FollowedAgentLinkTask> = emptyList(),
+    val workBuddy: com.example.mochi_pet.core.agent.PendingUpdate? = null,
     val remoteFollowUpError: String? = null,
     val replyWatches: List<Watch> = emptyList(),
     val checkingReply: String? = null,
@@ -79,6 +80,9 @@ class TaskCenterViewModel(private val app: MochiApplication) : ViewModel() {
     private val termuxMutex = Mutex()
 
     init {
+        viewModelScope.launch {
+            app.workBuddyUpdates.current.collect { update -> mutableState.update { it.copy(workBuddy = update) } }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             app.followUps.watches.catch {
                 mutableState.update { it.copy(errors = it.errors + "Could not load follow-ups.") }

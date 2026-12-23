@@ -797,7 +797,7 @@ class MochiDatabaseTest {
                     it.origin == SkillOrigin.BUILT_IN &&
                         !it.name.endsWith("Knowledge") &&
                         it.name != "Smart Home" &&
-                        it.name != "AgentLink" &&
+                        it.id != "builtin:agentlink" &&
                         it.name != "Termux" &&
                         it.name != "Memory Recall" &&
                         it.name != "DingTalk Workspace" &&

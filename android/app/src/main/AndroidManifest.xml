@@ -48,6 +48,7 @@
         <package android:name="com.example.mochi_pet.extension.termux" />
         <package android:name="com.example.mochi_pet.extension.webdav" />
         <package android:name="com.example.mochi_pet.extension.homeassistant" />
+        <package android:name="com.example.mochi_pet.extension.workbuddy" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>

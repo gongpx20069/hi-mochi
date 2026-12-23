@@ -257,6 +257,11 @@ own enabled tools, independently of the global follow-up switch.
 - `agentlink`: `check` with `target_id` reads a unique already-followed
   operation on a readable machine. Returns last known status, not live output.
   Never create a second watch, acknowledge a receipt or cancel the remote task.
+- `workbuddy`: `check` takes the latest submitted `message_id` as `target_id`.
+  The enabled, authorized extension returns only its cached subscription state:
+  `waiting`, `reply_received`, `conversation_changed` or `expired`. Checking does
+  not read the network, acknowledge a reply, create another watch or infer task
+  completion. Neither remote source supports `create` or `cancel`.
 - `browser` (default): Main chooses a `condition` or `conditions` on the
   current page; Runtime captures the baseline. No arbitrary URLs, scripts or selectors.
 
@@ -585,6 +590,12 @@ percentage. This is shared local music/video/Mochi speech volume, not per-app,
 ringtone, notification, alarm, or remote/cast volume; muting may silence Mochi.
 
 ## 1.1 AgentLink companion provider
+
+The shared Skill also supports a separate WorkBuddy extension. Its deferred
+foreground-only `workbuddy_chat` accepts `status`, `send` (text `content` only,
+1–4000 characters) and `read` (up to eight recent messages). Internal receipt
+checks and acknowledgements are not model actions. No remote cancellation,
+approval, shell, workspace or cloud-task API is exposed by this Tool.
 
 Exactly three application-defined schemas are registered:
 

@@ -27,6 +27,7 @@ class BundledExtensionToolsTest {
                 "mijia_get_latest_camera_event_image", "mijia_list_scenes", "mijia_run_scene",
             ),
             "termux" to listOf("termux_exec", "termux_task"),
+            "workbuddy" to listOf("workbuddy_chat"),
             "webdav" to listOf(
                 "webdav_list", "webdav_read", "webdav_write", "webdav_manage", "webdav_transfer",
             ),
@@ -43,6 +44,14 @@ class BundledExtensionToolsTest {
         assertThrows(IllegalArgumentException::class.java) {
             BundledExtensionTools.load("../termux")
         }
+    }
+
+    @Test
+    fun workBuddyExposesOnlyPublicChatActions() {
+        val properties = BundledExtensionTools.load("workbuddy").single().schema().getValue("properties").jsonObject
+        assertEquals(setOf("action", "content"), properties.keys)
+        assertEquals(listOf("status", "send", "read"),
+            properties.getValue("action").jsonObject.getValue("enum").jsonArray.map { it.jsonPrimitive.content })
     }
 
     @Test

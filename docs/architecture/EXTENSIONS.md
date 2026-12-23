@@ -10,8 +10,9 @@ loaded DEX/JAR files.
 The extensions are **Mochi Mi Home Extension**, an optional unofficial
 connector for selected Mi Home devices, **Mochi Termux Extension**, an
 optional local shell connector, **Mochi WebDAV Files Extension**, a scoped
-remote-file connector, and **Mochi Home Assistant Extension**, a client for an
-existing HA MCP Server. The host accepts only explicit
+remote-file connector, **Mochi Home Assistant Extension**, a client for an
+existing HA MCP Server, and **Mochi WorkBuddy Extension**, a PC assistant client.
+The host accepts only explicit
 official package IDs signed by the same release certificate as Mochi.
 Arbitrary third-party extension discovery is not supported.
 
@@ -26,7 +27,8 @@ android/
     ├── mijia/
     ├── termux/
     ├── webdav/
-    └── homeassistant/
+    ├── homeassistant/
+    └── workbuddy/
 ```
 
 | Module | Application ID / namespace | Responsibility |
@@ -38,6 +40,7 @@ android/
 | `:extensions:termux` | `com.example.mochi_pet.extension.termux` | Termux setup, background shell submission, task state and termination |
 | `:extensions:webdav` | `com.example.mochi_pet.extension.webdav` / `com.example.mochi_webdav` | HTTPS WebDAV, encrypted connection, scoped file operations, private binary staging and native file pickers |
 | `:extensions:homeassistant` | `com.example.mochi_pet.extension.homeassistant` / `com.example.mochi_ha` | HA MCP client, local OAuth/PKCE, encrypted multi-instance connections and explicitly selected remote tools |
+| `:extensions:workbuddy` | `com.example.mochi_pet.extension.workbuddy` / `com.example.mochi_workbuddy` | OAuth sign-in and direct PC assistant chat |
 
 All Mochi applications use `minSdk 26`, the same release version, and the same
 signing key. Each extension is one universal APK, bundling its dependencies'
@@ -63,7 +66,7 @@ existing model-schema preparation/disclosure path still applies.
 
 The Tools surface contains a stable Mi Home card even when the package is
 absent. **Install extension** resolves the corresponding universal Mi Home,
-Termux, WebDAV or Home Assistant APK in Mochi's latest stable GitHub Release and opens that
+Termux, WebDAV, WorkBuddy or Home Assistant APK in Mochi's latest stable GitHub Release and opens that
 asset directly. It validates the exact package filename, repository/tag URL,
 uploaded state and nonzero size; it never substitutes another extension or the
 base app. Missing assets or lookup failures show retry feedback, not a Release
@@ -146,9 +149,31 @@ bounded typed envelopes as native Tools. Extensions cannot directly navigate,
 render UI, call the model, register Skills, invoke native Tools, or see other
 extension results.
 
-Mi Home, WebDAV and Home Assistant Tools remain excluded from Scheduled Agents and Subagents. Termux
+Mi Home, WebDAV, WorkBuddy and Home Assistant Tools remain excluded from Scheduled Agents and Subagents. Termux
 is available to both when connected and enabled, with live provider/Tool checks
 and no separate background authorization.
+
+### WorkBuddy PC assistant
+
+The signed setup Activity initiates browser login. Only the OAuth callback is
+public. A Cloudflare Worker binds the browser state with a ten-minute cookie,
+then returns an encrypted two-minute ticket redeemable with the initiating
+extension's verifier. The Worker performs token exchange and refresh only;
+neither the client secret nor Worker ticket key ships in Android. Bearer
+requests go directly to [WorkBuddy](https://open.workbuddy.cn/docs/openapi).
+The extension encrypts its session in no-backup storage. The host binds explicit
+enablement to the session revision, never to a provider credential.
+
+There is one outstanding PC conversation receipt. While resumed, Mochi checks
+for new messages after the sent ID every 30 seconds until a reply, intervening
+user input or a 24-hour timeout. A unique network-constrained WorkManager job
+can also check the existing receipt after 15 minutes with linear retry backoff.
+Only the internal `_check` call is permitted in that background context, never
+a model Tool. Acknowledgement matches the submitted version and removes the
+excerpt; the latest ID and status remain queryable until another send or disconnect.
+Until acknowledgement, a new send returns `already_waiting` or `report_pending`
+without contacting the provider or overwriting the receipt. Disabling the Tool
+cancels the job; re-enabling resumes checks. Disconnect clears the session.
 
 ### Home Assistant MCP client
 
@@ -533,14 +558,16 @@ The standard Android release builds and signs:
 - one universal Termux extension APK, not split by native ABI;
 - one universal WebDAV extension APK, not split by native ABI;
 - one universal Home Assistant MCP client APK;
+- one universal WorkBuddy PC assistant APK;
 - one shared SHA-256 manifest and release metadata file.
 
 The publisher verifies application ID, embedded version, signature, absence of
 a launcher entry, protocol version metadata, and hashes. The extension APK is
 named `Mochi-Mijia-Extension-v<version>.apk`,
 `Mochi-Termux-Extension-v<version>.apk`,
-`Mochi-WebDAV-Extension-v<version>.apk`, and
-`Mochi-HomeAssistant-Extension-v<version>.apk`, respectively. Nine APKs plus the
+`Mochi-WebDAV-Extension-v<version>.apk`,
+`Mochi-HomeAssistant-Extension-v<version>.apk`, and
+`Mochi-WorkBuddy-Extension-v<version>.apk`, respectively. Ten APKs plus the
 checksum manifest are uploaded; `release.json` remains local/workflow metadata.
 
 The protocol uses an integer major version plus additive capability flags.

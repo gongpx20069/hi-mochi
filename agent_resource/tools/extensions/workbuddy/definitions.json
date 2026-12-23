@@ -1,0 +1,17 @@
+{
+  "tools": [{
+    "name": "workbuddy_chat",
+    "description": "Check WorkBuddy PC availability, send a desktop request or read recent assistant replies. Sending does not establish completion.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "enum": ["status", "send", "read"] },
+        "content": { "type": "string", "description": "Required only for send.", "minLength": 1, "maxLength": 4000 }
+      },
+      "required": ["action"],
+      "additionalProperties": false
+    },
+    "riskLevel": "sensitive",
+    "defaultEnabled": true
+  }]
+}

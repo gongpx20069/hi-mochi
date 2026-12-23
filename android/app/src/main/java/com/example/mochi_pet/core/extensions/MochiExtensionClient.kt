@@ -79,6 +79,10 @@ enum class TrustedExtension(
         MochiExtensionProtocol.WEBDAV_EXTENSION_ID, MochiExtensionProtocol.WEBDAV_PACKAGE,
         MochiExtensionProtocol.WEBDAV_SERVICE, MochiExtensionProtocol.WEBDAV_CONFIGURATION_ACTIVITY,
     ),
+    WORKBUDDY(
+        MochiExtensionProtocol.WORKBUDDY_EXTENSION_ID, MochiExtensionProtocol.WORKBUDDY_PACKAGE,
+        MochiExtensionProtocol.WORKBUDDY_SERVICE, MochiExtensionProtocol.WORKBUDDY_CONFIGURATION_ACTIVITY,
+    ),
     HOMEASSISTANT(
         MochiExtensionProtocol.HOMEASSISTANT_EXTENSION_ID, MochiExtensionProtocol.HOMEASSISTANT_PACKAGE,
         MochiExtensionProtocol.HOMEASSISTANT_SERVICE, MochiExtensionProtocol.HOMEASSISTANT_CONFIGURATION_ACTIVITY,
@@ -364,7 +368,9 @@ class AndroidMochiExtensionClient(
         modelImageInputAllowed: Boolean,
         scope: ExtensionToolScope,
     ): ToolResultEnvelope {
-        if (identity != TrustedExtension.TERMUX && scope != ExtensionToolScope.FOREGROUND_MAIN) {
+        val receiptCheck = identity == TrustedExtension.WORKBUDDY && scope == ExtensionToolScope.SCHEDULED &&
+            definition.name == "workbuddy_chat" && arguments["action"] == kotlinx.serialization.json.JsonPrimitive("_check")
+        if (identity != TrustedExtension.TERMUX && scope != ExtensionToolScope.FOREGROUND_MAIN && !receiptCheck) {
             return ToolResultEnvelope.error(
                 ToolErrorCode.PERMISSION_DENIED, "This extension is only available to the foreground Main Agent.",
             )

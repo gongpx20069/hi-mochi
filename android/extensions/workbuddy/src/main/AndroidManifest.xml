@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="com.example.mochi_pet.permission.BIND_EXTENSION" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application
+        android:name=".WorkBuddyApp"
+        android:icon="@drawable/ic_workbuddy"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="false"
+        android:theme="@style/Theme.MochiExtension">
+        <activity
+            android:name=".WorkBuddyActivity"
+            android:exported="true"
+            android:permission="com.example.mochi_pet.permission.BIND_EXTENSION" />
+        <activity android:name=".OAuthCallbackActivity" android:exported="true"
+            android:excludeFromRecents="true" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mochi-workbuddy" android:host="oauth" android:path="/callback" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".WorkBuddyService"
+            android:exported="true"
+            android:permission="com.example.mochi_pet.permission.BIND_EXTENSION">
+            <intent-filter>
+                <action android:name="com.example.mochi_extension.BIND_EXTENSION" />
+            </intent-filter>
+            <meta-data android:name="com.example.mochi_extension.PROTOCOL_VERSION" android:value="1" />
+        </service>
+    </application>
+</manifest>

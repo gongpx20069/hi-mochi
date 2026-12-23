@@ -789,9 +789,15 @@ at least 48 dp.
 Tap **Connect/Open AgentLink**, confirm the scoped native authorization page,
 then return through its Activity result. Cancellation does not connect.
 Enable the provider and desired workspace/chat/control switches, then enable
-the AgentLink Skill. Refresh rechecks current authorization/Bridge availability;
+the AgentLink & WorkBuddy Skill. Refresh rechecks current authorization/Bridge availability;
 disconnected and incompatible states are not displayed as cached-live.
 **Manage access** and **Revoke** remain explicit user actions.
+
+The separate WorkBuddy extension card installs the matching signed APK and
+opens browser authorization. Returning with **Done** offers to enable its single
+Tool and the shared Skill, without enabling AgentLink. Connected means authorized,
+not that the PC is online. Task Center shows a waiting receipt or a new message,
+not completion. Disconnect forgets local credentials and tracking, not PC work.
 
 Successful shared-chat reads and control results retain non-secret linked-chat
 buttons in this provider card. Tapping one opens the trusted AgentLink native

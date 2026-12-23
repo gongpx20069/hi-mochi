@@ -2,6 +2,8 @@ package com.example.mochi_pet.core.agentlink
 
 import com.example.mochi_pet.core.agent.tool.ToolErrorCode
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
+import com.example.mochi_pet.core.agent.tool.ToolDirectorySnapshot
+import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.core.agent.tool.ToolRegistry
 import com.example.mochi_pet.core.agent.tool.ToolResultEnvelope
 import com.example.mochi_pet.core.model.MochiSurface
@@ -9,7 +11,7 @@ import com.example.mochi_pet.core.database.dao.SkillDao
 import com.example.mochi_pet.core.database.entity.SkillEntity
 import com.example.mochi_pet.core.skills.LoadSkillTool
 import com.example.mochi_pet.core.skills.RoomSkillRepository
-import com.example.mochi_pet.core.skills.requiredToolNames
+import com.example.mochi_pet.core.skills.resolveTools
 import com.example.mochi_pet.core.tools.ToolCatalogSummary
 import com.example.mochi_pet.core.tools.readyToolNames
 import com.example.mochi_pet.core.tools.skillReadiness
@@ -19,6 +21,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -193,8 +197,25 @@ class AgentLinkToolTest {
         })
         val skill = repository.listSkills().single { it.id == "builtin:agentlink" }
         assertFalse(skill.enabled)
-        assertEquals(AGENTLINK_TOOLS, skill.requiredToolNames)
+        val partial = AGENTLINK_TOOLS - "agentlink_control"
+        assertFalse(skill.resolveTools(partial).readiness.isReady)
+        assertEquals(setOf("workbuddy_chat"), skill.resolveTools(partial + "workbuddy_chat").toolNames)
+        val buddy = setOf("workbuddy_chat", "follow_up")
+        assertEquals(buddy, skill.resolveTools(buddy).toolNames)
+        assertFalse(skill.resolveTools(setOf("follow_up")).readiness.isReady)
+        assertEquals(AGENTLINK_TOOLS + "follow_up", skill.resolveTools(AGENTLINK_TOOLS + "follow_up").toolNames)
+        val both = AGENTLINK_TOOLS + "workbuddy_chat"
+        assertEquals(both, skill.resolveTools(both).toolNames)
         repository.setEnabled(skill.id, true)
+        val description = AgentResources.toolDefinition("follow_up").getValue("function").jsonObject
+            .getValue("description").jsonPrimitive.content
+        val directory = ToolDirectorySnapshot(mapOf("workbuddy_chat" to "Send tasks.", "follow_up" to description), emptySet())
+        val loaded = LoadSkillTool(repository, buddy).execute(buildJsonObject { put("skill_name", "agentlink") },
+            context.copy(toolDirectory = directory))
+        val content = loaded.data!!.jsonObject.getValue("content").jsonPrimitive.content
+        assertTrue(content.contains(description))
+        assertTrue(content.contains("allowed-tools: follow_up workbuddy_chat"))
+        assertTrue(repository.listEnabledMetadata(setOf("workbuddy_chat")).any { it.name == "agentlink" })
         assertTrue(repository.listEnabledMetadata(AGENTLINK_TOOLS).any { it.name == "agentlink" })
         assertFalse(repository.listEnabledMetadata(emptySet()).any { it.name == "agentlink" })
         assertEquals("PERMISSION_DENIED", LoadSkillTool(repository, emptySet()).execute(

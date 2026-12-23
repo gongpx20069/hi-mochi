@@ -125,6 +125,7 @@ internal class FollowUpSources(
     private val browser: BrowserFollowUpObserver,
     private val availableTools: suspend (Set<String>) -> Set<String>,
     private val subscriptions: suspend () -> AgentLinkResultState,
+    private val workBuddyStatus: suspend (String) -> String?,
     private val submit: suspend (String, FollowUpEvent) -> Unit,
     private val readPull: suspend (JsonObject) -> JsonObject = { publicPullRequest.read(it) },
 ) : FollowUpObserver<WatchTarget> {
@@ -136,8 +137,19 @@ internal class FollowUpSources(
     override fun source(target: WatchTarget) = target.source
 
     override suspend fun checkSubscription(source: String, targetId: String) = buildJsonObject {
-        require(source == "agentlink" && targetId.length in 1..256) { "Use a submitted AgentLink operation ID." }
+        require(source in setOf("agentlink", "workbuddy") && targetId.length in 1..256) {
+            "Use an AgentLink operation ID or WorkBuddy message ID."
+        }
         check("follow_up" in availableTools(setOf("follow_up"))) { "Follow-up is disabled." }
+        if (source == "workbuddy") {
+            val status = checkNotNull(workBuddyStatus(targetId)) { "No readable WorkBuddy subscription. Do not resend." }
+            put("source", source)
+            put("target_id", targetId)
+            put("managed_by", source)
+            put("last_known_state", status)
+            put("active", status == "waiting")
+            return@buildJsonObject
+        }
         val state = subscriptions()
         check(state.canAnnounce && state.error == null) { "AgentLink receipts are unavailable." }
         val task = checkNotNull(state.tasks.singleOrNull {

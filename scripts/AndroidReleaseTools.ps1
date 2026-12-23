@@ -316,6 +316,8 @@ function New-MochiReleaseAssets {
         [Parameter(Mandatory)]
         [string] $HomeAssistantSourceOutputDirectory,
         [Parameter(Mandatory)]
+        [string] $WorkBuddySourceOutputDirectory,
+        [Parameter(Mandatory)]
         [string] $DestinationDirectory
     )
 
@@ -480,6 +482,30 @@ function New-MochiReleaseAssets {
             abi = 'universal'
             file = $haName
             sha256 = (Get-FileHash -Algorithm SHA256 $haDestination).Hash.ToLowerInvariant()
+        }
+
+        $workBuddyPath = Get-MochiReleaseApkOutputsSingle $WorkBuddySourceOutputDirectory
+        if ((Get-AndroidApkVersion $workBuddyPath) -ne $Version) {
+            throw 'WorkBuddy extension version does not match the release.'
+        }
+        Assert-AndroidApkSignature $workBuddyPath
+        Assert-AndroidApkIdentity `
+            -ApkPath $workBuddyPath `
+            -ExpectedApplicationId 'com.example.mochi_pet.extension.workbuddy' `
+            -ShouldHaveLauncher $false
+        $workBuddySigners = @(Get-AndroidApkSignerSha256 $workBuddyPath)
+        if (Compare-Object $baseSignerDigests $workBuddySigners) {
+            throw 'The WorkBuddy extension APK must use the base APK signer.'
+        }
+        $workBuddyName = "Mochi-WorkBuddy-Extension-$tag.apk"
+        $workBuddyDestination = Join-Path $DestinationDirectory $workBuddyName
+        Copy-Item $workBuddyPath $workBuddyDestination
+        $artifacts += [ordered]@{
+            kind = 'extension'
+            extension = 'workbuddy'
+            abi = 'universal'
+            file = $workBuddyName
+            sha256 = (Get-FileHash -Algorithm SHA256 $workBuddyDestination).Hash.ToLowerInvariant()
         }
 
         $checksumName = "Mochi-$tag-SHA256SUMS.txt"

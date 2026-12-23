@@ -73,6 +73,7 @@ class ReplyFollowUpsTest {
                 ),
                 availableTools = { if (enabled) it else emptySet() },
                 subscriptions = { subscriptions },
+                workBuddyStatus = { if (it == "msg-1") "reply_received" else null },
                 submit = { _, event -> events.add(event) },
                 readPull = { pull() },
             ),
@@ -241,6 +242,23 @@ class ReplyFollowUpsTest {
             }
             assertTrue(runCatching { tool.execute(args, context) }.exceptionOrNull() is IllegalArgumentException)
         }
+        assertTrue(manager.watches.first().isEmpty())
+    }
+
+    @Test fun `WorkBuddy checks require an existing receipt and never create a second watch`() = runBlocking {
+        val context = ToolExecutionContext(java.time.LocalDate.of(2026, 12, 18), MochiSurface.Face)
+        val tool = FollowUpTool(manager, "original")
+        fun query(id: String) = buildJsonObject {
+            put("operation", "check"); put("source", "workbuddy"); put("target_id", id)
+        }
+        val data = tool.execute(query("msg-1"), context).data!!.jsonObject
+        assertEquals("workbuddy", data.getValue("managed_by").jsonPrimitive.content)
+        assertEquals("reply_received", data.getValue("last_known_state").jsonPrimitive.content)
+        assertEquals("false", data.getValue("active").jsonPrimitive.content)
+        assertNull(tool.execute(query("unknown"), context).data)
+        enabled = false
+        assertNull(tool.execute(query("msg-1"), context).data)
+        assertTrue(schedule.isEmpty())
         assertTrue(manager.watches.first().isEmpty())
     }
 

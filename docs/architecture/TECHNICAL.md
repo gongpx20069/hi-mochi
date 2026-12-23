@@ -371,8 +371,11 @@ Mochi can control the same authoritative Bridge chat used by AgentLink CLI and
 Android, rather than creating a hidden parallel session. Three grouped Tools
 use a typed client and a platform-only Messenger adapter. See
 `AGENT_TOOLS.md` for actions and `EXTENSIONS.md` for the separate trust contract.
-The built-in `agentlink` Skill is disabled by default and requires all three
-Tools through the normal readiness and `load_skill` path.
+The built-in `agentlink` Skill remains disabled by default. Readiness and
+`load_skill` accept either the complete three-Tool AgentLink group or
+`workbuddy_chat`. Only complete groups are attached. When available, optional
+`follow_up` is listed for either provider's subscription checks. Disabling it
+does not disable native receipt collection or prevent Skill loading.
 
 Only fresh reads in the current foreground registry establish a human-revision
 guard. Every control call receives a locally generated operation ID. A conflict

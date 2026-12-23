@@ -290,6 +290,28 @@ class ToolCatalogTest {
         assertTrue(catalog.loadEnabledExtensionTools().isEmpty())
     }
 
+    @Test fun `WorkBuddy is opt-in foreground only and cannot expose internal receipt operations`() = runBlocking {
+        val extension = RecordingExtensionClient(TrustedExtension.WORKBUDDY)
+        val checks = mutableListOf<Boolean>()
+        val catalog = DataStoreToolCatalogRepository(dataStore, PlaintextCipher, client, workBuddyClient = extension,
+            scheduleWorkBuddyCheck = { checks += it })
+        assertTrue(catalog.loadEnabledExtensionTools().isEmpty())
+        assertTrue("workbuddy_chat" in catalog.setWorkBuddyEnabled(true).readyToolNames())
+        backgroundScopes.forEach { assertTrue(catalog.loadEnabledExtensionTools(it).isEmpty()) }
+        val chat = catalog.loadEnabledExtensionTools().single()
+        assertEquals("INVALID_ARGS", chat.execute(buildJsonObject { put("action", "_ack") }, termuxContext).code)
+        assertTrue(extension.executions.isEmpty())
+        val read = buildJsonObject { put("action", "read") }
+        assertEquals("ok", chat.execute(read, termuxContext).status)
+        catalog.setWorkBuddyEnabled(false)
+        assertEquals(listOf(true, false), checks)
+        assertFalse(catalog.workBuddyUpdates.refresh(ExtensionToolScope.SCHEDULED))
+        assertFalse(catalog.isToolAvailable("workbuddy_chat"))
+        catalog.setWorkBuddyEnabled(true)
+        assertEquals("PERMISSION_DENIED", chat.execute(read, termuxContext).code)
+        assertEquals(1, extension.executions.size)
+    }
+
     @Test fun `HA requires explicit enablement and revokes stale registries without background access`() = runBlocking {
         val extension = RecordingExtensionClient(TrustedExtension.HOMEASSISTANT)
         val catalog = DataStoreToolCatalogRepository(dataStore, PlaintextCipher, client, homeAssistantClient = extension)
@@ -500,6 +522,7 @@ class ToolCatalogTest {
             TrustedExtension.MIJIA -> listOf("mijia_list_devices")
             TrustedExtension.WEBDAV -> listOf("webdav_list", "webdav_read", "webdav_write", "webdav_manage", "webdav_transfer")
             TrustedExtension.HOMEASSISTANT -> listOf("ha_fixture_read", "ha_fixture_control")
+            TrustedExtension.WORKBUDDY -> listOf("workbuddy_chat")
         }.map {
             ExtensionToolDefinition(it, "", """{"type":"object","x-webdav-connection":"one","x-ha-revision":"one"}""", "sensitive",
                 identity != TrustedExtension.WEBDAV || it in setOf("webdav_list", "webdav_read"))
@@ -509,7 +532,7 @@ class ToolCatalogTest {
             installed = true, trusted = true, identity = identity, tools = tools,
             connectionState = ExtensionConnectionState(
                 if (connected) ExtensionConnectionStatus.CONNECTED else ExtensionConnectionStatus.DISCONNECTED,
-                null, null, 0, 0,
+                null, "fixture-revision", 0, 0,
             ),
         ).also { snapshotCalls++ }
 

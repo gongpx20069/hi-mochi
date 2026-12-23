@@ -376,12 +376,18 @@ class MochiApplication : Application() {
         AndroidAgentLinkClient(this, toolDataStore, agentLinkResults) { scheduleAgentLinkResultCollection(this) }
     }
 
+    internal val workBuddyUpdates get() = toolCatalogRepository.workBuddyUpdates
+
     val followUpReports by lazy {
-        database.conversationTaskDao().pendingFollowUps().stateIn(applicationScope, SharingStarted.Eagerly, emptyList())
+        kotlinx.coroutines.flow.combine(database.conversationTaskDao().pendingFollowUps(), workBuddyUpdates.current) { local, buddy ->
+            local + listOfNotNull(buddy?.takeIf { it.result.isNotBlank() })
+        }.stateIn(applicationScope, SharingStarted.Eagerly, emptyList())
     }
 
     suspend fun acknowledgeReports(versions: List<UpdateVersion>, viewed: Boolean) {
-        val (local, remote) = versions.partition { it.key.startsWith("follow_up:") }
+        val (buddy, others) = versions.partition { it.key.startsWith("workbuddy:") }
+        if (buddy.isNotEmpty()) workBuddyUpdates.acknowledge(buddy)
+        val (local, remote) = others.partition { it.key.startsWith("follow_up:") }
         if (local.isNotEmpty()) database.withTransaction {
             for (version in local) database.conversationTaskDao().acknowledgeFollowUp(
                 version.key.removePrefix("follow_up:"), version.revision,
@@ -403,7 +409,7 @@ class MochiApplication : Application() {
         AgentLinkResultMonitor(agentLinkClient, agentLinkResults)
     }
 
-    val toolCatalogRepository: ToolCatalogRepository by lazy {
+    val toolCatalogRepository: DataStoreToolCatalogRepository by lazy {
         DataStoreToolCatalogRepository(
             dataStore = toolDataStore,
             secretCipher = AndroidKeystoreApiKeyCipher(
@@ -416,6 +422,8 @@ class MochiApplication : Application() {
             termuxRuntime = termuxRuntime,
             webdavClient = webdavClient,
             homeAssistantClient = homeAssistantClient,
+            workBuddyClient = AndroidMochiExtensionClient(this, com.example.mochi_pet.core.extensions.TrustedExtension.WORKBUDDY),
+            scheduleWorkBuddyCheck = { com.example.mochi_pet.platform.workbuddy.WorkBuddyReceiptWorker.schedule(this, it) },
             journalEnabled = { memoryRecallStore.access().enabled },
             prepareModelSchemas = { englishToolSchemas.warm(it) },
         )
@@ -508,6 +516,7 @@ class MochiApplication : Application() {
             observer = FollowUpSources(
                 browser = BrowserFollowUpObserver(agentBrowserRuntime::bindFollowUp, agentBrowserRuntime::observeReply),
                 availableTools = toolCatalogRepository::availableToolNames,
+                workBuddyStatus = workBuddyUpdates::status,
                 subscriptions = {
                     check(agentLinkClient.taskFollowUpEnabled()) { "AgentLink follow-up is disabled." }
                     agentLinkClient.refresh()

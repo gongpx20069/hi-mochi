@@ -23,7 +23,8 @@ android/
 ├── extensions/mijia/    optional universal Mi Home extension APK
 ├── extensions/termux/   optional universal Termux extension APK
 ├── extensions/webdav/   optional universal WebDAV Files extension APK
-└── extensions/homeassistant/ optional universal Home Assistant MCP client APK
+├── extensions/homeassistant/ optional universal Home Assistant MCP client APK
+└── extensions/workbuddy/ optional universal WorkBuddy PC assistant APK
 ```
 
 ## Prerequisites
@@ -39,7 +40,7 @@ and serialization 1.13.0 across the host and extensions. The root buildscript
 pins KGP because AGP's default compiler is older; do not reapply
 `org.jetbrains.kotlin.android` in modules. The serialization runtime requires
 a compatible Kotlin compiler.
-The host and all four extensions compile against and target Android 17 (API 37);
+The host and all five extensions compile against and target Android 17 (API 37);
 the shared libraries also compile against API 37. Android 8.0 (API 26) remains
 the minimum supported version. Keep Lint warnings fatal, including target-SDK
 checks; do not suppress `OldTargetApi` to pass CI.
@@ -99,7 +100,7 @@ Set-Location android
 `verifyNative` checks architecture rules, formatting, Android Lint, JVM tests,
 the debug APK, and extension contract/provider tests. `verifyRelease` runs the
 release checks and assembles the five base APKs plus the universal signed Mi
-Home, Termux, WebDAV and Home Assistant extension APKs. `verifyNative` also runs `verifyTermuxRunner`
+Home, Termux, WebDAV, WorkBuddy and Home Assistant extension APKs. `verifyNative` also runs `verifyTermuxRunner`
 on Linux: Python standard-library acceptance tests exercise the exact bundled
 Bash supervisor, deadlines, output caps, exit status and process-group stop.
 That Linux-only task is skipped on Windows; CI must pass it before delivery.
@@ -947,7 +948,7 @@ The build script calculates the next remote version and embeds it in five
 signed base APKs: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`, and `universal`,
 plus one signed universal `Mochi-Mijia-Extension` APK. It writes them to one
 versioned directory together with `Mochi-Termux-Extension` and
-`Mochi-WebDAV-Extension` and `Mochi-HomeAssistant-Extension`. All four extension APKs
+`Mochi-WebDAV-Extension`, `Mochi-WorkBuddy-Extension` and `Mochi-HomeAssistant-Extension`. All five extension APKs
 must match the base application's signing certificate and version. It writes a
 release metadata file and shared SHA-256 manifest. Use
 the exact directory printed by that script in the publish command. Local builds
@@ -968,11 +969,35 @@ stops allocation rather than guessing a version. Run
 access. Git transfers use a bounded low-speed timeout; configure `gh`
 authentication as above before relying on the API fallback.
 
+### WorkBuddy sign-in (publisher setup)
+
+Only the publisher needs a [WorkBuddy developer application](https://open.workbuddy.cn/docs/third-party-app).
+Request `user.localassistant.readable` and `user.localassistant.invokable`.
+Developer registration alone does not grant these scopes. End users sign in
+using their own WorkBuddy accounts.
+
+1. From `scripts\workbuddy-oauth`, run `node --test worker.test.mjs` with Node
+   22+ for offline mock coverage. The Cloudflare Worker uses no database.
+2. Choose the HTTPS Worker origin (no trailing slash). Register the exact
+   `<origin>/callback` URL with WorkBuddy. Configure `PUBLIC_ORIGIN`,
+   `CLIENT_ID`, `CLIENT_SECRET`, and `TICKET_KEY` with `npx wrangler secret put NAME`
+   for each binding, then `npx wrangler deploy`. Use a freshly generated 32-byte
+   random key encoded as standard Base64 for `TICKET_KEY`. Keep request logging,
+   tracing and preview URLs off. Do not put secrets in Gradle or the repository.
+3. Set `WORKBUDDY_ORIGIN` to the same public HTTPS origin in the build environment
+   or GitHub Actions repository variables. Rebuild the extension. Without it,
+   the extension explains that login is unavailable; no default proxy is used.
+4. Install matching signed host and extension builds. In Tools, connect and
+   enable WorkBuddy, verify PC status, send one benign request, and check that
+   a new reply appears in Task Center and pending updates. Verify disconnect
+   removes access. Test browser redirects on the intended networks; simulated
+   OAuth tests do not verify reachability or platform approval.
+
 ### Optional CNB download mirror
 
 GitHub remains the canonical signed release publisher. The optional CNB mirror
 copies all five published app APKs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`,
-and `universal`), all three official extension APKs, and the original SHA-256
+and `universal`), the published official extension APKs, and the original SHA-256
 manifest without rebuilding or resigning anything. App update downloads use CNB
 for Chinese Android system locales and GitHub for other languages, independently
 of the in-app language override. GitHub remains the update metadata source;

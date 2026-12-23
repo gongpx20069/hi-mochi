@@ -26,6 +26,12 @@ jobs:
           python3 .github/scripts/test_smoke_heap.py
           python3 .github/scripts/test_run_gradle.py
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check WorkBuddy OAuth exchange
+        run: node --test scripts/workbuddy-oauth/worker.test.mjs
+
   android-native:
     name: Native Android Verification
     runs-on: ubuntu-latest

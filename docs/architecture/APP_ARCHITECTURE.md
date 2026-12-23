@@ -21,11 +21,12 @@ android/
     ├── mijia/
     ├── termux/
     ├── webdav/
-    └── homeassistant/
+    ├── homeassistant/
+    └── workbuddy/
 ```
 
-`settings.gradle.kts` includes seven Gradle modules: the host, two shared
-libraries, and four extension applications. The host's `core`, `feature`,
+`settings.gradle.kts` includes eight Gradle modules: the host, two shared
+libraries, and five extension applications. The host's `core`, `feature`,
 `platform`, and `ui` directories are packages inside `:app`, not independent
 Gradle modules. `core` includes domain contracts, Agent execution, repositories,
 Room, and provider clients; it is not an Android-free module.
@@ -91,6 +92,7 @@ The task center observes these owners rather than executing their work.
 | Termux extension process | Setup, command dispatch, task IDs and result callbacks; the bundled supervisor executes inside Termux |
 | WebDAV extension process | Encrypted scoped connection, HTTPS/DNS policy, conditional file operations, private staging and native SAF import/export |
 | Home Assistant extension process | Per-instance OAuth/token credentials, LAN consent, MCP discovery and selected remote Tools |
+| WorkBuddy extension process | Keystore-protected OAuth state, one PC message receipt and reply; host holds only an opaque grant revision and transient updates |
 | `TermuxRuntimeState` | Registry revocation generation and transient task views; no execution approval state |
 | `AgentTaskRuntime` | Bounded process-local run observations and exact foreground coroutine ownership |
 | `ExecutionSessions` / `AndroidExecutionHost` | Exact conversation-Job execution leases, foreground-start acknowledgement, progress and terminal notification identity; no second queue |
@@ -550,7 +552,8 @@ android/
     ├── mijia/
     ├── termux/
     ├── webdav/
-    └── homeassistant/
+    ├── homeassistant/
+    └── workbuddy/
 ```
 
 Dependency direction is fixed:
@@ -558,7 +561,7 @@ Dependency direction is fixed:
 ```text
 app ---------------------> extension-api + extension-ui
 extensions:{mijia,termux,
-  webdav,homeassistant} --> extension-api + extension-ui
+  webdav,homeassistant,workbuddy} --> extension-api + extension-ui
 app -X-------------------> extension implementation modules
 ```
 
@@ -570,7 +573,7 @@ Compose UI, network client, secret storage, or model dependency.
 The unified extension experience in `INTERACTION_DESIGN.md` uses the
 `:extension-ui` compile-time Android UI library for the shared Mochi theme,
 cards, and setup shell. It is consumed by `app`, `extensions:mijia`, and
-`extensions:termux`, `extensions:webdav`, and `extensions:homeassistant`. That library owns only
+`extensions:termux`, `extensions:webdav`, `extensions:homeassistant`, and `extensions:workbuddy`. That library owns only
 presentation tokens/components, never authorization, provider state, Binder,
 networking, or secrets. It must not depend on an application module or change
 `extension-api` into a UI dependency. AgentLink remains an independent

@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Mochi WorkBuddy 扩展</string>
+    <string name="connect">连接 WorkBuddy</string>
+    <string name="enable">启用</string>
+    <string name="back">返回</string>
+    <string name="done">完成</string>
+    <string name="connected">已连接。返回 Mochi 启用工具和技能。</string>
+    <string name="help">登录后即可向电脑上的助理发送任务、读取消息。请保持电脑上的 WorkBuddy 在线。</string>
+    <string name="consent">Mochi 授权服务只负责换取和刷新凭证。任务直接发送给 WorkBuddy，回复可能会提供给你的模型服务商。</string>
+    <string name="unconfigured">此版本尚未配置授权服务。</string>
+    <string name="failed">连接失败。请检查网络并重新登录。</string>
+</resources>
