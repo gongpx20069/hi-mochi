@@ -789,9 +789,25 @@ at least 48 dp.
 Tap **Connect/Open AgentLink**, confirm the scoped native authorization page,
 then return through its Activity result. Cancellation does not connect.
 Enable the provider and desired workspace/chat/control switches, then enable
-the AgentLink Skill. Refresh rechecks current authorization/Bridge availability;
+the AgentLink & WorkBuddy Skill. Refresh rechecks current authorization/Bridge availability;
 disconnected and incompatible states are not displayed as cached-live.
 **Manage access** and **Revoke** remain explicit user actions.
+
+The separate WorkBuddy extension card installs the matching signed APK and
+opens the official login page inside the extension. After sign-in, **Read my
+devices** lists the account's online computers; those without mobile-connection
+permission cannot be selected. Selecting a computer checks its relay before
+returning with **Done**, which offers to enable its chat
+Tool and the shared Skill, without enabling AgentLink. A separate default-off
+**Task files** switch enables file listing, inline text reads and requested
+downloads, with an explanation that downloads may upload files to Tencent and
+create share links. Requested downloads automatically persist in Mochi's
+Workspace under `workbuddy_ws`; the Agent receives the actual saved directory
+and file path. There is no destination picker or manual save step. Disconnect
+clears extension credentials and temporary transfers, not saved Workspace files.
+Connected means authorized,
+not that the PC is online. Task Center shows a waiting receipt or a new message,
+not completion. Disconnect forgets local credentials and tracking, not PC work.
 
 Successful shared-chat reads and control results retain non-secret linked-chat
 buttons in this provider card. Tapping one opens the trusted AgentLink native

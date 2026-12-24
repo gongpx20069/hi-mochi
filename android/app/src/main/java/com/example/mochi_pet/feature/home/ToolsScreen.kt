@@ -176,6 +176,7 @@ internal fun ToolsSurface(
     onTermuxAction: (TermuxUiAction) -> Unit,
     onWebdavAction: (WebdavUiAction) -> Unit,
     onHomeAssistantAction: (HomeAssistantUiAction) -> Unit,
+    onWorkBuddyAction: (WorkBuddyAction) -> Unit,
     onAddServer: (ManualMcpServerInput) -> Unit,
     restActions: RestApiActions,
     onRemoveServer: (String) -> Unit,
@@ -591,6 +592,9 @@ internal fun ToolsSurface(
             }
             item {
                 HomeAssistantProviderCard(state.catalog.homeAssistant, state.isLoading || state.isDownloadingApk, onHomeAssistantAction)
+            }
+            item {
+                WorkBuddyCard(state.catalog.workBuddy, state.isLoading || state.isDownloadingApk, onWorkBuddyAction)
             }
             item {
                 AgentLinkProviderCard(

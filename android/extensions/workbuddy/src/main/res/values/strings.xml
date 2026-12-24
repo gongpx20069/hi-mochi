@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Mochi WorkBuddy Extension</string>
+    <string name="sign_in">Sign in to WorkBuddy</string>
+    <string name="select_computer">Select computer</string>
+    <string name="read_devices">Read my devices</string>
+    <string name="sign_in_again">Complete sign-in on the official page, then read your devices.</string>
+    <string name="no_devices">No online computers. Open desktop WorkBuddy with the same account, allow mobile connections, then sign in again to refresh.</string>
+    <string name="allow_remote">Allow mobile connections on this computer in desktop WorkBuddy.</string>
+    <string name="enable">Enable</string>
+    <string name="back">Back</string>
+    <string name="done">Done</string>
+    <string name="connected">Connected. Return to Mochi to enable the tool and Skill.</string>
+    <string name="help">Sign in on the official WorkBuddy page, then select your computer. Keep desktop WorkBuddy running with mobile connections allowed.</string>
+    <string name="consent">Unofficial desktop connector. The selected computer executes tasks through Tencent’s relay. Login stays encrypted in this extension. Selected replies may be shared with your model provider. Protocol changes may require an update.</string>
+    <string name="failed">Could not connect. Check your network and try signing in again.</string>
+</resources>

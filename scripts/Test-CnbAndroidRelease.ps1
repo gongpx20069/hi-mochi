@@ -57,6 +57,20 @@ $source.assets += @{
     browser_download_url = "https://github.com/gongpx20069/hi-mochi/releases/download/$tag/$haName"
 }
 Assert-Equal @(Get-MirrorAssetPlan $source $tag).Count 10
+$workBuddyName = "Mochi-WorkBuddy-Extension-$tag.apk"
+$source.assets += @{
+    name = $workBuddyName
+    state = 'uploaded'
+    size = 4
+    digest = 'sha256:' + ('c' * 64)
+    browser_download_url = "https://github.com/gongpx20069/hi-mochi/releases/download/$tag/$workBuddyName"
+}
+$currentPlan = @(Get-MirrorAssetPlan $source $tag)
+Assert-Equal $currentPlan.Count 11
+Assert-Equal ($currentPlan.name -ccontains $workBuddyName) $true
+$source.assets[-1].browser_download_url = 'https://example.invalid/workbuddy.apk'
+Assert-Fails { Get-MirrorAssetPlan $source $tag } 'Invalid GitHub release asset'
+$source.assets = @($source.assets | Where-Object { $_.name -cne $workBuddyName })
 $source.assets[-1].browser_download_url = 'https://example.invalid/ha.apk'
 Assert-Fails { Get-MirrorAssetPlan $source $tag } 'Invalid GitHub release asset'
 $source.assets = @($source.assets | Where-Object { $_.name -cne $haName })

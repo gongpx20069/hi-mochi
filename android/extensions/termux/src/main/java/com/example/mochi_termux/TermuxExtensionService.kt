@@ -44,6 +44,9 @@ class TermuxExtensionService : Service() {
     private val bridge by lazy { TermuxBridge(this) }
 
     private val binder = object : IMochiExtensionService.Stub() {
+        override fun openFile(fileId: String, connectionRevision: String, callback: com.example.mochi_extension.IMochiFileCallback) {
+            callback.onError("UNSUPPORTED", "File transfers are unavailable.")
+        }
         @Suppress("DEPRECATION")
         override fun getMetadata(): ExtensionMetadata {
             val info = packageManager.getPackageInfo(packageName, 0)

@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Mochi WorkBuddy 扩展</string>
+    <string name="sign_in">登录 WorkBuddy</string>
+    <string name="select_computer">选择电脑</string>
+    <string name="read_devices">读取我的设备</string>
+    <string name="sign_in_again">请先在官方页面完成登录，再读取设备。</string>
+    <string name="no_devices">没有在线电脑。请在电脑上用同一账号打开 WorkBuddy，允许移动端连接，再重新登录以刷新列表。</string>
+    <string name="allow_remote">请先在这台电脑的 WorkBuddy 中允许移动端连接。</string>
+    <string name="enable">启用</string>
+    <string name="back">返回</string>
+    <string name="done">完成</string>
+    <string name="connected">已连接。返回 Mochi 启用工具和技能。</string>
+    <string name="help">在 WorkBuddy 官方页面登录，再选择自己的电脑。请保持桌面端运行并开启「允许移动端连接」。</string>
+    <string name="consent">非官方桌面连接器。所选电脑通过腾讯中转执行任务。登录凭据仅加密保存在本扩展中，选取的回复可能提供给你的模型服务商。协议变化可能需要更新扩展。</string>
+    <string name="failed">连接失败。请检查网络并重新登录。</string>
+</resources>

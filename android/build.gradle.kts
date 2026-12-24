@@ -144,6 +144,9 @@ tasks.register("verifyNative") {
         ":extensions:homeassistant:lintDebug",
         ":extensions:homeassistant:testDebugUnitTest",
         ":extensions:homeassistant:assembleDebug",
+        ":extensions:workbuddy:lintDebug",
+        ":extensions:workbuddy:testDebugUnitTest",
+        ":extensions:workbuddy:assembleDebug",
     )
 }
 
@@ -173,5 +176,8 @@ tasks.register("verifyRelease") {
         ":extensions:homeassistant:lintRelease",
         ":extensions:homeassistant:testDebugUnitTest",
         ":extensions:homeassistant:assembleRelease",
+        ":extensions:workbuddy:lintRelease",
+        ":extensions:workbuddy:testDebugUnitTest",
+        ":extensions:workbuddy:assembleRelease",
     )
 }

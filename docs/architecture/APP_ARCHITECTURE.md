@@ -21,11 +21,12 @@ android/
     ├── mijia/
     ├── termux/
     ├── webdav/
-    └── homeassistant/
+    ├── homeassistant/
+    └── workbuddy/
 ```
 
-`settings.gradle.kts` includes seven Gradle modules: the host, two shared
-libraries, and four extension applications. The host's `core`, `feature`,
+`settings.gradle.kts` includes eight Gradle modules: the host, two shared
+libraries, and five extension applications. The host's `core`, `feature`,
 `platform`, and `ui` directories are packages inside `:app`, not independent
 Gradle modules. `core` includes domain contracts, Agent execution, repositories,
 Room, and provider clients; it is not an Android-free module.
@@ -91,6 +92,7 @@ The task center observes these owners rather than executing their work.
 | Termux extension process | Setup, command dispatch, task IDs and result callbacks; the bundled supervisor executes inside Termux |
 | WebDAV extension process | Encrypted scoped connection, HTTPS/DNS policy, conditional file operations, private staging and native SAF import/export |
 | Home Assistant extension process | Per-instance OAuth/token credentials, LAN consent, MCP discovery and selected remote Tools |
+| WorkBuddy extension process | Keystore-protected personal login and selected desktop, in-memory relay credentials, one request receipt/reply and bounded private file staging; host holds only opaque grant revisions, file-tool enablement and transient updates |
 | `TermuxRuntimeState` | Registry revocation generation and transient task views; no execution approval state |
 | `AgentTaskRuntime` | Bounded process-local run observations and exact foreground coroutine ownership |
 | `ExecutionSessions` / `AndroidExecutionHost` | Exact conversation-Job execution leases, foreground-start acknowledgement, progress and terminal notification identity; no second queue |
@@ -243,6 +245,13 @@ imports in Composable source files; it does not prove all ownership rules.
   Content searches use bounded decoder chunks and query overlap; exact edits
   may materialize one supported text file up to the transport cap. Image
   normalization retains its existing bounded byte/bitmap pipeline.
+- WorkBuddy originals use the same Workspace import boundary under
+  `workbuddy_ws/<unique-id>/<safe-name>`, with the existing 20 MiB/type limits.
+  The signed extension streams one read-only file; the host verifies length and
+  SHA-256, rechecks authorization and atomically commits before returning actual
+  directory/file paths to the Agent. Transfer cache IDs never become model file
+  paths. This directory is outside automatic upload retention; disconnect does
+  not remove already imported files.
 
 - Room transactions own planner consistency.
 - A separate schema-2 `TelemetryDatabase` under `noBackupFilesDir` owns
@@ -550,7 +559,8 @@ android/
     ├── mijia/
     ├── termux/
     ├── webdav/
-    └── homeassistant/
+    ├── homeassistant/
+    └── workbuddy/
 ```
 
 Dependency direction is fixed:
@@ -558,7 +568,7 @@ Dependency direction is fixed:
 ```text
 app ---------------------> extension-api + extension-ui
 extensions:{mijia,termux,
-  webdav,homeassistant} --> extension-api + extension-ui
+  webdav,homeassistant,workbuddy} --> extension-api + extension-ui
 app -X-------------------> extension implementation modules
 ```
 
@@ -570,7 +580,7 @@ Compose UI, network client, secret storage, or model dependency.
 The unified extension experience in `INTERACTION_DESIGN.md` uses the
 `:extension-ui` compile-time Android UI library for the shared Mochi theme,
 cards, and setup shell. It is consumed by `app`, `extensions:mijia`, and
-`extensions:termux`, `extensions:webdav`, and `extensions:homeassistant`. That library owns only
+`extensions:termux`, `extensions:webdav`, `extensions:homeassistant`, and `extensions:workbuddy`. That library owns only
 presentation tokens/components, never authorization, provider state, Binder,
 networking, or secrets. It must not depend on an application module or change
 `extension-api` into a UI dependency. AgentLink remains an independent

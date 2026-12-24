@@ -23,7 +23,8 @@ android/
 ├── extensions/mijia/    optional universal Mi Home extension APK
 ├── extensions/termux/   optional universal Termux extension APK
 ├── extensions/webdav/   optional universal WebDAV Files extension APK
-└── extensions/homeassistant/ optional universal Home Assistant MCP client APK
+├── extensions/homeassistant/ optional universal Home Assistant MCP client APK
+└── extensions/workbuddy/ optional universal WorkBuddy PC assistant APK
 ```
 
 ## Prerequisites
@@ -39,7 +40,7 @@ and serialization 1.13.0 across the host and extensions. The root buildscript
 pins KGP because AGP's default compiler is older; do not reapply
 `org.jetbrains.kotlin.android` in modules. The serialization runtime requires
 a compatible Kotlin compiler.
-The host and all four extensions compile against and target Android 17 (API 37);
+The host and all five extensions compile against and target Android 17 (API 37);
 the shared libraries also compile against API 37. Android 8.0 (API 26) remains
 the minimum supported version. Keep Lint warnings fatal, including target-SDK
 checks; do not suppress `OldTargetApi` to pass CI.
@@ -99,7 +100,7 @@ Set-Location android
 `verifyNative` checks architecture rules, formatting, Android Lint, JVM tests,
 the debug APK, and extension contract/provider tests. `verifyRelease` runs the
 release checks and assembles the five base APKs plus the universal signed Mi
-Home, Termux, WebDAV and Home Assistant extension APKs. `verifyNative` also runs `verifyTermuxRunner`
+Home, Termux, WebDAV, WorkBuddy and Home Assistant extension APKs. `verifyNative` also runs `verifyTermuxRunner`
 on Linux: Python standard-library acceptance tests exercise the exact bundled
 Bash supervisor, deadlines, output caps, exit status and process-group stop.
 That Linux-only task is skipped on Windows; CI must pass it before delivery.
@@ -180,6 +181,8 @@ same fixture must execute in Linux CI.
 `WorkspaceFilesDeviceTest` also runs in the API 29/35 smoke suite and can run
 alone on a handset. It creates, imports, edits and copies only a unique temporary private
 workspace, then deletes that fixture; it does not change settings or call a model.
+It also rejects writable/non-regular extension streams and imports unchanged
+WorkBuddy originals from an unlinked read-only descriptor into `workbuddy_ws`.
 This covers Android filesystem/SELinux behavior that host JVM tests cannot prove.
 Appearance regressions use `*AgentSettingsRepositoryTest`, `*MochiHomeViewModelTest`,
 `*AppearanceSettingsUiTest`, `*ProviderProfilesUiTest`, `*CompactSurfacesUiTest`,
@@ -947,7 +950,7 @@ The build script calculates the next remote version and embeds it in five
 signed base APKs: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`, and `universal`,
 plus one signed universal `Mochi-Mijia-Extension` APK. It writes them to one
 versioned directory together with `Mochi-Termux-Extension` and
-`Mochi-WebDAV-Extension` and `Mochi-HomeAssistant-Extension`. All four extension APKs
+`Mochi-WebDAV-Extension`, `Mochi-WorkBuddy-Extension` and `Mochi-HomeAssistant-Extension`. All five extension APKs
 must match the base application's signing certificate and version. It writes a
 release metadata file and shared SHA-256 manifest. Use
 the exact directory printed by that script in the publish command. Local builds
@@ -968,11 +971,42 @@ stops allocation rather than guessing a version. Run
 access. Git transfers use a bounded low-speed timeout; configure `gh`
 authentication as above before relying on the API fallback.
 
+### WorkBuddy desktop sign-in
+
+The optional extension uses a personal WorkBuddy account and its selected
+desktop. No developer application or publisher-operated authorization service
+is required.
+
+1. Run `.\gradlew.bat :extensions:workbuddy:testDebugUnitTest
+   :extensions:workbuddy:lintDebug` from `android` for the offline fixtures.
+2. Install matching signed host and extension APKs. Keep desktop WorkBuddy
+   online with the same account and allow mobile connections there.
+3. In Mochi Tools, connect WorkBuddy, complete sign-in on the official page,
+   tap **Read my devices**, and select the intended computer. Enable the
+   provider, chat Tool and optional AgentLink Skill explicitly. Task files is
+   a separate default-off switch.
+4. Verify status, conversation listing and read-only history on that desktop.
+   With the owner's approval, create an isolated task, submit one benign prompt
+   and confirm the reply in pending updates/Task Center. Check disconnect,
+   cancellation, expired sessions and uncertain sends without replaying writes.
+5. For file acceptance, use an owner-approved isolated task artifact. Verify
+   list and inline read without locate, then explicitly request one download
+   (which may upload/share via Tencent). Verify the returned directory/path
+   exists under `workbuddy_ws` with identical original bytes and no file picker.
+   Check byte/hash mismatches, same-name collisions, limits, cancellation cleanup,
+   permission revocation and disconnect. Do not retry an uncertain locate automatically.
+
+The relay protocol is unofficial and version-sensitive. Offline test success
+does not prove official-page login, cookie compatibility, relay interoperability
+or Windows desktop support. These real-account checks remain required before
+claiming a usable connector. Do not record credentials or private task contents
+in test fixtures, logs, screenshots or reports.
+
 ### Optional CNB download mirror
 
 GitHub remains the canonical signed release publisher. The optional CNB mirror
 copies all five published app APKs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`,
-and `universal`), all three official extension APKs, and the original SHA-256
+and `universal`), the published official extension APKs, and the original SHA-256
 manifest without rebuilding or resigning anything. App update downloads use CNB
 for Chinese Android system locales and GitHub for other languages, independently
 of the in-app language override. GitHub remains the update metadata source;

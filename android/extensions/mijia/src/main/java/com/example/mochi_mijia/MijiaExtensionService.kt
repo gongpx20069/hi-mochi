@@ -43,6 +43,9 @@ class MijiaExtensionService : Service() {
     private val graph by lazy { MijiaGraph.get(this) }
 
     private val binder = object : IMochiExtensionService.Stub() {
+        override fun openFile(fileId: String, connectionRevision: String, callback: com.example.mochi_extension.IMochiFileCallback) {
+            callback.onError("UNSUPPORTED", "File transfers are unavailable.")
+        }
         override fun getMetadata(): ExtensionMetadata {
             val packageInfo = currentPackageInfo()
             return ExtensionMetadata(

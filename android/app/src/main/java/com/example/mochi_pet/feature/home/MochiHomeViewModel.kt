@@ -2946,6 +2946,23 @@ class MochiHomeViewModel(
         }
     }
 
+    fun onWorkBuddyAction(action: WorkBuddyAction) {
+        when (action) {
+            WorkBuddyAction.INSTALL -> downloadExtension(ExtensionApk.WORKBUDDY)
+            WorkBuddyAction.CONNECT -> {
+                val summary = mutableToolsState.value.catalog.workBuddy
+                val pkg = summary.configurationPackage ?: return
+                val activity = summary.configurationActivity ?: return
+                mutableToolsState.update { it.copy(extensionActivityTarget = ExtensionActivityTarget(pkg, activity)) }
+            }
+            WorkBuddyAction.ENABLE -> pendingExtensionSetup.value = ExtensionSetupKind.WORKBUDDY
+            WorkBuddyAction.DISABLE -> updateTools { requireRepository().setWorkBuddyEnabled(false) }
+            WorkBuddyAction.ENABLE_FILES -> updateTools { requireRepository().setWorkBuddyFilesEnabled(true) }
+            WorkBuddyAction.DISABLE_FILES -> updateTools { requireRepository().setWorkBuddyFilesEnabled(false) }
+            WorkBuddyAction.DISCONNECT -> updateTools { requireRepository().disconnectWorkBuddy() }
+        }
+    }
+
     fun onHomeAssistantAction(action: HomeAssistantUiAction) {
         when (action) {
             HomeAssistantUiAction.Install -> downloadExtension(ExtensionApk.HOMEASSISTANT)
@@ -3052,14 +3069,21 @@ class MochiHomeViewModel(
                 ExtensionSetupKind.MIJIA -> catalog.mijia.tools.map { it.name }.toSet()
                 ExtensionSetupKind.WEBDAV -> catalog.webdav.tools.map { it.name }.toSet()
                 ExtensionSetupKind.AGENTLINK -> com.example.mochi_pet.core.agentlink.AGENTLINK_TOOLS
+                ExtensionSetupKind.WORKBUDDY -> catalog.workBuddy.tools.map { it.name }.toSet()
             }
-            check(available.containsAll(skill.requiredToolNames)) { "Required Skill tools are unavailable." }
-            for (name in skill.requiredToolNames) {
+            val required = when (kind) {
+                ExtensionSetupKind.AGENTLINK -> com.example.mochi_pet.core.agentlink.AGENTLINK_TOOLS
+                ExtensionSetupKind.WORKBUDDY -> setOf("workbuddy_chat")
+                else -> skill.requiredToolNames
+            }
+            check(available.containsAll(required)) { "Required Skill tools are unavailable." }
+            for (name in required) {
                 when (kind) {
                     ExtensionSetupKind.TERMUX -> repository.setTermuxToolEnabled(name, true)
                     ExtensionSetupKind.MIJIA -> repository.setMijiaToolEnabled(name, true)
                     ExtensionSetupKind.WEBDAV -> repository.setWebdavToolEnabled(name, true)
                     ExtensionSetupKind.AGENTLINK -> requireNotNull(agentLinkClient).setToolEnabled(name, true)
+                    ExtensionSetupKind.WORKBUDDY -> Unit
                 }
             }
             when (kind) {
@@ -3067,6 +3091,7 @@ class MochiHomeViewModel(
                 ExtensionSetupKind.MIJIA -> repository.setMijiaEnabled(true)
                 ExtensionSetupKind.WEBDAV -> repository.setWebdavEnabled(true)
                 ExtensionSetupKind.AGENTLINK -> requireNotNull(agentLinkClient).setEnabled(true)
+                ExtensionSetupKind.WORKBUDDY -> repository.setWorkBuddyEnabled(true)
             }
             skills.setEnabled(kind.skillId, true)
             refreshSkills()

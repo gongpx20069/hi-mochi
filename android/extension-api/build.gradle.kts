@@ -21,7 +21,7 @@ abstract class GenerateExtensionToolAssets : DefaultTask() {
         fileSystem.sync {
             into(outputDirectory)
             from(sourceDirectory) {
-                include("mijia/definitions.json", "termux/definitions.json", "webdav/definitions.json")
+                include("mijia/definitions.json", "termux/definitions.json", "webdav/definitions.json", "workbuddy/definitions.json")
                 into("extension_tools")
             }
         }

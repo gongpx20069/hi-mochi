@@ -10,8 +10,9 @@ loaded DEX/JAR files.
 The extensions are **Mochi Mi Home Extension**, an optional unofficial
 connector for selected Mi Home devices, **Mochi Termux Extension**, an
 optional local shell connector, **Mochi WebDAV Files Extension**, a scoped
-remote-file connector, and **Mochi Home Assistant Extension**, a client for an
-existing HA MCP Server. The host accepts only explicit
+remote-file connector, **Mochi Home Assistant Extension**, a client for an
+existing HA MCP Server, and **Mochi WorkBuddy Extension**, a PC assistant client.
+The host accepts only explicit
 official package IDs signed by the same release certificate as Mochi.
 Arbitrary third-party extension discovery is not supported.
 
@@ -26,7 +27,8 @@ android/
     ├── mijia/
     ├── termux/
     ├── webdav/
-    └── homeassistant/
+    ├── homeassistant/
+    └── workbuddy/
 ```
 
 | Module | Application ID / namespace | Responsibility |
@@ -38,6 +40,7 @@ android/
 | `:extensions:termux` | `com.example.mochi_pet.extension.termux` | Termux setup, background shell submission, task state and termination |
 | `:extensions:webdav` | `com.example.mochi_pet.extension.webdav` / `com.example.mochi_webdav` | HTTPS WebDAV, encrypted connection, scoped file operations, private binary staging and native file pickers |
 | `:extensions:homeassistant` | `com.example.mochi_pet.extension.homeassistant` / `com.example.mochi_ha` | HA MCP client, local OAuth/PKCE, encrypted multi-instance connections and explicitly selected remote tools |
+| `:extensions:workbuddy` | `com.example.mochi_pet.extension.workbuddy` / `com.example.mochi_workbuddy` | Official-page sign-in and user-selected desktop conversations |
 
 All Mochi applications use `minSdk 26`, the same release version, and the same
 signing key. Each extension is one universal APK, bundling its dependencies'
@@ -63,7 +66,7 @@ existing model-schema preparation/disclosure path still applies.
 
 The Tools surface contains a stable Mi Home card even when the package is
 absent. **Install extension** resolves the corresponding universal Mi Home,
-Termux, WebDAV or Home Assistant APK in Mochi's latest stable GitHub Release and opens that
+Termux, WebDAV, WorkBuddy or Home Assistant APK in Mochi's latest stable GitHub Release and opens that
 asset directly. It validates the exact package filename, repository/tag URL,
 uploaded state and nonzero size; it never substitutes another extension or the
 base app. Missing assets or lookup failures show retry feedback, not a Release
@@ -104,6 +107,14 @@ callbacks for:
 - cancellation by request ID;
 - launching extension configuration through an explicit Activity intent;
 - opening one bounded read-only attachment by opaque ID.
+
+The optional `file_stream_v1` capability appends `openFile` to the Binder
+interface without changing existing transaction order or the base protocol
+version. Only WorkBuddy advertises it. The host checks the live trusted
+metadata and connection revision before calling; older extension APKs are
+never called through this method. Other extensions return unsupported.
+It passes a read-only regular-file descriptor, never a path or byte array.
+This is a separate contract from camera image attachments.
 
 The configuration intent may carry only the host's resolved Chinese or English
 UI language tag under the shared protocol constant. This keeps a separate
@@ -146,9 +157,123 @@ bounded typed envelopes as native Tools. Extensions cannot directly navigate,
 render UI, call the model, register Skills, invoke native Tools, or see other
 extension results.
 
-Mi Home, WebDAV and Home Assistant Tools remain excluded from Scheduled Agents and Subagents. Termux
+Mi Home, WebDAV, WorkBuddy and Home Assistant Tools remain excluded from Scheduled Agents and Subagents. Termux
 is available to both when connected and enabled, with live provider/Tool checks
 and no separate background authorization.
+
+### WorkBuddy PC assistant
+
+The signature-protected setup Activity opens the official WorkBuddy web page.
+The user signs into their own personal account, then selects one online desktop
+that permits mobile connections. The extension independently implements the
+unofficial desktop relay protocol; it is not the enterprise OpenAPI, an MCP
+server, CLI wrapper or additional desktop bridge. No publisher OAuth app,
+client secret, Worker or public callback is required. Protocol changes can
+break compatibility; local fixtures do not establish Windows interoperability.
+
+The login cookie stays in the extension's Keystore-encrypted no-backup file,
+never Binder, host storage or model arguments. The temporary login WebView
+clears cookies, web storage and cache when disposed. Short-lived relay credentials and
+channel keys stay in memory. HTTPS/WSS endpoints use normal TLS verification
+and exact WorkBuddy-host validation; replies require authenticated envelopes.
+Transport requests are bounded and uncertain writes are never automatically
+replayed. The Application-owned Store reuses one relay across short Binder
+bindings; Service destruction cancels its calls, not the shared connection.
+The Store serializes relay operations and closes the connection after 90 seconds
+without a relay operation. New operations cancel the idle timer; active operations
+are never interrupted by it. Disconnect or expired authorization closes it
+immediately. Process death loses the in-memory connection; no persistent service
+or background keepalive is introduced.
+
+`workbuddy_chat` remains one deferred, non-Base, foreground-only Tool, with
+`status/list/create/read/send/cancel`. The user, not the model, selects the
+desktop. Runtime validation enforces action-specific fields. Read results
+project bounded user/assistant text, not reasoning or tool payloads. The default
+preview is three records with an 8,000-code-point total text budget; `limit`
+can request up to twelve. Versioned targeted text continuation retains the
+original remote-page anchor and marks truncation without claiming the bounded
+provider page is complete desktop history. Internal receipt matching is unchanged.
+The exact read parameters and result fields are owned by
+[Tool contracts](AGENT_TOOLS.md#11-agentlink-companion-provider).
+Cancellation
+requires the latest running request ID and does not imply cancellation has
+completed. The host binds explicit enablement to the session revision, never
+to a provider credential.
+
+`workbuddy_files` is a separate, default-off, foreground-only deferred Tool.
+The host's Task files switch controls it independently of chat; disabling the
+provider or changing accounts requires enabling files again. Stale registries
+are revoked, including active waits. It supports task-scoped `list/read/download`.
+Every read/download refreshes the selected task's artifact list and requires an
+exact returned artifact ID; model-supplied desktop paths and URLs are rejected.
+Lists expose only IDs, safe display names and MIME metadata. Reads default to
+4,000 Unicode code points of inline text, expandable to 16,000 per call.
+Versioned offsets continue unchanged text; membership and content are refreshed
+on each call. Truncation and continuation are explicit, without rendering HTML,
+invoking binary analysis or implicitly downloading originals.
+
+Only an explicit download invokes `wb:artifacts:locate`, which may upload a local
+desktop file to Tencent storage and create a share link. Lists, text reads and
+background receipt checks never invoke it. Relay publish bodies are one-shot,
+including against HTTP 503 retry hints; failed/uncertain writes are not replayed.
+Downloaded addresses never cross Binder or enter model results. A separate
+credential-free HTTPS client rejects redirects, proxy inheritance and non-public
+literal/DNS addresses; it streams bytes with cancellation and a 45-second limit.
+Downloads are not declared complete until the bounded local copy is closed.
+
+Original files use extension-private cache staging, not the camera attachment
+contract: 20 MiB per file, four files, 40 MiB total, at most one hour.
+Workspace-supported formats are TXT/MD/CSV/JSON/HTML, JPEG/PNG/WebP, PDF, DOCX
+and XLSX. Unsupported types fail before locate. Cache IDs are internal,
+process-local and bound to the session revision. The host immediately consumes
+the read-only file stream; opening unlinks the cached copy. Expiry, process
+restart, sign-in and disconnect invalidate remaining cache capabilities.
+File operations share the session mutex with disconnect.
+
+The host verifies the byte count and SHA-256 while streaming through the shared
+Workspace importer, which checks authorization and commits atomically under
+`workbuddy_ws/<unique-id>/<safe-name>`. Same-name downloads never overwrite one
+another. Only successful Workspace persistence returns `state=saved` with the
+actual `directory/path/name/bytes/mime_type/version`; internal transfer IDs and
+provider addresses are removed from the model result. Cancellation, revocation
+or integrity failures discard staging instead of exposing a partial file.
+No file picker, manual save or automatic binary model attachment is involved.
+Saved Workspace copies and Tencent-side shares survive extension cache removal
+and disconnect. The upload-retention cleaner does not target `workbuddy_ws`.
+The Skill discloses the file Tool only when enabled alongside WorkBuddy chat;
+file access is not required for Skill readiness.
+
+There is one outstanding PC conversation receipt. While resumed, Mochi checks
+for a new request matching the submitted text every 30 seconds until a reply, intervening
+user input or a 24-hour timeout. A unique network-constrained WorkManager job
+can also check the existing receipt after 15 minutes with linear retry backoff.
+Only the internal `_check` call is permitted in that background context, never
+a model Tool. Acknowledgement matches the submitted version and removes the
+excerpt; the latest ID and status remain queryable until another send or disconnect.
+`workbuddy_chat status` with `message_id` and the existing `follow_up check`
+share this cached read-only receipt lookup. Without `message_id`, `status`
+retains its computer-status behavior. Neither receipt lookup queries the remote
+service, consumes a report, sends work or creates another watch.
+The receipt is persisted before send; a failed/uncertain acknowledgement must
+not cause replay. A `NOT_ACCEPTED` error denotes proven non-publication or an
+explicit relay rejection, records `not_accepted` under the latest receipt ID, and releases
+the pending-send guard so the user can explicitly submit a new task.
+Receipt cleanup tracks the start of publish independently of exception type:
+preparation failures, subscription timeouts and cancellation before publish
+release the guard and record `not_accepted`, while propagating the original error
+or cancellation to the caller.
+Once publish starts, HTTP 5xx, connection loss, timeouts, cancellation, and generic
+desktop execution errors remain uncertain and keep the receipt. Neither failure class triggers
+automatic retries. Until acknowledgement, an uncertain/newly submitted send returns `already_waiting` or `report_pending`
+without contacting the provider or overwriting the receipt. Disabling the Tool
+cancels the job; re-enabling resumes checks. Disconnect clears the session.
+If a successfully read and validated extension snapshot confirms disconnection
+or a changed session revision, the host clears the old waiting state, stops its
+foreground loop and cancels its background receipt job. A permission failure
+during a check prompts one fresh snapshot to detect authorization expiry.
+Binding failures and other transient errors retain the existing receipt and
+retry policy; a default disconnected snapshot from a failed bind is not proof
+of revoked authorization. Stale checks cannot cancel a newly enabled session.
 
 ### Home Assistant MCP client
 
@@ -533,14 +658,16 @@ The standard Android release builds and signs:
 - one universal Termux extension APK, not split by native ABI;
 - one universal WebDAV extension APK, not split by native ABI;
 - one universal Home Assistant MCP client APK;
+- one universal WorkBuddy PC assistant APK;
 - one shared SHA-256 manifest and release metadata file.
 
 The publisher verifies application ID, embedded version, signature, absence of
 a launcher entry, protocol version metadata, and hashes. The extension APK is
 named `Mochi-Mijia-Extension-v<version>.apk`,
 `Mochi-Termux-Extension-v<version>.apk`,
-`Mochi-WebDAV-Extension-v<version>.apk`, and
-`Mochi-HomeAssistant-Extension-v<version>.apk`, respectively. Nine APKs plus the
+`Mochi-WebDAV-Extension-v<version>.apk`,
+`Mochi-HomeAssistant-Extension-v<version>.apk`, and
+`Mochi-WorkBuddy-Extension-v<version>.apk`, respectively. Ten APKs plus the
 checksum manifest are uploaded; `release.json` remains local/workflow metadata.
 
 The protocol uses an integer major version plus additive capability flags.

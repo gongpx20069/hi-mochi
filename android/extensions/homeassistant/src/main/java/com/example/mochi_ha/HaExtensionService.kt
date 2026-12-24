@@ -39,6 +39,9 @@ class HaExtensionService : Service() {
     private val calls = ConcurrentHashMap<String, Job>()
     private val repository get() = (application as HaApplication).repository
     private val binder = object : IMochiExtensionService.Stub() {
+        override fun openFile(fileId: String, connectionRevision: String, callback: com.example.mochi_extension.IMochiFileCallback) {
+            callback.onError("UNSUPPORTED", "File transfers are unavailable.")
+        }
         @Suppress("DEPRECATION")
         override fun getMetadata(): ExtensionMetadata {
             val info = packageManager.getPackageInfo(packageName, 0)

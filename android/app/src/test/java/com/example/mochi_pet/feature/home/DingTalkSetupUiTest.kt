@@ -60,6 +60,7 @@ class DingTalkSetupUiTest {
                     onInstallMijia = {}, onConfigureMijia = {}, onDisconnectMijia = {},
                     onSetMijiaEnabled = {}, onSetMijiaToolEnabled = { _, _ -> }, onTermuxAction = {}, onWebdavAction = {},
                     onHomeAssistantAction = {},
+                    onWorkBuddyAction = {},
                     onAddServer = {}, restActions = RestApiActions({}, { _, _, _ -> error("Not used") }),
                     onRemoveServer = {}, onSetServerEnabled = { _, _ -> }, onSetToolEnabled = { _, _, _ -> },
                 )

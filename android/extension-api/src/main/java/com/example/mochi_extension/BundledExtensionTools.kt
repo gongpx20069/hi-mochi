@@ -15,6 +15,7 @@ object BundledExtensionTools {
         MochiExtensionProtocol.MIJIA_EXTENSION_ID,
         MochiExtensionProtocol.TERMUX_EXTENSION_ID,
         MochiExtensionProtocol.WEBDAV_EXTENSION_ID,
+        MochiExtensionProtocol.WORKBUDDY_EXTENSION_ID,
     )
     private val cache = ConcurrentHashMap<String, List<ExtensionToolDefinition>>()
     private val definitionFields = setOf(

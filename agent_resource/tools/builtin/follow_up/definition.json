@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "follow_up",
-    "description": "Monitor replies, price changes, availability, status updates, or other supported conditions. Resume the agent only when triggered.",
+    "description": "Watch replies, price drops or changes. Resume on match. Check AgentLink or WorkBuddy status.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -21,8 +21,8 @@
           }
         },
         "predicate": { "type": "string", "maxLength": 2048, "description": "For inputs: pure JS expression over current and baseline. Use field access, strict comparisons, boolean or arithmetic operators, ternary, every/some/filter and length. No scripts or I/O. True resumes, false waits, null is unknown. Example: current.pr.merged === true" },
-        "source": { "type": "string", "enum": ["browser", "agentlink"], "description": "Create uses the current browser page by default. Only supply agentlink for check with target_id. For ordinary check or cancel supply id only." },
-        "target_id": { "type": "string", "maxLength": 256, "description": "Only for AgentLink check: exact submitted operation ID." },
+        "source": { "type": "string", "enum": ["browser", "agentlink", "workbuddy"], "description": "Browser by default. AgentLink and WorkBuddy only support check with target_id for an existing subscription." },
+        "target_id": { "type": "string", "maxLength": 256, "description": "Check only: AgentLink operation ID or WorkBuddy message_id from send." },
         "conditions": {
           "type": "object",
           "description": "For create instead of shorthand fields. Use a leaf {target,operator,value?} or {all:[...]}, {any:[...]}, {not:one_node}. Max 8 leaves and 2 group levels on the same page. Example: {\"all\":[{\"target\":\"Price\",\"operator\":\"lt\",\"value\":1800},{\"target\":\"Buy\",\"operator\":\"enabled\"}]}.",

@@ -27,7 +27,7 @@ composition roots, execution path and state owners.
 | Browser and device Tools | On-demand WebView, semantic snapshots, user handoff and declarative web follow-ups; permission-gated app/media/location/camera capabilities | [Browser](architecture/AGENT_BROWSER.md), [Tool contracts](architecture/AGENT_TOOLS.md) |
 | Workspace and attachments | Versioned file operations, dated uploads, 30/60-day cleanup eligibility, immutable history and owner-bound attachment delivery | [Workspace](architecture/AGENT_TOOLS.md#native-workspace-files), [Channels](architecture/CHANNELS.md) |
 | Explicit channel delivery | Deferred text/file delivery with parameter-local destinations, durable claims, per-part acknowledgments and Unknown replay fences | [Channels](architecture/CHANNELS.md#explicit-text-delivery) |
-| Providers and extensions | Native Amap, selected MCP/custom REST, four signed extension APKs and separately authorized AgentLink | [Tools](architecture/AGENT_TOOLS.md), [Extensions](architecture/EXTENSIONS.md) |
+| Providers and extensions | Native Amap, selected MCP/custom REST, five signed extension APKs (WorkBuddy desktop connector awaits real-account interoperability verification) and separately authorized AgentLink | [Tools](architecture/AGENT_TOOLS.md), [Extensions](architecture/EXTENSIONS.md) |
 | Task visibility | Read-only aggregation of owned executions, exact Stop actions, provider checks and bounded local request telemetry | [Ownership](architecture/APP_ARCHITECTURE.md) |
 | Release tooling | Versioned signed ABI/universal host APKs, universal extensions, checksums and in-place Android updates | [Development](DEVELOPMENT.md) |
 

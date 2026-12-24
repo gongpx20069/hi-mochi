@@ -73,6 +73,7 @@ class MainActivity : AppCompatActivity() {
         val application = application as MochiApplication
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                launch(kotlinx.coroutines.Dispatchers.IO) { application.workBuddyUpdates.runForegroundChecks() }
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     application.followUps.runForegroundChecks()
                 }

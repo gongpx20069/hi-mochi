@@ -1,0 +1,43 @@
+{
+  "tools": [{
+    "name": "workbuddy_chat",
+    "description": "List, create, read, continue or stop WorkBuddy desktop tasks on the computer selected in extension setup.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "enum": ["status", "list", "create", "read", "send", "cancel"] },
+        "conversation_id": { "type": "string", "maxLength": 256, "description": "Required for read, send and cancel. Use an ID returned by list or create." },
+        "request_id": { "type": "string", "maxLength": 256, "description": "Read: select one returned request in the same page. Cancel: latest running request_id; never cancel an unknown or changed task." },
+        "message_id": { "type": "string", "maxLength": 256, "description": "Status only: send receipt ID for cached follow-up state, not live progress. Omit for computer status." },
+        "page": { "type": "integer", "minimum": 1, "maximum": 100, "description": "List only; defaults to 1. Returns up to 20 conversations." },
+        "before_request_id": { "type": "string", "maxLength": 256, "description": "Read: older-page cursor. For a selected request, reuse page_before_request_id if returned." },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 12, "default": 3, "description": "Read without request_id: recent records. Total user/assistant text is bounded to 8000 characters." },
+        "offset": { "type": "integer", "minimum": 0, "maximum": 8388608, "default": 0, "description": "Read with request_id: Unicode character offset in both texts. Continue with next_offset and version. Only returned remote-page text is available." },
+        "version": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "Read with request_id: returned text version, required when offset > 0. Changed text must be read again." },
+        "content": { "type": "string", "description": "Required only for send.", "minLength": 1, "maxLength": 4000 }
+      },
+      "required": ["action"],
+      "additionalProperties": false
+    },
+    "riskLevel": "sensitive",
+    "defaultEnabled": true
+  }, {
+    "name": "workbuddy_files",
+    "description": "List WorkBuddy task files or read inline text. Download requested originals to Workspace/workbuddy_ws, returning directory and file paths. Downloads may upload files to Tencent and create share links.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "enum": ["list", "read", "download"] },
+        "conversation_id": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Task ID returned by workbuddy_chat list or create." },
+        "artifact_id": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Required for read and download. Use an artifact_id from this task's file list, never a path or URL." },
+        "offset": { "type": "integer", "minimum": 0, "maximum": 8388608, "default": 0, "description": "List: index up to 999, 20 files per page; stop when the target is found. Read: Unicode character offset; continue with next_offset and version." },
+        "length": { "type": "integer", "minimum": 1, "maximum": 16000, "default": 4000, "description": "Read only: maximum inline-text characters to return, not a download." },
+        "version": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "Read only: returned text version, required when offset > 0. Changed text must be read again." }
+      },
+      "required": ["action", "conversation_id"],
+      "additionalProperties": false
+    },
+    "riskLevel": "sensitive",
+    "defaultEnabled": false
+  }]
+}

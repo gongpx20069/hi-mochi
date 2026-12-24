@@ -73,6 +73,9 @@ New-MochiReleaseAssets `
     -HomeAssistantSourceOutputDirectory (
         Join-Path $androidRoot 'extensions\homeassistant\build\outputs\apk\release'
     ) `
+    -WorkBuddySourceOutputDirectory (
+        Join-Path $androidRoot 'extensions\workbuddy\build\outputs\apk\release'
+    ) `
     -DestinationDirectory $releaseDirectory
 
 Write-Output "Version: $version"

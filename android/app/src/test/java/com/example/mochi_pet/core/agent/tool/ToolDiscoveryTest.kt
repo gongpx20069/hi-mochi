@@ -1,6 +1,7 @@
 package com.example.mochi_pet.core.agent.tool
 
 import com.example.mochi_pet.core.model.MochiSurface
+import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.core.agent.llm.ProviderConfigurationException
 import com.example.mochi_pet.core.skills.MochiSkill
 import com.example.mochi_pet.core.skills.SkillOrigin
@@ -314,6 +315,20 @@ class ToolDiscoveryTest {
         val before = ToolDisclosurePolicy.arrayBytes(discovery.schemas())
         assertEquals("ok", search(discovery, """{"query":"tencent_docs_smartsheet_add_fields"}""").status)
         assertEquals(before, ToolDisclosurePolicy.arrayBytes(discovery.schemas()))
+    }
+
+    @Test fun `follow up ranks for conditions and remote status without becoming a base tool`() {
+        val index = ToolSearchIndex(listOf(
+            AgentResources.toolDefinition("follow_up"),
+            AgentResources.toolDefinition("manage_mochi_schedule"),
+            fixture("workbuddy_chat", "Check WorkBuddy PC availability or read replies.").schema,
+            fixture("agentlink_chat", "Control authorized shared AgentLink chats.").schema,
+        ))
+        for (query in listOf("follow up", "price drop", "watch replies", "WorkBuddy status", "AgentLink status")) {
+            assertEquals(query, "follow_up", index.search(query).first())
+        }
+        assertFalse("follow_up" in ToolDisclosurePolicy.baseNames)
+        assertFalse("workbuddy_chat" in ToolDisclosurePolicy.baseNames)
     }
 
     @Test fun `ranking uses exact names and Chinese descriptions without indexing nested schema prose`() {

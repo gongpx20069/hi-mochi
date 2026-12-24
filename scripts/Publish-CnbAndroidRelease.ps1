@@ -127,10 +127,12 @@ function Get-MirrorAssetPlan {
         "Mochi-WebDAV-Extension-$ReleaseTag.apk",
         "Mochi-$ReleaseTag-SHA256SUMS.txt"
     )
-    # Preserve historical releases while mirroring the new extension when it ships.
-    $haName = "Mochi-HomeAssistant-Extension-$ReleaseTag.apk"
-    if ($Release.assets.name -ccontains $haName) {
-        $names += $haName
+    # Historical releases predate one or both of these extensions.
+    foreach ($label in 'HomeAssistant', 'WorkBuddy') {
+        $extensionName = "Mochi-$label-Extension-$ReleaseTag.apk"
+        if ($Release.assets.name -ccontains $extensionName) {
+            $names += $extensionName
+        }
     }
     foreach ($name in $names) {
         $matches = @($Release.assets | Where-Object { $_.name -ceq $name })

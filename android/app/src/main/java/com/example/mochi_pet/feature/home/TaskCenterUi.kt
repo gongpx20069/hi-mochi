@@ -366,6 +366,7 @@ private fun DashboardTaskCard(task: DashboardTask, onClick: () -> Unit) {
                     is TaskReference.Schedule -> "TIME"
                     is TaskReference.Shell -> ">_"
                     is TaskReference.Remote -> "LINK"
+                    is TaskReference.WorkBuddy -> "WB"
                     is TaskReference.Reply -> "WEB"
                 }, accent)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -396,6 +397,7 @@ private fun DashboardTaskCard(task: DashboardTask, onClick: () -> Unit) {
                 is TaskReference.Schedule -> if (task.active) "Tap to see progress" else "Tap to manage this schedule"
                 is TaskReference.Shell -> "Tap for output and controls"
                 is TaskReference.Remote -> "Remote snapshot"
+                is TaskReference.WorkBuddy -> "Remote snapshot"
                 is TaskReference.Reply -> "Tap to check or stop following"
             }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -493,6 +495,9 @@ private fun TaskDetails(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             StatusPill(task.statusLabel, taskAccent(task))
             when (val reference = task.reference) {
+                is TaskReference.WorkBuddy -> {
+                    if (reference.reply.isNotEmpty()) DetailLine("WorkBuddy", reference.reply)
+                }
                 is TaskReference.Reply -> {
                     val watch = reference.watch
                     val web = watch.target as? com.example.mochi_pet.platform.followup.BrowserTarget
@@ -613,6 +618,7 @@ private fun TaskDetails(
                 is TaskReference.Remote -> {
                     Button({ onChat(reference.link) }, Modifier.fillMaxWidth(), enabled = state.agentLink.installed) { Text("Open in AgentLink") }
                 }
+                is TaskReference.WorkBuddy -> Unit
                 is TaskReference.Reply -> {
                     Button({ onReplyWatch(reference.watch.id, false) }, Modifier.fillMaxWidth(),
                         enabled = state.checkingReply == null) { Text("Check now") }

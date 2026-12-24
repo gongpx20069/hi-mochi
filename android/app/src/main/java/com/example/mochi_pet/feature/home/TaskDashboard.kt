@@ -18,6 +18,7 @@ internal enum class TaskFilter(val label: String) {
 }
 
 internal sealed interface TaskReference {
+    data class WorkBuddy(val reply: String) : TaskReference
     data class Reply(val watch: com.example.mochi_pet.platform.followup.Watch) : TaskReference
     data class Agent(val value: AgentTaskView) : TaskReference
     data class Schedule(val value: AgentSchedule) : TaskReference
@@ -52,6 +53,15 @@ internal fun taskDashboard(
     agents: List<AgentTaskView>,
     termux: List<TermuxTaskView>,
 ): List<DashboardTask> = buildList {
+    state.workBuddy?.let { update ->
+        val waiting = update.result.isEmpty()
+        add(DashboardTask(
+            update.key, update.title, "WorkBuddy", if (waiting) TaskStatus.QUEUED else TaskStatus.UNKNOWN,
+            if (waiting) "Waiting for a reply" else "New WorkBuddy message",
+            TaskReference.WorkBuddy(update.result), Instant.ofEpochMilli(update.updatedAt),
+            attention = !waiting, unread = !waiting,
+        ))
+    }
     state.replyWatches.forEach { watch ->
         val checking = state.checkingReply == watch.id
         val web = watch.target as? com.example.mochi_pet.platform.followup.BrowserTarget

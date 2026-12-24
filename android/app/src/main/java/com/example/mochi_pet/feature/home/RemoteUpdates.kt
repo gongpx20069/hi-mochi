@@ -114,7 +114,8 @@ internal fun RemoteUpdates(
     }
 }
 
-private fun remoteUpdateStatus(task: PendingUpdate): String = if (task !is FollowedAgentLinkTask) "Follow-up" else when (task.state) {
+private fun remoteUpdateStatus(task: PendingUpdate): String = if (task.source == "workbuddy") "New WorkBuddy message"
+else if (task !is FollowedAgentLinkTask) "Follow-up" else when (task.state) {
     "completed" -> "Remote run ended"
     "waitingApproval" -> "Waiting for your approval"
     "failed" -> "Failed"

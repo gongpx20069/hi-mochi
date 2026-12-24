@@ -50,6 +50,21 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+internal fun validateExtensionFileStream(descriptor: ParcelFileDescriptor) {
+    val fd = descriptor.fileDescriptor
+    val stat = android.system.Os.fstat(fd)
+    check(android.system.OsConstants.S_ISREG(stat.st_mode) &&
+        stat.st_size in 0..com.example.mochi_extension.ExtensionFileTransfer.MAX_BYTES)
+    // A zero-byte write probes access without modifying the regular file, including before API 30.
+    val readOnly = try {
+        android.system.Os.write(fd, ByteArray(0), 0, 0)
+        false
+    } catch (error: android.system.ErrnoException) {
+        error.errno == android.system.OsConstants.EBADF
+    }
+    check(readOnly)
+}
+
 data class ExtensionActivityTarget(
     val packageName: String,
     val className: String,
@@ -78,6 +93,10 @@ enum class TrustedExtension(
     WEBDAV(
         MochiExtensionProtocol.WEBDAV_EXTENSION_ID, MochiExtensionProtocol.WEBDAV_PACKAGE,
         MochiExtensionProtocol.WEBDAV_SERVICE, MochiExtensionProtocol.WEBDAV_CONFIGURATION_ACTIVITY,
+    ),
+    WORKBUDDY(
+        MochiExtensionProtocol.WORKBUDDY_EXTENSION_ID, MochiExtensionProtocol.WORKBUDDY_PACKAGE,
+        MochiExtensionProtocol.WORKBUDDY_SERVICE, MochiExtensionProtocol.WORKBUDDY_CONFIGURATION_ACTIVITY,
     ),
     HOMEASSISTANT(
         MochiExtensionProtocol.HOMEASSISTANT_EXTENSION_ID, MochiExtensionProtocol.HOMEASSISTANT_PACKAGE,
@@ -143,6 +162,9 @@ interface MochiExtensionClient {
     suspend fun openAttachment(
         descriptor: ExtensionAttachmentDescriptor,
     ): OpenedExtensionAttachment
+
+    suspend fun openFile(fileId: String, connectionRevision: String): java.io.InputStream =
+        throw UnsupportedOperationException("Extension file streams are unavailable")
 }
 
 object UnavailableExtensionClient : MochiExtensionClient {
@@ -182,6 +204,55 @@ class AndroidMochiExtensionClient(
 
     override val attachmentEvents: Flow<ExtensionImageAttachment> =
         mutableAttachmentEvents
+
+    override suspend fun openFile(fileId: String, connectionRevision: String): java.io.InputStream {
+        var opened: java.io.InputStream? = null
+        try {
+            return withContext(Dispatchers.IO) {
+                require(identity == TrustedExtension.WORKBUDDY &&
+                    com.example.mochi_extension.ExtensionFileTransfer.validId(fileId) &&
+                    connectionRevision.length in 1..256)
+                val installed = extensionPackageInfo() ?: throw ExtensionBindingException("Extension unavailable.")
+                trustError(installed)?.let { throw ExtensionBindingException(it) }
+                withService { service ->
+                    val metadata = service.metadata
+                    validateMetadata(metadata, installed)?.let { throw ExtensionBindingException(it) }
+                    check(com.example.mochi_extension.ExtensionFileTransfer.CAPABILITY in metadata.capabilities)
+                    val connection = service.connectionState
+                    check(connection.status == ExtensionConnectionStatus.CONNECTED && connection.accountLabel == connectionRevision)
+                    withTimeout(EXTENSION_OPERATION_TIMEOUT_MILLIS) {
+                        val descriptor = suspendCancellableCoroutine<ParcelFileDescriptor> { continuation ->
+                            val completed = AtomicBoolean(false)
+                            service.openFile(fileId, connectionRevision, object : com.example.mochi_extension.IMochiFileCallback.Stub() {
+                                override fun onSuccess(fileDescriptor: ParcelFileDescriptor) {
+                                    if (!completed.compareAndSet(false, true) || !continuation.isActive) {
+                                        fileDescriptor.close()
+                                        return
+                                    }
+                                    try {
+                                        validateExtensionFileStream(fileDescriptor)
+                                        continuation.resume(fileDescriptor) { _, value, _ -> value.close() }
+                                    } catch (_: Exception) {
+                                        fileDescriptor.close()
+                                        continuation.resumeWithException(ExtensionBindingException("Invalid file stream."))
+                                    }
+                                }
+                                override fun onError(errorCode: String, errorMessage: String) {
+                                    if (completed.compareAndSet(false, true) && continuation.isActive) {
+                                        continuation.resumeWithException(ExtensionBindingException("File stream is unavailable."))
+                                    }
+                                }
+                            })
+                        }
+                        ParcelFileDescriptor.AutoCloseInputStream(descriptor).also { opened = it }
+                    }
+                }
+            }
+        } catch (error: Exception) {
+            opened?.close()
+            throw error
+        }
+    }
 
     override suspend fun snapshot(): MochiExtensionSnapshot =
         withContext(Dispatchers.IO) {
@@ -364,7 +435,9 @@ class AndroidMochiExtensionClient(
         modelImageInputAllowed: Boolean,
         scope: ExtensionToolScope,
     ): ToolResultEnvelope {
-        if (identity != TrustedExtension.TERMUX && scope != ExtensionToolScope.FOREGROUND_MAIN) {
+        val receiptCheck = identity == TrustedExtension.WORKBUDDY && scope == ExtensionToolScope.SCHEDULED &&
+            definition.name == "workbuddy_chat" && arguments["action"] == kotlinx.serialization.json.JsonPrimitive("_check")
+        if (identity != TrustedExtension.TERMUX && scope != ExtensionToolScope.FOREGROUND_MAIN && !receiptCheck) {
             return ToolResultEnvelope.error(
                 ToolErrorCode.PERMISSION_DENIED, "This extension is only available to the foreground Main Agent.",
             )

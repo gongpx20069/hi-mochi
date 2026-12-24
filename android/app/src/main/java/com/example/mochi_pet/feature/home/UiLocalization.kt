@@ -1171,6 +1171,15 @@ private val ZH_UI_TEXT = mapOf(
     "Home Assistant extension is unavailable" to "Home Assistant 扩展不可用",
     "Connect Home Assistant first." to "请先连接 Home Assistant。",
     "Connect Home Assistant" to "连接 Home Assistant",
+    "Connect WorkBuddy" to "连接 WorkBuddy",
+    "Task files" to "任务文件",
+    "Read text or download requested task files" to "读取文字或下载指定任务文件",
+    "Downloads may upload desktop files to Tencent and create share links. Files are fetched only when requested." to
+        "下载可能将电脑文件上传至腾讯并创建分享链接。仅在请求时获取文件。",
+    "Disconnect WorkBuddy?" to "断开 WorkBuddy 连接？",
+    "Remove local credentials and stop following replies. Desktop tasks may still run." to "移除本地凭证并停止跟进回复。电脑端任务可能仍在运行。",
+    "Send desktop requests and read replies from your WorkBuddy PC assistant." to "向电脑上的 WorkBuddy 助理发送任务并读取回复。",
+    "New WorkBuddy message" to "WorkBuddy 有新消息",
     "Manage connections" to "管理连接",
     "Connect to your existing Home Assistant MCP Server. Multiple named instances; foreground Main Agent only." to
         "连接已有的 Home Assistant MCP Server。支持多个自定义名称的实例，仅主 Agent 对话可用。",

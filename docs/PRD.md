@@ -667,6 +667,18 @@ a permission status, and an unconfirmed return is an explicit Tool error.
 
 ### 3.10 Optional signed extensions
 
+- WorkBuddy connects the foreground Main Agent to a user's PC assistant via
+  the optional signed extension. End users sign in, not register developer
+  accounts, then select an online computer that permits mobile connections.
+  The Tool lists, creates, reads, continues and requests cancellation of desktop
+  conversations on that selected computer. Receiving a message is not evidence of task completion. WorkBuddy
+  is not a general-purpose inbound channel or a replacement AgentLink Bridge.
+  An independently enabled file Tool lists task artifacts, reads inline text,
+  and automatically saves explicitly requested originals under Mochi Workspace's
+  `workbuddy_ws` directory, returning real directory and file paths to the Agent.
+  Downloads may upload desktop files to Tencent and create share links; they
+  are not automatic receipt checks or arbitrary desktop filesystem access.
+
 - The optional **WebDAV Files** extension manages a user-scoped folder on
   compatible WebDAV services, including Nutstore and NAS, without a separate
   MCP server. It supports file-name discovery, UTF-8 text reads/writes,
@@ -738,7 +750,7 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   access manager/revoke, provider and three individual Tool switches, and
   trusted linked-chat jumps. Installation alone never authorizes access.
 - Exactly `agentlink_workspace`, `agentlink_chat`, and `agentlink_control`
-  plus the disabled-by-default AgentLink built-in Skill provide discovery,
+  plus the disabled-by-default AgentLink & WorkBuddy Skill provide discovery,
   workspace/chat creation, bounded reads, sends, cancellation and configuration.
 - Shared remote chats remain distinct from Mochi's conversation/current draft.
   Remote tasks survive a Mochi turn and are not silently resubmitted on failure.

@@ -257,6 +257,11 @@ own enabled tools, independently of the global follow-up switch.
 - `agentlink`: `check` with `target_id` reads a unique already-followed
   operation on a readable machine. Returns last known status, not live output.
   Never create a second watch, acknowledge a receipt or cancel the remote task.
+- `workbuddy`: `check` takes the latest submitted `message_id` as `target_id`.
+  The enabled, authorized extension returns only its cached subscription state:
+  `waiting`, `reply_received`, `conversation_changed`, `not_accepted` or `expired`. Checking does
+  not read the network, acknowledge a reply, create another watch or infer task
+  completion. Neither remote source supports `create` or `cancel`.
 - `browser` (default): Main chooses a `condition` or `conditions` on the
   current page; Runtime captures the baseline. No arbitrary URLs, scripts or selectors.
 
@@ -585,6 +590,67 @@ percentage. This is shared local music/video/Mochi speech volume, not per-app,
 ringtone, notification, alarm, or remote/cast volume; muting may silence Mochi.
 
 ## 1.1 AgentLink companion provider
+
+The shared Skill also supports a separate WorkBuddy extension. Its deferred
+foreground-only `workbuddy_chat` accepts `status/list/create/read/send/cancel`
+on the computer selected by the user in extension setup. `list` takes `page`
+(1–100, default 1, up to 20 conversations); `create` returns a conversation ID.
+`status` without `message_id` still queries the selected computer. With the latest
+send's `message_id`, it returns the same cached receipt `state` as `follow_up check`,
+without network access, acknowledgement or another watch. Unknown IDs fail.
+`read/send/cancel` require `conversation_id`. `read` defaults to the latest three
+requests (`limit` 1-12), with an 8,000-Unicode-code-point total user/assistant text
+budget shared across the selected records. History pages return `has_older` and
+an older-page `before_request_id`, derived from the oldest returned record so
+shorter previews do not skip records.
+Each record exposes `offset/version/truncated/has_more` and `next_offset` when
+more text is available. To continue, select its `request_id`, reuse that page's
+`page_before_request_id` if present, and pass `offset=next_offset` and `version`;
+`limit` is not accepted with `request_id`. The offset applies independently to
+both user and assistant text; each side returns at most 4,000 code points.
+Changed text fails rather than combining versions. A targeted read only selects
+from that bounded remote page, never scans history automatically.
+`text_scope=returned_page` does not promise complete desktop output.
+`truncated` means this response omits text; `has_more` means local continuation
+is available. `text_limited` reports extraction bounds (depth four, 64 array
+items, 8 Mi UTF-16 code units per side); without `next_offset`, inspect the desktop
+instead of retrying or assuming completeness. Reasoning/tool payloads stay excluded.
+These projections do not change internal send/receipt text matching.
+`send` requires
+text `content` (1–4000 characters), and its `message_id` is a local receipt,
+not the remote request ID or evidence of completion. `cancel` additionally
+requires the latest running `request_id` returned by `read`; a successful
+response means cancellation was requested, not confirmed. Internal receipt
+checks and acknowledgements are not model actions. No approval, shell,
+workspace, arbitrary device selection or cloud-task API is exposed.
+`NOT_ACCEPTED` means the request was not published or the relay explicitly
+rejected it; a rejected send releases the local pending guard but is never
+automatically retried. Uncertain sends retain their receipt and remain blocked
+against duplicate submission.
+
+The independently enabled `workbuddy_files` Tool accepts `list/read/download`.
+Every action requires `conversation_id`; `read/download` also require an
+`artifact_id` from that conversation's current file list. List accepts `offset`
+(0–999, default 0), returns at most 20 entries and `has_more/next_offset`;
+it rejects inventories above 1,000 items instead of claiming an empty list.
+Read returns inline `content` with `offset/version/truncated/has_more` and
+`next_offset` when available. `length` defaults to 4,000 Unicode code points
+(1-16,000); `offset` is 0-8,388,608 and requires the returned text `version` when
+positive. Each read refreshes task membership and inline text; a changed version
+fails. `text_scope=returned_inline` covers only text supplied by the provider,
+not guaranteed original-file completeness. Slicing reduces model-visible output,
+not necessarily provider traffic. Neither preview nor continuation locates,
+downloads or shares the original.
+Download may upload a desktop file to Tencent and create a share; it requires
+explicit user intent and is never a background follow-up operation. It returns
+`directory/path/name/bytes/mime_type/version/state` after automatically saving
+the verified original under `Workspace/workbuddy_ws/<unique-id>/<safe-name>`.
+`state=saved` means durable Workspace persistence, not merely an extension
+cache or provider acknowledgement. Both directory and path are real absolute
+Workspace paths, usable by the existing enabled file Tools. Downloads retain
+the Workspace's 20 MiB per-file and supported-format bounds.
+It does not attach PDFs or other binaries to a model. Cache and network bounds
+are owned by [Extensions](EXTENSIONS.md#workbuddy-pc-assistant).
 
 Exactly three application-defined schemas are registered:
 
