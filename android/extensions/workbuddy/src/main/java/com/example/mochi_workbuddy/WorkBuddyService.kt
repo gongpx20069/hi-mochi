@@ -38,8 +38,9 @@ class WorkBuddyService : Service() {
             fun deliver(result: ExtensionToolResult) {
                 try { callback.onResult(result) } catch (_: RemoteException) { return }
             }
-            fun fail(code: String) = deliver(ExtensionToolResult(id, false, null, code,
-                "Check WorkBuddy and its connection before retrying. A sent request may still run.", emptyList()))
+            fun fail(code: String, message: String =
+                "Check WorkBuddy and its connection before retrying. A sent request may still run.") =
+                deliver(ExtensionToolResult(id, false, null, code, message, emptyList()))
             if (request.toolName !in setOf("workbuddy_chat", "workbuddy_files") || ExtensionApiValidator.requestError(request) != null ||
                 request.executionContext == ExtensionExecutionContext.SUBAGENT) return fail("PERMISSION_DENIED")
             val job = scope.launch(start = CoroutineStart.LAZY) {
@@ -55,6 +56,8 @@ class WorkBuddyService : Service() {
                 } catch (_: TimeoutCancellationException) { fail("TIMEOUT")
                 } catch (_: CancellationException) { fail("CANCELLED")
                 } catch (_: AuthorizationExpired) { fail("PERMISSION_DENIED")
+                } catch (_: RequestNotAccepted) {
+                    fail("NOT_ACCEPTED", "WorkBuddy did not accept this request. Do not retry automatically.")
                 } catch (_: IllegalArgumentException) { fail("INVALID_ARGS")
                 } catch (_: Exception) { fail("EXECUTION_FAILED") }
             }
@@ -97,5 +100,5 @@ class WorkBuddyService : Service() {
         }
     }
     override fun onBind(intent: Intent): IBinder = binder
-    override fun onDestroy() { scope.cancel(); store.closeChannel(); super.onDestroy() }
+    override fun onDestroy() { scope.cancel(); super.onDestroy() }
 }

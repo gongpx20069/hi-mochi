@@ -5,6 +5,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.*
 import okhttp3.*
@@ -115,6 +116,7 @@ internal class WorkBuddyChannel(
         val destination = "executor:$target"
         val response = CompletableDeferred<JsonObject>()
         replies[replyName] = response
+        var published = false
         try {
             rpc("subscribe", buildJsonObject { put("channel", replyName) })
             val payload = buildJsonObject {
@@ -134,9 +136,15 @@ internal class WorkBuddyChannel(
                 .header("X-User-Id", user).header("X-Channel", destination).header("X-Channel-Scope", "executor")
                 .post(body).build()
             try {
+                published = true
                 val result = client.requestJson(publish)
-                if (result["error"] != null || (result["code"] != null && result["code"]?.jsonPrimitive?.intOrNull != 0)) {
-                    throw RemoteFailure("Remote publish rejected.")
+                if (result["error"] != null && result["error"] != JsonNull ||
+                    result["code"]?.jsonPrimitive?.intOrNull?.let { it != 0 } == true) {
+                    val code = (result["error"] as? JsonObject)?.get("code")?.jsonPrimitive?.intOrNull
+                        ?: result["code"]?.jsonPrimitive?.intOrNull
+                    // Permission denial is definite; generic relay errors may follow publication.
+                    if (code == 103 || code == 403) throw RequestNotAccepted()
+                    throw RemoteFailure("Channel publish failed. Check status before retrying a write.")
                 }
             } catch (e: java.io.IOException) {
                 // A verified desktop reply can arrive before the HTTP acknowledgement.
@@ -145,6 +153,11 @@ internal class WorkBuddyChannel(
             val answer = withTimeout(20_000) { response.await() }
             if (answer["success"]?.jsonPrimitive?.booleanOrNull != true) throw RemoteFailure("Desktop rejected the operation.")
             return answer["result"] ?: JsonNull
+        } catch (e: CancellationException) { throw e
+        } catch (e: AuthorizationExpired) { throw e
+        } catch (e: Exception) {
+            if (!published) throw RequestNotAccepted()
+            throw e
         } finally {
             replies.remove(replyName)
             synchronized(this) {

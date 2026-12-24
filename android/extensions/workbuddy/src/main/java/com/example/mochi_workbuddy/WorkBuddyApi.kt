@@ -18,6 +18,7 @@ internal fun JsonObject.text(key: String) =
 
 internal class AuthorizationExpired : IOException("Sign in to WorkBuddy again.")
 internal class RemoteFailure(message: String) : IOException(message)
+internal class RequestNotAccepted : IOException("WorkBuddy did not accept the request.")
 
 internal interface WorkBuddyRemote {
     suspend fun account(cookie: String): String
@@ -28,9 +29,9 @@ internal interface WorkBuddyRemote {
 
 internal class WorkBuddyApi(
     private val origin: String = WORKBUDDY_ORIGIN,
+    private val client: OkHttpClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+        .retryOnConnectionFailure(false).callTimeout(15, TimeUnit.SECONDS).build(),
 ) : WorkBuddyRemote {
-    private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
-        .retryOnConnectionFailure(false).callTimeout(15, TimeUnit.SECONDS).build()
     private var channel: WorkBuddyChannel? = null
     private var connection = ""
     private var expires = 0L
@@ -53,9 +54,7 @@ internal class WorkBuddyApi(
         if (connection != session.revision || channel?.connected != true || System.currentTimeMillis() >= expires) {
             close()
             val device = devices(session.cookie, session.user).singleOrNull { it.text("deviceId") == session.device }
-            check(device?.get("remoteViewFlag")?.jsonPrimitive?.intOrNull == 1) {
-                "Computer unavailable. Allow mobile connections in desktop WorkBuddy."
-            }
+            if (device?.get("remoteViewFlag")?.jsonPrimitive?.intOrNull != 1) throw RequestNotAccepted()
             val credentials = http("/edge-cloud/credentials", session.cookie, session.user, buildJsonObject {
                 put("userId", session.user)
                 put("deviceId", session.client)
@@ -106,6 +105,7 @@ internal suspend fun OkHttpClient.requestJson(request: Request): JsonObject = su
             val result = runCatching {
                 response.use {
                     if (it.code == 401) throw AuthorizationExpired()
+                    if (it.code == 403) throw RequestNotAccepted()
                     if (!it.isSuccessful) throw RemoteFailure("WorkBuddy HTTP ${it.code}.")
                     if (it.body.source().request(1024 * 1024L + 1)) throw RemoteFailure("WorkBuddy response too large.")
                     Json.parseToJsonElement(it.body.string()).jsonObject

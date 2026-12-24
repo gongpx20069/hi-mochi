@@ -259,7 +259,7 @@ own enabled tools, independently of the global follow-up switch.
   Never create a second watch, acknowledge a receipt or cancel the remote task.
 - `workbuddy`: `check` takes the latest submitted `message_id` as `target_id`.
   The enabled, authorized extension returns only its cached subscription state:
-  `waiting`, `reply_received`, `conversation_changed` or `expired`. Checking does
+  `waiting`, `reply_received`, `conversation_changed`, `not_accepted` or `expired`. Checking does
   not read the network, acknowledge a reply, create another watch or infer task
   completion. Neither remote source supports `create` or `cancel`.
 - `browser` (default): Main chooses a `condition` or `conditions` on the
@@ -603,6 +603,10 @@ requires the latest running `request_id` returned by `read`; a successful
 response means cancellation was requested, not confirmed. Internal receipt
 checks and acknowledgements are not model actions. No approval, shell,
 workspace, arbitrary device selection or cloud-task API is exposed.
+`NOT_ACCEPTED` means the request was not published or the relay explicitly
+rejected it; a rejected send releases the local pending guard but is never
+automatically retried. Uncertain sends retain their receipt and remain blocked
+against duplicate submission.
 
 The independently enabled `workbuddy_files` Tool accepts `list/read/download`.
 Every action requires `conversation_id`; `read/download` also require an

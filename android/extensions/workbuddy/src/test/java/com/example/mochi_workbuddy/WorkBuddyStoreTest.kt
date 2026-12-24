@@ -1,16 +1,21 @@
 package com.example.mochi_workbuddy
 
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class WorkBuddyStoreTest {
     private var saved = Session()
     private val requests = mutableListOf<JsonObject>()
     private var calls = 0
     private var permission = true
     private var failSend = false
+    private var rejectSend = false
+    private var pause: CompletableDeferred<Unit>? = null
+    private var closes = 0
     private var historyArgs = buildJsonArray {}
     private val remote = object : WorkBuddyRemote {
         override suspend fun account(cookie: String) = "owner"
@@ -20,13 +25,15 @@ class WorkBuddyStoreTest {
         override suspend fun invoke(session: Session, method: String, args: JsonArray): JsonElement {
             calls++
             return when (method.substringAfterLast(':')) {
-                "list" -> buildJsonArray {}
+                "list" -> { pause?.await(); buildJsonArray {} }
                 "requests" -> {
                     historyArgs = args
                     JsonArray(requests)
                 }
                 "cancel" -> JsonNull
+                "create" -> buildJsonObject { put("id", "new-chat") }
                 "sendPrompt" -> {
+                    if (rejectSend) throw RequestNotAccepted()
                     if (failSend) throw RemoteFailure("Disconnected after submission.")
                     requests += buildJsonObject {
                         put("id", "r1"); put("state", "running"); put("userMessage", args[1])
@@ -36,7 +43,7 @@ class WorkBuddyStoreTest {
                 else -> error("Unexpected test method")
             }
         }
-        override fun close() = Unit
+        override fun close() { closes++ }
     }
     private fun store() = WorkBuddyStore(remote, saved) { saved = it }
     private fun args(action: String, block: JsonObjectBuilder.() -> Unit = {}) = buildJsonObject {
@@ -106,6 +113,50 @@ class WorkBuddyStoreTest {
         store.execute(args("_check"))
         assertEquals("conversation_changed", saved.outcome)
         assertFalse(saved.reply.contains("Not Mochi"))
+    }
+
+    @Test fun `definitive rejection releases the receipt without automatically resending`() = runBlocking {
+        val store = connected()
+        rejectSend = true
+        assertTrue(runCatching { send(store) }.exceptionOrNull() is RequestNotAccepted)
+        val rejectedId = saved.messageId
+        val count = calls
+        assertEquals(0L, saved.sent)
+        assertEquals("not_accepted", saved.outcome)
+        assertEquals("", saved.submittedText)
+        val restored = store()
+        restored.execute(args("_check"))
+        assertEquals("not_accepted", restored.execute(args("_subscription") {
+            put("target_id", rejectedId)
+        }).text("state"))
+        assertEquals(count, calls)
+        assertEquals("new-chat", restored.execute(args("create")).text("conversation_id"))
+        rejectSend = false
+        assertEquals("submitted", send(restored).text("state"))
+        assertNotEquals(rejectedId, saved.messageId)
+        assertEquals(1, requests.size)
+    }
+
+    @Test fun `idle expiry never interrupts an active operation and restarts after it completes`() = runTest {
+        saved = Session(revision = "grant")
+        val store = WorkBuddyStore(remote, saved, relayScope = backgroundScope) { saved = it }
+        store.execute(args("list"))
+        runCurrent()
+        advanceTimeBy(89_000)
+        pause = CompletableDeferred()
+        val active = async { store.execute(args("list")) }
+        runCurrent()
+        advanceTimeBy(90_001)
+        runCurrent()
+        assertEquals(0, closes)
+        pause!!.complete(Unit)
+        active.await()
+        runCurrent()
+        advanceTimeBy(89_999)
+        assertEquals(0, closes)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(1, closes)
     }
 
     @Test fun `cancel requires current running request and expiry never resends`() = runBlocking {

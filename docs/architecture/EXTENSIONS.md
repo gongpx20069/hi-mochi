@@ -177,7 +177,13 @@ clears cookies, web storage and cache when disposed. Short-lived relay credentia
 channel keys stay in memory. HTTPS/WSS endpoints use normal TLS verification
 and exact WorkBuddy-host validation; replies require authenticated envelopes.
 Transport requests are bounded and uncertain writes are never automatically
-replayed. Service destruction closes the relay connection.
+replayed. The Application-owned Store reuses one relay across short Binder
+bindings; Service destruction cancels its calls, not the shared connection.
+The Store serializes relay operations and closes the connection after 90 seconds
+without a relay operation. New operations cancel the idle timer; active operations
+are never interrupted by it. Disconnect or expired authorization closes it
+immediately. Process death loses the in-memory connection; no persistent service
+or background keepalive is introduced.
 
 `workbuddy_chat` remains one deferred, non-Base, foreground-only Tool, with
 `status/list/create/read/send/cancel`. The user, not the model, selects the
@@ -236,7 +242,12 @@ Only the internal `_check` call is permitted in that background context, never
 a model Tool. Acknowledgement matches the submitted version and removes the
 excerpt; the latest ID and status remain queryable until another send or disconnect.
 The receipt is persisted before send; a failed/uncertain acknowledgement must
-not cause replay. Until acknowledgement, a new send returns `already_waiting` or `report_pending`
+not cause replay. A proven pre-publish failure or explicit relay rejection returns
+`NOT_ACCEPTED`, records `not_accepted` under the latest receipt ID, and releases
+the pending-send guard so the user can explicitly submit a new task.
+HTTP 5xx, connection loss after publish, timeouts, and generic desktop execution
+errors remain uncertain and keep the receipt. Neither failure class triggers
+automatic retries. Until acknowledgement, an uncertain/newly submitted send returns `already_waiting` or `report_pending`
 without contacting the provider or overwriting the receipt. Disabling the Tool
 cancels the job; re-enabling resumes checks. Disconnect clears the session.
 

@@ -11,6 +11,12 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -79,9 +85,11 @@ internal class WorkBuddyStore(
     private val api: WorkBuddyRemote,
     private var session: Session,
     private val files: WorkBuddyFiles? = null,
+    private val relayScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val persist: (Session) -> Unit,
 ) {
     private val lock = Mutex()
+    private var idleClose: Job? = null
     val revision = MutableStateFlow(session.revision)
 
     private fun save(value: Session) {
@@ -104,14 +112,14 @@ internal class WorkBuddyStore(
         }
     }
 
-    suspend fun disconnect() = lock.withLock { api.close(); save(Session()); files?.clear() }
+    suspend fun disconnect() = lock.withLock { closeRelay(); save(Session()); files?.clear() }
 
     suspend fun executeFiles(args: JsonObject): JsonObject = lock.withLock {
         check(session.revision.isNotEmpty() && session.revision == args.text("_connection"))
         try {
-            checkNotNull(files).execute(args) { method, parameters -> api.invoke(session, method, parameters) }
+            checkNotNull(files).execute(args) { method, parameters -> invoke(session, method, parameters) }
         } catch (expired: AuthorizationExpired) {
-            api.close()
+            closeRelay()
             save(Session())
             files?.clear()
             throw expired
@@ -122,7 +130,7 @@ internal class WorkBuddyStore(
         check(session.revision.isEmpty())
         val user = api.account(cookie)
         val devices = api.devices(cookie, user).mapNotNull(::desktopDevice)
-        api.close()
+        closeRelay()
         files?.clear()
         save(Session(cookie = cookie, user = user, client = UUID.randomUUID().toString()))
         devices
@@ -133,16 +141,35 @@ internal class WorkBuddyStore(
         val device = api.devices(session.cookie, session.user).mapNotNull(::desktopDevice).single { it.id == id }
         check(device.allowed) { "Allow mobile connections on this computer first." }
         val next = session.copy(device = id, deviceName = device.name, revision = UUID.randomUUID().toString())
-        api.invoke(next, "wb:conversations:list", buildJsonArray {
+        invoke(next, "wb:conversations:list", buildJsonArray {
             addJsonObject { put("page", 1); put("size", 1) }
         })
         save(next)
     }
 
-    fun closeChannel() = api.close()
+    private fun closeRelay() {
+        idleClose?.cancel()
+        idleClose = null
+        api.close()
+    }
+
+    private suspend fun invoke(value: Session, method: String, args: JsonArray): JsonElement {
+        idleClose?.cancel()
+        try {
+            return api.invoke(value, method, args)
+        } finally {
+            idleClose = relayScope.launch {
+                delay(90_000)
+                lock.withLock {
+                    idleClose = null
+                    api.close()
+                }
+            }
+        }
+    }
 
     private suspend fun remote(method: String, vararg args: JsonElement) =
-        api.invoke(session, "wb:conversations:$method", JsonArray(args.toList()))
+        invoke(session, "wb:conversations:$method", JsonArray(args.toList()))
 
     private suspend fun history(id: String, before: String? = null): JsonElement =
         remote("requests", JsonPrimitive(id), buildJsonObject {
@@ -212,8 +239,14 @@ internal class WorkBuddyStore(
                     save(session.copy(messageId = receipt, conversation = conversation,
                         before = records.mapNotNull { it.text("id") }, submittedText = text,
                         sent = System.currentTimeMillis(), reply = "", outcome = ""))
-                    remote("sendPrompt", JsonPrimitive(conversation),
-                        buildJsonArray { addJsonObject { put("type", "text"); put("text", text) } }, buildJsonObject {})
+                    try {
+                        remote("sendPrompt", JsonPrimitive(conversation),
+                            buildJsonArray { addJsonObject { put("type", "text"); put("text", text) } }, buildJsonObject {})
+                    } catch (rejected: RequestNotAccepted) {
+                        save(session.copy(sent = 0, reply = "", outcome = "not_accepted",
+                            submittedText = "", before = emptyList()))
+                        throw rejected
+                    }
                     buildJsonObject { put("message_id", receipt); put("state", "submitted") }
                 }
                 "cancel" -> {
@@ -241,7 +274,7 @@ internal class WorkBuddyStore(
                 else -> throw IllegalArgumentException()
             }
         } catch (expired: AuthorizationExpired) {
-            api.close()
+            closeRelay()
             save(Session())
             files?.clear()
             throw expired
