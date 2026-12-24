@@ -423,6 +423,7 @@ class MochiApplication : Application() {
             webdavClient = webdavClient,
             homeAssistantClient = homeAssistantClient,
             workBuddyClient = AndroidMochiExtensionClient(this, com.example.mochi_pet.core.extensions.TrustedExtension.WORKBUDDY),
+            workBuddyWorkspace = workspaceFiles,
             scheduleWorkBuddyCheck = { com.example.mochi_pet.platform.workbuddy.WorkBuddyReceiptWorker.schedule(this, it) },
             journalEnabled = { memoryRecallStore.access().enabled },
             prepareModelSchemas = { englishToolSchemas.warm(it) },

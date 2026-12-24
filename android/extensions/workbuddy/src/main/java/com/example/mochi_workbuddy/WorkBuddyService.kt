@@ -19,7 +19,7 @@ class WorkBuddyService : Service() {
             MochiExtensionProtocol.VERSION, 10_001, MochiExtensionProtocol.WORKBUDDY_EXTENSION_ID,
             getString(R.string.app_name), packageName, MochiExtensionProtocol.WORKBUDDY_SERVICE,
             MochiExtensionProtocol.WORKBUDDY_CONFIGURATION_ACTIVITY, BuildConfig.VERSION_NAME,
-            BuildConfig.VERSION_CODE.toLong(), listOf("typed_tools"),
+            BuildConfig.VERSION_CODE.toLong(), listOf("typed_tools", ExtensionFileTransfer.CAPABILITY),
         )
 
         override fun getConnectionState(): ExtensionConnectionState {
@@ -40,14 +40,16 @@ class WorkBuddyService : Service() {
             }
             fun fail(code: String) = deliver(ExtensionToolResult(id, false, null, code,
                 "Check WorkBuddy and its connection before retrying. A sent request may still run.", emptyList()))
-            if (request.toolName != "workbuddy_chat" || ExtensionApiValidator.requestError(request) != null ||
+            if (request.toolName !in setOf("workbuddy_chat", "workbuddy_files") || ExtensionApiValidator.requestError(request) != null ||
                 request.executionContext == ExtensionExecutionContext.SUBAGENT) return fail("PERMISSION_DENIED")
             val job = scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     val args = Json.parseToJsonElement(request.argumentsJson).jsonObject
                     if (request.executionContext != ExtensionExecutionContext.FOREGROUND_MAIN &&
-                        args.text("action") != "_check") return@launch fail("PERMISSION_DENIED")
-                    val data = withTimeout(request.timeoutMillis) { store.execute(args) }
+                        (request.toolName != "workbuddy_chat" || args.text("action") != "_check")) return@launch fail("PERMISSION_DENIED")
+                    val data = withTimeout(request.timeoutMillis) {
+                        if (request.toolName == "workbuddy_files") store.executeFiles(args) else store.execute(args)
+                    }
                     val result = ExtensionToolResult(id, true, data.toString(), null, null, emptyList())
                     if (ExtensionApiValidator.resultError(result) == null) deliver(result) else fail("INVALID_RESPONSE")
                 } catch (_: TimeoutCancellationException) { fail("TIMEOUT")
@@ -78,6 +80,20 @@ class WorkBuddyService : Service() {
         }
         override fun openAttachment(attachmentId: String, callback: IMochiAttachmentCallback) {
             callback.onError(attachmentId, "NOT_FOUND", "No attachments.")
+        }
+        override fun openFile(fileId: String, connectionRevision: String, callback: IMochiFileCallback) {
+            if (!ExtensionFileTransfer.validId(fileId) || connectionRevision.length !in 1..256) {
+                try { callback.onError("INVALID_ARGS", "Invalid file transfer.") } catch (_: RemoteException) { }
+                return
+            }
+            scope.launch {
+                try { store.openFile(fileId, connectionRevision).use { callback.onSuccess(it) }
+                } catch (_: RemoteException) { return@launch
+                } catch (e: CancellationException) { throw e
+                } catch (_: Exception) {
+                    try { callback.onError("NOT_FOUND", "File transfer expired or connection changed.") } catch (_: RemoteException) { }
+                }
+            }
         }
     }
     override fun onBind(intent: Intent): IBinder = binder

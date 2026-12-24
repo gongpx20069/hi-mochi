@@ -35,6 +35,15 @@ to ground conversation IDs or `create` for a new task. Read before `send` or
 using before_request_id. A send's message_id is a local receipt, not completion.
 Never infer success from a reply. Handle approvals in desktop WorkBuddy.
 
+When `workbuddy_files` is enabled, list the task's files before reading or
+downloading by artifact_id. Follow next_offset while has_more. Read returns
+bounded inline text, not binary analysis. Download only explicitly requested
+files: it may upload desktop files to Tencent and create share links.
+Download saves originals under Workspace/workbuddy_ws and returns directory
+and path. Use that exact path with enabled Workspace tools; never invent one.
+Never fetch arbitrary paths/URLs, retry uncertain downloads or download during
+automatic follow-ups.
+
 ## AgentLink
 
 List machines without machineId, then workspaces and chats before creating.

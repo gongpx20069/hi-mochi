@@ -92,7 +92,7 @@ The task center observes these owners rather than executing their work.
 | Termux extension process | Setup, command dispatch, task IDs and result callbacks; the bundled supervisor executes inside Termux |
 | WebDAV extension process | Encrypted scoped connection, HTTPS/DNS policy, conditional file operations, private staging and native SAF import/export |
 | Home Assistant extension process | Per-instance OAuth/token credentials, LAN consent, MCP discovery and selected remote Tools |
-| WorkBuddy extension process | Keystore-protected personal login and selected desktop, in-memory relay credentials, one request receipt and reply; host holds only an opaque grant revision and transient updates |
+| WorkBuddy extension process | Keystore-protected personal login and selected desktop, in-memory relay credentials, one request receipt/reply and bounded private file staging; host holds only opaque grant revisions, file-tool enablement and transient updates |
 | `TermuxRuntimeState` | Registry revocation generation and transient task views; no execution approval state |
 | `AgentTaskRuntime` | Bounded process-local run observations and exact foreground coroutine ownership |
 | `ExecutionSessions` / `AndroidExecutionHost` | Exact conversation-Job execution leases, foreground-start acknowledgement, progress and terminal notification identity; no second queue |
@@ -245,6 +245,13 @@ imports in Composable source files; it does not prove all ownership rules.
   Content searches use bounded decoder chunks and query overlap; exact edits
   may materialize one supported text file up to the transport cap. Image
   normalization retains its existing bounded byte/bitmap pipeline.
+- WorkBuddy originals use the same Workspace import boundary under
+  `workbuddy_ws/<unique-id>/<safe-name>`, with the existing 20 MiB/type limits.
+  The signed extension streams one read-only file; the host verifies length and
+  SHA-256, rechecks authorization and atomically commits before returning actual
+  directory/file paths to the Agent. Transfer cache IDs never become model file
+  paths. This directory is outside automatic upload retention; disconnect does
+  not remove already imported files.
 
 - Room transactions own planner consistency.
 - A separate schema-2 `TelemetryDatabase` under `noBackupFilesDir` owns

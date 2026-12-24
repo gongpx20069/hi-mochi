@@ -17,5 +17,21 @@
     },
     "riskLevel": "sensitive",
     "defaultEnabled": true
+  }, {
+    "name": "workbuddy_files",
+    "description": "List WorkBuddy task files or read inline text. Download requested originals to Workspace/workbuddy_ws, returning directory and file paths. Downloads may upload files to Tencent and create share links.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "enum": ["list", "read", "download"] },
+        "conversation_id": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Task ID returned by workbuddy_chat list or create." },
+        "artifact_id": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Required for read and download. Use an artifact_id from this task's file list, never a path or URL." },
+        "offset": { "type": "integer", "minimum": 0, "maximum": 999, "description": "List only; defaults to 0. Follow next_offset while has_more. Returns up to 20 files." }
+      },
+      "required": ["action", "conversation_id"],
+      "additionalProperties": false
+    },
+    "riskLevel": "sensitive",
+    "defaultEnabled": false
   }]
 }

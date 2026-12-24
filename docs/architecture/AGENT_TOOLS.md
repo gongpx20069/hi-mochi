@@ -604,6 +604,23 @@ response means cancellation was requested, not confirmed. Internal receipt
 checks and acknowledgements are not model actions. No approval, shell,
 workspace, arbitrary device selection or cloud-task API is exposed.
 
+The independently enabled `workbuddy_files` Tool accepts `list/read/download`.
+Every action requires `conversation_id`; `read/download` also require an
+`artifact_id` from that conversation's current file list. List accepts `offset`
+(0–999, default 0), returns at most 20 entries and `has_more/next_offset`;
+it rejects inventories above 1,000 items instead of claiming an empty list.
+Read returns bounded inline `content` and `truncated`, not file bytes.
+Download may upload a desktop file to Tencent and create a share; it requires
+explicit user intent and is never a background follow-up operation. It returns
+`directory/path/name/bytes/mime_type/version/state` after automatically saving
+the verified original under `Workspace/workbuddy_ws/<unique-id>/<safe-name>`.
+`state=saved` means durable Workspace persistence, not merely an extension
+cache or provider acknowledgement. Both directory and path are real absolute
+Workspace paths, usable by the existing enabled file Tools. Downloads retain
+the Workspace's 20 MiB per-file and supported-format bounds.
+It does not attach PDFs or other binaries to a model. Cache and network bounds
+are owned by [Extensions](EXTENSIONS.md#workbuddy-pc-assistant).
+
 Exactly three application-defined schemas are registered:
 
 | Tool | Actions |

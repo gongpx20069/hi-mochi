@@ -446,6 +446,9 @@ interface ToolCatalogRepository {
     suspend fun setWorkBuddyEnabled(enabled: Boolean): ToolCatalogSummary =
         throw UnsupportedOperationException("WorkBuddy extension is unavailable")
 
+    suspend fun setWorkBuddyFilesEnabled(enabled: Boolean): ToolCatalogSummary =
+        throw UnsupportedOperationException("WorkBuddy extension is unavailable")
+
     suspend fun disconnectWorkBuddy(): ToolCatalogSummary =
         throw UnsupportedOperationException("WorkBuddy extension is unavailable")
 
@@ -520,6 +523,7 @@ class DataStoreToolCatalogRepository(
     private val dingTalkOAuthClient: DingTalkOAuthClient = DingTalkOAuthClient(),
     private val homeAssistantClient: MochiExtensionClient = UnavailableExtensionClient,
     private val workBuddyClient: MochiExtensionClient = UnavailableExtensionClient,
+    private val workBuddyWorkspace: com.example.mochi_pet.core.files.WorkspaceFiles? = null,
     scheduleWorkBuddyCheck: (Boolean) -> Unit = {},
 ) : ToolCatalogRepository {
     internal val workBuddyUpdates = WorkBuddyUpdates(workBuddyClient, scheduleWorkBuddyCheck) { loadCatalog().workBuddyConnection }
@@ -708,8 +712,9 @@ class DataStoreToolCatalogRepository(
                 detail = buddy.detail ?: buddy.connectionState.detail, versionName = buddy.metadata?.versionName,
                 configurationPackage = buddy.configurationTarget?.packageName,
                 configurationActivity = buddy.configurationTarget?.className,
-                tools = buddy.tools.filter { it.name == "workbuddy_chat" }.map {
-                    ExtensionToolSummary(it.name, it.description, it.riskLevel, buddyEnabled)
+                tools = buddy.tools.filter { it.name in setOf("workbuddy_chat", "workbuddy_files") }.map {
+                    ExtensionToolSummary(it.name, it.description, it.riskLevel,
+                        buddyEnabled && (it.name == "workbuddy_chat" || catalog.workBuddyFilesEnabled))
                 },
             ),
             homeAssistant = ExtensionProviderSummary(
@@ -1758,6 +1763,10 @@ class DataStoreToolCatalogRepository(
         if (remaining.remove("workbuddy_chat") && workBuddyUpdates.definition(catalog.workBuddyConnection) != null) {
             available += "workbuddy_chat"
         }
+        if (remaining.remove("workbuddy_files") && catalog.workBuddyFilesEnabled &&
+            workBuddyUpdates.definition(catalog.workBuddyConnection, "workbuddy_files") != null) {
+            available += "workbuddy_files"
+        }
         includeExtension("mijia_", catalog.mijiaEnabled, extensionClient, catalog.mijiaToolsEnabled)
         for (server in catalog.servers) {
             if (!server.enabled || !server.isConnected()) continue
@@ -1863,7 +1872,19 @@ class DataStoreToolCatalogRepository(
                 current.workBuddyConnection == connection && current.workBuddyRevision == catalog.workBuddyRevision
             }
         }
-        val otherTools = termuxTools + webdavTools + homeAssistantTools + listOfNotNull(buddy)
+        val buddyFiles = catalog.workBuddyConnection?.takeIf { foreground && catalog.workBuddyFilesEnabled }?.let { connection ->
+            val definition = workBuddyUpdates.definition(connection, "workbuddy_files") ?: return@let null
+            val authorized: suspend () -> Boolean = {
+                val current = loadCatalog()
+                current.workBuddyFilesEnabled && current.workBuddyConnection == connection &&
+                    current.workBuddyRevision == catalog.workBuddyRevision &&
+                    current.workBuddyFilesRevision == catalog.workBuddyFilesRevision
+            }
+            val files = com.example.mochi_pet.core.extensions.WorkBuddyFileTool(
+                workBuddyClient.agentTool(definition, scope), workBuddyClient, workBuddyWorkspace, connection, authorized)
+            revocableExtensionTool(files, "WorkBuddy files", "_connection", connection, authorized)
+        }
+        val otherTools = termuxTools + webdavTools + homeAssistantTools + listOfNotNull(buddy, buddyFiles)
         if (!foreground || !catalog.mijiaEnabled) return otherTools
         val snapshot = extensionClient.snapshot()
         if (!snapshot.connected) return otherTools
@@ -1925,7 +1946,8 @@ class DataStoreToolCatalogRepository(
             require(snapshot.connected && snapshot.tools.any { it.name == "workbuddy_chat" }) { "Connect WorkBuddy first." }
             requireNotNull(snapshot.connectionState.accountLabel?.takeIf(String::isNotBlank))
         } else null
-        updateCatalog { it.copy(workBuddyConnection = connection, workBuddyRevision = UUID.randomUUID().toString()) }
+        updateCatalog { it.copy(workBuddyConnection = connection, workBuddyRevision = UUID.randomUUID().toString(),
+            workBuddyFilesEnabled = it.workBuddyFilesEnabled && connection != null && connection == it.workBuddyConnection) }
         workBuddyUpdates.changed(enabled)
         return loadSummary()
     }
@@ -1933,6 +1955,14 @@ class DataStoreToolCatalogRepository(
     override suspend fun disconnectWorkBuddy(): ToolCatalogSummary {
         setWorkBuddyEnabled(false)
         workBuddyClient.disconnect()
+        return loadSummary()
+    }
+
+    override suspend fun setWorkBuddyFilesEnabled(enabled: Boolean): ToolCatalogSummary {
+        if (enabled) require(workBuddyUpdates.definition(loadCatalog().workBuddyConnection, "workbuddy_files") != null) {
+            "Connect and enable WorkBuddy first."
+        }
+        updateCatalog { it.copy(workBuddyFilesEnabled = enabled, workBuddyFilesRevision = UUID.randomUUID().toString()) }
         return loadSummary()
     }
 
@@ -2752,6 +2782,8 @@ private data class PersistedToolCatalog(
     val homeAssistantRevision: String = "",
     val workBuddyConnection: String? = null,
     val workBuddyRevision: String = "",
+    val workBuddyFilesEnabled: Boolean = false,
+    val workBuddyFilesRevision: String = "",
     val servers: List<PersistedMcpServer> = emptyList(),
     val pendingNotionOAuth: PendingOAuthRecord? = null,
 )

@@ -56,7 +56,7 @@ class WorkBuddyChannelTest {
                     }.toString())
                     return MockResponse().setBody("{}")
                 }
-                return MockResponse().setResponseCode(503)
+                return MockResponse().setResponseCode(503).setHeader("Retry-After", "0")
             }
         }
         val client = OkHttpClient.Builder().retryOnConnectionFailure(false).addInterceptor { chain ->

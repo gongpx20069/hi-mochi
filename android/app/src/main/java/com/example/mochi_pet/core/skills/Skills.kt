@@ -583,7 +583,10 @@ private fun MochiSkill.providerToolNames(available: Set<String>): Set<String> =
             val sharedChat = com.example.mochi_pet.core.agentlink.AGENTLINK_TOOLS
             buildSet {
                 if (available.containsAll(sharedChat)) addAll(sharedChat)
-                if ("workbuddy_chat" in available) add("workbuddy_chat")
+                if ("workbuddy_chat" in available) {
+                    add("workbuddy_chat")
+                    if ("workbuddy_files" in available) add("workbuddy_files")
+                }
             }
         } else available.filterTo(mutableSetOf()) { name -> prefixes.any(name::startsWith) }
     }.orEmpty()

@@ -7,6 +7,7 @@ import com.example.mochi_extension.ExtensionToolRequest;
 import com.example.mochi_extension.IMochiAttachmentCallback;
 import com.example.mochi_extension.IMochiOperationCallback;
 import com.example.mochi_extension.IMochiToolCallback;
+import com.example.mochi_extension.IMochiFileCallback;
 
 interface IMochiExtensionService {
     ExtensionMetadata getMetadata();
@@ -22,4 +23,9 @@ interface IMochiExtensionService {
         in IMochiAttachmentCallback callback
     );
     oneway void disconnect(in IMochiOperationCallback callback);
+    oneway void openFile(
+        String fileId,
+        String connectionRevision,
+        in IMochiFileCallback callback
+    );
 }

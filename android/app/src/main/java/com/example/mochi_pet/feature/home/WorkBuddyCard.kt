@@ -7,7 +7,7 @@ import com.example.mochi_pet.core.tools.ExtensionProviderSummary
 import com.example.mochi_ui.ExtensionCard
 import com.example.mochi_ui.ExtensionHeading
 
-enum class WorkBuddyAction { INSTALL, CONNECT, ENABLE, DISABLE, DISCONNECT }
+enum class WorkBuddyAction { INSTALL, CONNECT, ENABLE, DISABLE, ENABLE_FILES, DISABLE_FILES, DISCONNECT }
 
 @Composable
 internal fun WorkBuddyCard(summary: ExtensionProviderSummary, disabled: Boolean, action: (WorkBuddyAction) -> Unit) {
@@ -25,6 +25,14 @@ internal fun WorkBuddyCard(summary: ExtensionProviderSummary, disabled: Boolean,
                 enabled = !disabled && summary.connected && summary.tools.isNotEmpty())
         }
         CapabilitySummary("Send desktop requests and read replies from your WorkBuddy PC assistant.")
+        summary.tools.firstOrNull { it.name == "workbuddy_files" }?.let { files ->
+            ExtensionHeading(localizeUiText("Task files"), localizeUiText("Read text or download requested task files")) {
+                CapabilitySwitch(files.enabled,
+                    { action(if (it) WorkBuddyAction.ENABLE_FILES else WorkBuddyAction.DISABLE_FILES) },
+                    enabled = !disabled && summary.enabled)
+            }
+            CapabilitySummary("Downloads may upload desktop files to Tencent and create share links. Files are fetched only when requested.")
+        }
         ToolConnectionRow(
             hasConnection = summary.connected,
             connectLabel = if (summary.trusted) "Connect WorkBuddy" else "Install extension",

@@ -37,7 +37,9 @@ class WorkBuddyApp : Application() {
             Json { ignoreUnknownKeys = true }.decodeFromString<Session>(plain.decodeToString())
                 .takeIf { it.cookie.isNotBlank() } ?: Session()
         }.getOrDefault(Session())
-        WorkBuddyStore(WorkBuddyApi(), initial) { session ->
+        val downloader = WorkBuddyDownload()
+        val files = WorkBuddyFiles(File(cacheDir, "workbuddy-files"), downloader::fetch)
+        WorkBuddyStore(WorkBuddyApi(), initial, files) { session ->
             if (session == Session()) file.delete() else {
                 val cipher = cipher(Cipher.ENCRYPT_MODE)
                 val bytes = cipher.iv + cipher.doFinal(Json.encodeToString(session).encodeToByteArray())
@@ -76,6 +78,7 @@ internal data class Session(
 internal class WorkBuddyStore(
     private val api: WorkBuddyRemote,
     private var session: Session,
+    private val files: WorkBuddyFiles? = null,
     private val persist: (Session) -> Unit,
 ) {
     private val lock = Mutex()
@@ -87,13 +90,40 @@ internal class WorkBuddyStore(
         revision.value = value.revision
     }
 
-    suspend fun disconnect() = lock.withLock { api.close(); save(Session()) }
+    suspend fun openFile(id: String, connection: String): android.os.ParcelFileDescriptor = lock.withLock {
+        check(session.revision.isNotEmpty() && session.revision == connection)
+        val cache = checkNotNull(files)
+        var descriptor: android.os.ParcelFileDescriptor? = null
+        try {
+            cache.withFile(id) { descriptor = android.os.ParcelFileDescriptor.open(it, android.os.ParcelFileDescriptor.MODE_READ_ONLY) }
+            cache.forget(id)
+            checkNotNull(descriptor)
+        } catch (error: Exception) {
+            descriptor?.close()
+            throw error
+        }
+    }
+
+    suspend fun disconnect() = lock.withLock { api.close(); save(Session()); files?.clear() }
+
+    suspend fun executeFiles(args: JsonObject): JsonObject = lock.withLock {
+        check(session.revision.isNotEmpty() && session.revision == args.text("_connection"))
+        try {
+            checkNotNull(files).execute(args) { method, parameters -> api.invoke(session, method, parameters) }
+        } catch (expired: AuthorizationExpired) {
+            api.close()
+            save(Session())
+            files?.clear()
+            throw expired
+        }
+    }
 
     suspend fun signIn(cookie: String): List<DesktopDevice> = lock.withLock {
         check(session.revision.isEmpty())
         val user = api.account(cookie)
         val devices = api.devices(cookie, user).mapNotNull(::desktopDevice)
         api.close()
+        files?.clear()
         save(Session(cookie = cookie, user = user, client = UUID.randomUUID().toString()))
         devices
     }
@@ -213,6 +243,7 @@ internal class WorkBuddyStore(
         } catch (expired: AuthorizationExpired) {
             api.close()
             save(Session())
+            files?.clear()
             throw expired
         }
     }

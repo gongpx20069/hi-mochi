@@ -673,6 +673,11 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   The Tool lists, creates, reads, continues and requests cancellation of desktop
   conversations on that selected computer. Receiving a message is not evidence of task completion. WorkBuddy
   is not a general-purpose inbound channel or a replacement AgentLink Bridge.
+  An independently enabled file Tool lists task artifacts, reads inline text,
+  and automatically saves explicitly requested originals under Mochi Workspace's
+  `workbuddy_ws` directory, returning real directory and file paths to the Agent.
+  Downloads may upload desktop files to Tencent and create share links; they
+  are not automatic receipt checks or arbitrary desktop filesystem access.
 
 - The optional **WebDAV Files** extension manages a user-scoped folder on
   compatible WebDAV services, including Nutstore and NAS, without a separate

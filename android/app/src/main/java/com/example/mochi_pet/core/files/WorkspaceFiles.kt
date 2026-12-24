@@ -221,9 +221,19 @@ class WorkspaceFiles(
 
     suspend fun importStream(name: String, image: Boolean = false,
         write: suspend (java.io.OutputStream) -> Unit): WorkspaceFile = withContext(Dispatchers.IO) {
+        importInto(name, "upload/${LocalDate.now(clock)}/${if (image) "images" else "files"}/${UUID.randomUUID()}",
+            { true }, write).also { onImported() }
+    }
+
+    suspend fun importWorkBuddyFile(name: String, authorized: suspend () -> Boolean,
+        write: suspend (java.io.OutputStream) -> Unit): WorkspaceFile =
+        importInto(name, "workbuddy_ws/${UUID.randomUUID()}", authorized, write)
+
+    private suspend fun importInto(name: String, directory: String, authorized: suspend () -> Boolean,
+        write: suspend (java.io.OutputStream) -> Unit): WorkspaceFile = withContext(Dispatchers.IO) {
         require(name.isNotBlank() && name.length <= 255 && name != "." && name != ".." &&
             name.none { it == '/' || it == '\\' || it.code < 32 }) { "Invalid filename" }
-        val file = File(root, "upload/${LocalDate.now(clock)}/${if (image) "images" else "files"}/${UUID.randomUUID()}/$name")
+        val file = File(root, "$directory/$name")
         val contentType = mime(file)
         val staging = io {
             resolve(file.path)
@@ -246,6 +256,7 @@ class WorkspaceFiles(
                 output.fd.sync()
             }
             io {
+                if (!authorized()) throw WorkspaceException(FileFailure.ACCESS_DENIED)
                 resolve(file.path)
                 val parent = requireNotNull(file.parentFile)
                 if (!parent.mkdirs()) throw WorkspaceException(FileFailure.IO_ERROR)
@@ -261,7 +272,6 @@ class WorkspaceFiles(
         } finally {
             Files.deleteIfExists(staging)
         }
-        onImported()
         imported
     }
 

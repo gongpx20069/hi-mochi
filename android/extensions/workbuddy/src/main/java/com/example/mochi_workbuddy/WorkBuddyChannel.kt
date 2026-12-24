@@ -120,12 +120,19 @@ internal class WorkBuddyChannel(
             val payload = buildJsonObject {
                 put("type", method); put("args", args); put("requestId", id); put("replyChannel", replyName)
             }
+            val encoded = buildJsonObject {
+                put("channel", destination); put("data", codec.encode(payload, destination, sender))
+            }.toString().toRequestBody("application/json".toMediaType())
+            val body = object : RequestBody() {
+                override fun contentType() = encoded.contentType()
+                override fun contentLength() = encoded.contentLength()
+                override fun writeTo(sink: okio.BufferedSink) = encoded.writeTo(sink)
+                override fun isOneShot() = true
+            }
             val publish = Request.Builder().url(trustedUrl("apisixPublishUrl"))
                 .header("Authorization", "Bearer ${credentials.text("publishToken") ?: error("Missing channel grant.")}")
                 .header("X-User-Id", user).header("X-Channel", destination).header("X-Channel-Scope", "executor")
-                .post(buildJsonObject {
-                    put("channel", destination); put("data", codec.encode(payload, destination, sender))
-                }.toString().toRequestBody("application/json".toMediaType())).build()
+                .post(body).build()
             try {
                 val result = client.requestJson(publish)
                 if (result["error"] != null || (result["code"] != null && result["code"]?.jsonPrimitive?.intOrNull != 0)) {

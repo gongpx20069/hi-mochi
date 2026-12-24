@@ -108,6 +108,14 @@ callbacks for:
 - launching extension configuration through an explicit Activity intent;
 - opening one bounded read-only attachment by opaque ID.
 
+The optional `file_stream_v1` capability appends `openFile` to the Binder
+interface without changing existing transaction order or the base protocol
+version. Only WorkBuddy advertises it. The host checks the live trusted
+metadata and connection revision before calling; older extension APKs are
+never called through this method. Other extensions return unsupported.
+It passes a read-only regular-file descriptor, never a path or byte array.
+This is a separate contract from camera image attachments.
+
 The configuration intent may carry only the host's resolved Chinese or English
 UI language tag under the shared protocol constant. This keeps a separate
 extension APK aligned with Mochi's in-app language selection without exposing
@@ -178,6 +186,47 @@ project bounded user/assistant text, not reasoning or tool payloads. Cancellatio
 requires the latest running request ID and does not imply cancellation has
 completed. The host binds explicit enablement to the session revision, never
 to a provider credential.
+
+`workbuddy_files` is a separate, default-off, foreground-only deferred Tool.
+The host's Task files switch controls it independently of chat; disabling the
+provider or changing accounts requires enabling files again. Stale registries
+are revoked, including active waits. It supports task-scoped `list/read/download`.
+Every read/download refreshes the selected task's artifact list and requires an
+exact returned artifact ID; model-supplied desktop paths and URLs are rejected.
+Lists expose only IDs, safe display names and MIME metadata. Reads return at most
+16,000 characters of inline text, with explicit truncation, without rendering
+HTML or invoking binary analysis.
+
+Only an explicit download invokes `wb:artifacts:locate`, which may upload a local
+desktop file to Tencent storage and create a share link. Lists, text reads and
+background receipt checks never invoke it. Relay publish bodies are one-shot,
+including against HTTP 503 retry hints; failed/uncertain writes are not replayed.
+Downloaded addresses never cross Binder or enter model results. A separate
+credential-free HTTPS client rejects redirects, proxy inheritance and non-public
+literal/DNS addresses; it streams bytes with cancellation and a 45-second limit.
+Downloads are not declared complete until the bounded local copy is closed.
+
+Original files use extension-private cache staging, not the camera attachment
+contract: 20 MiB per file, four files, 40 MiB total, at most one hour.
+Workspace-supported formats are TXT/MD/CSV/JSON/HTML, JPEG/PNG/WebP, PDF, DOCX
+and XLSX. Unsupported types fail before locate. Cache IDs are internal,
+process-local and bound to the session revision. The host immediately consumes
+the read-only file stream; opening unlinks the cached copy. Expiry, process
+restart, sign-in and disconnect invalidate remaining cache capabilities.
+File operations share the session mutex with disconnect.
+
+The host verifies the byte count and SHA-256 while streaming through the shared
+Workspace importer, which checks authorization and commits atomically under
+`workbuddy_ws/<unique-id>/<safe-name>`. Same-name downloads never overwrite one
+another. Only successful Workspace persistence returns `state=saved` with the
+actual `directory/path/name/bytes/mime_type/version`; internal transfer IDs and
+provider addresses are removed from the model result. Cancellation, revocation
+or integrity failures discard staging instead of exposing a partial file.
+No file picker, manual save or automatic binary model attachment is involved.
+Saved Workspace copies and Tencent-side shares survive extension cache removal
+and disconnect. The upload-retention cleaner does not target `workbuddy_ws`.
+The Skill discloses the file Tool only when enabled alongside WorkBuddy chat;
+file access is not required for Skill readiness.
 
 There is one outstanding PC conversation receipt. While resumed, Mochi checks
 for a new request matching the submitted text every 30 seconds until a reply, intervening

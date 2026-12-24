@@ -202,6 +202,8 @@ class AgentLinkToolTest {
         assertEquals(setOf("workbuddy_chat"), skill.resolveTools(partial + "workbuddy_chat").toolNames)
         val buddy = setOf("workbuddy_chat", "follow_up")
         assertEquals(buddy, skill.resolveTools(buddy).toolNames)
+        assertEquals(buddy + "workbuddy_files", skill.resolveTools(buddy + "workbuddy_files").toolNames)
+        assertFalse(skill.resolveTools(setOf("workbuddy_files")).readiness.isReady)
         assertFalse(skill.resolveTools(setOf("follow_up")).readiness.isReady)
         assertEquals(AGENTLINK_TOOLS + "follow_up", skill.resolveTools(AGENTLINK_TOOLS + "follow_up").toolNames)
         val both = AGENTLINK_TOOLS + "workbuddy_chat"

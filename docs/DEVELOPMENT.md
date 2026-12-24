@@ -181,6 +181,8 @@ same fixture must execute in Linux CI.
 `WorkspaceFilesDeviceTest` also runs in the API 29/35 smoke suite and can run
 alone on a handset. It creates, imports, edits and copies only a unique temporary private
 workspace, then deletes that fixture; it does not change settings or call a model.
+It also rejects writable/non-regular extension streams and imports unchanged
+WorkBuddy originals from an unlinked read-only descriptor into `workbuddy_ws`.
 This covers Android filesystem/SELinux behavior that host JVM tests cannot prove.
 Appearance regressions use `*AgentSettingsRepositoryTest`, `*MochiHomeViewModelTest`,
 `*AppearanceSettingsUiTest`, `*ProviderProfilesUiTest`, `*CompactSurfacesUiTest`,
@@ -981,11 +983,18 @@ is required.
    online with the same account and allow mobile connections there.
 3. In Mochi Tools, connect WorkBuddy, complete sign-in on the official page,
    tap **Read my devices**, and select the intended computer. Enable the
-   provider, Tool and optional AgentLink Skill explicitly.
+   provider, chat Tool and optional AgentLink Skill explicitly. Task files is
+   a separate default-off switch.
 4. Verify status, conversation listing and read-only history on that desktop.
    With the owner's approval, create an isolated task, submit one benign prompt
    and confirm the reply in pending updates/Task Center. Check disconnect,
    cancellation, expired sessions and uncertain sends without replaying writes.
+5. For file acceptance, use an owner-approved isolated task artifact. Verify
+   list and inline read without locate, then explicitly request one download
+   (which may upload/share via Tencent). Verify the returned directory/path
+   exists under `workbuddy_ws` with identical original bytes and no file picker.
+   Check byte/hash mismatches, same-name collisions, limits, cancellation cleanup,
+   permission revocation and disconnect. Do not retry an uncertain locate automatically.
 
 The relay protocol is unofficial and version-sensitive. Offline test success
 does not prove official-page login, cookie compatibility, relay interoperability

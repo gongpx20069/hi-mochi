@@ -27,7 +27,7 @@ class BundledExtensionToolsTest {
                 "mijia_get_latest_camera_event_image", "mijia_list_scenes", "mijia_run_scene",
             ),
             "termux" to listOf("termux_exec", "termux_task"),
-            "workbuddy" to listOf("workbuddy_chat"),
+            "workbuddy" to listOf("workbuddy_chat", "workbuddy_files"),
             "webdav" to listOf(
                 "webdav_list", "webdav_read", "webdav_write", "webdav_manage", "webdav_transfer",
             ),
@@ -48,10 +48,14 @@ class BundledExtensionToolsTest {
 
     @Test
     fun workBuddyExposesOnlyPublicChatActions() {
-        val properties = BundledExtensionTools.load("workbuddy").single().schema().getValue("properties").jsonObject
+        val properties = BundledExtensionTools.load("workbuddy").single { it.name == "workbuddy_chat" }.schema().getValue("properties").jsonObject
         assertEquals(setOf("action", "content", "conversation_id", "request_id", "page", "before_request_id"), properties.keys)
         assertEquals(listOf("status", "list", "create", "read", "send", "cancel"),
             properties.getValue("action").jsonObject.getValue("enum").jsonArray.map { it.jsonPrimitive.content })
+        val files = BundledExtensionTools.load("workbuddy").single { it.name == "workbuddy_files" }
+        assertFalse(files.defaultEnabled)
+        assertEquals(listOf("action", "conversation_id"), files.schema().strings("required"))
+        assertEquals(listOf("list", "read", "download"), files.schema().property("action").strings("enum"))
     }
 
     @Test

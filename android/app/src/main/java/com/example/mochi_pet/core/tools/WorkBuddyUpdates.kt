@@ -43,10 +43,10 @@ internal class WorkBuddyUpdates(
         scheduleCheck(enabled)
     }
 
-    suspend fun definition(connection: String?) = connection?.let {
+    suspend fun definition(connection: String?, name: String = "workbuddy_chat") = connection?.let {
         val snapshot = client.snapshot()
         snapshot.tools.singleOrNull { tool -> snapshot.connected &&
-            snapshot.connectionState.accountLabel == connection && tool.name == "workbuddy_chat" }
+            snapshot.connectionState.accountLabel == connection && tool.name == name }
     }
 
     suspend fun status(targetId: String): String? = mutex.withLock {

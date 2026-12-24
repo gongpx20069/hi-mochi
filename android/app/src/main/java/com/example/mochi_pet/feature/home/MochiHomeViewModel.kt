@@ -2957,6 +2957,8 @@ class MochiHomeViewModel(
             }
             WorkBuddyAction.ENABLE -> pendingExtensionSetup.value = ExtensionSetupKind.WORKBUDDY
             WorkBuddyAction.DISABLE -> updateTools { requireRepository().setWorkBuddyEnabled(false) }
+            WorkBuddyAction.ENABLE_FILES -> updateTools { requireRepository().setWorkBuddyFilesEnabled(true) }
+            WorkBuddyAction.DISABLE_FILES -> updateTools { requireRepository().setWorkBuddyFilesEnabled(false) }
             WorkBuddyAction.DISCONNECT -> updateTools { requireRepository().disconnectWorkBuddy() }
         }
     }
