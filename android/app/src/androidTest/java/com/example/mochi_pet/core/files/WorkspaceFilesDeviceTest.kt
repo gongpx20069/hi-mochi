@@ -37,7 +37,7 @@ class WorkspaceFilesDeviceTest {
                 validateExtensionFileStream(descriptor)
                 assertTrue(source.delete())
                 val saved = files.importWorkBuddyFile("original.txt", { true }) { input.copyTo(it) }
-                assertTrue(saved.path.startsWith(File(root, "workspace/workbuddy_ws").path + File.separator))
+                assertTrue(saved.path.startsWith(File(root, "workspace/workbuddy_ws").canonicalPath + File.separator))
                 assertEquals("WorkBuddy original", files.read(saved.path).text)
             }
         } finally {
