@@ -48,8 +48,37 @@ class WorkBuddyFilesTest {
         assertFalse(second.getValue("has_more").jsonPrimitive.boolean)
         text = "x".repeat(16_001)
         val read = files.execute(args("read", "file0"), ::remote)
-        assertEquals(16_000, read.text("content")!!.length)
+        assertEquals(4000, read.text("content")!!.length)
         assertTrue(read.getValue("truncated").jsonPrimitive.boolean)
+        assertFalse(calls.any { it.endsWith("locate") })
+    }
+
+    @Test fun `inline text continues without gaps and rejects changes or invalid ranges without downloading`() = runBlocking {
+        val files = WorkBuddyFiles(temporary.newFolder(), { _, _, _ -> error("Must not download") })
+        text = "a\uD83D\uDE00".repeat(9000)
+        val first = files.execute(args("read"), ::remote)
+        assertEquals(4000, first.text("content")!!.codePointCount(0, first.text("content")!!.length))
+        val second = files.execute(JsonObject(args("read") + buildJsonObject {
+            put("offset", first.getValue("next_offset")); put("version", first.getValue("version")); put("length", 16000)
+        }), ::remote)
+        assertEquals(text, first.text("content") + second.text("content"))
+        assertFalse(second.getValue("has_more").jsonPrimitive.boolean)
+        assertFalse("next_offset" in second)
+        text = "Changed text"
+        assertTrue(runCatching {
+            files.execute(JsonObject(args("read") + buildJsonObject {
+                put("offset", first.getValue("next_offset")); put("version", first.getValue("version"))
+            }), ::remote)
+        }.exceptionOrNull() is RemoteFailure)
+        val count = calls.size
+        for (extra in listOf(
+            buildJsonObject { put("offset", 1) },
+            buildJsonObject { put("length", 0) },
+            buildJsonObject { put("length", 16001) },
+            buildJsonObject { put("offset", -1) },
+            buildJsonObject { put("version", "invalid") },
+        )) assertTrue(runCatching { files.execute(JsonObject(args("read") + extra), ::remote) }.isFailure)
+        assertEquals(count, calls.size)
         assertFalse(calls.any { it.endsWith("locate") })
     }
 

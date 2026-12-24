@@ -51,4 +51,30 @@ class WorkBuddyApiTest {
         }
         assertEquals("Visible answer", projectRequest(record).text("assistant"))
     }
+
+    @Test fun `projection exposes truncation and preserves Unicode through continuation`() {
+        val text = "\uD83D\uDE00".repeat(5001)
+        val record = buildJsonObject {
+            put("id", "r"); put("assistantMessage", text)
+            putJsonArray("userMessage") {
+                addJsonObject { put("type", "thinking"); put("text", "hidden") }
+                addJsonObject { put("type", "text"); put("text", "Question") }
+            }
+        }
+        val first = projectRequest(record)
+        assertTrue(first.getValue("truncated").jsonPrimitive.boolean)
+        assertEquals(4000, first.getValue("next_offset").jsonPrimitive.int)
+        val rest = projectRequest(record, 4000, expectedVersion = first.text("version"))
+        assertEquals(text, first.text("assistant") + rest.text("assistant"))
+        assertFalse(rest.getValue("has_more").jsonPrimitive.boolean)
+        assertFalse("next_offset" in rest)
+        assertFalse(first.toString().contains("hidden"))
+        val limited = projectRequest(buildJsonObject {
+            put("id", "r")
+            putJsonArray("assistantMessage") { repeat(65) { add("text") } }
+        })
+        assertTrue(limited.getValue("text_limited").jsonPrimitive.boolean)
+        assertTrue(limited.getValue("truncated").jsonPrimitive.boolean)
+        assertFalse(limited.getValue("has_more").jsonPrimitive.boolean)
+    }
 }

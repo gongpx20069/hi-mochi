@@ -181,9 +181,10 @@ internal class WorkBuddyStore(
         check(session.revision.isNotEmpty() && session.revision == args.text("_connection"))
         val action = args.text("action")
         val fields = when (action) {
-            "status", "create", "_check" -> emptySet()
+            "status" -> setOf("message_id")
+            "create", "_check" -> emptySet()
             "list" -> setOf("page")
-            "read" -> setOf("conversation_id", "before_request_id")
+            "read" -> setOf("conversation_id", "before_request_id", "limit", "request_id", "offset", "version")
             "send" -> setOf("conversation_id", "content")
             "cancel" -> setOf("conversation_id", "request_id")
             "_ack" -> setOf("sent")
@@ -196,11 +197,12 @@ internal class WorkBuddyStore(
         }
         try {
             when (action) {
-                "status" -> buildJsonObject {
-                    val device = api.devices(session.cookie, session.user).mapNotNull(::desktopDevice)
-                        .singleOrNull { it.id == session.device }
-                    put("online", device?.allowed == true); put("device_name", session.deviceName)
-                }
+                "status" -> if ("message_id" in args) subscription(id("message_id")) else
+                    buildJsonObject {
+                        val device = api.devices(session.cookie, session.user).mapNotNull(::desktopDevice)
+                            .singleOrNull { it.id == session.device }
+                        put("online", device?.allowed == true); put("device_name", session.deviceName)
+                    }
                 "list" -> {
                     val page = args["page"]?.jsonPrimitive?.int ?: 1
                     require(page in 1..100)
@@ -218,12 +220,30 @@ internal class WorkBuddyStore(
                     buildJsonObject { put("conversation_id", checkNotNull(info.text("id"))) }
                 }
                 "read" -> {
-                    val result = history(id("conversation_id"), args["before_request_id"]?.let { id("before_request_id") })
+                    val request = args["request_id"]?.let { id("request_id") }
+                    require(request != null || "offset" !in args && "version" !in args)
+                    require(request == null || "limit" !in args)
+                    val limit = args.integer("limit", 3, 1, 12)
+                    val offset = args.integer("offset", 0, 0, MAX_TEXT_OFFSET)
+                    val version = args.expectedVersion(offset)
+                    val before = args["before_request_id"]?.let { id("before_request_id") }
+                    val result = history(id("conversation_id"), before)
                     val records = remoteItems(result)
+                    val selected = if (request == null) records.takeLast(limit) else listOf(
+                        records.singleOrNull { it.text("id") == request }
+                            ?: throw RemoteFailure("Request is not in this remote page. Read history again.")
+                    )
+                    val textLimit = 8000 / (2 * selected.size.coerceAtLeast(1))
                     buildJsonObject {
-                        put("requests", JsonArray(records.takeLast(12).map(::projectRequest)))
-                        put("has_older", records.size > 12 || (result as? JsonObject)?.get("hasOlder")?.jsonPrimitive?.booleanOrNull == true)
-                        records.takeLast(12).firstOrNull()?.text("id")?.let { put("before_request_id", it) }
+                        put("requests", JsonArray(selected.map { projectRequest(it, offset, textLimit, version) }))
+                        put("text_scope", "returned_page")
+                        if (before != null) put("page_before_request_id", before)
+                        if (request == null) {
+                            val older = records.size > selected.size ||
+                                (result as? JsonObject)?.get("hasOlder")?.jsonPrimitive?.booleanOrNull == true
+                            put("has_older", older)
+                            if (older) selected.firstOrNull()?.text("id")?.let { put("before_request_id", it) }
+                        }
                     }
                 }
                 "send" -> {
@@ -265,12 +285,7 @@ internal class WorkBuddyStore(
                     buildJsonObject { put("state", "cancel_requested") }
                 }
                 "_check" -> checkReply()
-                "_subscription" -> {
-                    check(session.messageId.isNotEmpty() && args.text("target_id") == session.messageId)
-                    buildJsonObject {
-                        put("state", session.outcome.ifEmpty { if (waiting()) "waiting" else "expired" })
-                    }
-                }
+                "_subscription" -> subscription(id("target_id"))
                 "_ack" -> {
                     if (session.sent == args["sent"]?.jsonPrimitive?.long && session.reply.isNotEmpty()) {
                         save(session.copy(sent = 0, reply = "", submittedText = "", before = emptyList()))
@@ -289,6 +304,13 @@ internal class WorkBuddyStore(
 
     private fun waiting() = session.sent > 0 && session.outcome.isEmpty() &&
         System.currentTimeMillis() - session.sent in 0..86_400_000L
+
+    private fun subscription(id: String): JsonObject {
+        check(session.messageId.isNotEmpty() && id == session.messageId)
+        return buildJsonObject {
+            put("state", session.outcome.ifEmpty { if (waiting()) "waiting" else "expired" })
+        }
+    }
 
     private suspend fun checkReply(): JsonObject {
         if (waiting()) {

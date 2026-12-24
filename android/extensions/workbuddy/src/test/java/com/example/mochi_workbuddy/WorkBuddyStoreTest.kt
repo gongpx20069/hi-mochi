@@ -11,6 +11,7 @@ class WorkBuddyStoreTest {
     private var saved = Session()
     private val requests = mutableListOf<JsonObject>()
     private var calls = 0
+    private var deviceCalls = 0
     private var permission = true
     private var failSend = false
     private var rejectSend = false
@@ -23,14 +24,15 @@ class WorkBuddyStoreTest {
         override suspend fun account(cookie: String) = "owner"
         override suspend fun devices(cookie: String, user: String) = listOf(buildJsonObject {
             put("deviceId", "pc"); put("deviceName", "My computer"); put("remoteViewFlag", if (permission) 1 else 0)
-        })
+        }).also { deviceCalls++ }
         override suspend fun invoke(session: Session, method: String, args: JsonArray, onPublish: () -> Unit): JsonElement {
             calls++
             return when (method.substringAfterLast(':')) {
                 "list" -> { pause?.await(); buildJsonArray {} }
                 "requests" -> {
                     historyArgs = args
-                    JsonArray(requests)
+                    val before = args[1].jsonObject.text("beforeRequestId")
+                    JsonArray(if (before == null) requests else requests.takeWhile { it.text("id") != before })
                 }
                 "cancel" -> JsonNull
                 "create" -> buildJsonObject { put("id", "new-chat") }
@@ -207,9 +209,12 @@ class WorkBuddyStoreTest {
         val store = connected()
         repeat(13) { index -> requests += buildJsonObject { put("id", "r$index"); put("state", "completed") } }
         val result = store.execute(args("read") { put("conversation_id", "chat") })
-        assertEquals(12, result.getValue("requests").jsonArray.size)
+        assertEquals(3, result.getValue("requests").jsonArray.size)
         assertTrue(result.getValue("has_older").jsonPrimitive.boolean)
-        assertEquals("r1", result.text("before_request_id"))
+        assertEquals("r10", result.text("before_request_id"))
+        assertEquals(12, store.execute(args("read") {
+            put("conversation_id", "chat"); put("limit", 12)
+        }).getValue("requests").jsonArray.size)
         store.execute(args("read") { put("conversation_id", "chat"); put("before_request_id", "r1") })
         assertEquals("r1", historyArgs[1].jsonObject.text("beforeRequestId"))
         val count = calls
@@ -217,7 +222,86 @@ class WorkBuddyStoreTest {
         assertTrue(runCatching {
             store.execute(args("read") { put("conversation_id", "chat"); put("before_request_id", 1) })
         }.isFailure)
+        for (extra in listOf(
+            buildJsonObject { put("limit", 0) },
+            buildJsonObject { put("limit", 13) },
+            buildJsonObject { put("limit", "3") },
+            buildJsonObject { put("offset", 1) },
+            buildJsonObject { put("request_id", "r1"); put("offset", 1) },
+        )) {
+            assertTrue(runCatching {
+                store.execute(JsonObject(args("read") { put("conversation_id", "chat") } + extra))
+            }.isFailure)
+        }
         assertEquals(count, calls)
+    }
+
+    @Test fun `history previews and targeted continuation preserve pages text budget and versions`() = runBlocking {
+        val store = connected()
+        repeat(7) { index -> requests += buildJsonObject {
+            put("id", "r$index"); put("state", "completed")
+            put("userMessage", "Question $index"); put("assistantMessage", "answer-$index ".repeat(1000))
+        } }
+        val seen = mutableListOf<String>()
+        var before: String? = null
+        do {
+            val page = store.execute(args("read") {
+                put("conversation_id", "chat"); before?.let { put("before_request_id", it) }
+            })
+            val records = page.getValue("requests").jsonArray.map { it.jsonObject }
+            assertTrue(records.sumOf { it.text("user").orEmpty().length + it.text("assistant").orEmpty().length } <= 8000)
+            assertEquals(before, page.text("page_before_request_id"))
+            seen += records.map { it.text("request_id")!! }
+            val record = records.first()
+            val content = StringBuilder(record.text("assistant")!!)
+            var next = record
+            while (next.getValue("has_more").jsonPrimitive.boolean) {
+                val continued = store.execute(args("read") {
+                    put("conversation_id", "chat"); put("request_id", record.getValue("request_id"))
+                    put("offset", next.getValue("next_offset")); put("version", record.getValue("version"))
+                    before?.let { put("before_request_id", it) }
+                })
+                next = continued.getValue("requests").jsonArray.single().jsonObject
+                content.append(next.text("assistant").orEmpty())
+            }
+            assertEquals(requests.single { it.text("id") == record.text("request_id") }.text("assistantMessage"), content.toString())
+            before = page.text("before_request_id")
+        } while (before != null)
+        assertEquals(7, seen.size)
+        assertEquals(requests.map { it.text("id") }.toSet(), seen.toSet())
+        val first = store.execute(args("read") {
+            put("conversation_id", "chat"); put("request_id", "r6")
+        }).getValue("requests").jsonArray.single().jsonObject
+        requests[6] = JsonObject(requests[6] + ("assistantMessage" to JsonPrimitive("Changed")))
+        assertTrue(runCatching {
+            store.execute(args("read") {
+                put("conversation_id", "chat"); put("request_id", "r6")
+                put("offset", first.getValue("next_offset")); put("version", first.getValue("version"))
+            })
+        }.exceptionOrNull() is RemoteFailure)
+    }
+
+    @Test fun `status receipt matches follow up without network or consumption and plain status is unchanged`() = runBlocking {
+        val store = connected()
+        val id = send(store).text("message_id")!!
+        val count = calls
+        val devices = deviceCalls
+        val waiting = store.execute(args("status") { put("message_id", id) })
+        assertEquals("waiting", waiting.text("state"))
+        assertEquals(waiting, store.execute(args("_subscription") { put("target_id", id) }))
+        assertTrue(runCatching { store.execute(args("status") { put("message_id", "other") }) }.isFailure)
+        assertEquals(count, calls)
+        assertEquals(devices, deviceCalls)
+        requests[0] = JsonObject(requests[0] + mapOf("state" to JsonPrimitive("done"), "assistantMessage" to JsonPrimitive("Ready")))
+        store.execute(args("_check"))
+        val savedReply = saved.reply
+        val checked = calls
+        assertEquals("reply_received", store.execute(args("status") { put("message_id", id) }).text("state"))
+        assertEquals(savedReply, saved.reply)
+        assertTrue(saved.sent > 0)
+        assertEquals(checked, calls)
+        assertTrue(store.execute(args("status")).getValue("online").jsonPrimitive.boolean)
+        assertEquals(devices + 1, deviceCalls)
     }
 
     @Test fun `unknown desktop state does not become a completed receipt`() = runBlocking {

@@ -188,7 +188,14 @@ or background keepalive is introduced.
 `workbuddy_chat` remains one deferred, non-Base, foreground-only Tool, with
 `status/list/create/read/send/cancel`. The user, not the model, selects the
 desktop. Runtime validation enforces action-specific fields. Read results
-project bounded user/assistant text, not reasoning or tool payloads. Cancellation
+project bounded user/assistant text, not reasoning or tool payloads. The default
+preview is three records with an 8,000-code-point total text budget; `limit`
+can request up to twelve. Versioned targeted text continuation retains the
+original remote-page anchor and marks truncation without claiming the bounded
+provider page is complete desktop history. Internal receipt matching is unchanged.
+The exact read parameters and result fields are owned by
+[Tool contracts](AGENT_TOOLS.md#11-agentlink-companion-provider).
+Cancellation
 requires the latest running request ID and does not imply cancellation has
 completed. The host binds explicit enablement to the session revision, never
 to a provider credential.
@@ -199,9 +206,11 @@ provider or changing accounts requires enabling files again. Stale registries
 are revoked, including active waits. It supports task-scoped `list/read/download`.
 Every read/download refreshes the selected task's artifact list and requires an
 exact returned artifact ID; model-supplied desktop paths and URLs are rejected.
-Lists expose only IDs, safe display names and MIME metadata. Reads return at most
-16,000 characters of inline text, with explicit truncation, without rendering
-HTML or invoking binary analysis.
+Lists expose only IDs, safe display names and MIME metadata. Reads default to
+4,000 Unicode code points of inline text, expandable to 16,000 per call.
+Versioned offsets continue unchanged text; membership and content are refreshed
+on each call. Truncation and continuation are explicit, without rendering HTML,
+invoking binary analysis or implicitly downloading originals.
 
 Only an explicit download invokes `wb:artifacts:locate`, which may upload a local
 desktop file to Tencent storage and create a share link. Lists, text reads and
@@ -241,6 +250,10 @@ can also check the existing receipt after 15 minutes with linear retry backoff.
 Only the internal `_check` call is permitted in that background context, never
 a model Tool. Acknowledgement matches the submitted version and removes the
 excerpt; the latest ID and status remain queryable until another send or disconnect.
+`workbuddy_chat status` with `message_id` and the existing `follow_up check`
+share this cached read-only receipt lookup. Without `message_id`, `status`
+retains its computer-status behavior. Neither receipt lookup queries the remote
+service, consumes a report, sends work or creates another watch.
 The receipt is persisted before send; a failed/uncertain acknowledgement must
 not cause replay. A `NOT_ACCEPTED` error denotes proven non-publication or an
 explicit relay rejection, records `not_accepted` under the latest receipt ID, and releases

@@ -56,7 +56,8 @@ internal class WorkBuddyFiles(
         val action = args.text("action")
         val allowed = when (action) {
             "list" -> setOf("conversation_id", "offset")
-            "read", "download" -> setOf("conversation_id", "artifact_id")
+            "read" -> setOf("conversation_id", "artifact_id", "offset", "length", "version")
+            "download" -> setOf("conversation_id", "artifact_id")
             else -> throw IllegalArgumentException("Unknown WorkBuddy file action.")
         }
         require(args.keys.all { it in allowed || it == "action" || it == "_connection" })
@@ -65,10 +66,9 @@ internal class WorkBuddyFiles(
         }
         val conversation = id("conversation_id")
         val artifact = if (action != "list") id("artifact_id") else null
-        val offset = args["offset"]?.let {
-            require(it is JsonPrimitive && !it.isString)
-            requireNotNull(it.intOrNull).also { number -> require(number in 0..999) }
-        } ?: 0
+        val offset = args.integer("offset", 0, 0, if (action == "list") 999 else MAX_TEXT_OFFSET)
+        val length = args.integer("length", 4000, 1, 16_000)
+        val expected = if (action == "read") args.expectedVersion(offset) else null
         suspend fun call(method: String, params: JsonObject) =
             invoke("wb:artifacts:$method", buildJsonArray { add(params) })
 
@@ -98,9 +98,17 @@ internal class WorkBuddyFiles(
             val detail = call("get", params) as? JsonObject ?: throw RemoteFailure("Unrecognized file details.")
             val content = (detail["content"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                 ?: throw RemoteFailure("No inline text is available. Download the original file instead.")
+            val version = textVersion(content)
+            if (expected != null && expected != version) throw RemoteFailure("Text changed. Read it again from offset 0.")
+            val slice = sliceText(content, offset, length)
+            require(offset <= slice.total) { "Text offset is out of range." }
             return buildJsonObject {
                 put("artifact_id", artifact); put("name", name)
-                put("content", content.take(16_000)); put("truncated", content.length > 16_000)
+                put("content", slice.content); put("offset", offset); put("version", version)
+                put("truncated", offset > 0 || slice.next != null)
+                put("has_more", slice.next != null)
+                slice.next?.let { put("next_offset", it) }
+                put("text_scope", "returned_inline")
             }
         }
         val cached = prune()
