@@ -101,4 +101,31 @@ class WorkBuddyConnectionTest {
             } finally { api.close() }
         }
     }
+
+    @Test fun `subscription timeout releases an unpublished send and allows a new explicit task`() = runBlocking {
+        WorkBuddyRelayFixture().use { fixture ->
+            var saved = session
+            val store = WorkBuddyStore(WorkBuddyApi(client = fixture.client), saved) { saved = it }
+            val send = buildJsonObject {
+                put("_connection", session.revision); put("action", "send")
+                put("conversation_id", "chat"); put("content", "Draft an outline")
+            }
+            fixture.ignoreSubscription = 2 // History succeeds; the send's subscription never acknowledges.
+            try {
+                assertTrue(runCatching { store.execute(send) }.exceptionOrNull() is TimeoutCancellationException)
+                assertEquals(listOf("wb:conversations:requests"), fixture.publishedMethods.toList())
+                assertEquals(0L, saved.sent)
+                assertEquals("not_accepted", saved.outcome)
+                val rejectedId = saved.messageId
+                fixture.result = buildJsonObject { put("id", "new-chat") }
+                assertEquals("new-chat", store.execute(buildJsonObject {
+                    put("_connection", session.revision); put("action", "create")
+                }).text("conversation_id"))
+                fixture.result = JsonArray(emptyList())
+                assertEquals("submitted", store.execute(send).text("state"))
+                assertNotEquals(rejectedId, saved.messageId)
+                assertEquals(1, fixture.publishedMethods.count { it == "wb:conversations:sendPrompt" })
+            } finally { store.disconnect() }
+        }
+    }
 }

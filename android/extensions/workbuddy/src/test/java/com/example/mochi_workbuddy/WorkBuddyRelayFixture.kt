@@ -2,6 +2,7 @@ package com.example.mochi_workbuddy
 
 import java.io.Closeable
 import java.util.Base64
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.serialization.json.*
 import okhttp3.*
@@ -16,6 +17,9 @@ internal class WorkBuddyRelayFixture : Closeable {
     val disconnections = AtomicInteger()
     val grants = AtomicInteger()
     val publishes = AtomicInteger()
+    val publishedMethods = ConcurrentLinkedQueue<String>()
+    private val subscriptions = AtomicInteger()
+    @Volatile var ignoreSubscription = 0
     @Volatile var rejectSubscribe = false
     @Volatile var publishFailure: MockResponse? = null
     @Volatile var credentialsFailure: MockResponse? = null
@@ -53,6 +57,7 @@ internal class WorkBuddyRelayFixture : Closeable {
                     override fun onMessage(webSocket: WebSocket, text: String) {
                         val frame = Json.parseToJsonElement(text).jsonObject
                         val subscription = frame["subscribe"]?.jsonObject?.text("channel")
+                        if (subscription != null && subscriptions.incrementAndGet() == ignoreSubscription) return
                         if (subscription != null && !rejectSubscribe) subscribers[subscription] = webSocket
                         frame["unsubscribe"]?.jsonObject?.text("channel")?.let(subscribers::remove)
                         webSocket.send(buildJsonObject {
@@ -68,6 +73,7 @@ internal class WorkBuddyRelayFixture : Closeable {
                     publishFailure ?: run {
                         val data = Json.parseToJsonElement(request.body.readUtf8()).jsonObject.getValue("data").jsonObject
                         val payload = Json.parseToJsonElement(codec.decode(data, "executor:pc").decodeToString()).jsonObject
+                        publishedMethods += requireNotNull(payload.text("type"))
                         val reply = requireNotNull(payload.text("replyChannel"))
                         checkNotNull(subscribers[reply]).send(buildJsonObject {
                             putJsonObject("push") {

@@ -153,10 +153,10 @@ internal class WorkBuddyStore(
         api.close()
     }
 
-    private suspend fun invoke(value: Session, method: String, args: JsonArray): JsonElement {
+    private suspend fun invoke(value: Session, method: String, args: JsonArray, onPublish: () -> Unit = {}): JsonElement {
         idleClose?.cancel()
         try {
-            return api.invoke(value, method, args)
+            return api.invoke(value, method, args, onPublish)
         } finally {
             idleClose = relayScope.launch {
                 delay(90_000)
@@ -239,13 +239,19 @@ internal class WorkBuddyStore(
                     save(session.copy(messageId = receipt, conversation = conversation,
                         before = records.mapNotNull { it.text("id") }, submittedText = text,
                         sent = System.currentTimeMillis(), reply = "", outcome = ""))
+                    var published = false
                     try {
-                        remote("sendPrompt", JsonPrimitive(conversation),
-                            buildJsonArray { addJsonObject { put("type", "text"); put("text", text) } }, buildJsonObject {})
-                    } catch (rejected: RequestNotAccepted) {
-                        save(session.copy(sent = 0, reply = "", outcome = "not_accepted",
-                            submittedText = "", before = emptyList()))
-                        throw rejected
+                        invoke(session, "wb:conversations:sendPrompt", buildJsonArray {
+                            add(conversation)
+                            addJsonArray { addJsonObject { put("type", "text"); put("text", text) } }
+                            addJsonObject {}
+                        }) { published = true }
+                    } catch (error: Exception) {
+                        if (!published || error is RequestNotAccepted) {
+                            save(session.copy(sent = 0, reply = "", outcome = "not_accepted",
+                                submittedText = "", before = emptyList()))
+                        }
+                        throw error
                     }
                     buildJsonObject { put("message_id", receipt); put("state", "submitted") }
                 }

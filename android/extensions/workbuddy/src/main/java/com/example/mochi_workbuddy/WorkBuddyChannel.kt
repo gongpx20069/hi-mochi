@@ -110,7 +110,7 @@ internal class WorkBuddyChannel(
         }
     }
 
-    suspend fun request(method: String, args: JsonArray): JsonElement {
+    suspend fun request(method: String, args: JsonArray, onPublish: () -> Unit = {}): JsonElement {
         val id = UUID.randomUUID().toString()
         val replyName = "reply:$id#$user"
         val destination = "executor:$target"
@@ -137,6 +137,7 @@ internal class WorkBuddyChannel(
                 .post(body).build()
             try {
                 published = true
+                onPublish()
                 val result = client.requestJson(publish)
                 if (result["error"] != null && result["error"] != JsonNull ||
                     result["code"]?.jsonPrimitive?.intOrNull?.let { it != 0 } == true) {

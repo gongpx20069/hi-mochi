@@ -242,14 +242,25 @@ Only the internal `_check` call is permitted in that background context, never
 a model Tool. Acknowledgement matches the submitted version and removes the
 excerpt; the latest ID and status remain queryable until another send or disconnect.
 The receipt is persisted before send; a failed/uncertain acknowledgement must
-not cause replay. A proven pre-publish failure or explicit relay rejection returns
-`NOT_ACCEPTED`, records `not_accepted` under the latest receipt ID, and releases
+not cause replay. A `NOT_ACCEPTED` error denotes proven non-publication or an
+explicit relay rejection, records `not_accepted` under the latest receipt ID, and releases
 the pending-send guard so the user can explicitly submit a new task.
-HTTP 5xx, connection loss after publish, timeouts, and generic desktop execution
-errors remain uncertain and keep the receipt. Neither failure class triggers
+Receipt cleanup tracks the start of publish independently of exception type:
+preparation failures, subscription timeouts and cancellation before publish
+release the guard and record `not_accepted`, while propagating the original error
+or cancellation to the caller.
+Once publish starts, HTTP 5xx, connection loss, timeouts, cancellation, and generic
+desktop execution errors remain uncertain and keep the receipt. Neither failure class triggers
 automatic retries. Until acknowledgement, an uncertain/newly submitted send returns `already_waiting` or `report_pending`
 without contacting the provider or overwriting the receipt. Disabling the Tool
 cancels the job; re-enabling resumes checks. Disconnect clears the session.
+If a successfully read and validated extension snapshot confirms disconnection
+or a changed session revision, the host clears the old waiting state, stops its
+foreground loop and cancels its background receipt job. A permission failure
+during a check prompts one fresh snapshot to detect authorization expiry.
+Binding failures and other transient errors retain the existing receipt and
+retry policy; a default disconnected snapshot from a failed bind is not proof
+of revoked authorization. Stale checks cannot cancel a newly enabled session.
 
 ### Home Assistant MCP client
 

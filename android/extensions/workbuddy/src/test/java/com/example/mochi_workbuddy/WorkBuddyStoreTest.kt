@@ -14,6 +14,8 @@ class WorkBuddyStoreTest {
     private var permission = true
     private var failSend = false
     private var rejectSend = false
+    private var pauseBeforePublish = false
+    private var pauseAfterPublish = false
     private var pause: CompletableDeferred<Unit>? = null
     private var closes = 0
     private var historyArgs = buildJsonArray {}
@@ -22,7 +24,7 @@ class WorkBuddyStoreTest {
         override suspend fun devices(cookie: String, user: String) = listOf(buildJsonObject {
             put("deviceId", "pc"); put("deviceName", "My computer"); put("remoteViewFlag", if (permission) 1 else 0)
         })
-        override suspend fun invoke(session: Session, method: String, args: JsonArray): JsonElement {
+        override suspend fun invoke(session: Session, method: String, args: JsonArray, onPublish: () -> Unit): JsonElement {
             calls++
             return when (method.substringAfterLast(':')) {
                 "list" -> { pause?.await(); buildJsonArray {} }
@@ -34,6 +36,9 @@ class WorkBuddyStoreTest {
                 "create" -> buildJsonObject { put("id", "new-chat") }
                 "sendPrompt" -> {
                     if (rejectSend) throw RequestNotAccepted()
+                    if (pauseBeforePublish) awaitCancellation()
+                    onPublish()
+                    if (pauseAfterPublish) awaitCancellation()
                     if (failSend) throw RemoteFailure("Disconnected after submission.")
                     requests += buildJsonObject {
                         put("id", "r1"); put("state", "running"); put("userMessage", args[1])
@@ -157,6 +162,29 @@ class WorkBuddyStoreTest {
         advanceTimeBy(1)
         runCurrent()
         assertEquals(1, closes)
+    }
+
+    @Test fun `cancellation propagates but only a published send retains its receipt`() = runTest {
+        for (published in listOf(false, true)) {
+            saved = Session()
+            val store = connected()
+            pauseBeforePublish = !published
+            pauseAfterPublish = published
+            val operation = launch { send(store) }
+            runCurrent()
+            operation.cancelAndJoin()
+            assertTrue(operation.isCancelled)
+            assertEquals(published, saved.sent > 0)
+            assertEquals(if (published) "" else "not_accepted", saved.outcome)
+            val count = calls
+            if (published) {
+                assertEquals("already_waiting", send(store).text("state"))
+                assertEquals(count, calls)
+            } else {
+                assertEquals("new-chat", store.execute(args("create")).text("conversation_id"))
+            }
+            store.disconnect()
+        }
     }
 
     @Test fun `cancel requires current running request and expiry never resends`() = runBlocking {

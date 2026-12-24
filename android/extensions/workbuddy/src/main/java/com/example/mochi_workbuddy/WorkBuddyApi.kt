@@ -23,7 +23,7 @@ internal class RequestNotAccepted : IOException("WorkBuddy did not accept the re
 internal interface WorkBuddyRemote {
     suspend fun account(cookie: String): String
     suspend fun devices(cookie: String, user: String): List<JsonObject>
-    suspend fun invoke(session: Session, method: String, args: JsonArray): JsonElement
+    suspend fun invoke(session: Session, method: String, args: JsonArray, onPublish: () -> Unit = {}): JsonElement
     fun close()
 }
 
@@ -50,7 +50,7 @@ internal class WorkBuddyApi(
         return devices.map { it.jsonObject }.filter { it.text("deviceType") == "local" }
     }
 
-    override suspend fun invoke(session: Session, method: String, args: JsonArray): JsonElement {
+    override suspend fun invoke(session: Session, method: String, args: JsonArray, onPublish: () -> Unit): JsonElement {
         if (connection != session.revision || channel?.connected != true || System.currentTimeMillis() >= expires) {
             close()
             val device = devices(session.cookie, session.user).singleOrNull { it.text("deviceId") == session.device }
@@ -71,7 +71,7 @@ internal class WorkBuddyApi(
             expires = System.currentTimeMillis() +
                 ((credentials["expiresIn"]?.jsonPrimitive?.longOrNull ?: 1800).coerceIn(61, 1800) - 60) * 1000
         }
-        return channel!!.request(method, args)
+        return channel!!.request(method, args, onPublish)
     }
 
     override fun close() {
