@@ -10,7 +10,7 @@
     <string name="back">Back</string>
     <string name="done">Done</string>
     <string name="connected">Connected. Return to Mochi to enable the tool and Skill.</string>
-    <string name="help">Sign in on the official WorkBuddy page, then select your computer. Keep desktop WorkBuddy running with mobile connections allowed. No developer application is required.</string>
+    <string name="help">Sign in on the official WorkBuddy page, then select your computer. Keep desktop WorkBuddy running with mobile connections allowed.</string>
     <string name="consent">Unofficial desktop connector. The selected computer executes tasks through Tencent’s relay. Login stays encrypted in this extension. Selected replies may be shared with your model provider. Protocol changes may require an update.</string>
     <string name="failed">Could not connect. Check your network and try signing in again.</string>
 </resources>

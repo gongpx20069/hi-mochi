@@ -10,7 +10,7 @@
     <string name="back">返回</string>
     <string name="done">完成</string>
     <string name="connected">已连接。返回 Mochi 启用工具和技能。</string>
-    <string name="help">在 WorkBuddy 官方页面登录，再选择自己的电脑。请保持桌面端运行并开启「允许移动端连接」。不需要注册开发者应用。</string>
+    <string name="help">在 WorkBuddy 官方页面登录，再选择自己的电脑。请保持桌面端运行并开启「允许移动端连接」。</string>
     <string name="consent">非官方桌面连接器。所选电脑通过腾讯中转执行任务。登录凭据仅加密保存在本扩展中，选取的回复可能提供给你的模型服务商。协议变化可能需要更新扩展。</string>
     <string name="failed">连接失败。请检查网络并重新登录。</string>
 </resources>
