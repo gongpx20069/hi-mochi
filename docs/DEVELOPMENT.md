@@ -137,6 +137,11 @@ The handset smoke tests that assert portrait composer geometry and agenda
 swipes temporarily request portrait orientation on their test Activity and restore
 its previous request afterward. They do not change the device's rotation settings.
 
+The onboarding help smoke test waits for the dialog window to own focus, sends
+a system Back action through `UiAutomation`, and waits for dismissal. It repeats
+the open/close cycle without changing connections. Do not use Espresso's default
+root selection here: it can pin the unfocused Activity root underneath the dialog.
+
 The API 29 job installs a pinned official Chromium x86_64 WebView snapshot
 because the image's factory WebView does not support the browser's JavaScript.
 It verifies the APK's SHA-256 and requires successful provider selection;

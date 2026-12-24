@@ -17,6 +17,7 @@ import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -45,6 +46,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -248,11 +250,22 @@ class ProviderProfilesSmokeTest {
 
     @Test fun onboardingHelpClosesWithSystemBackWithoutChangingConnections() {
         useOnboardingLayout()
-        compose.onNodeWithTag("onboarding-help").performClick()
-        compose.onNodeWithTag("personal-agent-help").assertIsDisplayed()
-        androidx.test.espresso.Espresso.pressBack()
-        compose.onNodeWithTag("personal-agent-help").assertDoesNotExist()
-        compose.onNodeWithTag("onboarding-help").assertIsDisplayed()
+        repeat(3) {
+            compose.onNodeWithTag("onboarding-help").performClick()
+            val dialog = compose.onNodeWithTag("personal-agent-help").assertIsDisplayed()
+            val view = (dialog.fetchSemanticsNode().root as ViewRootForTest).view
+            compose.waitUntil(5_000) {
+                compose.runOnUiThread { view.hasWindowFocus() && !view.isLayoutRequested }
+            }
+            // Espresso may pin the unfocused Activity root while the dialog owns focus.
+            assertTrue(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+                .uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithTag("personal-agent-help").fetchSemanticsNodes().isEmpty()
+            }
+            dialog.assertDoesNotExist()
+            compose.onNodeWithTag("onboarding-help").assertIsDisplayed()
+        }
     }
 
     @Test fun holdGestureFinalizesAndCancelsWithoutRecordingOrSending() {
