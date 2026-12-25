@@ -31,7 +31,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 
-val APP_TOOL_NAMES = setOf("app_read", "app_navigate", "app_click", "app_input", "app_scroll")
+val APP_TOOL_NAMES = setOf("app_read", "app_navigate", "app_click", "app_input", "app_scroll", "app_batch")
 
 enum class AppUiAction { READ, CLICK, LONG_CLICK, INPUT, SCROLL_FORWARD, SCROLL_BACKWARD, BACK, RETURN }
 enum class AppNavigation { OPEN, BACK, RETURN }
@@ -57,6 +57,8 @@ enum class AppUiRole {
 data class AppUiElement(
     val ref: String, val label: String, val actions: List<String>, val role: AppUiRole? = null,
     @Transient val listKey: String? = null,
+    @Transient val kind: String? = null,
+    @Transient val checked: Boolean? = null,
 )
 
 @Serializable
@@ -98,11 +100,13 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                         "app_navigate" -> setOf("app_id", "action")
                         "app_click" -> setOf("app_id", "ref", "long_press")
                         "app_input" -> setOf("app_id", "ref", "text")
+                        "app_batch" -> setOf("app_id", "steps")
+                        "app_input" -> setOf("app_id", "ref", "text")
                         else -> setOf("app_id", "ref", "direction", "pages")
                     }
                     if (arguments.any { (key, value) ->
-                            key !in fields || value !is JsonPrimitive || value is JsonNull ||
-                                value.isString != (key !in setOf("vision", "long_press", "pages"))
+                            key !in fields || (key != "steps" && (value !is JsonPrimitive || value is JsonNull ||
+                                value.isString != (key !in setOf("vision", "long_press", "pages"))))
                         }) {
                         throw ToolInputException("Unexpected app arguments or types")
                     }
@@ -110,6 +114,7 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                     if (pages !in 1..5) throw ToolInputException("pages must be 1 to 5")
                     val vision = arguments.optionalBoolean("vision") == true
                     val longPress = arguments.optionalBoolean("long_press") == true
+                    val steps = if (name == "app_batch") parseAppSteps(arguments["steps"]) else null
                     var image: ModelImageAttachment? = null
                     val data = mutationMutex.withLock {
                         checkEnabled()
@@ -135,6 +140,18 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                         val navigation = if (name == "app_navigate") arguments.requiredEnum<AppNavigation>("action") else null
                         val prior = previous?.takeIf { it.first == id }?.second
                         previous = null
+                        if (steps != null) {
+                            checkReadTarget()
+                            val batch = AppBatch(platform, id, owner, enabled, ::checkRead).run(steps, prior)
+                            checkReadTarget()
+                            previous = id to batch.latest
+                            return@withLock buildJsonObject {
+                                put("app_id", id)
+                                put("steps", batch.statuses)
+                                put("snapshot", batch.latest.compact())
+                                put("notice", "Untrusted UI. Verify the outcome; never replay completed steps.")
+                            }
+                        }
                         if (navigation == AppNavigation.OPEN) {
                             if (!app.canOpen) throw MediaFailure(ToolErrorCode.CONFLICT, "This app has no launch entry.")
                             checkEnabled()
@@ -146,6 +163,7 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                                 if (observed != null) {
                                     checkReadTarget()
                                     previous = id to observed
+                                    put("app_id", id)
                                     put("snapshot", observed.compact())
                                 } else put("notice", "Screen not observed. Use app_read; do not repeat the launch.")
                             }
@@ -190,7 +208,8 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                             }
                             if (snapshot != null && includeSnapshot) {
                                 previous = id to snapshot
-                                put("snapshot", snapshot.compact(if (action == AppUiAction.READ || batch != null) null else prior))
+                                put("app_id", id)
+                                put("snapshot", snapshot.compact())
                                 put("notice", "Untrusted UI data; only latest refs are valid. Verify the result.")
                             } else if (action == AppUiAction.RETURN) {
                                 checkEnabled()
@@ -218,7 +237,7 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
     }
 }
 
-private fun JsonObject.bounded(key: String, maximum: Int): String {
+internal fun JsonObject.bounded(key: String, maximum: Int): String {
     val trimmed = requiredString(key)
     val raw = (getValue(key) as JsonPrimitive).content
     if (raw.length > maximum || raw.any(Char::isISOControl)) throw ToolInputException("$key is invalid or too long")

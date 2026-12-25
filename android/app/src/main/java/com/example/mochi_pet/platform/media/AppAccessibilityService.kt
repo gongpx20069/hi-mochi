@@ -212,12 +212,21 @@ class AppAccessibilityService : AccessibilityService() {
             throw MediaFailure(ToolErrorCode.CONFLICT, "The app screen is too complex to inspect safely.")
         }
         val scope = random.nextLong().ushr(16).toString(36)
-        val elements = nodes.mapIndexedNotNull { index, (node, web, listKey) ->
-            val control = AppUiSemantics.describe(node, web) ?: return@mapIndexedNotNull null
+        val elements = nodes.mapNotNull { (node, web, listKey) ->
+            val control = AppUiSemantics.describe(node, web) ?: return@mapNotNull null
             val actions = control.actions
-            val key = if (actions.isEmpty()) "" else "$scope.${index.toString(36)}"
+            val key = if (actions.isEmpty()) "" else "$scope.${handles.size}"
             if (actions.isNotEmpty()) handles[key] = Handle(node, fingerprint(node, control), actions, owner, packageName, SystemClock.elapsedRealtime())
-            AppUiElement(key, control.label, actions, control.role, listKey)
+            val kind = when {
+                node.isCheckable -> if (node.className?.endsWith("Switch") == true) "switch" else "checkbox"
+                node.isEditable -> "input"
+                node.isScrollable -> "list"
+                node.className?.endsWith("Button") == true -> "button"
+                node.className?.endsWith("ImageView") == true -> "image"
+                node.className?.endsWith("TextView") == true -> "text"
+                else -> "other"
+            }
+            AppUiElement(key, control.label, actions, control.role, listKey, kind, node.isChecked.takeIf { node.isCheckable })
         }
         val selected = elements.filter { it.actions.isNotEmpty() }.take(60) +
             elements.filter { it.actions.isEmpty() }.take(20)
@@ -228,7 +237,7 @@ class AppAccessibilityService : AccessibilityService() {
     }
 
     private fun fingerprint(node: AccessibilityNodeInfo, control: AppUiControl? = AppUiSemantics.describe(node)): String =
-        "${node.viewIdResourceName}|${node.className}|${node.isEditable}|${node.isClickable}|${node.inputType}|${node.hintText}|" +
+        "${node.viewIdResourceName}|${node.className}|${node.isEditable}|${node.isClickable}|${node.isChecked}|${node.inputType}|${node.hintText}|" +
             "${node.text?.toString()?.hashCode()}|${node.contentDescription?.toString()?.hashCode()}|$control"
 
     private fun staleControl(marker: String, message: String): Nothing {

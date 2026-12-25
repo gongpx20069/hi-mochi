@@ -1,0 +1,42 @@
+{
+  "type": "function",
+  "function": {
+    "name": "app_batch",
+    "description": "Run known steps in one selected app (45s). Use find for fresh unique whole-word labels, ref only on the initial page. One if_* per step; false skips. Stops on uncertainty; read before continuing, never replay. No sensitive actions, sending, submission or permissions.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "app_id": {"type": "string", "maxLength": 100},
+        "steps": {
+          "type": "array", "minItems": 1, "maxItems": 50,
+          "items": {
+            "type": "object",
+            "properties": {
+              "tool": {"type": "string", "enum": ["launch", "tap", "type", "swipe", "key", "wait_for"]},
+              "ref": {"type": "string"},
+              "find": {"type": "string", "description": "tap/type require ref or find. Swipe defaults to the unique scrollable region."},
+              "role": {"type": "string", "enum": ["button", "input", "list", "image", "text", "switch", "checkbox", "other", "search", "dismiss"]},
+              "long_press": {"type": "boolean"},
+              "text": {"type": "string", "maxLength": 200, "description": "Ordinary type text or wait target."},
+              "key": {"type": "string", "enum": ["back"]},
+              "direction": {"type": "string", "enum": ["up", "down", "forward", "backward"]},
+              "until": {"type": "string", "description": "Swipe until visible."},
+              "max_swipes": {"type": "integer", "minimum": 1, "maximum": 30, "default": 10},
+              "if_shown": {"type": "string"},
+              "if_not_shown": {"type": "string"},
+              "if_on": {"type": "string"},
+              "if_off": {"type": "string"},
+              "any": {"type": "array", "items": {"type": "string"}, "maxItems": 10},
+              "gone": {"type": "boolean", "description": "Wait for all specified texts to disappear."},
+              "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 45000, "default": 10000}
+            },
+            "required": ["tool"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["app_id", "steps"],
+      "additionalProperties": false
+    }
+  }
+}

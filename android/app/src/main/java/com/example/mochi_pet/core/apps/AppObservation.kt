@@ -19,23 +19,19 @@ internal fun ordinaryAppText(text: String): Boolean =
     !confidential.containsMatchIn(Normalizer.normalize(text, Normalizer.Form.NFKC)) &&
         text.none { Character.getType(it) == Character.FORMAT.toInt() || it == '\u2028' || it == '\u2029' }
 
-// Keep all actionable rows self-contained: every observation rotates the reference scope.
-internal fun AppUiSnapshot.compact(previous: AppUiSnapshot? = null): JsonObject = buildJsonObject {
+internal fun AppUiSnapshot.compact(): JsonObject = buildJsonObject {
     val controls = elements.filter { it.actions.isNotEmpty() }
     val labels = elements.filter { it.actions.isEmpty() }.map { it.label }.distinct()
-    val sameText = labels.isNotEmpty() && !truncated && previous?.truncated == false &&
-        previous.elements.filter { it.actions.isEmpty() }.map { it.label } == labels &&
-        previous.elements.map { it.copy(ref = "") } == elements.map { it.copy(ref = "") }
     put("controls", buildJsonArray {
         for (control in controls) add(buildJsonArray {
             add(control.ref)
             add(control.label)
             add(control.actions.joinToString(" "))
-            control.role?.let { add(it.name.lowercase()) }
+            (control.role?.name?.lowercase() ?: control.kind?.takeIf { control.checked != null })?.let { add(it) }
+            control.checked?.let { add(it) }
         })
     })
-    if (sameText) put("textUnchanged", true)
-    else if (labels.isNotEmpty()) put("text", buildJsonArray { labels.forEach { add(it) } })
+    if (labels.isNotEmpty()) put("text", buildJsonArray { labels.forEach { add(it) } })
     put("truncated", truncated)
 }
 

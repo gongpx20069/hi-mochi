@@ -396,11 +396,11 @@ class AgentOrchestrator(
                             "Tool result exceeded the agent context limit",
                         )
                     }
-                    runContext.append(OpenAiChatMessage(
+                    runContext.appendTool(OpenAiChatMessage(
                         role = "tool",
                         toolCallId = toolCall.id,
                         content = encodedResult,
-                    ))
+                    ), toolCall.function.name, result)
                     if (imageAllowed && result.status == "ok" && result.modelImages.isNotEmpty()) {
                         val image = result.modelImages.first()
                         pendingModelImageMessage = modelImageMessage(

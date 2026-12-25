@@ -3101,6 +3101,12 @@ val BUILT_IN_TOOLS = listOf(
         defaultEnabled = true,
     ),
     BuiltInToolDescriptor(
+        name = "app_batch",
+        displayName = "App Action Sequence",
+        description = "Run conditional steps in one allowed app, stopping on uncertainty.",
+        defaultEnabled = true,
+    ),
+    BuiltInToolDescriptor(
         name = "amap_get_poi",
         displayName = "Amap Place Details",
         description = "Read merchant details, ratings, cost, hours, and photos.",

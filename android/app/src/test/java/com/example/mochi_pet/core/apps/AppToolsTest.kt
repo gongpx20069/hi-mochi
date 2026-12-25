@@ -76,7 +76,7 @@ class AppToolsTest {
         assertTrue(platform.actions.isEmpty())
     }
 
-    @Test fun `open and long press rotate actionable refs while unchanged text can be omitted`() = runTest {
+    @Test fun `open and long press return self-contained observations with fresh refs`() = runTest {
         platform.observe = true
         val tools = registry()
         val opened = tools.execute("app_navigate", """{"app_id":"app-1","action":"open"}""", context)
@@ -86,9 +86,49 @@ class AppToolsTest {
         val click = tools.execute("app_click", """{"app_id":"app-1","ref":"ref-1","long_press":true}""", context)
         val fresh = click.data!!.jsonObject.getValue("snapshot").jsonObject
         assertEquals("ref-2", fresh.getValue("controls").jsonArray.first().jsonArray.first().jsonPrimitive.content)
-        assertEquals("true", fresh.getValue("textUnchanged").jsonPrimitive.content)
-        assertFalse("text" in fresh)
+        assertEquals(screen["text"], fresh["text"])
         assertEquals(listOf("open", "LONG_CLICK"), platform.actions)
+    }
+
+    @Test fun `batch resolves fresh controls skips conditions and waits without model round trips`() = runTest {
+        platform.observe = true
+        platform.labels = listOf("Home", "Ready", "Results")
+        val result = registry().execute("app_batch", """{"app_id":"app-1","steps":[
+            {"tool":"launch"},{"tool":"tap","find":"Close","if_shown":"Close"},
+            {"tool":"tap","find":"search"},{"tool":"type","find":"Search","text":"headphones","if_shown":"Ready"},
+            {"tool":"wait_for","any":["Results","Empty"],"timeout_ms":0}
+        ]}""", context)
+        assertEquals("ok", result.status)
+        assertEquals(listOf("open", "CLICK", "INPUT"), platform.actions)
+        assertEquals("skipped", result.data!!.jsonObject.getValue("steps").jsonArray[1].jsonPrimitive.content)
+        assertTrue("ref-3" in result.data.toString())
+        assertFalse("ref-2" in result.data.toString())
+    }
+
+    @Test fun `batch validates all steps first and never continues past a revoked permission`() = runTest {
+        platform.observe = true
+        val tools = ToolRegistry(runtime.tools(ExtensionToolScope.FOREGROUND_MAIN) { it != "app_input" || enabled })
+        val args = """{"app_id":"app-1","steps":[{"tool":"launch"},{"tool":"tap","find":"Search"},
+            {"tool":"type","find":"Search","text":"123456"},{"tool":"tap","find":"Search"}]}"""
+        assertEquals("INVALID_ARGS", tools.execute("app_batch", args, context).code)
+        assertTrue(platform.actions.isEmpty())
+        platform.afterAction = { enabled = false }
+        val result = tools.execute("app_batch", args.replace("123456", "headphones"), context)
+        assertEquals("PERMISSION_DENIED", result.code)
+        assertTrue("3/4" in result.message.orEmpty())
+        assertEquals(listOf("open", "CLICK"), platform.actions)
+    }
+
+    @Test fun `swipe until stops at the first matching page and failed waits halt the batch`() = runTest {
+        platform.observe = true
+        platform.labels = listOf("Stopwatch", "Next", "Stop")
+        val result = registry().execute("app_batch", """{"app_id":"app-1","steps":[
+            {"tool":"swipe","direction":"up","until":"Stop"},
+            {"tool":"wait_for","gone":true,"text":"Stop","timeout_ms":0},
+            {"tool":"tap","find":"Search"}
+        ]}""", context)
+        assertEquals("TIMEOUT", result.code)
+        assertEquals(listOf("SCROLL_FORWARD", "SCROLL_FORWARD"), platform.actions)
     }
 
     @Test fun `vision needs a supported provider and returns fresh post-consent refs without provider identity`() = runTest {

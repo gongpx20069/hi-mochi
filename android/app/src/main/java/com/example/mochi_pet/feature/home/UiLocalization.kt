@@ -1566,6 +1566,8 @@ private val ZH_UI_TEXT = mapOf(
     "Click App Controls" to "点击控件",
     "App Text Input" to "应用文字输入",
     "Scroll Apps" to "滚动界面",
+    "App Action Sequence" to "批量操作应用",
+    "Run conditional steps in one allowed app, stopping on uncertainty." to "在同一已授权应用内按条件执行多步操作，遇到不确定情况就停止。",
     "Read selected apps and controls, or request one window image with consent." to "查看所选应用和控件，或经同意获取一次应用窗口截图。",
     "Open an app, go back or return to Mochi." to "打开应用、返回上页或回到 Mochi。",
     "Tap or long-press an available app control." to "点击或长按可操作的应用控件。",

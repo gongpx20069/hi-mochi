@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "app_input",
-    "description": "Replace text in a latest snapshot ref advertising input, for search or ordinary editable text. Does not press Enter, send or submit. Never enter passwords, codes, secrets, payment or identity data. Verify from the returned snapshot or read again.",
+    "description": "Replace ordinary text at a current input ref without submitting. Never enter credentials, codes, payment or identity data. Verify the result.",
     "parameters": {
       "type": "object",
       "properties": {
