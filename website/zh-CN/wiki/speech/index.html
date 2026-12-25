@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="配置老莫的 Android 系统语音、讯飞或 Azure Speech，选择音色与唤醒词。">
+  <meta name="description" content="配置老莫的 Android 系统语音、讯飞、火山引擎豆包语音或 Azure Speech，选择音色与唤醒词。">
   <title>语音连接 · Mochi Wiki</title>
   <link rel="canonical" href="https://gongpx20069.github.io/hi-mochi/zh-CN/wiki/speech/">
   <link rel="alternate" hreflang="en" href="https://gongpx20069.github.io/hi-mochi/wiki/speech/">
@@ -22,7 +22,7 @@
     <aside class="wiki-sidebar"><nav aria-label="Wiki"><a href="../">指南首页</a><a href="../quick-start/">快速开始</a><a href="../models/">模型连接</a><a href="./" aria-current="page">语音连接</a><a href="../channels/">渠道连接</a><a href="../capabilities/">技能与扩展</a></nav></aside>
     <article class="wiki-article" data-speech-guide>
       <header><a class="text-link" href="../">Mochi Wiki</a><h1>让老莫听得清，也说得好。</h1><p class="wiki-lede">先用 Android 系统语音即可。云端语音按需配置，与模型连接相互独立。</p></header>
-      <nav class="wiki-tabs" aria-label="本页内容"><a href="#system">系统语音</a><a href="#iflytek">讯飞</a><a href="#azure">Azure</a><a href="#wake">唤醒词</a></nav>
+      <nav class="wiki-tabs" aria-label="本页内容"><a href="#system">系统语音</a><a href="#iflytek">讯飞</a><a href="#doubao">豆包</a><a href="#azure">Azure</a><a href="#wake">唤醒词</a></nav>
       <section class="wiki-section" id="system" data-speech-provider="system"><h2>Android 系统语音 · 不用额外密钥</h2><ol><li>打开<strong>设置 → 语音与唤醒</strong>，使用系统语音连接。</li><li>授予麦克风权限，确认手机安装了语音识别服务和文字转语音引擎。</li><li>选择可用的系统音色，在陪伴模式说句话试试。无需语音账号或扩展 APK。</li></ol><p class="wiki-note">能否离线使用、支持哪些语言，取决于手机和已安装的系统语音服务。</p></section>
       <section class="wiki-section" id="cloud"><h2>想使用云端语音？</h2><p>打开<strong>设置 → 语音与唤醒 → 添加语音连接</strong>。保存只会新增账号，准备好后点击<strong>使用</strong>再切换。</p>
         <details class="wiki-disclosure" id="iflytek" data-speech-provider="iflytek"><summary>讯飞 · AppID、APIKey、APISecret</summary><ol><li>登录<a href="https://console.xfyun.cn/">讯飞控制台</a>，在「我的应用」中创建或选择 WebAPI 应用，开通<a href="https://www.xfyun.cn/services/voicedictation">语音听写（流式版）</a>。</li><li>打开<a href="https://console.xfyun.cn/services/iat">语音听写服务页获取凭据</a>，选择该应用。将其 <strong>AppID、APIKey、APISecret</strong> 填入老莫的讯飞连接并保存；第三项是 APISecret，不是 Token。</li><li>点击使用，说一句短句测试识别。若要云端播报，为同一套凭据开通兼容的语音合成能力，再按下方步骤选择音色。</li></ol>
@@ -44,9 +44,13 @@
             <figcaption><strong>三个凭据，来自同一个应用</strong><ol><li>从<strong>同一 WebAPI 应用</strong>复制三项内容，分别填写。第三项是 APISecret，不是 Token。</li><li>先保持语音合成关闭，即可使用讯飞识别、Android 播报。云端播报是可选项，需要对应的合成权限。</li><li><strong>保存语音连接</strong>仅新增账号。回到列表再点<strong>使用</strong>，才会切换；保存并不等于启用。</li></ol><small>Mochi v1.0.25 · HTML/CSS 界面示意，非真实截图。说明文字已精简，凭据均为占位内容；请只在 App 中填写真实凭据。</small></figcaption>
           </figure>
         </details>
+        <details class="wiki-disclosure" id="doubao" data-speech-provider="doubao"><summary>火山引擎豆包语音 · 一个 API Key</summary>
+          <ol><li>打开<a href="https://console.volcengine.com/speech/new/setting/apikeys">火山引擎新版语音控制台的 API 密钥管理</a>，创建密钥，并开通<a href="https://docs.volcengine.com/docs/6561/1631584?lang=zh">录音文件识别极速版</a>，对应资源为 <code>volc.bigasr.auc_turbo</code>。</li><li>在<strong>添加语音连接</strong>中选择豆包语音，填写连接名称和<strong>豆包 API 密钥</strong>。保存后点击<strong>使用</strong>，说一句短句测试；老莫会在录音结束后上传识别。App 中无需填写 AppID 或自定义资源 ID。</li><li>需要云端朗读时，为同一个密钥单独开通 <a href="https://docs.volcengine.com/docs/6561/1598757?lang=zh">Seed TTS 2.0</a>（<code>seed-tts-2.0</code>）。编辑连接，开启<strong>同时用于语音合成</strong>并保存，再重新打开编辑页选择音色、试听。</li></ol>
+          <p>老莫会自动选择识别和合成各自的资源。合成默认使用 <strong>Vivi</strong>，也可选择内置音色或填写兼容的<a href="https://docs.volcengine.com/docs/zh/doubao-voice/tone-list-3.md">音色 ID</a>。这里使用语音服务的密钥，不是豆包大模型连接，也不是旧版 AppID／Access Token 组合。</p>
+        </details>
         <details class="wiki-disclosure" id="azure" data-speech-provider="azure"><summary>Azure Speech · 资源地址与密钥</summary><ol><li>创建 <a href="https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices">Azure Speech 资源</a>。</li><li>复制资源地址和密钥。在老莫中选择 Azure Speech，填入<strong>语音服务地址</strong>和<strong>密钥</strong>。地址类似 <code>https://your-resource.cognitiveservices.azure.com</code>，请使用你自己资源中的实际值。</li><li>保存后点击使用，试着说一句话。这里需要 Speech 资源，不是 Azure OpenAI 模型连接。</li></ol></details>
       </section>
-      <section class="wiki-section" id="voices"><h2>选择回答的声音</h2><ol><li>编辑已保存的云端连接，按需开启<strong>同时用于语音合成</strong>；默认关闭。</li><li>保存后重新进入编辑，加载音色并试听。凭据必须先保存；试听不会切换当前账号。</li><li>选好音色后保存，并将该连接设为使用中。</li></ol><p>云端识别会发送音频，云端播报会发送回答文本，可能消耗服务额度。唤醒应答仍使用 Android 系统语音。切换语音账号会停止当前语音会话与试听，不会取消文字或后台任务。</p>
+      <section class="wiki-section" id="voices"><h2>选择回答的声音</h2><ol><li>编辑已保存的云端连接，按需开启<strong>同时用于语音合成</strong>；默认关闭。</li><li>保存后重新进入编辑，加载音色并试听。凭据必须先保存；试听不会切换当前账号。</li><li>选好音色后保存，并将该连接设为使用中。</li></ol><p>云端识别会发送音频，云端播报会发送回答文本，可能消耗服务额度。唤醒应答使用随 App 内置的提示音，不依赖语音供应商。切换语音账号会停止当前语音会话与试听，不会取消文字或后台任务。</p>
         <figure class="app-walkthrough" data-app-illustration="voice" data-app-version="v1.0.25">
           <div class="app-shot" role="img" aria-label="已保存的语音连接编辑页局部：开启同时用于语音合成后，下方显示音色、试听和保存语音连接。">
             <div aria-hidden="true">
@@ -66,6 +70,7 @@
       <section class="wiki-section" id="troubleshooting"><h2>快速排查</h2>
         <details class="wiki-disclosure"><summary>识别不到，或听不到声音</summary><ul><li>检查麦克风权限、媒体音量、当前语音账号和已安装的系统语音服务。</li><li>云端服务还要检查网络与对应资源的识别、合成权限。</li><li>配置自检不会录音，需要单独测试麦克风和音色试听；对话中的回答静音也可能关闭播报。</li></ul></details>
         <details class="wiki-disclosure"><summary>音色列表加载不了</summary><p>先保存凭据，再重新编辑。云端连接需开启语音合成才显示音色选择器。更换凭据后，也要重新保存才能加载或试听。</p></details>
+        <details class="wiki-disclosure"><summary>豆包能识别，但不能合成语音</summary><p>识别和合成需分别开通。检查 <code>seed-tts-2.0</code> 的权限、额度和音色兼容性，可先试默认 Vivi。识别失败时则检查 <code>volc.bigasr.auc_turbo</code> 与新版语音控制台的 API Key。配置自检不会实际请求豆包，需要分别测试麦克风输入和音色试听。</p></details>
       </section>
       <nav class="wiki-next" aria-label="下一篇"><a href="../models/">← 模型连接</a><a href="../capabilities/">探索更多能力 →</a></nav>
     </article>

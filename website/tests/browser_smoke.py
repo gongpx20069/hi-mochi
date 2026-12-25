@@ -55,6 +55,7 @@ def main() -> None:
                     "latest", "unavailable", "untrusted", "missing-extension",
                     "untrusted-extension", "missing-webdav", "untrusted-webdav",
                     "missing-homeassistant", "untrusted-homeassistant",
+                    "missing-workbuddy", "untrusted-workbuddy",
                     "missing-architecture", "untrusted-architecture",
                 ) if expects_api else ("latest", "unavailable") if is_download else ("standalone",)
                 for mode in modes:
@@ -86,12 +87,14 @@ def main() -> None:
                                 else f"{RELEASE_ROOT}download/{TEST_VERSION}/{filename}"
                             ),
                         })
-                    for extension in ("Mijia", "Termux", "WebDAV", "HomeAssistant"):
+                    for extension in ("Mijia", "Termux", "WebDAV", "HomeAssistant", "WorkBuddy"):
                         if mode == "missing-extension" and extension == "Termux":
                             continue
                         if mode == "missing-webdav" and extension == "WebDAV":
                             continue
                         if mode == "missing-homeassistant" and extension == "HomeAssistant":
+                            continue
+                        if mode == "missing-workbuddy" and extension == "WorkBuddy":
                             continue
                         filename = f"Mochi-{extension}-Extension-{TEST_VERSION}.apk"
                         payload["assets"].append({
@@ -100,6 +103,7 @@ def main() -> None:
                                 "https://example.invalid/extension.apk"
                                 if mode == "untrusted-extension" or (mode == "untrusted-webdav" and extension == "WebDAV")
                                 or (mode == "untrusted-homeassistant" and extension == "HomeAssistant")
+                                or (mode == "untrusted-workbuddy" and extension == "WorkBuddy")
                                 else f"{RELEASE_ROOT}download/{TEST_VERSION}/{filename}"
                             ),
                         })
@@ -129,7 +133,7 @@ def main() -> None:
                         )
                     for link in page.locator("[data-release-page]").all():
                         assert link.get_attribute("href") == f"{release_root}tag/{expected}"
-                    for extension, name in (("mijia", "Mijia"), ("termux", "Termux"), ("webdav", "WebDAV"), ("homeassistant", "HomeAssistant")):
+                    for extension, name in (("mijia", "Mijia"), ("termux", "Termux"), ("webdav", "WebDAV"), ("homeassistant", "HomeAssistant"), ("workbuddy", "WorkBuddy")):
                         if is_home:
                             assert page.locator(f"[data-extension-download='{extension}']").get_attribute("href") == (
                                 f"{release_root}download/{expected}/Mochi-{name}-Extension-{expected}.apk"
@@ -145,6 +149,10 @@ def main() -> None:
                         assert preview.get_attribute("data-release-status") == "released-preview"
                         assert preview.locator("[data-extension-download='webdav']").count() == 1
                         assert preview.locator(".text-link").get_attribute("href") == "wiki/capabilities/#webdav-extension"
+                        workbuddy = page.locator("[data-extension-card='workbuddy']")
+                        assert workbuddy.get_attribute("data-release-status") == "released-preview"
+                        assert workbuddy.locator("[data-extension-download='workbuddy']").count() == 1
+                        assert workbuddy.locator(".text-link").get_attribute("href") == "wiki/capabilities/#workbuddy-extension"
                         for disclosure in page.locator(
                             "[data-connections-feature] details, [data-app-control-feature] details, [data-memory-feature] details, #webdav-extension details, #install details"
                         ).all():
@@ -499,8 +507,13 @@ def check_wiki(browser, port: int, screenshots: Path | None) -> None:
                         label = (locale + "wiki-capabilities").replace("/", "-")
                         page.screenshot(path=str(screenshots / f"{label}-overview-{width}.png"), full_page=True)
                 if guide == "capabilities/":
-                    for section in ("channels", "images", "appearance", "homeassistant-extension"):
+                    for section in ("channels", "images", "appearance", "homeassistant-extension", "workbuddy-extension"):
                         assert page.locator(f"details#{section}").count() == 1
+                    workbuddy = page.locator("#workbuddy-extension")
+                    assert workbuddy.get_attribute("data-release-status") == "released-preview"
+                    assert workbuddy.locator("ol > li").count() == 3
+                    assert "Workspace/workbuddy_ws" in workbuddy.text_content()
+                    assert workbuddy.locator('a[href$=".apk"], [data-extension-download]').count() == 0
                     figures = page.locator("[data-app-illustration]")
                     assert figures.count() == 3
                     assert all(not figure.is_visible() for figure in figures.all())
@@ -518,8 +531,12 @@ def check_wiki(browser, port: int, screenshots: Path | None) -> None:
                     assert speech.is_visible()
                     assert ("可选" if locale else "optional") in speech.locator("h2").inner_text()
                     assert speech.locator('a[href="../speech/#iflytek"]').is_visible()
+                    assert speech.locator('a[href="../speech/#doubao"]').is_visible()
                     assert speech.locator('a[href="../speech/#voices"]').is_visible()
                     assert page.locator('.wiki-tabs a[href="#speech"]').is_visible()
+                if guide == "speech/":
+                    assert page.locator("[data-speech-provider]").count() == 4
+                    assert page.locator("#doubao > ol > li").count() == 3
                 for disclosure in page.locator("details").all():
                     summary = disclosure.locator("summary")
                     if disclosure.evaluate("item => item.open"):
@@ -572,6 +589,11 @@ def check_wiki(browser, port: int, screenshots: Path | None) -> None:
                 if javascript and guide == "models/":
                     page.goto(base + route + "#azure")
                     assert page.locator("#azure").evaluate("item => item.open")
+                if javascript and guide == "speech/":
+                    page.locator("#doubao").evaluate("item => item.open = false")
+                    page.goto(base + route + "#doubao")
+                    assert page.locator("#doubao").evaluate("item => item.open")
+                    assert page.locator("#doubao > ol").is_visible()
                 if javascript and guide == "channels/":
                     for platform in ("feishu", "dingtalk", "wechat"):
                         page.locator("details").evaluate_all("items => items.forEach(item => item.open = false)")
@@ -586,7 +608,8 @@ def check_wiki(browser, port: int, screenshots: Path | None) -> None:
                 if javascript and guide == "capabilities/":
                     for anchor in ("planner", "browser", "memory", "documents", "app-control",
                                    "channels", "images", "appearance", "homeassistant-extension",
-                                   "mijia-extension", "termux-extension", "agentlink-extension", "webdav-extension"):
+                                   "mijia-extension", "termux-extension", "agentlink-extension", "webdav-extension",
+                                   "workbuddy-extension"):
                         page.locator("details").evaluate_all("items => items.forEach(item => item.open = false)")
                         page.goto(base + route + "#" + anchor)
                         target = page.locator(f"#{anchor}")

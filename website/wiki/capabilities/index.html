@@ -26,7 +26,7 @@
       <section class="wiki-section" id="features"><h2>Built-in capabilities</h2><p>Enable the Skills and Tools you need. Installing a Skill does not automatically grant its required access.</p>
         <details class="wiki-disclosure" id="speech" data-speech-feature><summary>Voice and Companion</summary>
           <p>Local wake-word detection follows your system language: “老莫老莫” for Chinese, “Hi Mochi” for English and other languages. Choose either in Settings → Speech and wake; only one is active at a time. Follow-up listening keeps conversation flowing.</p>
-          <p>Wake listening requires visible, unlocked Companion mode. Use Android speech or save multiple iFlytek and Azure Speech accounts. Choose an account, preview its voices, and opt into cloud replies separately. See the <a href="../speech/">speech guide</a>.</p>
+          <p>Wake listening requires visible, unlocked Companion mode. Use Android speech or save multiple iFlytek, Doubao and Azure Speech accounts. Choose an account, preview its voices, and opt into cloud replies separately. See the <a href="../speech/">speech guide</a>.</p>
         </details>
         <details class="wiki-disclosure" id="channels" data-channels-feature><summary>Channels · Feishu, DingTalk and WeChat</summary>
           <p>Reach the same Main Agent from owner-bound private chats in Feishu, DingTalk or personal WeChat. Channels share history and enabled capabilities; they are not Tools or independent assistants. Local work has priority, and replies return to the original chat without local speech.</p>
@@ -44,6 +44,10 @@
         <details class="wiki-disclosure" id="planner"><summary>Calendar, todos and reminders</summary>
           <p>Discuss a day or todo and Mochi can open its native calendar and planner at the right moment. Manage events, dated todos and reminders from the app.</p>
           <p>Allow notifications for reminders. Android background restrictions can delay scheduled work; do not rely on Mochi for critical alerts.</p>
+        </details>
+        <details class="wiki-disclosure" id="automations"><summary>Scheduled work and conditional follow-ups</summary>
+          <p>Ask for a morning briefing at a set time, or ask Mochi to continue when something changes: a price on a supported webpage drops, someone replies, or a public GitHub PR is merged. Timed work and condition checks are two ways to automate a task.</p>
+          <ol><li>Enable the Automations Skill and its required Tools. Connect and enable any source Tools it needs, such as the browser.</li><li>Describe what to follow, the condition and what to do next. For webpage follow-ups, first let Mochi open and read the relevant page.</li><li>Keep Mochi available on the phone. Ask it to list, check or cancel a follow-up; use <a href="#tasks">Tasks</a> for scheduled work.</li></ol>
         </details>
         <details class="wiki-disclosure" id="tasks" data-tasks-feature><summary>Tasks and scheduled work</summary>
           <p>Track scheduled runs, Termux jobs, and authorized AgentLink remote work in Tasks. Open results and stop supported work without mixing ordinary chats or foreground Subagents into the list.</p>
@@ -87,9 +91,14 @@
           <p>Journals are clues, not verbatim evidence. A missed journal search falls back to conversations; an exact date or quote can go straight to them. Search can miss information—it does not prove nothing happened.</p>
           <p>History and search indexes stay on your phone, without a separate vector service. Relevant excerpts may reach your selected model. See the <a href="https://github.com/gongpx20069/hi-mochi/blob/main/docs/architecture/MEMORY_DESIGN.md">memory architecture</a>.</p>
         </details>
-        <details class="wiki-disclosure" id="documents" data-documents-feature><summary>Notion, Tencent Docs and Feishu</summary>
-          <p>Find sources, research, create documents, and edit your work through authorized Tools. Connect <a href="https://www.notion.com/help/notion-mcp">Notion</a>, <a href="https://docs.qq.com/open/auth/mcp.html">Tencent Docs</a> or <a href="https://open.feishu.cn/app">Feishu</a> from Tools.</p>
+        <details class="wiki-disclosure" id="documents" data-documents-feature><summary>Notion, Tencent Docs, Feishu and DingTalk</summary>
+          <p>Find sources, research, create documents, and edit your work through authorized Tools. Connect <a href="https://www.notion.com/help/notion-mcp">Notion</a>, <a href="https://docs.qq.com/open/auth/mcp.html">Tencent Docs</a>, <a href="https://open.feishu.cn/app">Feishu</a> or <a href="https://mcp.dingtalk.com/">DingTalk</a> from Tools.</p>
           <p>Feishu includes guided self-built-app setup and account authorization, with search, wiki browsing, and document read/write access; no callback server to deploy. It does not support whole-document deletion, native spreadsheets, Bitable or PPT editing.</p>
+          <p>The DingTalk Workspace Skill connects documents and ordinary chat history through one <a href="https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli">Workspace</a> login, with organization CLI access enabled. Ask Mochi to find a discussion or send text at your instruction. This is separate from the DingTalk messaging channel used to talk to Mochi.</p>
+          <p>For local text and downloadable results, use <a href="#files">workspace files</a>.</p>
+        </details>
+        <details class="wiki-disclosure" id="files"><summary>Attachments and workspace files</summary>
+          <ol><li>Attach a file in Chat or send it through an owner-bound channel. Images can be discussed with an image-capable model.</li><li>Enable Workspace Files Tools to ask Mochi to read, create or edit text in its workspace.</li><li>Ask it to save or share the result, or send a supported file to your bound channel.</li></ol>
         </details>
         <details class="wiki-disclosure" id="connections" data-connections-feature><summary>Model accounts and protocols</summary>
           <p>Save named connections, including multiple accounts with the same provider. Official endpoint presets simplify setup; Azure and custom endpoints remain available. Supply your own API key and a tool-capable model.</p>
@@ -122,7 +131,7 @@
           <p>The REST connector supports public HTTPS JSON services on port 443, not OAuth or LAN access. Writes require confirmation and selected results go to your model. Enable both the connection and its Tools explicitly.</p>
         </details>
       </section>
-      <section class="wiki-section" id="extensions"><h2>Optional extensions</h2><p>Mi Home, Termux, WebDAV and Home Assistant use matching, same-signed extension APKs. Open them from Mochi Tools; they have no separate launcher icon. AgentLink is an independent app.</p>
+      <section class="wiki-section" id="extensions"><h2>Optional extensions</h2><p>Mi Home, Termux, WebDAV, Home Assistant and WorkBuddy use matching, same-signed extension APKs. Open them from Mochi Tools; they have no separate launcher icon. AgentLink is an independent app.</p>
         <details class="wiki-disclosure" id="homeassistant-extension" data-extension-card="homeassistant"><summary>Home Assistant · MCP client</summary>
           <p>Connect an existing Home Assistant MCP server. This extension is a client, not an embedded HA server. It supports up to four named instances and only the server Tools you explicitly select.</p>
           <p><a href="../../#homeassistant-extension">Get Home Assistant extension</a></p>
@@ -146,6 +155,18 @@
           <p>Connect Android to GitHub Copilot CLI, Claude Code, Kimi Code, Qwen Code, or DeepSeek Harness on your computer. Share a chat with your terminal; optionally grant Mochi scoped access to send work and read results.</p>
           <p><a href="../../agentlink/">AgentLink website and setup</a> · <a href="https://github.com/gongpx20069/android-agent-link/releases">Android downloads, including previews</a></p>
           <p>A separate product, not a Mochi extension APK. Requires a running computer Bridge and a signed-in coding agent. Mochi access is explicitly granted and foreground-only; remote work can continue after Mochi closes.</p>
+        </details>
+        <details class="wiki-disclosure" id="workbuddy-extension" data-extension-card="workbuddy" data-release-status="released-preview"><summary>WorkBuddy · Desktop tasks · Preview</summary>
+          <p>Send a task to WorkBuddy on your selected computer, read its replies, continue an existing conversation or request cancellation. With separate file access, preview task text and save requested originals to Mochi's Workspace.</p>
+          <p class="wiki-note"><strong>Available as a preview from v1.0.33.</strong> <a href="../../#workbuddy-extension">Download the WorkBuddy extension</a> and install it alongside the matching Mochi app. Real-account and Windows WorkBuddy interoperability still need validation; start with a non-sensitive test task.</p>
+          <h3>Connect your computer</h3>
+          <ol><li>Keep desktop WorkBuddy running and signed into your personal account, and allow mobile connections on that computer. Install Mochi and its WorkBuddy extension from the same release and signing channel.</li><li>Open <strong>Tools → Extensions → WorkBuddy → Connect WorkBuddy</strong>. Sign in on the official WorkBuddy page inside setup, then select your online computer. Never send login credentials in chat. Unlike AgentLink, this connector does not require a separate AgentLink Bridge.</li><li>Return to Mochi and choose <strong>Enable tools and Skill</strong>. It uses the shared <strong>AgentLink &amp; WorkBuddy</strong> Skill, but does not require an AgentLink connection. Enable <strong>Task files</strong> separately only if you want file access; it starts off.</li></ol>
+          <h3>Ask for a task or its files</h3>
+          <p>For example: “Use WorkBuddy to start a new task and draft a project outline,” or “Show the files from that WorkBuddy task, then save report.pdf to Mochi.” Identify the intended task and file if more than one matches.</p>
+          <p>Text reads start with a short preview; Mochi can request more when needed. Downloaded originals are saved automatically under <code>Workspace/workbuddy_ws</code>, with a separate folder for each download. Supported formats include TXT, MD, CSV, JSON, HTML, JPEG, PNG, WebP, PDF, DOCX and XLSX, up to 20 MiB per file. A saved file does not automatically become a model attachment.</p>
+          <p><strong>Downloading may upload the desktop file to Tencent and create a share link.</strong> Request downloads only for files you want to transfer. Listing files and previewing text do not trigger that upload. Text used in Mochi's answer reaches your selected model.</p>
+          <p>Use it in foreground Main-Agent conversations, not scheduled Agents or Subagents. Mochi follows submitted requests automatically; a receipt or reply is not proof that the task succeeded. Handle approvals on the desktop. If sending or downloading times out, check what happened before trying again.</p>
+          <p>Closing Mochi or disconnecting does not stop work already running on the computer. Disconnect removes local login data and stops following replies, but does not delete saved Workspace files or Tencent-side shares. This is an unofficial, version-sensitive connector, not a WorkBuddy service operated by Mochi.</p>
         </details>
         <details class="wiki-disclosure" id="webdav-extension" data-extension-card="webdav" data-release-status="released-preview"><summary>WebDAV files · Preview</summary>
           <p>Designed for Nutstore, Nextcloud, ownCloud, and compatible NAS services. Find files and read or edit Markdown in an authorized folder; optionally enable file management and transfers. No separate MCP Server required.</p>

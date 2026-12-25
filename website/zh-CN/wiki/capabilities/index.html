@@ -26,7 +26,7 @@
       <section class="wiki-section" id="features"><h2>内置能力</h2><p>按需开启技能和工具。安装技能不会自动授予它需要的权限。</p>
         <details class="wiki-disclosure" id="speech" data-speech-feature><summary>语音与陪伴</summary>
           <p>本地唤醒默认跟随系统：中文使用“老莫老莫”，英文及其他语言使用“Hi Mochi”。在“设置 → 语音与唤醒”中可手动选择，一次只启用一个词；回答后自动继续聆听。</p>
-          <p>唤醒聆听仅在已解锁、前台可见的陪伴模式下工作。使用 Android 系统语音，或保存多个讯飞、Azure Speech 账号；自主切换连接、试听音色，并单独选择是否使用云端语音播报。详见<a href="../speech/">语音连接指南</a>。</p>
+          <p>唤醒聆听仅在已解锁、前台可见的陪伴模式下工作。使用 Android 系统语音，或保存多个讯飞、豆包、Azure Speech 账号；自主切换连接、试听音色，并单独选择是否使用云端语音播报。详见<a href="../speech/">语音连接指南</a>。</p>
         </details>
         <details class="wiki-disclosure" id="channels" data-channels-feature><summary>渠道 · 飞书、钉钉与微信</summary>
           <p>从已绑定主人的飞书、钉钉或个人微信私聊访问同一个 Mochi 主 Agent，共享历史与已启用能力；渠道不是工具，也不是独立助手。本地请求优先，回复返回原会话，不自动朗读。</p>
@@ -44,6 +44,10 @@
         <details class="wiki-disclosure" id="planner"><summary>日历、待办与提醒</summary>
           <p>谈到某天或待办时，Mochi 能在恰当时机打开自己的原生日历与计划页面，在应用中管理日程、带日期的待办和提醒。</p>
           <p>提醒需要通知权限。Android 后台限制可能延迟定时任务，不要完全依赖老莫发送关键提醒。</p>
+        </details>
+        <details class="wiki-disclosure" id="automations"><summary>定时工作与条件跟进</summary>
+          <p>可以约好每天早上整理简报，也可以让老莫等变化发生后继续：支持网页上的价格降低、对方回复了消息，或公开 GitHub PR 合并。按时间执行和按条件跟进，是两种不同的自动化方式。</p>
+          <ol><li>开启自动化技能及其依赖的工具，并连接、启用需要的数据来源工具，例如浏览器。</li><li>说清楚跟进什么、满足什么条件，以及接下来做什么。跟进网页前，先让老莫打开并读取目标页面。</li><li>保持手机上的 Mochi 可用。可以让它列出、检查或取消跟进；定时工作可在<a href="#tasks">任务中心</a>查看。</li></ol>
         </details>
         <details class="wiki-disclosure" id="tasks" data-tasks-feature><summary>任务中心与定时工作</summary>
           <p>在任务中心查看定时执行、Termux 工作和已授权的 AgentLink 远端任务，打开结果或停止支持取消的工作。普通聊天及其前台 Subagent 留在对话中，不挤进任务列表。</p>
@@ -87,9 +91,14 @@
           <p>小记是线索，不是原话。小记未命中时回查对话；已知明确日期或原句，也可以直接搜索对话。检索可能遗漏信息，未找到不代表没有发生。</p>
           <p>历史与检索索引保存在手机本地，无需额外向量服务；相关片段可能发送给你选择的模型。详见<a href="https://github.com/gongpx20069/hi-mochi/blob/main/docs/architecture/MEMORY_DESIGN.md">记忆架构说明</a>。</p>
         </details>
-        <details class="wiki-disclosure" id="documents" data-documents-feature><summary>Notion、腾讯文档与飞书</summary>
-          <p>通过已授权的工具查找资料、调研主题、创建和编辑文档。在工具页连接 <a href="https://www.notion.com/help/notion-mcp">Notion</a>、<a href="https://docs.qq.com/open/auth/mcp.html">腾讯文档</a>或<a href="https://open.feishu.cn/app">飞书</a>。</p>
+        <details class="wiki-disclosure" id="documents" data-documents-feature><summary>Notion、腾讯文档、飞书与钉钉</summary>
+          <p>通过已授权的工具查找资料、调研主题、创建和编辑文档。在工具页连接 <a href="https://www.notion.com/help/notion-mcp">Notion</a>、<a href="https://docs.qq.com/open/auth/mcp.html">腾讯文档</a>、<a href="https://open.feishu.cn/app">飞书</a>或<a href="https://mcp.dingtalk.com/">钉钉</a>。</p>
           <p>飞书提供企业自建应用配置与账号授权引导，支持搜索、知识库浏览和文档读写，无需自行部署回调服务器；不支持整篇文档删除、原生电子表格、多维表格或 PPT 编辑。</p>
+          <p>钉钉工作助手通过一次 <a href="https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli">Workspace</a> 登录连接文档和普通聊天记录，需要组织开启 CLI 权限。可以让老莫查找讨论，或按你的指令发送文字；它与“通过钉钉找老莫”的消息渠道是两项独立配置。</p>
+          <p>本地文本和可下载的整理结果，见<a href="#files">工作区文件</a>。</p>
+        </details>
+        <details class="wiki-disclosure" id="files"><summary>附件与工作区文件</summary>
+          <ol><li>在对话中添加文件，或从已绑定本人身份的渠道发送附件。图片可以交给支持图片的模型讨论。</li><li>开启工作区文件工具，让老莫读取、新建或编辑工作区内的文本。</li><li>让它保存、分享整理结果，或将支持的文件发送到你的已绑定渠道。</li></ol>
         </details>
         <details class="wiki-disclosure" id="connections" data-connections-feature><summary>模型账号与协议</summary>
           <p>保存多个命名连接，同一服务商也能使用不同账号。官方地址预设降低配置难度，同时保留 Azure 和自定义端点；填写自己的 API 密钥与支持工具调用的模型即可。</p>
@@ -122,7 +131,7 @@
           <p>REST 连接器面向公网 HTTPS 443 的 JSON 服务，不包含 OAuth 或局域网接入。写入需确认，结果会提供给你配置的模型；连接和工具都需明确启用。</p>
         </details>
       </section>
-      <section class="wiki-section" id="extensions"><h2>可选扩展</h2><p>米家、Termux、WebDAV 和 Home Assistant 使用同版本、同签名的扩展 APK，从 Mochi 工具页进入配置，不增加独立桌面图标。AgentLink 是独立应用。</p>
+      <section class="wiki-section" id="extensions"><h2>可选扩展</h2><p>米家、Termux、WebDAV、Home Assistant 和 WorkBuddy 使用同版本、同签名的扩展 APK，从 Mochi 工具页进入配置，不增加独立桌面图标。AgentLink 是独立应用。</p>
         <details class="wiki-disclosure" id="homeassistant-extension" data-extension-card="homeassistant"><summary>Home Assistant · MCP 客户端</summary>
           <p>连接已有的 Home Assistant MCP 服务端。扩展是客户端，不内置 HA 服务端；最多保存四个命名实例，只暴露你明确勾选的服务端工具。</p>
           <p><a href="../../#homeassistant-extension">获取 Home Assistant 扩展</a></p>
@@ -146,6 +155,18 @@
           <p>用 Android 连接电脑上的 GitHub Copilot CLI、Claude Code、Kimi Code、Qwen Code 或 DeepSeek Harness，与终端共享聊天。也可按需授权 Mochi，替你发送工作、读取进展与结果。</p>
           <p><a href="../../agentlink/">AgentLink 官网与配置</a> · <a href="https://github.com/gongpx20069/android-agent-link/releases">Android 下载，含预览版</a></p>
           <p>这是独立产品，不是 Mochi 扩展 APK。需要电脑运行 Bridge 并登录编程 Agent。Mochi 仅在明确授权后进行前台操作；关闭 Mochi 不会停止远端工作。</p>
+        </details>
+        <details class="wiki-disclosure" id="workbuddy-extension" data-extension-card="workbuddy" data-release-status="released-preview"><summary>WorkBuddy · 电脑助理任务 · 预览</summary>
+          <p>把任务交给选定电脑上的 WorkBuddy，读取回复、继续已有会话，或请求取消任务。单独开启文件权限后，还能预览任务文字，把指定原文件保存到老莫的工作区。</p>
+          <p class="wiki-note"><strong>从 v1.0.33 起提供预览版。</strong><a href="../../#workbuddy-extension">下载 WorkBuddy 扩展</a>，与同版本 Mochi 主应用一起安装。真实个人账号与 Windows WorkBuddy 的互操作仍待验证，建议先用不含敏感信息的测试任务体验。</p>
+          <h3>如何连接电脑</h3>
+          <ol><li>在电脑上运行 WorkBuddy，登录个人账号，并允许该电脑接受移动端连接。安装同一发布版本、同一签名渠道的 Mochi 主应用和 WorkBuddy 扩展。</li><li>打开<strong>工具 → 扩展 → WorkBuddy → 连接 WorkBuddy</strong>，在配置页内的 WorkBuddy 官方网页登录，再选择在线电脑。不要把登录凭据发到聊天中。与 AgentLink 不同，这个连接器不需要另行运行 AgentLink Bridge。</li><li>回到 Mochi，选择<strong>启用工具和 Skill</strong>。它使用共用的 <strong>AgentLink &amp; WorkBuddy</strong> 技能，但不要求连接 AgentLink。需要文件访问时，再单独开启默认关闭的<strong>任务文件</strong>。</li></ol>
+          <h3>可以怎样提问</h3>
+          <p>例如：“用 WorkBuddy 新建一个任务，帮我起草项目提纲”，或“看看刚才那个 WorkBuddy 任务有哪些文件，把 report.pdf 保存到老莫”。有多个匹配项时，请明确要操作的任务和文件。</p>
+          <p>文字先提供简短预览，需要时再继续读取。下载的原文件自动保存到 <code>Workspace/workbuddy_ws</code>，每次下载使用独立目录。支持 TXT、MD、CSV、JSON、HTML、JPEG、PNG、WebP、PDF、DOCX 和 XLSX，单文件不超过 20 MiB；保存文件不会自动把它作为附件交给模型。</p>
+          <p><strong>下载可能将电脑文件上传至腾讯并创建分享链接。</strong>仅请求传输你需要的文件；列出文件和预览文字不会触发该上传。供老莫回答使用的文字会发送给你选择的模型。</p>
+          <p>用于前台主 Agent 对话，不供定时 Agent 或子 Agent 使用。已提交请求由老莫自动跟进，但收到回执或回复不代表任务成功；审批仍在电脑端处理。发送或下载超时后，应先确认实际结果再决定是否重试。</p>
+          <p>关闭老莫或断开连接不会停止电脑上已运行的工作。断开会移除本机登录数据并停止跟进，但不会删除已保存的工作区文件或腾讯侧分享。这是依赖 WorkBuddy 版本的非官方连接器，不是由 Mochi 运营的 WorkBuddy 服务。</p>
         </details>
         <details class="wiki-disclosure" id="webdav-extension" data-extension-card="webdav" data-release-status="released-preview"><summary>WebDAV 文件 · 预览</summary>
           <p>面向坚果云、Nextcloud、ownCloud 和兼容 NAS，在授权目录中查找文件、阅读或编辑 Markdown 笔记，也可按需开启文件管理与传输。无需另行部署 MCP Server。</p>

@@ -44,6 +44,7 @@ Wake listening requires Companion to be visible with the screen unlocked.
 | --- | --- |
 | Chat or keep a desk companion | Text and voice conversations, expressions, full-screen clock, customizable personality |
 | Organize your day | Calendar events, dated todos, reminders, recurring AI tasks and voice navigation between screens |
+| Follow up | Get notified or continue a task when a price drops, a reply arrives or a public GitHub PR merges |
 | Recall earlier conversations | Optional Daily journal and Memory Recall with links to original messages |
 | Research and browse | Read links, browse manually, compare products, check Douban ratings and research the Magnificent Seven |
 | Work with documents | Find, draft and update authorized [Notion](https://www.notion.com/help/notion-mcp), [Tencent Docs](https://docs.qq.com/open/auth/mcp.html), [Feishu](https://open.feishu.cn/app) and [DingTalk](https://mcp.dingtalk.com/) documents |
@@ -85,6 +86,7 @@ cloud voice replies are a separate opt-in.
 | Provider | Official setup links |
 | --- | --- |
 | **iFlytek · Recommended** | [Get credentials](https://console.xfyun.cn/services/iat) · [Speech dictation guide](https://www.xfyun.cn/doc/asr/voicedictation/API.html) |
+| Doubao Speech | [Get a Speech API key](https://console.volcengine.com/speech/new/setting/apikeys) · [Speech recognition and synthesis setup](https://gongpx20069.github.io/hi-mochi/wiki/speech/#doubao) |
 | Azure Speech | [Create resource](https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices) · [Quick start](https://learn.microsoft.com/azure/ai-services/speech-service/get-started-speech-to-text) |
 | Android system speech | Built in; no extra API key |
 
@@ -105,9 +107,10 @@ Chat, voice, planner and browser work in the base app. Add only what you need.
 | --- | --- | --- |
 | Mi Home | Use Smart Home to control selected devices, run scenes and view camera event images—not live video | [Mijia extension](https://github.com/gongpx20069/hi-mochi/releases) |
 | AgentLink | Send coding tasks to authorized desktop workspaces and continue shared chats | [Android app and desktop Bridge](https://github.com/gongpx20069/android-agent-link) |
+| WorkBuddy (preview) | Run tasks on your computer, continue conversations and save results to your phone | [WorkBuddy extension](https://github.com/gongpx20069/hi-mochi/releases) · [Setup guide](https://gongpx20069.github.io/hi-mochi/wiki/capabilities/#workbuddy-extension) |
 | Termux | Run local shell commands and inspect their output | [Termux extension](https://github.com/gongpx20069/hi-mochi/releases) + [Termux](https://github.com/termux/termux-app#installation) |
 | WebDAV Files (preview) | Find, read, edit and transfer files in an allowed folder | [WebDAV extension](https://github.com/gongpx20069/hi-mochi/releases) |
-| Home Assistant (preview) | Use the same Smart Home Skill with explicitly selected tools from named HA MCP servers | Optional `Mochi-HomeAssistant-Extension` APK built with Mochi |
+| Home Assistant | Connect to an existing Home Assistant MCP server and choose which tools to use | [Home Assistant extension](https://github.com/gongpx20069/hi-mochi/releases) |
 
 Use matching, same-signed Mochi extension APKs and follow the connection guide in **Tools**.
 Mi Home is an unofficial integration. Termux is a full shell, **not a sandbox**.
