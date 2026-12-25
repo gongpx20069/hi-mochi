@@ -1901,8 +1901,8 @@ private val ZH_UI_TEXT = mapOf(
     "Read bounded UTF-8 windows; file contents may reach the selected model." to "分段读取 UTF-8 文本，文件内容可能发送给所选模型。",
     "Create or atomically modify version-checked user text files." to "创建或在校验版本后原子修改用户文本文件。",
     "Freeze a file version as a result attachment." to "固定文件版本并作为结果附件发送。",
-    "Operate user-selected Android apps and dismiss obstructing popups." to
-        "操作用户选择的 Android 应用并关闭挡路的弹窗。",
+    "Control Android apps: open apps, read screens, tap, type, scroll, and automate multi-step tasks." to
+        "操控 Android 应用：打开应用、读取屏幕内容、点击、输入、滚动，以及自动完成多步任务。",
     "Browse websites and search the web, WeChat, Xiaohongshu, Douyin or Weibo." to
         "浏览网站，搜索网页、微信公众号、小红书、抖音或微博内容。",
     "Search current public web information." to "搜索当前公开网页信息。",
