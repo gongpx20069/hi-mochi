@@ -147,6 +147,28 @@ class AppToolsTest {
         assertEquals(listOf("CLICK"), platform.actions)
     }
 
+    @Test fun `missing observation after dispatch stops the batch and invalidates the previous ref`() = runTest {
+        val tools = registry()
+        assertEquals("ok", tools.execute("app_read", """{"app_id":"app-1"}""", context).status)
+        val args = """{"app_id":"app-1","steps":[{"tool":"tap","ref":"ref-1"},{"tool":"launch"}]}"""
+        val result = tools.execute("app_batch", args, context)
+        assertEquals("CONFLICT", result.code)
+        assertTrue("1/2" in result.message.orEmpty())
+        val retry = tools.execute("app_batch", args, context)
+        assertEquals("CONFLICT", retry.code)
+        assertTrue("Read current refs first" in retry.message.orEmpty())
+        assertEquals(listOf("CLICK"), platform.actions)
+    }
+
+    @Test fun `a truncated page cannot satisfy an absence condition or trigger a later action`() = runTest {
+        platform.truncated = true
+        val result = registry().execute("app_batch", """{"app_id":"app-1","steps":[
+            {"tool":"tap","find":"Search","if_not_shown":"Loading"},{"tool":"launch"}
+        ]}""", context)
+        assertEquals("CONFLICT", result.code)
+        assertTrue(platform.actions.isEmpty())
+    }
+
     @Test fun `batch wait observes changes and cancellation prevents remaining actions`() = runTest {
         platform.observe = true
         platform.labels = listOf("Loading", "Ready")
@@ -234,6 +256,7 @@ class AppToolsTest {
         var beforeDispatch: () -> Unit = {}
         var afterAction: () -> Unit = {}
         var observe = false
+        var truncated = false
         var labels = listOf("List text")
         var controls: List<AppUiElement>? = null
         val actions = mutableListOf<String>()
@@ -272,7 +295,7 @@ class AppToolsTest {
                 return AppUiSnapshot(listOf(
                     AppUiElement(newRef, "Search", listOf("click", "long_click", "input", "scroll_forward"), listKey = "list"),
                     AppUiElement("", labels.getOrNull(reads - 1) ?: labels.last(), emptyList(), listKey = "list"),
-                ), false)
+                ), truncated)
             }
             if (action == AppUiAction.RETURN) return null
             if (this.owner != owner || currentRef != ref || ref == null) {
