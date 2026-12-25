@@ -125,41 +125,52 @@ class AndroidMediaPlatform(
             appAssistanceGranted(application), AppAccessibilityService.current() != null)
     }
 
-    private suspend fun requireApp(id: String): AppInfo =
-        apps().apps.firstOrNull { it.id == id }
+    private suspend fun requireAppPackage(id: String): String {
+        val name = playerIds.entries.firstOrNull { it.value == id }?.key
             ?: throw MediaFailure(ToolErrorCode.NOT_FOUND, "App unavailable. Use app_read again.")
+        if (name !in allowedPackages() || !appCanBeSelected(application, name)) {
+            throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App access was removed. No further action was taken.")
+        }
+        val enabled = try {
+            application.packageManager.getApplicationInfo(name, 0).enabled
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        }
+        if (!enabled) throw MediaFailure(ToolErrorCode.NOT_FOUND, "App unavailable. Use app_read again.")
+        return name
+    }
 
     override suspend fun open(appId: String, checkActive: suspend () -> Unit): Unit = withContext(Dispatchers.Main.immediate) {
-        val player = requireApp(appId)
-        val intent = application.packageManager.getLaunchIntentForPackage(player.packageName)
+        val packageName = requireAppPackage(appId)
+        val intent = application.packageManager.getLaunchIntentForPackage(packageName)
             ?: throw MediaFailure(ToolErrorCode.NOT_FOUND, "The app's launch entry is no longer available.")
         val turn = requireAppTurn()
         val service = AppAccessibilityService.current()
             ?: throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "Enable App assistance before opening an app.")
         turn.awaitReady()
         checkActive()
-        turn.start(service, player.packageName, launching = true)
+        turn.start(service, packageName, launching = true)
         launch(intent)
     }
 
     override suspend fun observeOpenedApp(
         appId: String, owner: String, checkActive: suspend () -> Unit,
     ): AppUiSnapshot? = withContext(Dispatchers.Main.immediate) {
-        val app = requireApp(appId)
+        val packageName = requireAppPackage(appId)
         val service = AppAccessibilityService.current() ?: return@withContext null
-        observeAfterAction(service, app.packageName, owner, checkActive, launching = true)
+        observeAfterAction(service, packageName, owner, checkActive, launching = true)
     }
 
     override suspend fun captureApp(
         appId: String, provider: String, checkActive: suspend () -> Unit,
     ) = withContext(Dispatchers.Main.immediate) {
         val turn = requireAppTurn()
-        val app = requireApp(appId)
+        val packageName = requireAppPackage(appId)
         val service = AppAccessibilityService.current()
             ?: throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App assistance disconnected.")
         turn.awaitReady()
         turn.withConfirmation {
-            service.captureAppWindow(app.packageName, provider) {
+            service.captureAppWindow(packageName, provider) {
                 turn.awaitReady()
                 checkActive()
             }
@@ -211,21 +222,18 @@ class AndroidMediaPlatform(
         val turn = requireAppTurn()
         turn.awaitReady()
         checkActive()
-        val player = requireApp(appId)
+        val packageName = requireAppPackage(appId)
         val service = AppAccessibilityService.current()
             ?: throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App assistance is not connected. Check App Control accessibility access and reopen Mochi.")
         checkActive()
-        if (player.packageName !in allowedPackages() || !appCanBeSelected(application, player.packageName)) {
-            throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App access was removed. No further action was taken.")
-        }
         if (action != AppUiAction.RETURN) {
-            if (!turn.used) service.rootFor(player.packageName)
-            turn.start(service, player.packageName, launching = false)
+            if (!turn.used) service.rootFor(packageName)
+            turn.start(service, packageName, launching = false)
         }
         turn.awaitReady()
-        val snapshot = service.execute(player.packageName, action, ref, text, owner)
+        val snapshot = service.execute(packageName, action, ref, text, owner)
         if (action == AppUiAction.RETURN || action == AppUiAction.READ || !readingEnabled()) return@withContext snapshot
-        observeAfterAction(service, player.packageName, owner, checkActive)
+        observeAfterAction(service, packageName, owner, checkActive)
     }
 
     private suspend fun observeAfterAction(

@@ -71,7 +71,7 @@ Media Control or phone camera through discovery.
 Scheduled/child runs use the intersection with their existing scoped registry.
 `load_skill` exists only when that registry has usable Skills.
 
-Every other authorized Tool is deferred: the five App Control and four Media
+Every other authorized Tool is deferred: the six App Control and four Media
 Control Tools, the five native Workspace Files Tools, `deliver_message_to_channel`, Amap, document-provider MCP Tools,
 AgentLink, optional extensions, custom MCP and custom REST. Their individual
 names and supported operations belong only in the executor/provider documents.
@@ -119,7 +119,7 @@ Initially disclosed Tools can be called immediately, skipping search. Browser re
 group for page actions only. The `automations` Skill distinguishes scheduled
 Agent runs from local `follow_up` checks. Both Tools are searchable without
 the Skill. App and Media workflows use the existing `app-assistant` Skill directory
-and `tool_search`; all nine Tools are optional Skill associations. A missing
+and `tool_search`; all ten Tools are optional Skill associations. A missing
 schema means undisclosed, not necessarily disabled or absent. Only live
 discovery/readiness establishes unavailability. A request to put a shopping comparison into
 a document may search for document Tools later in the same run.

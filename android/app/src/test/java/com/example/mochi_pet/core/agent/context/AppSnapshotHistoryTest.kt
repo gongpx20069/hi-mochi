@@ -21,9 +21,8 @@ class AppSnapshotHistoryTest {
             AppUiElement("$scope.$index", if (index == 2) "Price $scope" else "Item $index", listOf("click"))
         } + AppUiElement("", "Product details", emptyList())
         val result = ToolResultEnvelope.success(buildJsonObject {
-            put("app_id", app)
             put("snapshot", AppUiSnapshot(elements, false).compact())
-        })
+        }, snapshotAppId = app)
         context.appendTool(OpenAiChatMessage("tool", AgentToolJson.encode(result), toolCallId = scope), tool, result)
     }
 
@@ -32,7 +31,8 @@ class AppSnapshotHistoryTest {
         page("b", 29)
         val delta = context.messages().last().content.orEmpty()
         assertTrue(delta.length * 3 < context.trajectory.last().content.orEmpty().length)
-        assertTrue("\"count\":29" in delta && "b.2" in delta && "b.1\"" !in delta && "textUnchanged" in delta)
+        assertTrue("\"count\":29" in delta && "\"scope\":\"b\"" in delta && "[2,\"Price b\"" in delta)
+        assertTrue("Item 1" !in delta && "textUnchanged" in delta)
         val failure = OpenAiChatMessage("tool", "failed", toolCallId = "error")
         context.append(failure)
         page("c")
@@ -40,7 +40,7 @@ class AppSnapshotHistoryTest {
         assertEquals(listOf("a", "b", "error", "c"), messages.map { it.toolCallId })
         val expired = messages.first().content.orEmpty()
         assertTrue("Price a" in expired && "Product details" in expired && "expired" in expired)
-        assertFalse("a.2" in expired)
+        assertFalse("scope" in expired || "controls" in expired)
         assertTrue("controls" in messages[1].content.orEmpty())
         assertEquals(failure, messages[2])
     }
@@ -49,10 +49,10 @@ class AppSnapshotHistoryTest {
         page("a")
         page("b")
         context.commit(TrajectorySummary("done", emptyList()), context.trajectory.takeLast(1))
-        assertTrue("b.0" in context.messages().last().content.orEmpty())
+        assertTrue("controls" in context.messages().last().content.orEmpty())
         page("c", app = "other")
-        assertTrue("c.0" in context.messages().last().content.orEmpty())
+        assertTrue("controls" in context.messages().last().content.orEmpty())
         page("d", app = "other", tool = "app_read")
-        assertTrue("d.0" in context.messages().last().content.orEmpty())
+        assertTrue("controls" in context.messages().last().content.orEmpty())
     }
 }

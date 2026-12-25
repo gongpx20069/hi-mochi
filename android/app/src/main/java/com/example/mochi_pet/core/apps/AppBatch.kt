@@ -7,6 +7,7 @@ import com.example.mochi_pet.core.agent.tool.optionalInt
 import com.example.mochi_pet.core.media.MediaFailure
 import kotlin.time.TimeSource
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -120,7 +121,7 @@ private fun AppUiSnapshot.allows(step: AppStep): Boolean {
     return checked == (condition == "if_on")
 }
 
-internal data class AppBatchResult(val latest: AppUiSnapshot, val statuses: JsonArray)
+internal data class AppBatchResult(val latest: AppUiSnapshot, val skipped: List<Int>)
 
 internal class AppBatch(
     private val platform: AppPlatform,
@@ -134,7 +135,7 @@ internal class AppBatch(
     private var reserve = 5000L
 
     suspend fun run(steps: List<AppStep>, prior: AppUiSnapshot?): AppBatchResult {
-        val statuses = mutableListOf<JsonPrimitive>()
+        val skipped = mutableListOf<Int>()
         var page: AppUiSnapshot? = null
         for ((index, step) in steps.withIndex()) {
             try {
@@ -144,7 +145,7 @@ internal class AppBatch(
                     page = if ("ref" in step.args) prior ?: stop("Read current refs first.") else read()
                 }
                 if (page?.allows(step) == false) {
-                    statuses += JsonPrimitive("skipped")
+                    skipped += index + 1
                     continue
                 }
                 suspend fun check() {
@@ -163,32 +164,35 @@ internal class AppBatch(
                     else -> act(step, requireNotNull(page), ::check)
                 }
                 check()
-                statuses += JsonPrimitive("observed")
                 if (step.tool != "wait_for") reserve = maxOf(reserve, elapsed - before)
             } catch (error: MediaFailure) {
-                throw MediaFailure(error.code, "Stopped at ${index + 1}/${steps.size}; prior: $statuses. " +
+                throw MediaFailure(error.code, "Stopped at ${index + 1}/${steps.size}; skipped: $skipped. " +
                     "${error.message} Later steps not run. Read before continuing; do not replay.")
             }
         }
-        return AppBatchResult(requireNotNull(page), JsonArray(statuses))
+        return AppBatchResult(requireNotNull(page), skipped)
     }
 
     private suspend fun read(): AppUiSnapshot =
         platform.appUi(id, AppUiAction.READ, null, null, owner, checkRead) ?: stop("Page unavailable.")
 
     private suspend fun waitFor(step: AppStep, initial: AppUiSnapshot): AppUiSnapshot {
-        val end = minOf(45000L, elapsed + (step.args.optionalInt("timeout_ms") ?: 10000))
+        val timeout = minOf(45000L - elapsed, (step.args.optionalInt("timeout_ms") ?: 10000).toLong())
         val patterns = step.texts.map(::matcher)
         val gone = step.args.optionalBoolean("gone") == true
-        var page = initial
-        while (true) {
+        fun matches(page: AppUiSnapshot): Boolean {
             val found = page.elements.any { row -> patterns.any { it.containsMatchIn(row.label) } }
-            if (found != gone && (!gone || !page.truncated)) return page
-            val remaining = end - elapsed
-            if (remaining <= 0) throw MediaFailure(ToolErrorCode.TIMEOUT, "Wait condition not met.")
-            delay(minOf(300L, remaining))
-            page = read()
+            return found != gone && (!gone || !page.truncated)
         }
+        if (matches(initial)) return initial
+        return withTimeoutOrNull(timeout) {
+            var page: AppUiSnapshot
+            do {
+                delay(minOf(300L, timeout / 2 + 1))
+                page = read()
+            } while (!matches(page))
+            page
+        } ?: throw MediaFailure(ToolErrorCode.TIMEOUT, "Wait condition not met.")
     }
 
     private suspend fun act(step: AppStep, initial: AppUiSnapshot, check: suspend () -> Unit): AppUiSnapshot {
@@ -225,7 +229,7 @@ internal class AppBatch(
             reserve = maxOf(reserve, elapsed - before)
             if (target?.checked != null && action == AppUiAction.CLICK) {
                 val state = next.elements.singleOrNull { it.label == target.label && it.kind == target.kind }?.checked
-                if (state == null || state == target.checked) stop("Switch change not confirmed.")
+                if (next.truncated || state == null || state == target.checked) stop("Switch change not confirmed.")
             }
             if (until == null || next.shows(until)) return next
             listKey = target?.listKey ?: stop("Cannot track this list.")

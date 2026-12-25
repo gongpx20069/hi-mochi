@@ -65,7 +65,7 @@ class AppToolsTest {
             "app_input" to """{"app_id":"app-1","ref":"r","text":12}""",
             "app_input" to """{"app_id":"app-1","ref":"r","text":"a\nb"}""",
             "app_scroll" to """{"app_id":"app-1","ref":"r","direction":"sideways"}""",
-            "app_scroll" to """{"app_id":"app-1","ref":"r","direction":"forward","pages":6}""",
+            "app_scroll" to """{"app_id":"app-1","ref":"r","direction":"forward","pages":31}""",
             "app_click" to """{"app_id":"app-1","ref":"r","long_press":"true"}""",
             "app_read" to """{"vision":true}""",
             "app_read" to """{"app_id":"app-1","vision":1}""",
@@ -100,7 +100,8 @@ class AppToolsTest {
         ]}""", context)
         assertEquals("ok", result.status)
         assertEquals(listOf("open", "CLICK", "INPUT"), platform.actions)
-        assertEquals("skipped", result.data!!.jsonObject.getValue("steps").jsonArray[1].jsonPrimitive.content)
+        assertEquals("2", result.data!!.jsonObject.getValue("skipped").jsonArray.single().jsonPrimitive.content)
+        assertEquals("4", result.data.jsonObject.getValue("observed").jsonPrimitive.content)
         assertTrue("ref-3" in result.data.toString())
         assertFalse("ref-2" in result.data.toString())
     }
@@ -129,6 +130,35 @@ class AppToolsTest {
         ]}""", context)
         assertEquals("TIMEOUT", result.code)
         assertEquals(listOf("SCROLL_FORWARD", "SCROLL_FORWARD"), platform.actions)
+    }
+
+    @Test fun `ambiguous targets and unchanged toggles stop before later steps`() = runTest {
+        platform.observe = true
+        val args = """{"app_id":"app-1","steps":[
+            {"tool":"tap","find":"Alerts","if_off":"Alerts"},{"tool":"launch"}
+        ]}"""
+        val toggle = AppUiElement("ref-1", "Alerts", listOf("click"), kind = "switch", checked = false)
+        platform.controls = listOf(toggle, toggle.copy(ref = "another"))
+        val tools = registry()
+        assertEquals("CONFLICT", tools.execute("app_batch", args, context).code)
+        assertTrue(platform.actions.isEmpty())
+        platform.controls = listOf(toggle.copy(ref = "ref-2"))
+        assertEquals("CONFLICT", tools.execute("app_batch", args, context).code)
+        assertEquals(listOf("CLICK"), platform.actions)
+    }
+
+    @Test fun `batch wait observes changes and cancellation prevents remaining actions`() = runTest {
+        platform.observe = true
+        platform.labels = listOf("Loading", "Ready")
+        platform.afterAction = { throw CancellationException("stopped") }
+        try {
+            registry().execute("app_batch", """{"app_id":"app-1","steps":[
+                {"tool":"wait_for","text":"Ready"},{"tool":"tap","find":"Search"},{"tool":"launch"}
+            ]}""", context)
+            throw AssertionError("Expected cancellation")
+        } catch (_: CancellationException) {
+            assertEquals(listOf("CLICK"), platform.actions)
+        }
     }
 
     @Test fun `vision needs a supported provider and returns fresh post-consent refs without provider identity`() = runTest {
@@ -205,6 +235,7 @@ class AppToolsTest {
         var afterAction: () -> Unit = {}
         var observe = false
         var labels = listOf("List text")
+        var controls: List<AppUiElement>? = null
         val actions = mutableListOf<String>()
         private var owner: String? = null
         private var currentRef: String? = null
@@ -237,6 +268,7 @@ class AppToolsTest {
                 this.owner = owner
                 val newRef = "ref-${++reads}"
                 currentRef = newRef
+                controls?.let { return AppUiSnapshot(it, false) }
                 return AppUiSnapshot(listOf(
                     AppUiElement(newRef, "Search", listOf("click", "long_click", "input", "scroll_forward"), listKey = "list"),
                     AppUiElement("", labels.getOrNull(reads - 1) ?: labels.last(), emptyList(), listKey = "list"),

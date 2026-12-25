@@ -26,16 +26,19 @@ data class ToolResultEnvelope(
     @Transient
     val modelImages: List<ModelImageAttachment> = emptyList(),
     val reason: ToolErrorReason? = null,
+    @Transient val snapshotAppId: String? = null,
 ) {
     companion object {
         fun success(
             data: JsonElement? = null,
             modelImages: List<ModelImageAttachment> = emptyList(),
+            snapshotAppId: String? = null,
         ): ToolResultEnvelope =
             ToolResultEnvelope(
                 status = "ok",
                 data = data,
                 modelImages = modelImages,
+                snapshotAppId = snapshotAppId,
             )
 
         fun error(

@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "app_click",
-    "description": "Tap a latest snapshot ref advertising click, or long-press only if long_click is advertised. Use the returned snapshot to verify, otherwise read. Dismiss obstructing popups only with explicit dismiss controls. Never guess, replay uncertain actions, activate ads, accept offers, log in, pay, grant permission, send, publish, delete or confirm sensitive actions; hand those to the user.",
+    "description": "Tap latest scope.index advertising click or long_click. Dismiss blockers only via explicit close/skip. Never replay, follow ads, accept offers, log in, pay, grant, send, publish, delete or confirm sensitive actions.",
     "parameters": {
       "type": "object",
       "properties": {

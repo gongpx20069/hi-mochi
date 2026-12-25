@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "app_navigate",
-    "description": "Open a selected app from an unlocked local Mochi conversation, or go back in that app. Use the returned snapshot if present, otherwise app_read. A launch is not task verification. The host handles return automatically; use return only for an explicit early return to Mochi. Never reset the prior screen or Focus mode.",
+    "description": "Open a selected app or go back. Verify via snapshot or app_read. Mochi returns automatically; use return only for requested early return.",
     "parameters": {
       "type": "object",
       "properties": {

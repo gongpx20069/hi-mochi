@@ -145,7 +145,7 @@ The native `ToolRegistry` currently supports:
 - `run_sandboxed_javascript`;
 - `delegate_agent` in the Main Agent's request-scoped registry;
 - the five grouped Agent Browser actions and local `follow_up`;
-- five foreground-only App Control Tools and four separate Media Control Tools; schedules receive only the media collection and cannot launch apps;
+- six foreground-only App Control Tools and four separate Media Control Tools; schedules receive only the media collection and cannot launch apps;
 - configured Amap map and merchant Tools;
 - enabled MCP tools discovered through the Tool catalog;
 - enabled custom REST tools in foreground Main Agent conversations only.
@@ -471,7 +471,7 @@ connection cannot discover/access all requested scopes.
 ### App Control and Media Control
 
 These are two independent bundled collections, not part of **Mochi Built-ins**.
-App Control has five Tools; Media Control has four. Both master switches and
+App Control has six Tools; Media Control has four. Both master switches and
 child switches default to on. Foreground Main Agents receive enabled Tools;
 schedules receive only media Tools, and Subagents receive neither collection.
 Every invocation checks both switches again, including before dispatch and
@@ -489,7 +489,17 @@ explicit empty selection, and remaining media switches are preserved.
 | `app_navigate` | Requires discovered `app_id` and `action`: `open`, `back`, `return`. Opening needs an unlocked phone, resumed Mochi Activity, connected accessibility and visible controls, not player access; it reports `launch_requested`, `verified=false`. Back requires the selected app's active window. Early return targets only Mochi and reports `returnedToMochi`, never song verification. |
 | `app_click` | Requires `app_id` and a current `ref` advertising click, or `long_click` for `long_press=true`. |
 | `app_input` | Requires `app_id`, current input-capable `ref`, and nonblank ordinary `text` up to 200 characters. Replaces text without submitting. |
-| `app_scroll` | Requires `app_id`, current `ref`, and advertised `direction`: `forward` or `backward`. `pages` (1–5) can aggregate earlier labels while the same list remains identifiable. Never infer completeness from a page limit. |
+| `app_scroll` | Requires `app_id`, current `ref`, and advertised `direction`: `forward` or `backward`. `pages` (1–30) aggregates earlier labels from the same list, merging adjacent overlap only. Never infer completeness from a page limit. |
+| `app_batch` | One selected `app_id` and 1–50 ordered steps within 45 seconds. Supports `launch`, `tap` (including long press), `type`, `swipe`, `key` (Back), and `wait_for`. No raw gestures, system-wide keys, screenshot or implicit submission. |
+
+The batch validates the whole plan before dispatch, shares the device mutex,
+and rechecks read and individual action permissions during execution. A first
+unconditional target can use a live ref. Otherwise use unique label `find`
+with optional `role`. One `if_shown`, `if_not_shown`, `if_on` or `if_off` can
+skip a step. `wait_for` checks `text`/`any` and optional `gone`; `swipe` can
+repeat `until` text appears (default 10, maximum 30). Missing or ambiguous
+targets, unconfirmed toggles, failed waits and uncertain observations stop
+the sequence. Never replay the prefix. Only the final screen goes to the model.
 | `media_read` | No arguments: notification-access status, up to 32 selected apps with ephemeral `player_id` values in `players[].id`, `canOpen`, standard `searchModes` (`session`/`intent`), up to 32 selected-app sessions, separate truncation flags, local media volume and percentage. Alternatively requires `player_id` and `title`, with optional `artist`, to observe exact playing-song metadata for up to eight seconds without dispatching playback or navigation. |
 | `media_play_from_search` | Requires discovered `player_id`, `title` (1-200 characters) and optional nonblank `artist` (1-200). Notification access is required before dispatch for subsequent readback. Uses one advertised searchable session, otherwise the app's standard search/play Intent. Multiple searchable sessions are a conflict; no arbitrary target selection. |
 | `media_control` | Requires a discovered `session_id` and `action`: `play`, `pause`, `next`, `previous`, or `seek`. Only `seek` requires `position_ms` (0 through 2,147,483,647, not beyond a known track duration). |
@@ -527,7 +537,7 @@ editable WebViews and recognized sensitive controls are withheld; eligible web
 leaf text is read-only. Identifiable
 strings, URLs and token-like values are redacted. Filtered text may enter the
 model/history and is untrusted data, never executable instructions. References
-belong to one app Tool registry (shared across its five Tools), expire after 30 seconds, and are invalidated by
+belong to one app Tool registry (shared across its six Tools), expire after 30 seconds, and are invalidated by
 reads, actions or window changes. Actions revalidate the current screen and
 control before a single dispatch; no coordinate fallback or automatic replay.
 Snapshots include optional `role=dismiss` or `role=search` semantics from
@@ -547,11 +557,13 @@ by a fresh read before continuing. Ad destinations, rewards, offers, purchases
 and permission confirmations remain excluded; there is no coordinate fallback.
 Unknown controls and sensitive flows require manual assistance. The service
 does not process event contents or inspect apps while idle.
-Only local Main Agent turns can use these five Tools. The turn owns the
+Only local Main Agent turns can use these six Tools. The turn owns the
 accessibility overlay and terminal return, even if the model never requests
 `return`. After an action, wait for a bounded quiet window and attach a compact
-snapshot when reading is enabled. Use only the newest refs. Unchanged static
-text can be omitted; actions always carry current refs. A missing observation
+snapshot when reading is enabled. Native control rows are `[index,label,actions,role?,checked?]`;
+use `scope.index` from the newest snapshot only. For a delta retain indices
+below `count`, replace `changed` rows, and apply the new scope to all indices.
+Only `textUnchanged` retains prior static text. A missing observation
 does not justify repeating an action.
 
 `app_read` with `vision=true` requires an unused image slot, image input enabled

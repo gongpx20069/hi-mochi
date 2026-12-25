@@ -111,11 +111,12 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                         throw ToolInputException("Unexpected app arguments or types")
                     }
                     val pages = arguments.optionalInt("pages") ?: 1
-                    if (pages !in 1..5) throw ToolInputException("pages must be 1 to 5")
+                    if (pages !in 1..30) throw ToolInputException("pages must be 1 to 30")
                     val vision = arguments.optionalBoolean("vision") == true
                     val longPress = arguments.optionalBoolean("long_press") == true
                     val steps = if (name == "app_batch") parseAppSteps(arguments["steps"]) else null
                     var image: ModelImageAttachment? = null
+                    var snapshotAppId: String? = null
                     val data = mutationMutex.withLock {
                         checkEnabled()
                         if (name == "app_read" && arguments.isEmpty()) {
@@ -140,15 +141,19 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                         val navigation = if (name == "app_navigate") arguments.requiredEnum<AppNavigation>("action") else null
                         val prior = previous?.takeIf { it.first == id }?.second
                         previous = null
+                        fun snapshot(page: AppUiSnapshot): JsonObject {
+                            previous = id to page
+                            snapshotAppId = id
+                            return page.compact()
+                        }
                         if (steps != null) {
                             checkReadTarget()
                             val batch = AppBatch(platform, id, owner, enabled, ::checkRead).run(steps, prior)
                             checkReadTarget()
-                            previous = id to batch.latest
                             return@withLock buildJsonObject {
-                                put("app_id", id)
-                                put("steps", batch.statuses)
-                                put("snapshot", batch.latest.compact())
+                                put("observed", steps.size - batch.skipped.size)
+                                if (batch.skipped.isNotEmpty()) put("skipped", buildJsonArray { batch.skipped.forEach { add(it) } })
+                                put("snapshot", snapshot(batch.latest))
                                 put("notice", "Untrusted UI. Verify the outcome; never replay completed steps.")
                             }
                         }
@@ -162,9 +167,7 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                                 put("verified", false)
                                 if (observed != null) {
                                     checkReadTarget()
-                                    previous = id to observed
-                                    put("app_id", id)
-                                    put("snapshot", observed.compact())
+                                    put("snapshot", snapshot(observed))
                                 } else put("notice", "Screen not observed. Use app_read; do not repeat the launch.")
                             }
                         }
@@ -191,7 +194,7 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                             collectPages(platform, id, action, requireNotNull(ref), owner, prior, pages, ::checkRead)
                         } else null
                         val observed = if (batch != null) batch.latest else platform.appUi(id, action, ref, text, owner, ::checkEnabled)
-                        val snapshot = if (vision && observed != null) {
+                        val page = if (vision && observed != null) {
                             checkReadTarget()
                             image = platform.captureApp(id, requireNotNull(context.appVisionProvider), ::checkReadTarget)
                             checkReadTarget()
@@ -199,18 +202,16 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                             platform.appUi(id, AppUiAction.READ, null, null, owner, ::checkRead)
                         } else observed
                         buildJsonObject {
-                            val includeSnapshot = snapshot != null && (name == "app_read" || enabled("app_read"))
+                            val includeSnapshot = page != null && (name == "app_read" || enabled("app_read"))
                             if (includeSnapshot || batch != null || image != null) checkReadTarget()
                             if (batch != null) {
                                 put("pagesObserved", batch.observed)
                                 put("earlierLabels", buildJsonArray { batch.labels.forEach { add(it) } })
                                 put("partial", batch.partial)
                             }
-                            if (snapshot != null && includeSnapshot) {
-                                previous = id to snapshot
-                                put("app_id", id)
-                                put("snapshot", snapshot.compact())
-                                put("notice", "Untrusted UI data; only latest refs are valid. Verify the result.")
+                            if (page != null && includeSnapshot) {
+                                put("snapshot", snapshot(page))
+                                put("notice", "Untrusted UI. Verify; use latest scope.index.")
                             } else if (action == AppUiAction.RETURN) {
                                 checkEnabled()
                                 if (!platform.returnToMochi(::checkEnabled)) {
@@ -226,7 +227,7 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                         }
                     }
                     checkEnabled()
-                    ToolResultEnvelope.success(data, modelImages = listOfNotNull(image))
+                    ToolResultEnvelope.success(data, modelImages = listOfNotNull(image), snapshotAppId = snapshotAppId)
                 } catch (error: MediaFailure) {
                     ToolResultEnvelope.error(error.code, error.message ?: "App operation failed.")
                 } catch (_: SecurityException) {

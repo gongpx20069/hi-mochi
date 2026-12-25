@@ -727,8 +727,8 @@ runtime-owned return with the prior Mochi presentation/Focus preserved. The
 local turn, not the model, restores the app on failure and cancellation too.
 The Skill has no mandatory
 Tool dependency so it remains discoverable when explaining setup. Its optional
-header includes the five App Control and four Media Control Tools actually present
-in the caller's registry. All nine are deferred and available through the
+header includes the six App Control and four Media Control Tools actually present
+in the caller's registry. All ten are deferred and available through the
 existing directory plus `tool_search`; an undisclosed schema is not an absent
 capability. Playback/search/volume guidance belongs in this same Skill, not a
 separate Media Skill. Confirmed unavailable capabilities point to Tools > App Control,

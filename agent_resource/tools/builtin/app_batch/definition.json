@@ -2,13 +2,14 @@
   "type": "function",
   "function": {
     "name": "app_batch",
-    "description": "Run known steps in one selected app (45s). Use find for fresh unique whole-word labels, ref only on the initial page. One if_* per step; false skips. Stops on uncertainty; read before continuing, never replay. No sensitive actions, sending, submission or permissions.",
+    "description": "Run conditional steps in one selected app. Stop on uncertainty. Never replay, send, submit, grant permissions or perform sensitive actions.",
     "parameters": {
       "type": "object",
       "properties": {
         "app_id": {"type": "string", "maxLength": 100},
         "steps": {
           "type": "array", "minItems": 1, "maxItems": 50,
+          "description": "45s total. One if_* per step; false skips. Find a unique label (whole words). Only unconditional first step accepts ref scope.index. Read after failure.",
           "items": {
             "type": "object",
             "properties": {

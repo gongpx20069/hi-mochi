@@ -428,7 +428,7 @@ conversation history; authentication material is excluded.
 
 Two independent bundled groups appear between Agent Browser and Amap Maps,
 outside Mochi Built-ins: **App Control** (`app_read`, `app_navigate`, `app_click`,
-`app_input`, `app_scroll`), then **Media Control** (`media_read`,
+`app_input`, `app_scroll`, `app_batch`), then **Media Control** (`media_read`,
 `media_play_from_search`, `media_control`, `media_volume`). Their master and
 individual switches default to enabled, preserve old disabled settings on
 migration, and subsequently operate independently. App Tools support foreground

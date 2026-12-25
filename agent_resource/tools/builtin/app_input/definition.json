@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "app_input",
-    "description": "Replace ordinary text at a current input ref without submitting. Never enter credentials, codes, payment or identity data. Verify the result.",
+    "description": "Replace ordinary text at current input scope.index without submitting. Never enter credentials, codes, payment or identity data. Verify the result.",
     "parameters": {
       "type": "object",
       "properties": {

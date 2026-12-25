@@ -749,7 +749,7 @@ and individual Tool switches remain on the card; opening management does not
 change authorization, enablement or credentials.
 
 The Tools surface orders **Agent Browser**, **App Control**, **Media Control**,
-then **Amap Maps**, outside **Mochi Built-ins**. App Control has five Tools and
+then **Amap Maps**, outside **Mochi Built-ins**. App Control has six Tools and
 Media Control has four, each with its own master switch and collapsed child
 switches. Settings survive migration, including old disabled operations.
 Each card has one short capability description: operating allowed apps, or
