@@ -49,9 +49,9 @@ internal class AppSnapshotHistory {
                         add(JsonArray(row.subList(0, 2)))
                     } else add(row)
                 }
-                // A mostly different page is easier to interpret directly than as a patch.
-                if ((delta.size - 1) * 2 > rows.size || rows.size * 2 < base.rows.size) return null
             }
+            // A mostly different page is easier to interpret directly than as a patch.
+            if ((delta.size - 1) * 2 > rows.size || rows.size * 2 < base.rows.size) return null
             val projected = replace(buildJsonObject {
                 put("delta", delta)
                 if (rows.size != base.rows.size) put("count", rows.size)
