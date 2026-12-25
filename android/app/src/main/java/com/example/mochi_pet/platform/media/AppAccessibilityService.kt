@@ -211,7 +211,7 @@ class AppAccessibilityService : AccessibilityService() {
             Log.w("MochiAppUi", "foreground_window_traversal_limit")
             throw MediaFailure(ToolErrorCode.CONFLICT, "The app screen is too complex to inspect safely.")
         }
-        val scope = random.nextLong().ushr(16).toString()
+        val scope = random.nextLong().ushr(16).toString(36)
         val elements = nodes.mapNotNull { (node, web, listKey) ->
             val control = AppUiSemantics.describe(node, web) ?: return@mapNotNull null
             val actions = control.actions
