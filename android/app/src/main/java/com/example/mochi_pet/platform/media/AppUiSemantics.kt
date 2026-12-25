@@ -1,5 +1,6 @@
 package com.example.mochi_pet.platform.media
 
+import android.text.InputType
 import android.view.accessibility.AccessibilityNodeInfo
 import com.example.mochi_pet.core.apps.AppUiRole
 import java.util.Locale
@@ -23,7 +24,32 @@ internal object AppUiSemantics {
     fun ownLabel(node: AccessibilityNodeInfo): String =
         listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).distinct().joinToString(" ").take(500)
 
-    fun describe(node: AccessibilityNodeInfo): AppUiControl? {
+    private fun metadata(node: AccessibilityNodeInfo): String =
+        "${node.viewIdResourceName.orEmpty().substringAfterLast('/')} ${node.hintText.orEmpty()}"
+            .replace(Regex("([a-z])([A-Z])"), "$1_$2")
+
+    fun privateNode(node: AccessibilityNodeInfo): Boolean {
+        val variation = node.inputType and InputType.TYPE_MASK_VARIATION
+        val password = when (node.inputType and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_TEXT -> variation in setOf(InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
+            InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
+        return node.isPassword || password || AppUiPrivacy.privateScreen(metadata(node)) ||
+            AppUiPrivacy.privateScreen(node.text?.toString().orEmpty()) ||
+            AppUiPrivacy.privateScreen(node.contentDescription?.toString().orEmpty())
+    }
+
+    fun describe(node: AccessibilityNodeInfo, web: Boolean = false): AppUiControl? {
+        if (privateNode(node)) return null
+        if (web) {
+            if (node.isEditable || node.childCount != 0 || node.className?.toString() !in
+                setOf("android.widget.TextView", "android.widget.Button", "android.view.View")) return null
+            val text = ownLabel(node)
+            if (text.isBlank() || AppUiPrivacy.blocked("$text ${metadata(node)}")) return null
+            return AppUiControl(AppUiPrivacy.redact(text), emptyList(), null)
+        }
         val raw = label(node)
         val tokens = node.viewIdResourceName.orEmpty().substringAfterLast('/').replace(Regex("([a-z])([A-Z])"), "$1_$2")
             .lowercase(Locale.ROOT).split('_')
@@ -39,13 +65,26 @@ internal object AppUiSemantics {
             else -> null
         }
         if (role != AppUiRole.DISMISS && dismissText.matches(raw.trim())) return null
-        if (role != AppUiRole.DISMISS && AppUiPrivacy.blocked(raw)) return null
+        val safeIcon = tokens.any { it in dismissTokens } && tokens.all { it in iconTokens }
+        if ((!safeIcon && AppUiPrivacy.blocked(metadata(node))) ||
+            (role != AppUiRole.DISMISS && AppUiPrivacy.blocked(raw))) return null
+        val fieldLabel = node.hintText?.toString().orEmpty().ifBlank { raw }
+        val ordinaryField = node.isEditable && role != AppUiRole.DISMISS &&
+            (role == AppUiRole.SEARCH || fieldLabel.isNotBlank()) &&
+            (node.inputType and InputType.TYPE_MASK_CLASS) in setOf(InputType.TYPE_NULL, InputType.TYPE_CLASS_TEXT) &&
+            (node.inputType and InputType.TYPE_MASK_VARIATION) in setOf(
+                InputType.TYPE_TEXT_VARIATION_NORMAL, InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE,
+                InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE, InputType.TYPE_TEXT_VARIATION_FILTER,
+                InputType.TYPE_TEXT_VARIATION_PERSON_NAME,
+            )
+        if (node.isEditable && !ordinaryField) return null
         val actions = buildList {
             if (node.isEnabled && node.isClickable && (raw.isNotBlank() || role != null)) add("click")
-            if (node.isEnabled && node.isEditable && role == AppUiRole.SEARCH) add("input")
+            if (node.isEnabled && node.isLongClickable && raw.isNotBlank() && !node.isEditable && !dismissal) add("long_click")
+            if (node.isEnabled && ordinaryField) add("input")
             if (node.isEnabled && node.isScrollable) {
-                add("scroll_forward")
-                add("scroll_backward")
+                if (node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }) add("scroll_forward")
+                if (node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD }) add("scroll_backward")
             }
         }
         if (raw.isBlank() && actions.isEmpty()) return null
@@ -56,7 +95,7 @@ internal object AppUiSemantics {
             } else {
                 "Search: ${raw.ifBlank { node.hintText?.toString().orEmpty() }}"
             }
-            null -> raw.ifBlank { "Scrollable content" }
+            null -> if (node.isEditable) fieldLabel else raw.ifBlank { "Scrollable content" }
         }
         return AppUiControl(AppUiPrivacy.redact(display), actions, role)
     }
@@ -67,7 +106,7 @@ internal object AppUiSemantics {
             if (current.childCount != 1) return null
             val child = current.getChild(0) ?: return null
             if (child.packageName != node.packageName || !child.isVisibleToUser || child.isPassword ||
-                child.isClickable || child.className?.toString() == "android.webkit.WebView") return null
+                child.isClickable || child.isLongClickable || child.className?.toString()?.endsWith("WebView") == true) return null
             ownLabel(child).takeIf(String::isNotBlank)?.let { return it }
             current = child
         }
@@ -93,7 +132,7 @@ internal object AppUiSemantics {
 
     private fun label(node: AccessibilityNodeInfo): String {
         val own = ownLabel(node)
-        if (own.isNotBlank() || node.isEditable || !node.isClickable) return own
+        if (own.isNotBlank() || node.isEditable || (!node.isClickable && !node.isLongClickable)) return own
         val children = ArrayDeque<AccessibilityNodeInfo>()
         for (i in 0 until node.childCount) node.getChild(i)?.let(children::addLast)
         val labels = mutableListOf<String>()
@@ -101,7 +140,7 @@ internal object AppUiSemantics {
         while (children.isNotEmpty() && count++ < 20) {
             val child = children.removeFirst()
             if (child.packageName != node.packageName || !child.isVisibleToUser || child.isPassword ||
-                child.className?.toString() == "android.webkit.WebView") continue
+                child.className?.toString()?.endsWith("WebView") == true) continue
             ownLabel(child).takeIf(String::isNotBlank)?.let(labels::add)
             for (i in 0 until child.childCount) child.getChild(i)?.let(children::addLast)
         }

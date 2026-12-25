@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "app_scroll",
-    "description": "Scroll forward or backward using a current app_read ref advertising that direction. Read again afterward. Never use coordinates or guessed refs.",
+    "description": "Scroll a latest snapshot ref advertising scroll_forward or scroll_backward. Use pages for bounded list reading with app_read enabled. earlierLabels are deduplicated text, not actionable. Only the last snapshot has current refs. A partial result is not an exhaustive list. Never guess coordinates or replay uncertain actions.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -20,6 +20,12 @@
             "forward",
             "backward"
           ]
+        },
+        "pages": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "description": "Maximum scroll steps, default 1. Stops early if list identity, progress or observation is lost."
         }
       },
       "required": [

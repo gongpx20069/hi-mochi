@@ -124,6 +124,8 @@ data class ToolExecutionContext(
     val modelImageRelay: ModelImageRelay = ModelImageRelay(),
     val toolDirectory: ToolDirectorySnapshot? = null,
     val cardEvidence: List<com.example.mochi_pet.core.presentation.CardToolEvidence> = emptyList(),
+    // Opaque active profile identity, never a model argument or result.
+    val appVisionProvider: String? = null,
 )
 
 data class ToolDirectorySnapshot(

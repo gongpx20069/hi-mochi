@@ -534,6 +534,44 @@ class AgentOrchestratorTest {
             )
         }
 
+    @Test fun `app window goes only to the next main completion and never to the image relay`() = runBlocking {
+        val client = QueueChatClient(
+            toolResponse("call_1", "app_read", "{}"),
+            toolResponse("call_2", "app_read", "{}"),
+            finalResponse("Done."),
+        )
+        val tool = CameraImageTool("app_read")
+        val input = request().copy(
+            provider = OpenAiProviderConfig(endpoint = provider.endpoint, apiKey = provider.apiKey,
+                model = provider.model, imageInputEnabled = true, contextIdentity = "profile-id"),
+            context = context.copy(modelImageInputAllowed = true),
+        )
+        orchestrator(client, ToolRegistry(listOf(tool))).run(input)
+        assertEquals(listOf("profile-id", null), tool.imageProviders)
+        assertEquals(listOf(0, 1, 0), client.requests.map { request ->
+            request.messages.flatMap { it.contentParts.orEmpty() }.count { it.imageUrl != null }
+        })
+        assertTrue(client.requests.flatMap { it.messages }.filter { it.role == "tool" }.none {
+            it.content.orEmpty().contains("profile-id") || it.content.orEmpty().contains("AQID")
+        })
+        assertEquals(null, input.context.modelImageRelay.takeForSubagent())
+    }
+
+    @Test fun `app vision rejects disabled profiles and nonlocal requests before capture`() = runBlocking {
+        for ((source, enabled) in listOf("local" to false, "wechat" to true)) {
+            val client = QueueChatClient(toolResponse("call_1", "app_read", "{}"), finalResponse("Done."))
+            val tool = CameraImageTool("app_read")
+            orchestrator(client, ToolRegistry(listOf(tool))).run(request().copy(
+                source = source,
+                provider = OpenAiProviderConfig(endpoint = provider.endpoint, apiKey = provider.apiKey,
+                    model = provider.model, imageInputEnabled = enabled, contextIdentity = "profile-id"),
+                context = context.copy(modelImageInputAllowed = true, appVisionProvider = "stale"),
+            ))
+            assertEquals(listOf<String?>(null), tool.imageProviders)
+            assertTrue(client.requests.last().messages.none { it.contentParts.orEmpty().any { part -> part.imageUrl != null } })
+        }
+    }
+
     @Test
     fun `image relay opens only after Main Agent receives the image`() =
         runBlocking {
@@ -991,8 +1029,8 @@ private class EchoTool : AgentTool {
     ): ToolResultEnvelope = ToolResultEnvelope.success(arguments)
 }
 
-private class CameraImageTool : AgentTool {
-    override val name: String = "camera_image"
+private class CameraImageTool(override val name: String = "camera_image") : AgentTool {
+    val imageProviders = mutableListOf<String?>()
     override val schema: JsonObject = functionToolSchema(
         name = name,
         description = "Return a transient test image",
@@ -1003,8 +1041,9 @@ private class CameraImageTool : AgentTool {
     override suspend fun execute(
         arguments: JsonObject,
         context: ToolExecutionContext,
-    ): ToolResultEnvelope =
-        ToolResultEnvelope.success(
+    ): ToolResultEnvelope {
+        imageProviders += context.appVisionProvider
+        return ToolResultEnvelope.success(
             data = buildJsonObject {
                 put("image_available", true)
             },
@@ -1019,6 +1058,7 @@ private class CameraImageTool : AgentTool {
                 emptyList()
             },
         )
+    }
 }
 
 private class SearchTool : AgentTool {

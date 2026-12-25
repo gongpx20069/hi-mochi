@@ -340,15 +340,21 @@ class AgentOrchestrator(
                             toolName = toolCall.function.name,
                         ),
                     )
+                    val appRead = toolCall.function.name == "app_read"
+                    val imageAllowed = request.provider.imageInputEnabled &&
+                        request.context.modelImageInputAllowed && !modelImageConsumed
+                    val appVisionProvider = request.provider.contextIdentity?.takeIf {
+                        it.isNotBlank() && appRead && imageAllowed && request.source == "local" &&
+                            !request.followUpEvent && diagnosticActor == "main"
+                    }
                     val result = try {
                         discovery.execute(
                             name = toolCall.function.name,
                             argumentsJson = toolCall.function.arguments,
                             suppliedNames = suppliedNames,
                             context = request.context.copy(
-                                modelImageInputAllowed =
-                                    request.context.modelImageInputAllowed &&
-                                        !modelImageConsumed,
+                                modelImageInputAllowed = imageAllowed && (!appRead || appVisionProvider != null),
+                                appVisionProvider = appVisionProvider,
                                 cardEvidence = if (toolCall.function.name == PresentCardTool.NAME) cardEvidence else emptyList(),
                             ),
                         )
@@ -396,9 +402,8 @@ class AgentOrchestrator(
                         content = encodedResult,
                     ))
                     if (
-                        request.provider.imageInputEnabled &&
-                        request.context.modelImageInputAllowed &&
-                        !modelImageConsumed &&
+                        imageAllowed && (!appRead || appVisionProvider != null) &&
+                        result.status == "ok" &&
                         result.modelImages.isNotEmpty()
                     ) {
                         val image = result.modelImages.first()
@@ -407,7 +412,8 @@ class AgentOrchestrator(
                             text =
                                 AgentPromptMessage.TOOL_IMAGE.text.replace("{tool_name}", toolCall.function.name),
                         )
-                        pendingRelayImage = image
+                        // App window consent covers the selected main provider only.
+                        pendingRelayImage = image.takeUnless { appRead }
                         modelImageConsumed = true
                     }
 

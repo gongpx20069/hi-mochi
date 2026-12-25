@@ -3073,7 +3073,7 @@ val BUILT_IN_TOOLS = listOf(
     BuiltInToolDescriptor(
         name = "app_read",
         displayName = "Read Apps",
-        description = "Discover allowed apps or read the current app controls.",
+        description = "Read selected apps and controls, or request one window image with consent.",
         defaultEnabled = true,
     ),
     BuiltInToolDescriptor(
@@ -3085,19 +3085,19 @@ val BUILT_IN_TOOLS = listOf(
     BuiltInToolDescriptor(
         name = "app_click",
         displayName = "Click App Controls",
-        description = "Click a currently available app control.",
+        description = "Tap or long-press an available app control.",
         defaultEnabled = true,
     ),
     BuiltInToolDescriptor(
         name = "app_input",
-        displayName = "App Search Input",
-        description = "Enter text into an allowed search field.",
+        displayName = "App Text Input",
+        description = "Fill ordinary text fields without sending or submitting.",
         defaultEnabled = true,
     ),
     BuiltInToolDescriptor(
         name = "app_scroll",
         displayName = "Scroll Apps",
-        description = "Scroll a currently available app region.",
+        description = "Scroll an app region or read several list pages.",
         defaultEnabled = true,
     ),
     BuiltInToolDescriptor(

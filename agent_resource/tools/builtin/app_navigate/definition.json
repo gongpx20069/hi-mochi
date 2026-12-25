@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "app_navigate",
-    "description": "Navigate a discovered app: open from a resumed, unlocked Mochi foreground conversation; back within the current app; return to Mochi. After completing the requested app task, use return to restore Mochi's existing screen and Focus mode; do not use Mochi UI navigation to reset its screen. Return verifies navigation only. For music, verify the requested song with media_read before returning when player access is granted; otherwise do not claim verified playback.",
+    "description": "Open a selected app from an unlocked local Mochi conversation, or go back in that app. Use the returned snapshot if present, otherwise app_read. A launch is not task verification. The host handles return automatically; use return only for an explicit early return to Mochi. Never reset the prior screen or Focus mode.",
     "parameters": {
       "type": "object",
       "properties": {

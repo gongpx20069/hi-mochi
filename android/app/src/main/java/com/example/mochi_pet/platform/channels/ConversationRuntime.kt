@@ -2,6 +2,8 @@ package com.example.mochi_pet.platform.channels
 
 import com.example.mochi_pet.core.resources.AgentPromptMessage
 import com.example.mochi_pet.MochiApplication
+import com.example.mochi_pet.R
+import com.example.mochi_pet.platform.media.AppControlTurn
 import com.example.mochi_pet.createAgentRunner
 import com.example.mochi_pet.platform.browser.BrowserTurn
 import com.example.mochi_pet.platform.followup.FollowUpEvent
@@ -69,6 +71,15 @@ data class ConversationProgress(
     val localWaitReason: String? = null,
 )
 
+internal data class AppControlReport(
+    val surface: MochiSurface,
+    val focusMode: Boolean,
+    val text: String,
+    val completed: Boolean,
+    val followUp: Boolean,
+    val pendingReport: PendingReport?,
+)
+
 sealed interface ConversationRuntimeEvent {
     data class Navigation(val decision: NavigationDecision) : ConversationRuntimeEvent
     data class Weather(val weather: CurrentWeather) : ConversationRuntimeEvent
@@ -90,6 +101,7 @@ class ConversationRuntime(
         val followUp: Boolean,
         val reportVersions: Set<UpdateVersion>? = null,
         val presentCard: (suspend (com.example.mochi_pet.core.presentation.CardPresentation) -> Boolean)? = null,
+        val focusMode: Boolean = false,
     )
     private val ready = CompletableDeferred<Unit>()
     private val mutableLinks = MutableStateFlow<Map<String, ChannelLinkState>>(emptyMap())
@@ -102,6 +114,15 @@ class ConversationRuntime(
     val progress = mutableProgress.asStateFlow()
     private val mutableEvents = MutableSharedFlow<ConversationRuntimeEvent>(extraBufferCapacity = 32)
     val events = mutableEvents.asSharedFlow()
+    private val reports = MutableStateFlow<List<AppControlReport>>(emptyList())
+    internal val appReports = reports.asStateFlow()
+    internal val appResumed get() = app.mediaPlatform.isResumed
+
+    internal fun consumeReport(report: AppControlReport): Boolean {
+        val pending = reports.value
+        return appResumed.value && pending.firstOrNull() === report &&
+            reports.compareAndSet(pending, pending.drop(1))
+    }
     val tasks = store.tasks.catch { failure ->
         if (failure is CancellationException) throw failure
         reportFailure("Could not load conversation tasks. Check local storage and reopen Mochi.", failure)
@@ -168,6 +189,7 @@ class ConversationRuntime(
     suspend fun submitLocal(query: String, surface: MochiSurface, followUp: Boolean,
         imageId: String? = null, fileId: String? = null,
         reportVersions: Set<UpdateVersion>? = null,
+        focusMode: Boolean = false,
         presentCard: (suspend (com.example.mochi_pet.core.presentation.CardPresentation) -> Boolean)? = null): String {
         ready.await()
         if (imageId != null) check(app.providerSettingsRepository.loadRuntimeConfig().imageInputEnabled) {
@@ -177,7 +199,7 @@ class ConversationRuntime(
             if (fileId != null) app.chatFiles.describe(fileId)
             store.admit(query, ConversationSource(messageId = UUID.randomUUID().toString()), imageId, fileId)
         }
-        localInputs[task.id] = LocalInput(surface, followUp, reportVersions, presentCard)
+        localInputs[task.id] = LocalInput(surface, followUp, reportVersions, presentCard, focusMode)
         enqueue(task)
         return task.id
     }
@@ -343,6 +365,9 @@ class ConversationRuntime(
         }
         val owner = currentCoroutineContext().job
         val foreground = task.source.local && !task.source.replyEvent
+        val control = AppControlTurn(owner)
+        var result: AppControlReport? = null
+        var failure = R.string.app_control_failed
         var lease: ExecutionLease? = null
         val browser = BrowserTurn(app.agentBrowserRuntime, background = !foreground)
         var resumed = false
@@ -366,6 +391,7 @@ class ConversationRuntime(
         }
         val checkpoint = AgentExecutionCheckpoint(authorize = { validateSource(task.source) }) {
             validateSource(task.source)
+            if (control.used) control.awaitReady()
             localWaitReason = null
             if (!foreground && queue.hasLocalWaiting()) {
                 if (browser.acquired) {
@@ -426,10 +452,14 @@ class ConversationRuntime(
             val pendingReport = if (contextSnapshot != null) {
                 app.contextManagement.admitReport(allReports, "(from local) $query", contextSnapshot)
             } else allReports
-            val reply = withContext(checkpoint + browser) {
+            val turnContext = if (foreground) checkpoint + browser + control else checkpoint + browser
+            val reply = withContext(turnContext) {
                 app.createAgentRunner(
-                    sink = UiDirectiveSink { if (task.source.local) mutableEvents.emit(ConversationRuntimeEvent.Navigation(it)) },
+                    sink = UiDirectiveSink {
+                        if (task.source.local && !control.used) mutableEvents.emit(ConversationRuntimeEvent.Navigation(it))
+                    },
                     observer = AgentPipelineObserver { stage, detail ->
+                        control.progress(stage)
                         val step = detail?.take(120) ?: stage.name
                         lease?.progress(step)
                         mutableProgress.value = ConversationProgress(id, stage, detail, localWaitReason)
@@ -450,6 +480,7 @@ class ConversationRuntime(
                     taskTitle = if (event != null) "Follow-up" else if (task.source.local) "Conversation" else task.source.connectionName,
                     taskOwner = owner,
                     cameraTaskId = task.id,
+                    includeAppControl = foreground,
                 ).run(AgentRunRequest(
                     provider = provider, query = query,
                     contextSnapshot = contextSnapshot,
@@ -460,7 +491,7 @@ class ConversationRuntime(
                     history = history.recentMessages, personaSections = persona.sections,
                     recalledMemories = history.recalledLines,
                     pendingReport = pendingReport,
-                    presentCard = input.presentCard,
+                    presentCard = input.presentCard?.let { present -> { card -> !control.used && present(card) } },
                     resumedHistory = {
                         if (!resumed || event != null) emptyList() else {
                             resumed = false
@@ -480,14 +511,22 @@ class ConversationRuntime(
                     },
                 ))
             }
+            if (control.used) {
+                control.finish(app.mediaPlatform)
+                check(reply.reply.isNotBlank()) { "App Control ended without a report" }
+            }
             currentCoroutineContext().ensureActive()
             validateSource(task.source)
             store.complete(id, reply.reply)
             if (store.summary(id)?.status != ConversationTaskStatus.COMPLETED) return
-            lease?.complete(notificationPreview(reply.reply))
-            if (foreground) mutableEvents.emit(ConversationRuntimeEvent.Completed(id, reply, input.followUp, pendingReport))
+            if (control.used) {
+                result = AppControlReport(input.surface, input.focusMode, reply.reply, true, input.followUp, pendingReport)
+                lease?.complete(app.getString(R.string.app_control_return_report))
+            } else lease?.complete(notificationPreview(reply.reply))
+            if (foreground && !control.used) mutableEvents.emit(ConversationRuntimeEvent.Completed(id, reply, input.followUp, pendingReport))
             else if (!task.source.local) scope.launch { outbox.deliver(id) }
         } catch (error: CancellationException) {
+            failure = if (control.interrupted) R.string.app_control_interrupted else R.string.app_control_cancelled
             withContext(NonCancellable) { store.updateStatus(id, ConversationTaskStatus.CANCELLED) }
             throw error
         } catch (error: Exception) {
@@ -496,7 +535,21 @@ class ConversationRuntime(
                 error = "Task could not finish. Check model, permissions and connection; prior operations may have completed.")
             android.util.Log.w("MochiChannels", "Task failed: ${error.javaClass.simpleName}")
         } finally {
-            withContext(NonCancellable) { release() }
+            withContext(NonCancellable) {
+                try {
+                    if (control.used) {
+                        try {
+                            control.finish(app.mediaPlatform)
+                        } finally {
+                            val report = result ?: AppControlReport(input.surface, input.focusMode,
+                                app.getString(failure), false, false, null)
+                            reports.update { it + report }
+                        }
+                    }
+                } finally {
+                    release()
+                }
+            }
         }
     }
 

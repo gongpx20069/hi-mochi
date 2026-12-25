@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "app_click",
-    "description": "Click one current app_read ref advertising click. Read again afterward. Never guess coordinates or selectors, replay uncertain actions, or handle login, payments, permission grants, sending or deletion. You should close obstructing ads and ordinary popups through role=dismiss refs, but never activate ad content, collect rewards, accept offers or buy anything. If no unambiguous dismiss control is exposed, ask the user rather than guessing.",
+    "description": "Tap a latest snapshot ref advertising click, or long-press only if long_click is advertised. Use the returned snapshot to verify, otherwise read. Dismiss obstructing popups only with explicit dismiss controls. Never guess, replay uncertain actions, activate ads, accept offers, log in, pay, grant permission, send, publish, delete or confirm sensitive actions; hand those to the user.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -13,6 +13,10 @@
         "ref": {
           "type": "string",
           "maxLength": 100
+        },
+        "long_press": {
+          "type": "boolean",
+          "description": "True for a long_click instead of a tap."
         }
       },
       "required": [

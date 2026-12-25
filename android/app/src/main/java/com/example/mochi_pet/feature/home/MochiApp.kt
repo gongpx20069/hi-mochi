@@ -15,6 +15,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -391,6 +393,15 @@ private fun MochiAppContent(
     val context = LocalContext.current
     val application = context.applicationContext as MochiApplication
     CameraCaptureHost(application.cameraRuntime)
+    val appReport by viewModel.appReport.collectAsStateWithLifecycle()
+    appReport?.let { report ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissAppReport,
+            title = { Text("App Control") },
+            text = { androidx.compose.material3.Text(report, Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton(onClick = viewModel::dismissAppReport) { Text("OK") } },
+        )
+    }
     val cameraRequest by application.cameraRuntime.request.collectAsStateWithLifecycle()
     val awaitingCameraPermission by rememberUpdatedState(cameraRequest?.let { it.automatic && it.awaitingPermission } == true)
     val coroutineScope = rememberCoroutineScope()

@@ -2,7 +2,10 @@ package com.example.mochi_pet.platform.media
 
 import android.app.Activity
 import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -20,6 +23,8 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.provider.MediaStore
 import android.service.notification.NotificationListenerService
+import com.example.mochi_pet.MainActivity
+import com.example.mochi_pet.R
 import com.example.mochi_pet.core.agent.tool.ToolErrorCode
 import com.example.mochi_pet.core.media.MediaAction
 import com.example.mochi_pet.core.apps.AppUiAction
@@ -38,10 +43,14 @@ import java.util.UUID
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 // Authorization bridge only: never inspect, persist, or forward notification contents.
 class MediaSessionAccessService : NotificationListenerService()
+
+private const val RETURN_NOTIFICATION = 4217
 
 fun mediaNotificationAccessGranted(context: Context): Boolean {
     val component = ComponentName(context, MediaSessionAccessService::class.java)
@@ -55,6 +64,7 @@ fun mediaNotificationAccessGranted(context: Context): Boolean {
 
 class AndroidMediaPlatform(
     context: Context,
+    private val readingEnabled: suspend () -> Boolean = { true },
     private val allowedPackages: suspend () -> Set<String> = { DEFAULT_MUSIC_APPS },
 ) : MediaPlatform, AppPlatform {
     private val application = context.applicationContext
@@ -63,14 +73,20 @@ class AndroidMediaPlatform(
     private val ids = mutableMapOf<MediaSession.Token, String>()
     private val playerIds = mutableMapOf<String, String>()
     private var resumedActivity: WeakReference<Activity>? = null
-    private var returnPackage: String? = null
+    private val resumed = MutableStateFlow(false)
+    internal val isResumed = resumed.asStateFlow()
 
     fun onActivityResumed(activity: Activity) {
         resumedActivity = WeakReference(activity)
+        resumed.value = true
+        application.getSystemService(NotificationManager::class.java).cancel(RETURN_NOTIFICATION)
     }
 
     fun onActivityPaused(activity: Activity) {
-        if (resumedActivity?.get() === activity) resumedActivity = null
+        if (resumedActivity?.get() === activity) {
+            resumedActivity = null
+            resumed.value = false
+        }
     }
 
     override suspend fun read(): MediaSnapshot = withContext(Dispatchers.Main.immediate) {
@@ -116,9 +132,38 @@ class AndroidMediaPlatform(
     override suspend fun open(appId: String, checkActive: suspend () -> Unit): Unit = withContext(Dispatchers.Main.immediate) {
         val player = requireApp(appId)
         val intent = application.packageManager.getLaunchIntentForPackage(player.packageName)
-            ?: throw MediaFailure(ToolErrorCode.NOT_FOUND, "The player's launch entry is no longer available.")
+            ?: throw MediaFailure(ToolErrorCode.NOT_FOUND, "The app's launch entry is no longer available.")
+        val turn = requireAppTurn()
+        val service = AppAccessibilityService.current()
+            ?: throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "Enable App assistance before opening an app.")
+        turn.awaitReady()
         checkActive()
+        turn.start(service, player.packageName, launching = true)
         launch(intent)
+    }
+
+    override suspend fun observeOpenedApp(
+        appId: String, owner: String, checkActive: suspend () -> Unit,
+    ): AppUiSnapshot? = withContext(Dispatchers.Main.immediate) {
+        val app = requireApp(appId)
+        val service = AppAccessibilityService.current() ?: return@withContext null
+        observeAfterAction(service, app.packageName, owner, checkActive, launching = true)
+    }
+
+    override suspend fun captureApp(
+        appId: String, provider: String, checkActive: suspend () -> Unit,
+    ) = withContext(Dispatchers.Main.immediate) {
+        val turn = requireAppTurn()
+        val app = requireApp(appId)
+        val service = AppAccessibilityService.current()
+            ?: throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App assistance disconnected.")
+        turn.awaitReady()
+        turn.withConfirmation {
+            service.captureAppWindow(app.packageName, provider) {
+                turn.awaitReady()
+                checkActive()
+            }
+        }
     }
 
     override suspend fun playFromSearch(
@@ -163,6 +208,8 @@ class AndroidMediaPlatform(
         appId: String, action: AppUiAction, ref: String?, text: String?, owner: String,
         checkActive: suspend () -> Unit,
     ): AppUiSnapshot? = withContext(Dispatchers.Main.immediate) {
+        val turn = requireAppTurn()
+        turn.awaitReady()
         checkActive()
         val player = requireApp(appId)
         val service = AppAccessibilityService.current()
@@ -171,32 +218,79 @@ class AndroidMediaPlatform(
         if (player.packageName !in allowedPackages() || !appCanBeSelected(application, player.packageName)) {
             throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App access was removed. No further action was taken.")
         }
-        service.execute(player.packageName, action, ref, text, owner).also {
-            if (action == AppUiAction.RETURN) returnPackage = player.packageName
+        if (action != AppUiAction.RETURN) {
+            if (!turn.used) service.rootFor(player.packageName)
+            turn.start(service, player.packageName, launching = false)
+        }
+        turn.awaitReady()
+        val snapshot = service.execute(player.packageName, action, ref, text, owner)
+        if (action == AppUiAction.RETURN || action == AppUiAction.READ || !readingEnabled()) return@withContext snapshot
+        observeAfterAction(service, player.packageName, owner, checkActive)
+    }
+
+    private suspend fun observeAfterAction(
+        service: AppAccessibilityService, packageName: String, owner: String,
+        checkActive: suspend () -> Unit, launching: Boolean = false,
+    ): AppUiSnapshot? {
+        val start = SystemClock.elapsedRealtime()
+        val turn = requireAppTurn()
+        while (SystemClock.elapsedRealtime() - start < (if (launching) 5_000 else 3_000)) {
+            delay(100)
+            turn.awaitReady()
+            val now = SystemClock.elapsedRealtime()
+            if (now - maxOf(start, service.lastChangeAt) < 200 || service.focusedPackage() != packageName) continue
+            checkActive()
+            if (!readingEnabled() || packageName !in allowedPackages() || AppAccessibilityService.current() !== service) {
+                throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App access changed after dispatch. Do not replay.")
+            }
+            turn.awaitReady()
+            return try {
+                service.execute(packageName, AppUiAction.READ, null, null, owner)
+            } catch (failure: MediaFailure) {
+                throw MediaFailure(failure.code, "Action dispatched; outcome unknown. Do not repeat. ${failure.message}")
+            }
+        }
+        return null
+    }
+
+    override suspend fun returnToMochi(checkActive: suspend () -> Unit): Boolean {
+        checkActive()
+        return requireAppTurn().finish(this)
+    }
+
+    internal fun requestReturn() {
+        val service = AppAccessibilityService.current()
+        if (service != null) {
+            service.returnToMochi()
+        } else if (!application.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+            application.startActivity(returnIntent())
         }
     }
 
-    override suspend fun returnToMochi(checkActive: suspend () -> Unit): Boolean = withContext(Dispatchers.Main.immediate) {
-        val target = returnPackage
-        returnPackage = null
-        if (target == null || target !in allowedPackages()) return@withContext false
-        checkActive()
-        if (resumedActivity?.get() != null) return@withContext true
-        val requested = try {
-            AppAccessibilityService.current()?.returnToMochi() == true
-        } catch (_: ActivityNotFoundException) {
-            false
+    private fun returnIntent() = Intent(application, MainActivity::class.java).addFlags(
+        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP,
+    )
+
+    internal fun notifyReturn() {
+        val manager = application.getSystemService(NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled()) {
+            android.util.Log.w("MochiAppUi", "Return notification disabled; report pending until resume")
+            return
+        }
+        val channel = "mochi_user_assistance"
+        manager.createNotificationChannel(NotificationChannel(channel,
+            application.getString(R.string.assistance_notification_channel), NotificationManager.IMPORTANCE_DEFAULT))
+        val intent = PendingIntent.getActivity(application, RETURN_NOTIFICATION, returnIntent(),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        try {
+            manager.notify(RETURN_NOTIFICATION, Notification.Builder(application, channel)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(application.getString(R.string.app_control_return_report))
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setContentIntent(intent).setAutoCancel(true).build())
         } catch (_: SecurityException) {
-            false
-        } catch (_: MediaFailure) {
-            false
+            android.util.Log.w("MochiAppUi", "Return notification denied; report pending until resume")
         }
-        if (requested) repeat(30) {
-            checkActive()
-            if (resumedActivity?.get() != null) return@withContext true
-            delay(100)
-        }
-        false
     }
 
     private suspend fun requirePlayer(id: String): MediaPlayerInfo =
