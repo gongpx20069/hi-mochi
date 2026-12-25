@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "app_input",
-    "description": "Replace ordinary text at current input scope.index without submitting. Never enter credentials, codes, payment or identity data. Verify the result.",
+    "description": "Type text to replace an Android app field at scope.index. No submission. Verify.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -15,6 +15,7 @@
           "maxLength": 100
         },
         "text": {
+          "description": "No credentials, codes, payment or identity data.",
           "type": "string",
           "maxLength": 200
         }

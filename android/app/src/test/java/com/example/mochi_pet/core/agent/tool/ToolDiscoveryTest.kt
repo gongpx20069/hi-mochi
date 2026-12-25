@@ -317,6 +317,22 @@ class ToolDiscoveryTest {
         assertEquals(before, ToolDisclosurePolicy.arrayBytes(discovery.schemas()))
     }
 
+    @Test fun `Android operations rank ahead of similar browser tools without exact names`() {
+        val names = com.example.mochi_pet.core.apps.APP_TOOL_NAMES +
+            ToolDisclosurePolicy.baseNames.filter { it.startsWith("browser_") }
+        val index = ToolSearchIndex(names.map { AgentResources.toolDefinition(it) })
+        for ((query, expected) in mapOf(
+            "app screenshot" to "app_read",
+            "launch Android app" to "app_navigate",
+            "long press app control" to "app_click",
+            "type text in app field" to "app_input",
+            "swipe app list" to "app_scroll",
+            "app action sequence" to "app_batch",
+        )) {
+            assertEquals(query, expected, index.search(query).firstOrNull())
+        }
+    }
+
     @Test fun `follow up ranks for conditions and remote status without becoming a base tool`() {
         val index = ToolSearchIndex(listOf(
             AgentResources.toolDefinition("follow_up"),

@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "app_click",
-    "description": "Tap latest scope.index advertising click or long_click. Dismiss blockers only via explicit close/skip. Never replay, follow ads, accept offers, log in, pay, grant, send, publish, delete or confirm sensitive actions.",
+    "description": "Tap or long press an Android app control. Dismiss popups only via explicit close/skip.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -11,6 +11,7 @@
           "maxLength": 100
         },
         "ref": {
+          "description": "Latest scope.index offering click or long_click. Never replay, follow ads, accept offers, log in, pay, grant, send, publish, delete or confirm sensitive actions.",
           "type": "string",
           "maxLength": 100
         },

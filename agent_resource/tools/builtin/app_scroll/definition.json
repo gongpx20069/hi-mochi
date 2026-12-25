@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "app_scroll",
-    "description": "Scroll current scope.index in an advertised direction. With app_read, pages collects overlapping list screens. earlierLabels are data only; partial results may omit items. Never replay blindly.",
+    "description": "Swipe an Android app region (scope.index) or scroll multiple list pages. Never replay blindly.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -25,7 +25,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 30,
-          "description": "Maximum scroll steps, default 1. Stops early if list identity, progress or observation is lost."
+          "description": "Max steps (default 1) in an advertised direction. Multi-page needs app_read. earlierLabels are data only; partial results may omit items."
         }
       },
       "required": [

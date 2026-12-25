@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "app_navigate",
-    "description": "Open a selected app or go back. Verify via snapshot or app_read. Mochi returns automatically; use return only for requested early return.",
+    "description": "Open (launch) an allowed Android app, go back or return to Mochi. Verify the screen.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -11,6 +11,7 @@
           "maxLength": 100
         },
         "action": {
+          "description": "Return is automatic; use return only on explicit request.",
           "type": "string",
           "enum": [
             "open",
