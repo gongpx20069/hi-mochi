@@ -72,7 +72,7 @@ internal class AppControlOverlay(
         LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL,
         PixelFormat.TRANSLUCENT,
     ).apply {
-        gravity = Gravity.TOP or Gravity.LEFT
+        gravity = Gravity.TOP or Gravity.START
         y = (96 * service.resources.displayMetrics.density).roundToInt()
     }
 
@@ -137,15 +137,18 @@ internal class AppControlOverlay(
         }
     }
 
-    private fun position(x: Int = params.x, y: Int = params.y) {
+    private fun position(dx: Int = 0, dy: Int = 0) {
         val view = bubble ?: return
         if (!view.isLaidOut) return
         view.getWindowVisibleDisplayFrame(frame)
         if (frame.isEmpty) return
         val maxX = (frame.width() - view.width).coerceAtLeast(0)
         val maxY = (frame.height() - view.height).coerceAtLeast(0)
-        var left = if (dragging) x.coerceIn(0, maxX) else if (dockRight) maxX else 0
-        var top = y.coerceIn(0, maxY)
+        // Window offsets start at START; gestures and accessibility bounds use physical screen coordinates.
+        val rtl = view.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val currentLeft = if (rtl) maxX - params.x else params.x
+        var left = if (dragging) (currentLeft + dx).coerceIn(0, maxX) else if (dockRight) maxX else 0
+        var top = (params.y + dy).coerceIn(0, maxY)
         val avoid = target
         if (!dragging && avoid != null) {
             // Accessibility bounds are screen-relative; window offsets start inside the system bars.
@@ -167,8 +170,9 @@ internal class AppControlOverlay(
                 }
             }
         }
-        if (params.x == left && params.y == top) return
-        params.x = left
+        val offset = if (rtl) maxX - left else left
+        if (params.x == offset && params.y == top) return
+        params.x = offset
         params.y = top
         try {
             windows.updateViewLayout(view, params)
@@ -185,7 +189,8 @@ internal class AppControlOverlay(
     private fun snap() {
         dragging = false
         val view = bubble ?: return
-        dockRight = params.x + view.width / 2 >= frame.width() / 2
+        val left = if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) frame.width() - view.width - params.x else params.x
+        dockRight = left + view.width / 2 >= frame.width() / 2
         position()
     }
 
@@ -218,7 +223,7 @@ internal class AppControlOverlay(
                                 onDragCancel = { snap() },
                             ) { change, delta ->
                                 change.consume()
-                                position(params.x + delta.x.roundToInt(), params.y + delta.y.roundToInt())
+                                position(delta.x.roundToInt(), delta.y.roundToInt())
                             }
                         }
                         .clickable(onClickLabel = strings.getString(toggle), role = Role.Button) {
