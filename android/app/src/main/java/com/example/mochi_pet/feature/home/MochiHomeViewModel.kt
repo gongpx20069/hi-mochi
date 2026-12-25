@@ -633,6 +633,22 @@ class MochiHomeViewModel(
         }
     }
 
+    internal fun presentAppReport(report: com.example.mochi_pet.platform.channels.AppControlReport) {
+        val chat = report.surface == MochiSurface.Conversation
+        if (chat) {
+            navigate(MochiNavigationIntent.ShowConversation)
+        } else {
+            if (!mutableSurface.value.isHomePresentation()) navigate(MochiNavigationIntent.ShowFace)
+            setFocusMode(report.focusMode)
+        }
+        showConversationHistory()
+        if (!report.completed || !chat) mutableAppReport.value = report.text
+        if (!voiceState.value.isListening && mutableConversationState.value.dictation == DictationPhase.IDLE) {
+            deliverAssistantReply(interactionVersion, chat, report.text, report.followUp,
+                persisted = true, pendingReport = report.pendingReport)
+        }
+    }
+
     private fun observeSharedConversation() {
         val runtime = conversationRuntime ?: return
         viewModelScope.launch(mainDispatcher) {
@@ -640,19 +656,7 @@ class MochiHomeViewModel(
                 reports.firstOrNull()?.takeIf { resumed && visible == null }
             }.collect { report ->
                 if (report == null || !runtime.consumeReport(report)) return@collect
-                val chat = report.surface == MochiSurface.Conversation
-                if (chat) {
-                    navigate(MochiNavigationIntent.ShowConversation)
-                } else {
-                    if (!mutableSurface.value.isHomePresentation()) navigate(MochiNavigationIntent.ShowFace)
-                    setFocusMode(report.focusMode)
-                }
-                showConversationHistory()
-                if (!report.completed || !chat) mutableAppReport.value = report.text
-                if (!voiceState.value.isListening && mutableConversationState.value.dictation == DictationPhase.IDLE) {
-                    deliverAssistantReply(interactionVersion, chat, report.text, report.followUp,
-                        persisted = true, pendingReport = report.pendingReport)
-                }
+                presentAppReport(report)
             }
         }
         mutableConversationState.update { it.copy(queueEnabled = true) }
