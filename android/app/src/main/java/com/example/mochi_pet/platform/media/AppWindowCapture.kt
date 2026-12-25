@@ -41,7 +41,7 @@ internal suspend fun AppAccessibilityService.captureAppWindow(
     try {
         val settings = (application as MochiApplication).providerSettingsRepository
         suspend fun inspect(): CaptureTarget {
-            val active = settings.loadRuntimeConfig()
+            val active = withContext(Dispatchers.IO) { settings.loadRuntimeConfig() }
             if (!active.imageInputEnabled || active.contextIdentity != provider) denied()
             val endpoint = active.endpoint.toHttpUrlOrNull()?.takeIf { it.isHttps } ?: denied()
             checkActive()
@@ -89,7 +89,11 @@ private fun AppAccessibilityService.inspectWindow(packageName: String, destinati
         window.isInPictureInPictureMode || window.childCount != 0 || window.id < 0
     ) denied()
     val root = window.root?.takeIf { it.isVisibleToUser && it.windowId == window.id } ?: denied()
-    return CaptureTarget(window.id, destination, inspectCaptureTree(root, packageName))
+    val controls = inspectCaptureTree(root, packageName)
+    if (lock.isDeviceLocked || lock.isKeyguardLocked ||
+        windows.singleOrNull { it.isActive && it.isFocused }?.id != window.id
+    ) denied()
+    return CaptureTarget(window.id, destination, controls)
 }
 
 private val opaqueViews = setOf("android.webkit.WebView", "android.view.SurfaceView", "android.view.TextureView")
@@ -151,6 +155,7 @@ private suspend fun AppAccessibilityService.confirmCapture(packageName: String, 
 private suspend fun AppAccessibilityService.captureOnly(windowId: Int): ModelImageAttachment =
     withTimeoutOrNull(5_000) {
         suspendCancellableCoroutine<ModelImageAttachment?> { continuation ->
+            if (!continuation.isActive) return@suspendCancellableCoroutine
             // The window-only API excludes overlays and rejects secure windows. Never fall back to display capture.
             takeScreenshotOfWindow(windowId, Dispatchers.Default.asExecutor(), object : AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {

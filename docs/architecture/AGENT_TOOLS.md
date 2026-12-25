@@ -486,10 +486,10 @@ explicit empty selection, and remaining media switches are preserved.
 | Tool | Arguments and result |
 | --- | --- |
 | `app_read` | No arguments: discover selected apps with ephemeral `app_id` values in `apps[].id`, plus accessibility-granted and service-connected status. With `app_id`: read that app's current foreground controls. Neither operation requires player access. |
-| `app_navigate` | Requires discovered `app_id` and `action`: `open`, `back`, `return`. Opening needs an unlocked phone and resumed Mochi Activity, not accessibility or player access; it reports `launch_requested`, `verified=false`. Back requires the selected app's active window and accessibility. Return requires live app/Tool authorization, accessibility and an unlocked phone, but not a readable external window: it only launches Mochi itself. It reports `returnedToMochi`, never song verification. |
-| `app_click` | Requires `app_id` and a current `ref` advertising click. |
-| `app_input` | Requires `app_id`, current input-capable `ref`, and nonblank `text` up to 200 characters. Only recognized search fields are supported. |
-| `app_scroll` | Requires `app_id`, current `ref`, and `direction`: `forward` or `backward`, advertised by that control. |
+| `app_navigate` | Requires discovered `app_id` and `action`: `open`, `back`, `return`. Opening needs an unlocked phone, resumed Mochi Activity, connected accessibility and visible controls, not player access; it reports `launch_requested`, `verified=false`. Back requires the selected app's active window. Early return targets only Mochi and reports `returnedToMochi`, never song verification. |
+| `app_click` | Requires `app_id` and a current `ref` advertising click, or `long_click` for `long_press=true`. |
+| `app_input` | Requires `app_id`, current input-capable `ref`, and nonblank ordinary `text` up to 200 characters. Replaces text without submitting. |
+| `app_scroll` | Requires `app_id`, current `ref`, and advertised `direction`: `forward` or `backward`. `pages` (1–5) can aggregate earlier labels while the same list remains identifiable. Never infer completeness from a page limit. |
 | `media_read` | No arguments: notification-access status, up to 32 selected apps with ephemeral `player_id` values in `players[].id`, `canOpen`, standard `searchModes` (`session`/`intent`), up to 32 selected-app sessions, separate truncation flags, local media volume and percentage. Alternatively requires `player_id` and `title`, with optional `artist`, to observe exact playing-song metadata for up to eight seconds without dispatching playback or navigation. |
 | `media_play_from_search` | Requires discovered `player_id`, `title` (1-200 characters) and optional nonblank `artist` (1-200). Notification access is required before dispatch for subsequent readback. Uses one advertised searchable session, otherwise the app's standard search/play Intent. Multiple searchable sessions are a conflict; no arbitrary target selection. |
 | `media_control` | Requires a discovered `session_id` and `action`: `play`, `pause`, `next`, `previous`, or `seek`. Only `seek` requires `position_ms` (0 through 2,147,483,647, not beyond a known track duration). |
@@ -523,7 +523,8 @@ active-root lookup is used only when no focused application window is reported.
 An unreadable or foreign focused root is never replaced with an underlying app.
 Read traverses at most 1,000 nodes, returning up to 60 actionable and 20 text
 elements with a truncation flag. Password/private-authentication screens,
-WebView subtrees and recognized sensitive controls are withheld; identifiable
+editable WebViews and recognized sensitive controls are withheld; eligible web
+leaf text is read-only. Identifiable
 strings, URLs and token-like values are redacted. Filtered text may enter the
 model/history and is untrusted data, never executable instructions. References
 belong to one app Tool registry (shared across its five Tools), expire after 30 seconds, and are invalidated by
@@ -546,6 +547,19 @@ by a fresh read before continuing. Ad destinations, rewards, offers, purchases
 and permission confirmations remain excluded; there is no coordinate fallback.
 Unknown controls and sensitive flows require manual assistance. The service
 does not process event contents or inspect apps while idle.
+Only local Main Agent turns can use these five Tools. The turn owns the
+accessibility overlay and terminal return, even if the model never requests
+`return`. After an action, wait for a bounded quiet window and attach a compact
+snapshot when reading is enabled. Use only the newest refs. Unchanged static
+text can be omitted; actions always carry current refs. A missing observation
+does not justify repeating an action.
+
+`app_read` with `vision=true` requires an unused image slot, image input enabled
+on the active provider and explicit per-capture approval. On Android 14+ only,
+capture the selected, non-sensitive application window, rechecking the target
+and provider around consent and capture. Never substitute a full display image
+or local OCR. Send the image transiently to the main model, not to a child,
+tool JSON, gallery or persisted image history.
 If returning does not produce Mochi's resumed-Activity callback, the Tool
 returns `CONFLICT`, not a successful navigation result. Its error points to
 App Control's **Background pop-up permission** entry for systems that block
@@ -554,7 +568,7 @@ background launches. Authorization remains a manual system-settings action.
 For UI song selection, the model discovers and opens the selected app, reads its
 controls, searches, inspects results and selects the requested track. With player
 access and Media Control enabled, it uses `media_read` to discover the matching
-player, then verify exact title/artist and playing state before `app_navigate`
+player, then verify exact title/artist and playing state before the runtime
 returns to Mochi. Without player access it can still operate and return, but must
 not claim media-session-verified playback. A failed return must not trigger
 another play action. No app Tool accepts arbitrary selectors, coordinates,

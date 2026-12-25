@@ -1610,6 +1610,10 @@ private val ZH_UI_TEXT = mapOf(
     "Open settings" to "前往设置",
     "Accessibility is a broad Android permission." to "无障碍是范围较广的 Android 系统权限。",
     "Only your selected apps" to "仅操作你选择的应用",
+    "On Android 14 or later, you can approve sharing one app window with your image-enabled model. No local OCR is used." to
+        "在 Android 14 及以上版本，你可以单次批准将应用窗口截图发给已开启图片输入的模型。不使用本地文字识别。",
+    "Drag Mochi to move it. Tap to pause or stop. Stay in the selected app until Mochi returns to report the result." to
+        "拖动老莫可移动浮窗，轻点可暂停或停止。请勿切屏，任务结束后老莫会返回原页面汇报结果。",
     "Your model reads filtered controls and chooses actions for your request. Interface text may reach your model Provider and conversation history." to
         "模型读取经过过滤的控件，按你的请求决定操作。相关界面文字可能发送给模型提供商并进入对话记录。",
     "You stay in control" to "控制权始终在你手中",

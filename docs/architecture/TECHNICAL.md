@@ -723,7 +723,9 @@ The optional `tool_search.skill_name` contract is owned by
 
 The default-on `app-assistant` (App Assistant) Skill provides short, generic
 instructions for selected-app operation, safe popup dismissal, verification and
-return with the prior Mochi presentation/Focus preserved. It has no mandatory
+runtime-owned return with the prior Mochi presentation/Focus preserved. The
+local turn, not the model, restores the app on failure and cancellation too.
+The Skill has no mandatory
 Tool dependency so it remains discoverable when explaining setup. Its optional
 header includes the five App Control and four Media Control Tools actually present
 in the caller's registry. All nine are deferred and available through the

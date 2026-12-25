@@ -64,15 +64,19 @@ internal object AppUiPrivacy {
         RegexOption.IGNORE_CASE,
     )
     private val invisible = Regex("[\\p{Cf}\\p{Cc}]")
+    private val link = Regex("(?:https?://|www\\.)\\S+", RegexOption.IGNORE_CASE)
+    private val email = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+    private val number = Regex("(?<!\\p{Nd})\\+?\\p{Nd}[\\p{Nd} -]{2,}\\p{Nd}(?!\\p{Nd})")
+    private val token = Regex("[A-Za-z0-9_+/=-]{24,}")
     private fun normalize(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKC)
         .replace(invisible, "").replace('_', ' ')
     fun blocked(text: String): Boolean = normalize(text).let { sensitive.containsMatchIn(it) || privateScreen.containsMatchIn(it) }
     fun privateScreen(text: String): Boolean = privateScreen.containsMatchIn(normalize(text))
     fun redact(text: String): String = text.replace(invisible, " ")
-        .replace(Regex("(?:https?://|www\\.)\\S+", RegexOption.IGNORE_CASE), "[link]")
-        .replace(Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"), "[redacted]")
-        .replace(Regex("(?<!\\p{Nd})\\+?\\p{Nd}[\\p{Nd} -]{3,}\\p{Nd}(?!\\p{Nd})"), "[redacted]")
-        .replace(Regex("[A-Za-z0-9_+/=-]{24,}"), "[redacted]")
+        .replace(link, "[link]")
+        .replace(email, "[redacted]")
+        .replace(number, "[redacted]")
+        .replace(token, "[redacted]")
         .take(200)
 }
 
@@ -180,7 +184,7 @@ class AppAccessibilityService : AccessibilityService() {
         return null
     }
 
-    private fun snapshot(root: AccessibilityNodeInfo, packageName: String, owner: String): AppUiSnapshot {
+    internal fun snapshot(root: AccessibilityNodeInfo, packageName: String, owner: String): AppUiSnapshot {
         handles.clear()
         data class Entry(val node: AccessibilityNodeInfo, val web: Boolean, val listKey: String?)
         val queue = ArrayDeque<Entry>().apply { add(Entry(root, false, null)) }
@@ -190,7 +194,8 @@ class AppAccessibilityService : AccessibilityService() {
             val (node, web, inheritedList) = queue.removeFirst()
             if (node.packageName?.toString() != packageName || !node.isVisibleToUser) continue
             val webRoot = node.className?.toString()?.endsWith("WebView") == true
-            if (AppUiSemantics.privateNode(node) || ((web || webRoot) && node.isEditable)) {
+            if (AppUiSemantics.privateNode(node) ||
+                ((web || webRoot) && (node.isEditable || node.className?.toString()?.endsWith("EditText") == true))) {
                 throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "This screen may contain private authentication or payment data. Handle it yourself.")
             }
             val listKey = if (node.isScrollable && !web && !webRoot) {
@@ -211,7 +216,7 @@ class AppAccessibilityService : AccessibilityService() {
             val control = AppUiSemantics.describe(node, web) ?: return@mapIndexedNotNull null
             val actions = control.actions
             val key = if (actions.isEmpty()) "" else "$scope.${index.toString(36)}"
-            if (actions.isNotEmpty()) handles[key] = Handle(node, fingerprint(node), actions, owner, packageName, SystemClock.elapsedRealtime())
+            if (actions.isNotEmpty()) handles[key] = Handle(node, fingerprint(node, control), actions, owner, packageName, SystemClock.elapsedRealtime())
             AppUiElement(key, control.label, actions, control.role, listKey)
         }
         val selected = elements.filter { it.actions.isNotEmpty() }.take(60) +
@@ -222,8 +227,9 @@ class AppAccessibilityService : AccessibilityService() {
         return AppUiSnapshot(bounded, bounded.size < elements.size)
     }
 
-    private fun fingerprint(node: AccessibilityNodeInfo): String =
-        "${node.viewIdResourceName}|${node.className}|${node.isEditable}|${node.isClickable}|${node.inputType}|${node.hintText}|${AppUiSemantics.describe(node)}"
+    private fun fingerprint(node: AccessibilityNodeInfo, control: AppUiControl? = AppUiSemantics.describe(node)): String =
+        "${node.viewIdResourceName}|${node.className}|${node.isEditable}|${node.isClickable}|${node.inputType}|${node.hintText}|" +
+            "${node.text?.toString()?.hashCode()}|${node.contentDescription?.toString()?.hashCode()}|$control"
 
     private fun staleControl(marker: String, message: String): Nothing {
         Log.w("MochiAppUi", marker)

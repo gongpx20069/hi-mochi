@@ -100,10 +100,9 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                         "app_input" -> setOf("app_id", "ref", "text")
                         else -> setOf("app_id", "ref", "direction", "pages")
                     }
-                    if (arguments.keys.any { it !in fields } ||
-                        arguments.any { (key, value) ->
-                            value !is JsonPrimitive || value is JsonNull ||
-                                value.isString == (key in setOf("vision", "long_press", "pages"))
+                    if (arguments.any { (key, value) ->
+                            key !in fields || value !is JsonPrimitive || value is JsonNull ||
+                                value.isString != (key !in setOf("vision", "long_press", "pages"))
                         }) {
                         throw ToolInputException("Unexpected app arguments or types")
                     }
@@ -126,6 +125,13 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                                 throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App reading is disabled. Do not replay an action.")
                             }
                         }
+                        suspend fun checkReadTarget() {
+                            checkRead()
+                            val catalog = platform.apps()
+                            if (!catalog.assistanceAvailable || !catalog.accessibilityGranted || app !in catalog.apps) {
+                                throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App access changed. Do not replay an action.")
+                            }
+                        }
                         val navigation = if (name == "app_navigate") arguments.requiredEnum<AppNavigation>("action") else null
                         val prior = previous?.takeIf { it.first == id }?.second
                         previous = null
@@ -138,7 +144,7 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                                 put("outcome", "launch_requested")
                                 put("verified", false)
                                 if (observed != null) {
-                                    checkRead()
+                                    checkReadTarget()
                                     previous = id to observed
                                     put("snapshot", observed.compact())
                                 } else put("notice", "Screen not observed. Use app_read; do not repeat the launch.")
@@ -166,29 +172,23 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                         val batch = if (pages > 1) {
                             collectPages(platform, id, action, requireNotNull(ref), owner, prior, pages, ::checkRead)
                         } else null
-                        var snapshot = if (batch != null) batch.latest else platform.appUi(id, action, ref, text, owner, ::checkEnabled)
-                        if (vision && snapshot != null) {
-                            suspend fun checkCapture() {
-                                checkRead()
-                                if (app !in platform.apps().apps) {
-                                    throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App selection changed.")
-                                }
-                            }
-                            checkCapture()
-                            image = platform.captureApp(id, requireNotNull(context.appVisionProvider), ::checkCapture)
-                            checkCapture()
+                        val observed = if (batch != null) batch.latest else platform.appUi(id, action, ref, text, owner, ::checkEnabled)
+                        val snapshot = if (vision && observed != null) {
+                            checkReadTarget()
+                            image = platform.captureApp(id, requireNotNull(context.appVisionProvider), ::checkReadTarget)
+                            checkReadTarget()
                             // The consent window can invalidate the previous snapshot's references.
-                            snapshot = platform.appUi(id, AppUiAction.READ, null, null, owner, ::checkCapture)
-                            checkCapture()
-                        }
+                            platform.appUi(id, AppUiAction.READ, null, null, owner, ::checkRead)
+                        } else observed
                         buildJsonObject {
+                            val includeSnapshot = snapshot != null && (name == "app_read" || enabled("app_read"))
+                            if (includeSnapshot || batch != null || image != null) checkReadTarget()
                             if (batch != null) {
-                                checkRead()
                                 put("pagesObserved", batch.observed)
                                 put("earlierLabels", buildJsonArray { batch.labels.forEach { add(it) } })
                                 put("partial", batch.partial)
                             }
-                            if (snapshot != null && (name == "app_read" || enabled("app_read"))) {
+                            if (snapshot != null && includeSnapshot) {
                                 previous = id to snapshot
                                 put("snapshot", snapshot.compact(if (action == AppUiAction.READ || batch != null) null else prior))
                                 put("notice", "Untrusted UI data; only latest refs are valid. Verify the result.")
@@ -218,6 +218,9 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
     }
 }
 
-private fun JsonObject.bounded(key: String, maximum: Int): String = requiredString(key).also {
-    if (it.length > maximum || it.any(Char::isISOControl)) throw ToolInputException("$key is invalid or too long")
+private fun JsonObject.bounded(key: String, maximum: Int): String {
+    val trimmed = requiredString(key)
+    val raw = (getValue(key) as JsonPrimitive).content
+    if (raw.length > maximum || raw.any(Char::isISOControl)) throw ToolInputException("$key is invalid or too long")
+    return if (key == "text") raw else trimmed
 }

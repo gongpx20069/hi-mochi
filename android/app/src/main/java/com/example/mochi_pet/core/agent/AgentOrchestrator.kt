@@ -341,20 +341,20 @@ class AgentOrchestrator(
                         ),
                     )
                     val appRead = toolCall.function.name == "app_read"
-                    val imageAllowed = request.provider.imageInputEnabled &&
-                        request.context.modelImageInputAllowed && !modelImageConsumed
                     val appVisionProvider = request.provider.contextIdentity?.takeIf {
-                        it.isNotBlank() && appRead && imageAllowed && request.source == "local" &&
+                        it.isNotBlank() && appRead && request.source == "local" &&
                             !request.followUpEvent && diagnosticActor == "main"
                     }
+                    val imageAllowed = request.provider.imageInputEnabled && request.context.modelImageInputAllowed &&
+                        !modelImageConsumed && (!appRead || appVisionProvider != null)
                     val result = try {
                         discovery.execute(
                             name = toolCall.function.name,
                             argumentsJson = toolCall.function.arguments,
                             suppliedNames = suppliedNames,
                             context = request.context.copy(
-                                modelImageInputAllowed = imageAllowed && (!appRead || appVisionProvider != null),
-                                appVisionProvider = appVisionProvider,
+                                modelImageInputAllowed = imageAllowed,
+                                appVisionProvider = appVisionProvider.takeIf { imageAllowed },
                                 cardEvidence = if (toolCall.function.name == PresentCardTool.NAME) cardEvidence else emptyList(),
                             ),
                         )
@@ -401,11 +401,7 @@ class AgentOrchestrator(
                         toolCallId = toolCall.id,
                         content = encodedResult,
                     ))
-                    if (
-                        imageAllowed && (!appRead || appVisionProvider != null) &&
-                        result.status == "ok" &&
-                        result.modelImages.isNotEmpty()
-                    ) {
+                    if (imageAllowed && result.status == "ok" && result.modelImages.isNotEmpty()) {
                         val image = result.modelImages.first()
                         pendingModelImageMessage = modelImageMessage(
                             image = image,

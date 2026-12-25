@@ -1,6 +1,7 @@
 package com.example.mochi_pet.platform.media
 
 import android.app.Application
+import android.text.InputType
 import android.view.accessibility.AccessibilityNodeInfo
 import com.example.mochi_pet.core.apps.AppUiRole
 import com.example.mochi_pet.core.apps.AppUiAction
@@ -173,6 +174,62 @@ class AppUiPrivacyTest {
             assertTrue(label, AppUiPrivacy.blocked(label))
         }
         for (label in listOf("搜索", "播放", "晴天 周杰伦", "Pause")) assertFalse(label, AppUiPrivacy.blocked(label))
+    }
+
+    @Test fun `ordinary text and long clicks are distinct from sending and private fields`() {
+        val note = node(id = "note_body").apply {
+            hintText = "Draft note"
+            isEditable = true
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        assertTrue("input" in AppUiSemantics.describe(note)!!.actions)
+        note.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        assertTrue(AppUiSemantics.privateNode(note))
+        assertNull(AppUiSemantics.describe(note))
+        note.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        assertTrue(AppUiSemantics.privateNode(note))
+        for (id in listOf("otp_input", "verificationCode", "payment_pin", "send_message", "btnPay", "confirmPurchase")) {
+            assertNull(id, AppUiSemantics.describe(node("Next", id).apply { isLongClickable = true }))
+        }
+        val item = node("Article").apply { isClickable = false; isLongClickable = true }
+        assertEquals(listOf("long_click"), AppUiSemantics.describe(item)!!.actions)
+        item.text = "Send"
+        assertNull(AppUiSemantics.describe(item))
+    }
+
+    @Test fun `web semantics expose only filtered leaf text without actionable refs`() {
+        val item = node("Article https://example.com/private").apply { isLongClickable = true }
+        val control = AppUiSemantics.describe(item, web = true)!!
+        assertEquals("Article [link]", control.label)
+        assertTrue(control.actions.isEmpty())
+        item.isEditable = true
+        assertNull(AppUiSemantics.describe(item, web = true))
+        assertNull(AppUiSemantics.describe(node("Confirm"), web = true))
+        assertNull(AppUiSemantics.describe(node("Public", "otp_input"), web = true))
+    }
+
+    @Test fun `snapshots rotate short refs and refuse an entire web form or private screen`() {
+        val controller = Robolectric.buildService(AppAccessibilityService::class.java).create()
+        try {
+            val root = node("Article")
+            val web = node().apply { className = "android.webkit.WebView" }
+            val title = node("Public title")
+            shadowOf(web).addChild(title)
+            shadowOf(root).addChild(web)
+            fun read() = controller.get().snapshot(root, "fixture.music", "owner")
+            val first = read().elements
+            val ref = first.single { "click" in it.actions }.ref
+            assertTrue(ref.length in 1..15)
+            assertEquals("", first.single { it.label == "Public title" }.ref)
+            assertFalse(read().elements.any { it.ref == ref })
+            title.isEditable = true
+            assertEquals(ToolErrorCode.PERMISSION_DENIED, assertThrows(MediaFailure::class.java) { read() }.code)
+            title.isEditable = false
+            root.hintText = "Verification code"
+            assertEquals(ToolErrorCode.PERMISSION_DENIED, assertThrows(MediaFailure::class.java) { read() }.code)
+        } finally {
+            controller.destroy()
+        }
     }
 
     @Test fun `private screen markers block snapshots and identifiable strings are redacted`() {

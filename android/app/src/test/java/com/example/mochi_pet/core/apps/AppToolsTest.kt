@@ -1,6 +1,7 @@
 package com.example.mochi_pet.core.apps
 
 import com.example.mochi_pet.core.agent.tool.ToolErrorCode
+import com.example.mochi_pet.core.agent.tool.ModelImageAttachment
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.agent.tool.ToolRegistry
 import com.example.mochi_pet.core.extensions.ExtensionToolScope
@@ -8,6 +9,8 @@ import com.example.mochi_pet.core.media.MediaFailure
 import com.example.mochi_pet.core.model.MochiSurface
 import java.time.LocalDate
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -62,10 +65,82 @@ class AppToolsTest {
             "app_input" to """{"app_id":"app-1","ref":"r","text":12}""",
             "app_input" to """{"app_id":"app-1","ref":"r","text":"a\nb"}""",
             "app_scroll" to """{"app_id":"app-1","ref":"r","direction":"sideways"}""",
+            "app_scroll" to """{"app_id":"app-1","ref":"r","direction":"forward","pages":6}""",
+            "app_click" to """{"app_id":"app-1","ref":"r","long_press":"true"}""",
+            "app_read" to """{"vision":true}""",
+            "app_read" to """{"app_id":"app-1","vision":1}""",
         )) assertEquals(name, "INVALID_ARGS", registry.execute(name, args, context).code)
         platform.beforeDispatch = { enabled = false }
         assertEquals("PERMISSION_DENIED",
             registry.execute("app_navigate", """{"app_id":"app-1","action":"open"}""", context).code)
+        assertTrue(platform.actions.isEmpty())
+    }
+
+    @Test fun `open and long press rotate actionable refs while unchanged text can be omitted`() = runTest {
+        platform.observe = true
+        val tools = registry()
+        val opened = tools.execute("app_navigate", """{"app_id":"app-1","action":"open"}""", context)
+        val screen = opened.data!!.jsonObject.getValue("snapshot").jsonObject
+        assertEquals("ref-1", screen.getValue("controls").jsonArray.first().jsonArray.first().jsonPrimitive.content)
+        assertTrue("text" in screen)
+        val click = tools.execute("app_click", """{"app_id":"app-1","ref":"ref-1","long_press":true}""", context)
+        val fresh = click.data!!.jsonObject.getValue("snapshot").jsonObject
+        assertEquals("ref-2", fresh.getValue("controls").jsonArray.first().jsonArray.first().jsonPrimitive.content)
+        assertEquals("true", fresh.getValue("textUnchanged").jsonPrimitive.content)
+        assertFalse("text" in fresh)
+        assertEquals(listOf("open", "LONG_CLICK"), platform.actions)
+    }
+
+    @Test fun `vision needs a supported provider and returns fresh post-consent refs without provider identity`() = runTest {
+        val tools = registry()
+        val args = """{"app_id":"app-1","vision":true}"""
+        assertEquals("PERMISSION_DENIED", tools.execute("app_read", args, context).code)
+        assertTrue(platform.actions.isEmpty())
+        val result = tools.execute("app_read", args, context.copy(modelImageInputAllowed = true, appVisionProvider = "opaque-profile"))
+        assertEquals(listOf("capture"), platform.actions)
+        assertEquals(1, result.modelImages.size)
+        assertFalse(result.data.toString().contains("opaque-profile"))
+        assertTrue(result.data.toString().contains("ref-2"))
+    }
+
+    @Test fun `multiple list pages use fresh refs and stop on duplicate content`() = runTest {
+        platform.observe = true
+        platform.labels = listOf("A", "B", "B")
+        val tools = registry()
+        tools.execute("app_read", """{"app_id":"app-1"}""", context)
+        val result = tools.execute("app_scroll", """{"app_id":"app-1","ref":"ref-1","direction":"forward","pages":5}""", context)
+        assertEquals(listOf("SCROLL_FORWARD", "SCROLL_FORWARD"), platform.actions)
+        val data = result.data!!.jsonObject
+        assertEquals(listOf("A", "B"), data.getValue("earlierLabels").jsonArray.map { it.jsonPrimitive.content })
+        assertEquals("true", data.getValue("partial").jsonPrimitive.content)
+        assertFalse(data.toString().contains("ref-1"))
+    }
+
+    @Test fun `revoked read permission or cancellation halts multi-page dispatch`() = runTest {
+        platform.observe = true
+        val args = """{"app_id":"app-1","ref":"ref-1","direction":"forward","pages":3}"""
+        val tools = ToolRegistry(runtime.tools(ExtensionToolScope.FOREGROUND_MAIN) { it != "app_read" || enabled })
+        tools.execute("app_read", """{"app_id":"app-1"}""", context)
+        platform.afterAction = { enabled = false }
+        assertEquals("PERMISSION_DENIED", tools.execute("app_scroll", args, context).code)
+        assertEquals(1, platform.actions.size)
+        enabled = true
+        tools.execute("app_read", """{"app_id":"app-1"}""", context)
+        platform.afterAction = { throw CancellationException("stopped") }
+        try {
+            tools.execute("app_scroll", args.replace("ref-1", "ref-3"), context)
+            throw AssertionError("Cancelled paging should not return")
+        } catch (_: CancellationException) {
+            assertEquals(2, platform.actions.size)
+        }
+    }
+
+    @Test fun `confidential input never reaches app`() = runTest {
+        val tools = registry()
+        for (text in listOf("123456", "１２３４５６", "验证码 42", "one-time code", "password")) {
+            val args = """{"app_id":"app-1","ref":"ref-1","text":"$text"}"""
+            assertEquals("PERMISSION_DENIED", tools.execute("app_input", args, context).code)
+        }
         assertTrue(platform.actions.isEmpty())
     }
 
@@ -87,6 +162,9 @@ class AppToolsTest {
         var assistance = true
         var returned = false
         var beforeDispatch: () -> Unit = {}
+        var afterAction: () -> Unit = {}
+        var observe = false
+        var labels = listOf("List text")
         val actions = mutableListOf<String>()
         private var owner: String? = null
         private var currentRef: String? = null
@@ -96,6 +174,13 @@ class AppToolsTest {
             beforeDispatch()
             checkActive()
             actions += "open"
+        }
+        override suspend fun observeOpenedApp(appId: String, owner: String, checkActive: suspend () -> Unit) =
+            if (observe) appUi(appId, AppUiAction.READ, null, null, owner, checkActive) else null
+        override suspend fun captureApp(appId: String, provider: String, checkActive: suspend () -> Unit): ModelImageAttachment {
+            checkActive()
+            actions += "capture"
+            return ModelImageAttachment("image/png", byteArrayOf(1))
         }
         override suspend fun returnToMochi(checkActive: suspend () -> Unit): Boolean {
             checkActive()
@@ -112,7 +197,10 @@ class AppToolsTest {
                 this.owner = owner
                 val newRef = "ref-${++reads}"
                 currentRef = newRef
-                return AppUiSnapshot(listOf(AppUiElement(newRef, "Search", listOf("click", "input", "scroll_forward"))), false)
+                return AppUiSnapshot(listOf(
+                    AppUiElement(newRef, "Search", listOf("click", "long_click", "input", "scroll_forward"), listKey = "list"),
+                    AppUiElement("", labels.getOrNull(reads - 1) ?: labels.last(), emptyList(), listKey = "list"),
+                ), false)
             }
             if (action == AppUiAction.RETURN) return null
             if (this.owner != owner || currentRef != ref || ref == null) {
@@ -120,7 +208,9 @@ class AppToolsTest {
             }
             currentRef = null
             actions += action.name
-            return null
+            val result = observeOpenedApp(appId, owner, checkActive)
+            afterAction()
+            return result
         }
     }
 }
