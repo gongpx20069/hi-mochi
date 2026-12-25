@@ -16,15 +16,18 @@ internal class AppSnapshotHistory {
     private class Page(val message: OpenAiChatMessage, val appId: String, val data: JsonObject, val snapshot: JsonObject) {
         val rows = snapshot.getValue("controls").jsonArray
 
-        fun replace(body: JsonObject): OpenAiChatMessage {
-            val result = ToolResultEnvelope.success(JsonObject(data - "notice" + ("snapshot" to body)))
+        private fun replace(fields: JsonObject): OpenAiChatMessage {
+            val result = ToolResultEnvelope.success(JsonObject(data - "snapshot" + fields))
             return message.copy(content = AgentToolJson.encode(result))
         }
 
         fun expired() = replace(buildJsonObject {
             put("expired", true)
             snapshot["text"]?.let { put("text", it) }
-            val labels = rows.map { it.jsonArray[1] }.distinct()
+            val labels = rows.map {
+                val row = it.jsonArray
+                if (row.size == 5) JsonArray(listOf(row[1], row[4])) else row[1]
+            }
             if (labels.isNotEmpty()) put("labels", JsonArray(labels))
             put("truncated", snapshot.getValue("truncated"))
         })
@@ -33,21 +36,26 @@ internal class AppSnapshotHistory {
             if (appId != base.appId ||
                 snapshot["truncated"] != JsonPrimitive(false) || base.snapshot["truncated"] != JsonPrimitive(false)
             ) return null
-            val sameText = snapshot["text"] != null && snapshot["text"] == base.snapshot["text"]
             val scope = snapshot["scope"] ?: return null
             if ("scope" !in base.snapshot) return null
-            val controls = buildJsonArray {
+            val delta = buildJsonArray {
+                add(scope)
                 rows.forEachIndexed { index, item ->
-                    if (base.rows.getOrNull(index) != item) add(item)
+                    val row = item.jsonArray
+                    val old = base.rows.getOrNull(index)?.jsonArray
+                    if (old == row) return@forEachIndexed
+                    // A short row changes only the label, never actions, role or checked state.
+                    if (old != null && old.size == row.size && (2 until row.size).all { old[it] == row[it] }) {
+                        add(JsonArray(row.subList(0, 2)))
+                    } else add(row)
                 }
+                // A mostly different page is easier to interpret directly than as a patch.
+                if ((delta.size - 1) * 2 > rows.size || rows.size * 2 < base.rows.size) return null
             }
-            if (controls.size == rows.size && !sameText) return null
             val projected = replace(buildJsonObject {
-                put("scope", scope)
-                put("count", rows.size)
-                put("changed", controls)
-                if (sameText) put("textUnchanged", true) else snapshot["text"]?.let { put("text", it) }
-                put("truncated", false)
+                put("delta", delta)
+                if (rows.size != base.rows.size) put("count", rows.size)
+                if (snapshot["text"] != base.snapshot["text"]) put("text", snapshot["text"] ?: JsonArray(emptyList()))
             })
             return projected.takeIf { it.content.orEmpty().length < message.content.orEmpty().length }
         }

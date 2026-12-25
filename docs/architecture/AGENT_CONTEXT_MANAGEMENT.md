@@ -247,8 +247,10 @@ call. Keep the latest two successful snapshots in full internally. On the third,
 replace only the oldest snapshot with expired labels and text, preserving its
 Tool call, outcome and list evidence. Errors and unrelated results are untouched.
 For normal inference the latest action may use a smaller same-app delta against
-the previous full snapshot. Explicit reads, launches, incomplete screens and
-missing bases use full results. Global compaction operates on self-contained
+the previous full snapshot. Explicit reads, standalone launches, incomplete
+screens, major control changes and missing bases use full results. Expired
+controls retain label order, duplicates and observed toggle states.
+Global compaction operates on self-contained
 blocks; removing the base invalidates its delta. This trades some prefix-cache
 reuse for less repeated input; it does not change global budget thresholds.
 

@@ -561,9 +561,10 @@ Only local Main Agent turns can use these six Tools. The turn owns the
 accessibility overlay and terminal return, even if the model never requests
 `return`. After an action, wait for a bounded quiet window and attach a compact
 snapshot when reading is enabled. Native control rows are `[index,label,actions,role?,checked?]`;
-use `scope.index` from the newest snapshot only. For a delta retain indices
-below `count`, replace `changed` rows, and apply the new scope to all indices.
-Only `textUnchanged` retains prior static text. A missing observation
+use `scope.index` from the newest snapshot only. `delta` contains the new
+scope followed by changed rows. A two-field row replaces only its label.
+Keep indices below `count`; omitted count and text remain unchanged.
+An empty text array clears the previous text. A missing observation
 does not justify repeating an action.
 
 `app_read` with `vision=true` requires an unused image slot, image input enabled

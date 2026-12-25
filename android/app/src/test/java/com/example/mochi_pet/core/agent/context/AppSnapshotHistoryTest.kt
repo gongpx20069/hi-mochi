@@ -31,8 +31,8 @@ class AppSnapshotHistoryTest {
         page("b", 29)
         val delta = context.messages().last().content.orEmpty()
         assertTrue(delta.length * 3 < context.trajectory.last().content.orEmpty().length)
-        assertTrue("\"count\":29" in delta && "\"scope\":\"b\"" in delta && "[2,\"Price b\"" in delta)
-        assertTrue("Item 1" !in delta && "textUnchanged" in delta)
+        assertTrue("\"count\":29" in delta && "\"delta\":[\"b\",[2,\"Price b\"]]" in delta)
+        assertTrue("Item 1" !in delta && "Product details" !in delta)
         val failure = OpenAiChatMessage("tool", "failed", toolCallId = "error")
         context.append(failure)
         page("c")
@@ -54,5 +54,24 @@ class AppSnapshotHistoryTest {
         assertTrue("controls" in context.messages().last().content.orEmpty())
         page("d", app = "other", tool = "app_read")
         assertTrue("controls" in context.messages().last().content.orEmpty())
+    }
+
+    @Test fun `a major page change sends full controls even when the patch would be smaller`() {
+        page("a")
+        page("b", count = 8)
+        assertEquals(context.trajectory.last(), context.messages().last())
+    }
+
+    @Test fun `old pages preserve repeated business labels and distinct switch states`() {
+        val items = listOf(true, false).mapIndexed { index, checked ->
+            AppUiElement("a.$index", "Alerts", listOf("click"), kind = "switch", checked = checked)
+        }
+        val result = ToolResultEnvelope.success(buildJsonObject {
+            put("snapshot", AppUiSnapshot(items, false).compact())
+        }, snapshotAppId = "reader")
+        context.appendTool(OpenAiChatMessage("tool", AgentToolJson.encode(result), toolCallId = "a"), "app_read", result)
+        page("b")
+        page("c")
+        assertTrue("""[["Alerts",true],["Alerts",false]]""" in context.messages().first().content.orEmpty())
     }
 }
