@@ -64,10 +64,18 @@ data class ModelImageAttachment(
 class ModelImageRelay {
     private var image: ModelImageAttachment? = null
     private var handedToSubagent = false
+    var ambiguous = false
+        private set
+
+    @Synchronized
+    fun invalidateForMultipleImages() {
+        ambiguous = true
+        image = null
+    }
 
     @Synchronized
     fun offer(candidate: ModelImageAttachment) {
-        if (image == null) {
+        if (!ambiguous && !handedToSubagent && image == null) {
             image = candidate
         }
     }

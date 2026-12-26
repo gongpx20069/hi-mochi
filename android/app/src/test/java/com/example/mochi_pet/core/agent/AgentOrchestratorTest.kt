@@ -554,7 +554,6 @@ class AgentOrchestratorTest {
         assertTrue(client.requests.flatMap { it.messages }.filter { it.role == "tool" }.none {
             it.content.orEmpty().contains("profile-id") || it.content.orEmpty().contains("AQID")
         })
-        assertEquals(null, input.context.modelImageRelay.takeForSubagent())
     }
 
     @Test fun `app vision rejects disabled profiles and nonlocal requests before capture`() = runBlocking {
@@ -569,6 +568,52 @@ class AgentOrchestratorTest {
             ))
             assertEquals(listOf<String?>(null), tool.imageProviders)
             assertTrue(client.requests.last().messages.none { it.contentParts.orEmpty().any { part -> part.imageUrl != null } })
+        }
+    }
+
+    @Test fun `uploaded photo can be delegated once without replaying it in later messages`() = runBlocking {
+        val images = mutableListOf<ModelImageAttachment?>()
+        val delegate = DelegateAgentTool(SerialSubagentCoordinator(SubagentExecutor { _, _, _, image ->
+            images += image
+            "Observations"
+        }))
+        val args = """{"agent":"researcher","task":"Identify product","include_image":true}"""
+        val client = QueueChatClient(
+            toolResponse("first", "delegate_agent", args),
+            toolResponse("again", "delegate_agent", args),
+            finalResponse("Done"),
+        )
+        val photo = ModelImageAttachment("image/png", byteArrayOf(7, 8, 9))
+        orchestrator(client, ToolRegistry(listOf(delegate))).run(request().copy(
+            provider = OpenAiProviderConfig(endpoint = provider.endpoint, apiKey = provider.apiKey,
+                model = provider.model, imageInputEnabled = true),
+            context = context.copy(modelImageInputAllowed = true),
+            inputImage = photo,
+        ))
+        assertEquals(photo, images.single())
+        assertTrue(client.requests.first().messages.last().contentParts!!.first().text.orEmpty().contains("include_image=true"))
+        assertTrue(client.requests.last().messages.last().content.orEmpty().contains("NOT_FOUND"))
+        assertTrue(client.requests.drop(1).flatMap { it.messages }.none { it.contentParts.orEmpty().any { part -> part.imageUrl != null } })
+    }
+
+    @Test fun `second image blocks ambiguous handoff and app windows are never delegated`() = runBlocking {
+        for ((source, upload) in listOf("camera_image" to true, "app_read" to false, "app_read" to true)) {
+            val delegate = DelegateAgentTool(SerialSubagentCoordinator(SubagentExecutor { _, _, _, _ ->
+                error("Unexpected image delegation")
+            }))
+            val client = QueueChatClient(
+                toolResponse("image", source, "{}"),
+                toolResponse("delegate", "delegate_agent", """{"agent":"analyst","task":"Inspect","include_image":true}"""),
+                finalResponse("Done"),
+            )
+            orchestrator(client, ToolRegistry(listOf(CameraImageTool(source), delegate))).run(request().copy(
+                provider = OpenAiProviderConfig(endpoint = provider.endpoint, apiKey = provider.apiKey,
+                    model = provider.model, imageInputEnabled = true, contextIdentity = "profile-id"),
+                context = context.copy(modelImageInputAllowed = true),
+                inputImage = if (upload) ModelImageAttachment("image/png", byteArrayOf(7)) else null,
+            ))
+            assertTrue(client.requests[1].messages.last().contentParts!!.first().text.orEmpty().contains("unavailable"))
+            assertTrue(client.requests.last().messages.last().content.orEmpty().contains(if (upload) "CONFLICT" else "NOT_FOUND"))
         }
     }
 

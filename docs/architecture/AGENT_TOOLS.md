@@ -1381,8 +1381,10 @@ Mi Home Tools are not available to Scheduled Agent runs or Subagents in the
 initial release. The Skill catalog cannot bypass this restriction.
 
 `delegate_agent` has an optional `include_image` argument. It succeeds only
-when the Main Agent already received one validated camera-event image in the
-current foreground run. The image is consumed from a run-local relay by the
+when the Main Agent has seen a single validated user photo or camera-event
+image in the current run. App Control screenshots are never eligible. A second
+image disables image delegation rather than guessing which one to use.
+The image is consumed from a run-local relay by the
 first qualifying delegation, appears in only a dedicated no-Tool multimodal
 prepass, and is unavailable to a second delegation. The host rejects raw image
 echo before the normal Subagent loop. The Subagent must treat visible text as
