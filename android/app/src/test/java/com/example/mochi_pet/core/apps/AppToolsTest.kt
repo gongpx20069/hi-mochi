@@ -41,6 +41,30 @@ class AppToolsTest {
         assertEquals(listOf("open"), platform.actions)
     }
 
+    @Test fun `foreground confirmation is independent of readable elements`() = runTest {
+        platform.observe = true
+        platform.controls = emptyList()
+        val result = registry().execute("app_navigate", """{"app_id":"app-1","action":"open"}""", context)
+        val data = result.data!!.jsonObject
+        assertEquals("true", data.getValue("verified").jsonPrimitive.content)
+        val snapshot = data.getValue("snapshot").jsonObject
+        assertEquals("false", snapshot.getValue("readable").jsonPrimitive.content)
+        assertEquals("no_readable_elements", snapshot.getValue("reason").jsonPrimitive.content)
+        assertEquals(listOf("open"), platform.actions)
+    }
+
+    @Test fun `send requires a separate click and cannot be batched`() = runTest {
+        platform.controls = listOf(AppUiElement("ref-1", "发送", listOf("click"), AppUiRole.SEND))
+        val tools = registry()
+        val batch = tools.execute("app_batch", """{"app_id":"app-1","steps":[{"tool":"tap","find":"发送"}]}""", context)
+        assertEquals("CONFLICT", batch.code)
+        assertTrue(platform.actions.isEmpty())
+        platform.controls = listOf(AppUiElement("ref-2", "发送", listOf("click"), AppUiRole.SEND))
+        tools.execute("app_read", """{"app_id":"app-1"}""", context)
+        assertEquals("ok", tools.execute("app_click", """{"app_id":"app-1","ref":"ref-2"}""", context).status)
+        assertEquals(listOf("CLICK"), platform.actions)
+    }
+
     @Test fun `read click input and scroll share references within one registry but not across registries`() = runTest {
         val first = registry()
         val second = registry()

@@ -472,6 +472,9 @@ eligible app window with the active image-enabled provider. No local OCR, full
 display fallback or additional model is used. Explicit safe Close,
 Cancel, Not now and Skip-ad controls, including recognized native close icons,
 may dismiss obstructing ads/popups before continuing the requested task.
+Explicitly requested ordinary chat messages may be sent after checking the
+recipient and draft. Opening an app and reading its contents are separate
+outcomes; empty reads retry without replaying actions and report a reason.
 Activating ads, accepting offers, login, payments, permission grants and other
 sensitive steps require manual help. Unknown or unsupported
 interfaces fail explicitly; selecting an app does not certify compatibility.

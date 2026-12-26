@@ -18,6 +18,11 @@ metadata:
   If unavailable, check Tools > App Control.
   Use app_read to list apps or inspect the current screen.
   Never guess app IDs, element refs or coordinates.
+- Open verifies foreground only. If unreadable, report the snapshot
+  reason separately. An empty snapshot does not prove absence.
+- Send ordinary chat only on explicit request. Verify the recipient,
+  type with app_input, check the draft, then app_click send once.
+  Drafting is not permission to send. Never retry uncertain sends.
 - Prefer app_batch for predictable sequences. Use conditions
   and waits instead of repeated observations. Stop and inspect
   when the next action requires judgment or comparison.

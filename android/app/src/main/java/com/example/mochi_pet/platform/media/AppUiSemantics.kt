@@ -22,6 +22,13 @@ internal object AppUiSemantics {
     private val search = Regex("search|搜索|搜歌|查找", RegexOption.IGNORE_CASE)
     private val searchContainer = Regex("(?:^|_)search_?(?:box|bar|field|input|container|entry)$", RegexOption.IGNORE_CASE)
     private val wordBoundary = Regex("([a-z])([A-Z])")
+    private val sendLabel = Regex("发送(?:消息)?|傳送|發送(?:訊息)?|send(?: message)?", RegexOption.IGNORE_CASE)
+    private val messageField = Regex("消息|聊天|訊息|\\b(?:chat|msg|message|composer)\\b", RegexOption.IGNORE_CASE)
+
+    fun isMessageField(node: AccessibilityNodeInfo): Boolean =
+        node.isMultiLine || messageField.containsMatchIn(metadata(node).replace('_', ' ')) ||
+            node.inputType and InputType.TYPE_MASK_VARIATION in setOf(
+                InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE, InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE)
 
     fun ownLabel(node: AccessibilityNodeInfo): String =
         listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).distinct().joinToString(" ").take(500)
@@ -57,6 +64,12 @@ internal object AppUiSemantics {
         val tokens = node.viewIdResourceName.orEmpty().substringAfterLast('/').replace(wordBoundary, "$1_$2")
             .lowercase(Locale.ROOT).split('_')
         val ownLabels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).filter { it.isNotBlank() }
+        if (node.isEnabled && node.isClickable && !node.isEditable && node.childCount == 0 &&
+            ownLabels.isNotEmpty() && ownLabels.all { sendLabel.matches(it.trim()) } &&
+            !AppUiPrivacy.blocked(tokens.filterNot { it == "send" }.joinToString(" ")) &&
+            !AppUiPrivacy.blocked(node.hintText?.toString().orEmpty())) {
+            return AppUiControl(ownLabels.first(), listOf("click"), AppUiRole.SEND)
+        }
         val dismissal = (ownLabels.isNotEmpty() && ownLabels.all { dismissText.matches(it.trim()) }) ||
             (ownLabels.isEmpty() && singleChildLabel(node)?.let { dismissText.matches(it.trim()) } == true) ||
             (raw.isBlank() && node.childCount <= 1 &&
@@ -72,7 +85,9 @@ internal object AppUiSemantics {
         if (AppUiPrivacy.blocked(node.hintText?.toString().orEmpty()) ||
             (!(dismissal && safeIcon) && AppUiPrivacy.blocked(metadata(node))) ||
             (!dismissal && (AppUiPrivacy.blocked(raw) || ownLabels.any(AppUiPrivacy::blocked)))) return null
-        val fieldLabel = node.hintText?.toString().orEmpty().ifBlank { raw }
+        val fieldLabel = node.hintText?.toString().orEmpty().ifBlank { raw }.ifBlank {
+            if (node.isEditable && isMessageField(node)) "Message" else ""
+        }
         val ordinaryField = node.isEditable && role != AppUiRole.DISMISS &&
             (role == AppUiRole.SEARCH || fieldLabel.isNotBlank()) &&
             (node.inputType and InputType.TYPE_MASK_CLASS) in setOf(InputType.TYPE_NULL, InputType.TYPE_CLASS_TEXT) &&
@@ -94,6 +109,7 @@ internal object AppUiSemantics {
         if (raw.isBlank() && actions.isEmpty()) return null
         val display = when (role) {
             AppUiRole.DISMISS -> raw.ifBlank { "Close" }
+            AppUiRole.SEND -> raw
             AppUiRole.SEARCH -> if (!node.isEditable && ownLabel(node).isBlank() && inheritsSearch(node)) {
                 "Search"
             } else {

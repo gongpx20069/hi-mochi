@@ -486,11 +486,20 @@ explicit empty selection, and remaining media switches are preserved.
 | Tool | Arguments and result |
 | --- | --- |
 | `app_read` | No arguments: discover selected apps with ephemeral `app_id` values in `apps[].id`, plus accessibility-granted and service-connected status. With `app_id`: read that app's current foreground controls. Neither operation requires player access. |
-| `app_navigate` | Requires discovered `app_id` and `action`: `open`, `back`, `return`. Opening needs an unlocked phone, resumed Mochi Activity, connected accessibility and visible controls, not player access; it reports `launch_requested`, `verified=false`. Back requires the selected app's active window. Early return targets only Mochi and reports `returnedToMochi`, never song verification. |
+| `app_navigate` | Requires discovered `app_id` and `action`: `open`, `back`, `return`. Opening needs an unlocked phone, resumed Mochi Activity, connected accessibility and visible controls, not player access. `foreground_observed` verifies only foreground, even when `readable=false`; `launch_requested` remains unverified. Back requires the selected app's active window. Early return targets only Mochi and reports `returnedToMochi`, never song verification. |
 | `app_click` | Requires `app_id` and a current `ref` advertising click, or `long_click` for `long_press=true`. |
 | `app_input` | Requires `app_id`, current input-capable `ref`, and nonblank ordinary `text` up to 200 characters. Replaces text without submitting. |
 | `app_scroll` | Requires `app_id`, current `ref`, and advertised `direction`: `forward` or `backward`. `pages` (1–30) aggregates earlier labels from the same list, merging adjacent overlap only. Never infer completeness from a page limit. |
 | `app_batch` | One selected `app_id` and 1–50 ordered steps within 45 seconds. Supports `launch`, `tap` (including long press), `type`, `swipe`, `key` (Back), and `wait_for`. No raw gestures, system-wide keys, screenshot or implicit submission. |
+
+Launch timeouts distinguish missing accessibility windows, unavailable roots
+and foreground mismatch, then return to Mochi without relaunching.
+Empty snapshots retry READ only, up to three times, and report a reason.
+Text-only snapshots are readable but do not provide controls. Neither empty
+nor truncated snapshots establish absence. For explicitly requested chat,
+verify recipient and draft before a separate `app_click` on `send`. Only
+the same owner's unchanged message in the same editor enables this click;
+never batch, long-press or replay it.
 
 The batch validates the whole plan before dispatch, shares the device mutex,
 and rechecks read and individual action permissions during execution. A first

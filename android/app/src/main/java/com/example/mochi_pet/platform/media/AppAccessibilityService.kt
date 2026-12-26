@@ -18,6 +18,7 @@ import android.util.Log
 import com.example.mochi_pet.core.agent.tool.ToolErrorCode
 import com.example.mochi_pet.core.apps.AppUiAction
 import com.example.mochi_pet.core.apps.AppUiElement
+import com.example.mochi_pet.core.apps.AppUiRole
 import com.example.mochi_pet.core.apps.AppUiSnapshot
 import com.example.mochi_pet.core.apps.ordinaryAppText
 import com.example.mochi_pet.core.media.MediaFailure
@@ -51,7 +52,7 @@ fun appAssistanceGranted(context: Context): Boolean =
 
 internal object AppUiPrivacy {
     private val sensitive = Regex(
-        "登录|登陆|注册|验证码|密码|密钥|助记词|银行卡|收银|支付|付款|充值|购买|订购|订阅|注销|开通|续费|广告|领金币|赚钱|签到|下载|安装|卸载|删除|发送|发表|发布|授权|允许|同意|确认|确定|提交|" +
+        "登录|登陆|注册|验证码|密码|密钥|助记词|银行卡|收银|支付|付款|充值|购买|订购|订阅|注销|开通|续费|广告|领金币|赚钱|签到|下载|安装|卸载|删除|发送|發送|傳送|发表|发布|授权|允许|同意|确认|确定|提交|" +
             "转账|汇款|下单|结算|立即买|付费|打赏|分享|转发|拨打|拨号|呼叫|清空|移除|绑定|解绑|红包|投币|权限|保存更改|退出账号|" +
             "log.?in|log.?out|sign.?(in|out|up)|register|password|secret|api.?key|token|payment|purchase|check.?out|subscribe|advert|install|delete|send|publish|grant|allow|agree|confirm|submit|" +
             "buy|place.?order|transfer|withdraw|donate|recharge|download|remove|erase|share|permission|accept|authorize|sponsored|" +
@@ -86,11 +87,13 @@ class AppAccessibilityService : AccessibilityService() {
         val owner: String, val packageName: String, val created: Long,
     )
     private val handles = mutableMapOf<String, Handle>()
+    private data class Draft(val owner: String, val editor: AccessibilityNodeInfo, val text: String)
+    private var draft: Draft? = null
     private val random = SecureRandom()
     internal var lastChangeAt: Long = 0L
         private set
     internal var avoidTarget: ((Rect) -> Unit)? = null
-    internal fun invalidateControls() { handles.clear() }
+    internal fun invalidateControls() { handles.clear(); draft = null }
 
     override fun onServiceConnected() { connected = WeakReference(this) }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -101,9 +104,9 @@ class AppAccessibilityService : AccessibilityService() {
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
             event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) handles.clear()
     }
-    override fun onInterrupt() { handles.clear() }
+    override fun onInterrupt() { invalidateControls() }
     override fun onDestroy() {
-        handles.clear()
+        invalidateControls()
         if (current() === this) connected = null
         super.onDestroy()
     }
@@ -111,6 +114,16 @@ class AppAccessibilityService : AccessibilityService() {
     private fun requireAvailable() {
         if (current() !== this || getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
             throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App assistance is unavailable or the phone is locked.")
+        }
+    }
+
+    internal fun foregroundProblem(): String {
+        val applications = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+        return when {
+            applications.isEmpty() -> "Android exposed no application window to accessibility. Foreground unknown."
+            applications.none { it.isFocused } -> "No focused application window was exposed. Foreground unknown."
+            applications.singleOrNull { it.isFocused }?.root == null -> "The focused application window has no readable root."
+            else -> "The selected app was not observed in the foreground."
         }
     }
 
@@ -122,11 +135,11 @@ class AppAccessibilityService : AccessibilityService() {
         val root = if (focused != null) focused.root else rootInActiveWindow
         if (root == null) {
             Log.w("MochiAppUi", "foreground_window_unavailable")
-            throw MediaFailure(ToolErrorCode.CONFLICT, "No readable active app window. Keep the selected app foreground while Mochi operates it; do not switch back to Mochi until the task finishes.")
+            throw MediaFailure(ToolErrorCode.CONFLICT, foregroundProblem())
         }
         if (root.packageName?.toString() != packageName) {
             Log.w("MochiAppUi", "foreground_window_not_selected_app")
-            handles.clear()
+            invalidateControls()
             throw MediaFailure(ToolErrorCode.CONFLICT, "The selected app is not in the foreground. No other app was read or operated.")
         }
         return root
@@ -135,15 +148,14 @@ class AppAccessibilityService : AccessibilityService() {
     internal fun execute(packageName: String, action: AppUiAction, ref: String?, text: String?, owner: String): AppUiSnapshot? {
         if (action == AppUiAction.RETURN) {
             requireAvailable()
-            handles.clear()
+            invalidateControls()
             return null
         }
-        serviceInfo = serviceInfo.apply { packageNames = arrayOf(packageName) }
         val root = rootFor(packageName)
         if (action == AppUiAction.READ) return snapshot(root, packageName, owner)
         if (action == AppUiAction.BACK) {
             snapshot(root, packageName, owner)
-            handles.clear()
+            invalidateControls()
             if (!performGlobalAction(GLOBAL_ACTION_BACK)) throw MediaFailure(ToolErrorCode.CONFLICT, "Android did not accept Back.")
             return null
         }
@@ -169,6 +181,7 @@ class AppAccessibilityService : AccessibilityService() {
         val stillAvailable = handles.values.any { it.node == node && it.fingerprint == handle.fingerprint && action.name.lowercase() in it.actions }
         handles.clear()
         if (!stillAvailable) staleControl("reference_not_in_snapshot", "The screen changed or a sensitive screen appeared. No action was taken.")
+        draft = null
         avoidTarget?.invoke(Rect().also(node::getBoundsInScreen))
         val accepted = when (action) {
             AppUiAction.CLICK -> node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
@@ -181,6 +194,9 @@ class AppAccessibilityService : AccessibilityService() {
             else -> error("Action handled above")
         }
         if (!accepted) throw MediaFailure(ToolErrorCode.CONFLICT, "The app did not accept the action. Read current state; do not replay automatically.")
+        if (action == AppUiAction.INPUT && AppUiSemantics.isMessageField(node)) {
+            draft = Draft(owner, node, requireNotNull(text))
+        }
         return null
     }
 
@@ -212,8 +228,17 @@ class AppAccessibilityService : AccessibilityService() {
             throw MediaFailure(ToolErrorCode.CONFLICT, "The app screen is too complex to inspect safely.")
         }
         val scope = random.nextLong().ushr(16).toString(36)
+        val editor = nodes.singleOrNull { !it.web && it.node.isEditable }?.node
+        val canSend = editor != null && draft?.let {
+            it.owner == owner && it.editor == editor && it.editor.windowId == root.windowId &&
+                it.text == editor.text?.toString() && !editor.isShowingHintText &&
+                AppUiSemantics.describe(editor)?.let { field ->
+                    field.role != AppUiRole.SEARCH && "input" in field.actions
+                } == true
+        } == true
         val elements = nodes.mapNotNull { (node, web, listKey) ->
             val control = AppUiSemantics.describe(node, web) ?: return@mapNotNull null
+            if (control.role == AppUiRole.SEND && !canSend) return@mapNotNull null
             val actions = control.actions
             val key = if (actions.isEmpty()) "" else "$scope.${handles.size}"
             if (actions.isNotEmpty()) handles[key] = Handle(node, fingerprint(node, control), actions, owner, packageName, SystemClock.elapsedRealtime())
@@ -233,7 +258,14 @@ class AppAccessibilityService : AccessibilityService() {
         var remaining = 4800
         val bounded = selected.takeWhile { remaining -= it.label.length; remaining >= 0 }
         handles.keys.retainAll(bounded.map { it.ref }.toSet())
-        return AppUiSnapshot(bounded, bounded.size < elements.size)
+        val reason = when {
+            bounded.isNotEmpty() -> null
+            !root.isVisibleToUser -> "root_not_visible"
+            root.childCount == 0 && AppUiSemantics.ownLabel(root).isBlank() -> "empty_accessibility_tree"
+            nodes.size <= 1 && root.childCount > 0 -> "no_visible_children"
+            else -> "no_eligible_elements"
+        }
+        return AppUiSnapshot(bounded, bounded.size < elements.size, reason)
     }
 
     private fun fingerprint(node: AccessibilityNodeInfo, control: AppUiControl? = AppUiSemantics.describe(node)): String =

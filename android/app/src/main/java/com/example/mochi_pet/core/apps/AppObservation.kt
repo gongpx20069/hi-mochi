@@ -23,6 +23,11 @@ internal fun ordinaryAppText(text: String): Boolean =
 internal fun AppUiSnapshot.compact(): JsonObject = buildJsonObject {
     val controls = elements.filter { it.actions.isNotEmpty() }
     val labels = elements.filter { it.actions.isEmpty() }.map { it.label }.distinct()
+    put("foreground", true)
+    put("readable", elements.isNotEmpty())
+    if (controls.isEmpty()) {
+        put("reason", if (labels.isNotEmpty()) "text_only" else emptyReason ?: "no_readable_elements")
+    }
     val scope = controls.firstOrNull()?.ref?.substringBefore('.')?.takeIf { prefix ->
         controls.indices.all { controls[it].ref == "$prefix.$it" }
     }

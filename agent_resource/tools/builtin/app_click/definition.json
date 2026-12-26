@@ -11,7 +11,7 @@
           "maxLength": 100
         },
         "ref": {
-          "description": "Latest scope.index offering click or long_click. Never replay, follow ads, accept offers, log in, pay, grant, send, publish, delete or confirm sensitive actions.",
+          "description": "Latest scope.index offering click or long_click. Click send only for an explicitly requested chat message after verifying recipient and draft. Never replay, follow ads, accept offers, log in, pay, grant, publish, delete or confirm sensitive actions.",
           "type": "string",
           "maxLength": 100
         },

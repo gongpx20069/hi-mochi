@@ -5,6 +5,9 @@ import android.text.InputType
 import android.view.accessibility.AccessibilityNodeInfo
 import com.example.mochi_pet.core.apps.AppUiRole
 import com.example.mochi_pet.core.apps.AppUiAction
+import com.example.mochi_pet.core.apps.AppUiSnapshot
+import com.example.mochi_pet.core.apps.AppUiElement
+import kotlinx.coroutines.test.runTest
 import com.example.mochi_pet.core.media.MediaFailure
 import com.example.mochi_pet.core.agent.tool.ToolErrorCode
 import org.junit.Assert.assertEquals
@@ -46,9 +49,12 @@ class AppUiPrivacyTest {
                 service.rootFor("fixture.music")
             }.code)
             shadowOf(window).setRoot(null)
+            assertTrue(service.foregroundProblem().contains("no readable root"))
             assertEquals(ToolErrorCode.CONFLICT, assertThrows(MediaFailure::class.java) {
                 service.rootFor("fixture.music")
             }.code)
+            shadowOf(service).setWindows(emptyList())
+            assertTrue(service.foregroundProblem().contains("no application window"))
         } finally {
             controller.destroy()
         }
@@ -174,6 +180,70 @@ class AppUiPrivacyTest {
             assertTrue(label, AppUiPrivacy.blocked(label))
         }
         for (label in listOf("搜索", "播放", "晴天 周杰伦", "Pause")) assertFalse(label, AppUiPrivacy.blocked(label))
+    }
+
+    @Test fun `empty reads retry only until populated and preserve the final diagnostic`() = runTest {
+        var reads = 0
+        val empty = AppUiSnapshot(emptyList(), false, "empty_accessibility_tree")
+        val page = AppUiSnapshot(listOf(AppUiElement("", "Ready", emptyList())), false)
+        assertEquals(page, readUntilPopulated { if (++reads == 2) page else empty })
+        assertEquals(2, reads)
+        reads = 0
+        assertEquals(empty, readUntilPopulated { reads++; empty })
+        assertEquals(4, reads)
+    }
+
+    @Test fun `only the matching editor and owner can send the draft once`() {
+        val controller = Robolectric.buildService(AppAccessibilityService::class.java).create()
+        val service = controller.get()
+        try {
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(service, "onServiceConnected")
+            val root = node().apply { isClickable = false }
+            val editor = node(id = "chat_input").apply { isEditable = true }
+            val button = node("发送")
+            shadowOf(root).addChild(editor)
+            shadowOf(root).addChild(button)
+            shadowOf(service).setRootInActiveWindow(root)
+            for (item in listOf(editor, button)) {
+                shadowOf(item).setRefreshReturnValue(true)
+                shadowOf(item).setOnPerformActionListener { _, _ -> true }
+            }
+            fun read(owner: String = "owner") = service.snapshot(root, "fixture.music", owner).elements
+            val input = read().single { "input" in it.actions }
+            service.execute("fixture.music", AppUiAction.INPUT, input.ref, "你好", "owner")
+            editor.text = "other"
+            assertFalse(read().any { it.role == AppUiRole.SEND })
+            editor.text = "你好"
+            assertFalse(read("other").any { it.role == AppUiRole.SEND })
+            val send = read().single { it.role == AppUiRole.SEND }
+            service.execute("fixture.music", AppUiAction.CLICK, send.ref, null, "owner")
+            assertEquals(listOf(AccessibilityNodeInfo.ACTION_CLICK), shadowOf(button).performedActions)
+            assertFalse(read().any { it.role == AppUiRole.SEND })
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test fun `send is click only and hidden without a matching draft`() {
+        val controller = Robolectric.buildService(AppAccessibilityService::class.java).create()
+        try {
+            fun read(root: AccessibilityNodeInfo) = controller.get().snapshot(root, "fixture.music", "owner")
+            assertEquals("empty_accessibility_tree", read(node()).emptyReason)
+            assertEquals("root_not_visible", read(node().apply { isVisibleToUser = false }).emptyReason)
+            for (label in listOf("发送", "Send", "Send message")) {
+                val button = node(label, "btn_send").apply { isLongClickable = true }
+                val control = requireNotNull(AppUiSemantics.describe(button))
+                assertEquals(AppUiRole.SEND, control.role)
+                assertEquals(listOf("click"), control.actions)
+                assertEquals("no_eligible_elements", read(button).emptyReason)
+            }
+            assertNull(AppUiSemantics.describe(node("发送验证码")))
+            assertNull(AppUiSemantics.describe(node("Send", "send_money_transfer")))
+            assertNull(AppUiSemantics.describe(node("Send money")))
+            assertTrue("input" in AppUiSemantics.describe(node(id = "chat_input").apply { isEditable = true })!!.actions)
+        } finally {
+            controller.destroy()
+        }
     }
 
     @Test fun `ordinary text and long clicks are distinct from sending and private fields`() {

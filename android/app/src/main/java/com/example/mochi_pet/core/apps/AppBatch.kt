@@ -106,6 +106,7 @@ private fun matcher(text: String): Regex {
 }
 
 private fun AppUiSnapshot.shows(pattern: Regex): Boolean {
+    if (elements.isEmpty()) stop("No readable elements; cannot infer absence.")
     if (elements.any { pattern.containsMatchIn(it.label) }) return true
     if (truncated) stop("Cannot infer absence from a truncated page.")
     return false
@@ -182,7 +183,7 @@ internal class AppBatch(
         val gone = step.args.optionalBoolean("gone") == true
         fun matches(page: AppUiSnapshot): Boolean {
             val found = page.elements.any { row -> patterns.any { it.containsMatchIn(row.label) } }
-            return found != gone && (!gone || !page.truncated)
+            return found != gone && (!gone || (!page.truncated && page.elements.isNotEmpty()))
         }
         if (matches(initial)) return initial
         return withTimeoutOrNull(timeout) {
@@ -222,6 +223,7 @@ internal class AppBatch(
                         (role == null || it.kind == role || it.role?.name?.lowercase() == role)
                 }
             } ?: stop("Missing or ambiguous target after $index swipes.")
+            if (target?.role == AppUiRole.SEND) stop("Verify the recipient and draft before sending with app_click.")
             check()
             val before = elapsed
             val next = platform.appUi(id, action, target?.ref, step.value("text"), owner, check)

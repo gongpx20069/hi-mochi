@@ -9,7 +9,7 @@
         "app_id": {"type": "string", "maxLength": 100},
         "steps": {
           "type": "array", "minItems": 1, "maxItems": 50,
-          "description": "45s total. One if_* per step; false skips. Match a unique whole-word label. Only unconditional first step accepts ref scope.index. Read after failure. Never replay, send, submit, grant permissions or perform sensitive actions.",
+          "description": "45s total. One if_* per step; false skips. Match a unique whole-word label. Only unconditional first step accepts ref scope.index. Read after failure. Send chat separately via app_click. Never replay, submit, grant permissions or perform sensitive actions.",
           "items": {
             "type": "object",
             "properties": {

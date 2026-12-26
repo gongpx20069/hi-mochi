@@ -51,6 +51,7 @@ data class AppCatalog(
 enum class AppUiRole {
     @SerialName("dismiss") DISMISS,
     @SerialName("search") SEARCH,
+    @SerialName("send") SEND,
 }
 
 @Serializable
@@ -62,7 +63,11 @@ data class AppUiElement(
 )
 
 @Serializable
-data class AppUiSnapshot(val elements: List<AppUiElement>, val truncated: Boolean)
+data class AppUiSnapshot(
+    val elements: List<AppUiElement>,
+    val truncated: Boolean,
+    val emptyReason: String? = null,
+)
 
 interface AppPlatform {
     suspend fun apps(): AppCatalog
@@ -101,7 +106,6 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                         "app_click" -> setOf("app_id", "ref", "long_press")
                         "app_input" -> setOf("app_id", "ref", "text")
                         "app_batch" -> setOf("app_id", "steps")
-                        "app_input" -> setOf("app_id", "ref", "text")
                         else -> setOf("app_id", "ref", "direction", "pages")
                     }
                     if (arguments.any { (key, value) ->
@@ -161,14 +165,18 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                             if (!app.canOpen) throw MediaFailure(ToolErrorCode.CONFLICT, "This app has no launch entry.")
                             checkEnabled()
                             platform.open(id, ::checkEnabled)
-                            val observed = if (enabled("app_read")) platform.observeOpenedApp(id, owner, ::checkRead) else null
+                            val reading = enabled("app_read")
+                            val observed = if (reading) platform.observeOpenedApp(id, owner, ::checkRead) else null
                             return@withLock buildJsonObject {
-                                put("outcome", "launch_requested")
-                                put("verified", false)
+                                put("outcome", if (observed != null) "foreground_observed" else "launch_requested")
+                                put("verified", observed != null)
                                 if (observed != null) {
                                     checkReadTarget()
                                     put("snapshot", snapshot(observed))
-                                } else put("notice", "Screen not observed. Use app_read; do not repeat the launch.")
+                                } else {
+                                    put("reason", if (reading) "foreground_not_observed" else "reading_disabled")
+                                    put("notice", "Foreground unknown. Do not repeat the launch. Check app_read.")
+                                }
                             }
                         }
                         val action = when (name) {

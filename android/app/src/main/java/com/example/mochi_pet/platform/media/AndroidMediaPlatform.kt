@@ -52,6 +52,16 @@ class MediaSessionAccessService : NotificationListenerService()
 
 private const val RETURN_NOTIFICATION = 4217
 
+internal suspend fun readUntilPopulated(read: suspend () -> AppUiSnapshot): AppUiSnapshot {
+    var page = read()
+    for (wait in listOf(200L, 400L, 800L)) {
+        if (page.elements.isNotEmpty()) break
+        delay(wait)
+        page = read()
+    }
+    return page
+}
+
 fun mediaNotificationAccessGranted(context: Context): Boolean {
     val component = ComponentName(context, MediaSessionAccessService::class.java)
     return if (Build.VERSION.SDK_INT >= 27) {
@@ -231,8 +241,16 @@ class AndroidMediaPlatform(
             turn.start(service, packageName, launching = false)
         }
         turn.awaitReady()
+        if (action == AppUiAction.READ) return@withContext readUntilPopulated {
+            turn.awaitReady()
+            checkActive()
+            if (!readingEnabled() || packageName !in allowedPackages()) {
+                throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App reading access changed.")
+            }
+            requireNotNull(service.execute(packageName, action, null, null, owner))
+        }
         val snapshot = service.execute(packageName, action, ref, text, owner)
-        if (action == AppUiAction.RETURN || action == AppUiAction.READ || !readingEnabled()) return@withContext snapshot
+        if (action == AppUiAction.RETURN || !readingEnabled()) return@withContext snapshot
         observeAfterAction(service, packageName, owner, checkActive)
     }
 
@@ -242,21 +260,32 @@ class AndroidMediaPlatform(
     ): AppUiSnapshot? {
         val start = SystemClock.elapsedRealtime()
         val turn = requireAppTurn()
-        while (SystemClock.elapsedRealtime() - start < (if (launching) 5_000 else 3_000)) {
+        // Leave time to report a missing window before the launch watchdog cancels the turn.
+        while (SystemClock.elapsedRealtime() - start < (if (launching) 4_500 else 3_000)) {
             delay(100)
             turn.awaitReady()
             val now = SystemClock.elapsedRealtime()
-            if (now - maxOf(start, service.lastChangeAt) < 200 || service.focusedPackage() != packageName) continue
-            checkActive()
-            if (!readingEnabled() || packageName !in allowedPackages() || AppAccessibilityService.current() !== service) {
-                throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App access changed after dispatch. Do not replay.")
-            }
-            turn.awaitReady()
+            if (now - start < 800 && now - maxOf(start, service.lastChangeAt) < 200) continue
+            if (service.focusedPackage() != packageName) continue
             return try {
-                service.execute(packageName, AppUiAction.READ, null, null, owner)
+                readUntilPopulated {
+                    turn.awaitReady()
+                    checkActive()
+                    if (!readingEnabled() || packageName !in allowedPackages()) {
+                        throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App access changed after dispatch.")
+                    }
+                    requireNotNull(service.execute(packageName, AppUiAction.READ, null, null, owner))
+                }
             } catch (failure: MediaFailure) {
                 throw MediaFailure(failure.code, "Action dispatched; outcome unknown. Do not repeat. ${failure.message}")
             }
+        }
+        if (launching) {
+            checkActive()
+            val problem = service.foregroundProblem()
+            val returned = turn.finish(this)
+            throw MediaFailure(ToolErrorCode.CONFLICT,
+                "Launch requested. $problem Returned to Mochi: $returned. Do not repeat the launch.")
         }
         return null
     }
