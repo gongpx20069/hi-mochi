@@ -31,7 +31,10 @@ object ImageNormalizer {
         return output.toByteArray()
     }
 
-    fun normalize(bytes: ByteArray): NormalizedImage {
+    internal data class Decoded(val bitmap: Bitmap, val type: String, val unchanged: Boolean)
+
+    internal fun decode(bytes: ByteArray, maxDimension: Int): Decoded {
+        require(maxDimension in 1..MAX_DIMENSION)
         require(bytes.isNotEmpty() && bytes.size <= MAX_INPUT_BYTES) { "Invalid image size." }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -42,12 +45,13 @@ object ImageNormalizer {
         val rotation = exif.rotationDegrees
         val flipped = exif.isFlipped
         var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_DIMENSION) sample *= 2
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxDimension) sample *= 2
         var bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
             BitmapFactory.Options().apply { inSampleSize = sample })
             ?: throw IOException("Image could not be decoded.")
+        var decoded = false
         try {
-            val scale = min(1f, MAX_DIMENSION.toFloat() / maxOf(bitmap.width, bitmap.height))
+            val scale = min(1f, maxDimension.toFloat() / maxOf(bitmap.width, bitmap.height))
             if (scale < 1f || rotation != 0 || flipped) {
                 val transform = Matrix().apply {
                     if (flipped) postScale(-1f, 1f)
@@ -61,13 +65,23 @@ object ImageNormalizer {
                 }
             }
             val unchanged = sample == 1 && scale == 1f && rotation == 0 && !flipped
-            val cleaned = if (unchanged && bounds.outMimeType != "image/webp") stripMetadata(bytes, bounds.outMimeType) else null
+            decoded = true
+            return Decoded(bitmap, bounds.outMimeType, unchanged)
+        } finally {
+            if (!decoded) bitmap.recycle()
+        }
+    }
+
+    fun normalize(bytes: ByteArray): NormalizedImage {
+        val (bitmap, type, unchanged) = decode(bytes, MAX_DIMENSION)
+        try {
+            val cleaned = if (unchanged && type != "image/webp") stripMetadata(bytes, type) else null
             val mime: String
             val encoded: ByteArray
             if (cleaned != null && bytes.size <= COMPRESSION_THRESHOLD) {
-                mime = bounds.outMimeType
+                mime = type
                 encoded = cleaned
-            } else if (bounds.outMimeType == "image/png" || bitmap.hasAlpha()) {
+            } else if (type == "image/png" || bitmap.hasAlpha()) {
                 mime = "image/png"
                 encoded = encode(bitmap, Bitmap.CompressFormat.PNG, 100).let {
                     if (cleaned != null && cleaned.size < it.size) cleaned else it

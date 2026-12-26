@@ -1811,6 +1811,9 @@ private val ZH_UI_TEXT = mapOf(
     "Move down" to "下移",
     "Name and icon" to "名称和图标",
     "Icon or emoji" to "图标或表情符号",
+    "Use emoji" to "使用表情",
+    "Drag to reposition, pinch or slide to zoom" to "拖动调整位置，双指或滑动滑块缩放",
+    "Cannot read this image. Choose another JPEG, PNG or WebP up to 20 MB." to "无法读取图片，请选择其他不超过 20 MB 的 JPEG、PNG 或 WebP 图片。",
     "Restore previous version" to "恢复上一版本",
     "Delete mini app?" to "删除小应用？",
     "This stops linked updates and permanently deletes this mini app and all its entries." to

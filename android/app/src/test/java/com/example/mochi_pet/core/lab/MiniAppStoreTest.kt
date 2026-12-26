@@ -107,6 +107,26 @@ class MiniAppStoreTest {
         assertNull(reopened.resource("second", first, "index.html"))
     }
 
+    @Test fun `private icon survives updates rollback and rename and is removed on replacement or reset`() = runBlocking {
+        install("water")
+        val first = byteArrayOf(1, 2, 3)
+        store.rename("water", "Water", "W", IconChange.Replace(first))
+        val file = requireNotNull(store.apps.value.single().iconFile)
+        assertTrue(file.toPath().startsWith(privateRoot.absoluteFile.toPath()))
+        write("water/index.html", "updated")
+        store.accept("water", store.preview("water").revision)
+        val reopened = MiniAppStore(root, privateRoot)
+        reopened.rollback("water")
+        reopened.rename("water", "Drinks", "D")
+        assertArrayEquals(first, reopened.apps.value.single().iconFile!!.readBytes())
+        reopened.rename("water", "Drinks", "D", IconChange.Replace(byteArrayOf(4)))
+        assertFalse(file.exists())
+        val replacement = requireNotNull(reopened.apps.value.single().iconFile)
+        reopened.rename("water", "Drinks", "D", IconChange.Remove)
+        assertFalse(replacement.exists())
+        assertNull(MiniAppStore(root, privateRoot).apps.value.single().iconFile)
+    }
+
     @Test fun `delete unlinks first and recreating same ID never inherits entries`() = runBlocking {
         install("water")
         store.writeState("water", "key", "true")
