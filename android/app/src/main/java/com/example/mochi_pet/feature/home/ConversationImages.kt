@@ -85,19 +85,28 @@ internal data class ConversationFileActions(
 )
 
 @Composable
-internal fun ConversationComposerContainer(
-    state: ConversationUiState,
-    actions: ConversationImageActions?,
-    onPreview: (String) -> Unit,
+internal fun ComposerSurface(
+    dictation: DictationPhase,
     content: @Composable () -> Unit,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth().testTag("conversation-composer"),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
         shape = RoundedCornerShape(28.dp),
-        border = BorderStroke(1.dp, if (state.dictation != DictationPhase.IDLE) MaterialTheme.colorScheme.primary
+        border = BorderStroke(1.dp, if (dictation != DictationPhase.IDLE) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
-    ) {
+        content = content,
+    )
+}
+
+@Composable
+internal fun ConversationComposerContainer(
+    state: ConversationUiState,
+    actions: ConversationImageActions?,
+    onPreview: (String) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    ComposerSurface(state.dictation) {
         Column {
             if (state.preparingImage) {
                 Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp),

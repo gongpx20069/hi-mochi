@@ -2,6 +2,8 @@ package com.example.mochi_pet.core.navigation
 
 import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.core.agent.tool.AgentTool
+import com.example.mochi_pet.core.agent.tool.ToolErrorCode
+import com.example.mochi_pet.core.lab.LabLimit
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.agent.tool.ToolInputException
 import com.example.mochi_pet.core.agent.tool.ToolResultEnvelope
@@ -28,6 +30,8 @@ enum class NavigationOperation {
     SHOW_DATE_TIME,
     SHOW_WEATHER,
     SHOW_CONVERSATION,
+    SHOW_LAB,
+    SHOW_MINIAPP,
     SHOW_SCHEDULE_RESULTS,
     SHOW_SETTINGS,
     SHOW_TODAY,
@@ -66,6 +70,7 @@ data class UiDirectiveRequest(
     val highlightIds: List<String> = emptyList(),
     val scheduleId: String? = null,
     val runId: String? = null,
+    val miniappId: String? = null,
 )
 
 data class UiDirective(
@@ -79,6 +84,7 @@ data class UiDirective(
     val followUpListening: Boolean? = null,
     val scheduleId: String? = null,
     val runId: String? = null,
+    val miniappId: String? = null,
 )
 
 data class NavigationDecision(
@@ -104,6 +110,9 @@ class NavigationPolicy {
             (request.scheduleId != null || request.runId != null)) {
             throw ToolInputException("Execution identifiers are only valid for show_schedule_results")
         }
+        if (request.operation != NavigationOperation.SHOW_MINIAPP && request.miniappId != null) {
+            throw ToolInputException("miniapp_id is only valid for show_miniapp")
+        }
         val highlights = request.highlightIds
             .distinct()
             .also {
@@ -115,6 +124,19 @@ class NavigationPolicy {
             }
 
         return when (request.operation) {
+            NavigationOperation.SHOW_LAB, NavigationOperation.SHOW_MINIAPP -> {
+                request.requireExplicitUiRequest()
+                if (request.date != null || request.month != null || request.section != null ||
+                    request.status != null || highlights.isNotEmpty()) {
+                    throw ToolInputException("Lab does not accept planner arguments")
+                }
+                val id = request.miniappId
+                if (request.operation == NavigationOperation.SHOW_MINIAPP &&
+                    (id == null || !com.example.mochi_pet.core.lab.MiniAppStore.validId(id))) {
+                    throw ToolInputException("A valid miniapp_id is required")
+                }
+                NavigationDecision(UiDirective("lab", miniappId = id), MochiNavigationIntent.ShowLab)
+            }
             NavigationOperation.SHOW_SCHEDULE_RESULTS -> {
                 request.requireExplicitUiRequest()
                 require(request.date == null && request.month == null && request.section == null &&
@@ -341,7 +363,11 @@ class NavigateMochiUiTool(
     ): ToolResultEnvelope {
         val request = parseUiDirectiveRequest(arguments)
         val decision = policy.decide(request, context)
-        sink.apply(decision)
+        try {
+            sink.apply(decision)
+        } catch (limit: LabLimit) {
+            return ToolResultEnvelope.error(ToolErrorCode.CONFLICT, limit.reason)
+        }
         return ToolResultEnvelope.success(decision.directive.toJson())
     }
 }
@@ -370,6 +396,7 @@ fun parseUiDirectiveRequest(
         highlightIds = arguments.optionalStringList("highlight_ids"),
         scheduleId = arguments.optionalString("schedule_id"),
         runId = arguments.optionalString("run_id"),
+        miniappId = arguments.optionalString("miniapp_id"),
     )
 }
 
@@ -380,6 +407,7 @@ fun UiDirective.toJson(): JsonObject =
         followUpListening?.let { put("follow_up_listening", it) }
         scheduleId?.let { put("schedule_id", it) }
         runId?.let { put("run_id", it) }
+        miniappId?.let { put("miniapp_id", it) }
         date?.let { put("date", it.toString()) }
         month?.let { put("month", it.toString()) }
         section?.let { put("section", it.name.lowercase()) }
@@ -402,6 +430,7 @@ private fun MochiSurface.toDirective(): UiDirective = when (this) {
     MochiSurface.Skills -> UiDirective("skills")
     MochiSurface.Tools -> UiDirective("tools")
     MochiSurface.Channels -> UiDirective("channels")
+    MochiSurface.Lab -> UiDirective("lab")
     MochiSurface.Today -> UiDirective("today")
     is MochiSurface.CalendarMonth -> UiDirective("calendar_month", month = month)
     is MochiSurface.CalendarDay -> UiDirective("calendar_day", date = date)

@@ -6,7 +6,8 @@
     "parameters": {
       "type": "object",
       "properties": {
-        "path": {"type": "string", "description": "Real absolute or workspace-relative path in an existing directory."},
+        "path": {"type": "string", "description": "Absolute or workspace-relative path. Only Lab creates directories."},
+        "miniapp_id": {"type": "string", "description": "Required only for Lab drafts under miniapp/<id>/; also permits CSS and JS there."},
         "mode": {"type": "string", "enum": ["create", "replace", "edit"]},
         "text": {"type": "string", "description": "Entire new text for create or replace."},
         "version": {"type": "string", "description": "Required for replace/edit; current version from read_file or write_file."},

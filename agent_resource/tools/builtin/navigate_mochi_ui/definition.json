@@ -16,6 +16,8 @@
             "show_date_time",
             "show_weather",
             "show_conversation",
+            "show_lab",
+            "show_miniapp",
             "show_schedule_results",
             "show_settings",
             "show_today",
@@ -24,6 +26,7 @@
             "show_todo"
           ]
         },
+        "miniapp_id": {"type": "string", "description": "Stable Lab mini app ID for show_miniapp, not a path. Use explicit_ui_request."},
         "reason": {
           "type": "string",
           "enum": [
