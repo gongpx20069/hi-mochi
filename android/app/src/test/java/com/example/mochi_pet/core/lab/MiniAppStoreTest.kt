@@ -19,9 +19,7 @@ class MiniAppStoreTest {
 
     private fun write(path: String, text: String, target: MiniAppStore = store) {
         val file = File(root, path)
-        target.beforeWrite(file, text.encodeToByteArray())
-        file.writeText(text)
-        target.afterWrite(file)
+        target.writeDraft(file, text.encodeToByteArray())
     }
 
     private suspend fun install(id: String): String {
@@ -29,6 +27,75 @@ class MiniAppStoreTest {
         val version = store.preview(id).revision
         store.accept(id, version)
         return version
+    }
+
+    @Test fun `unfinished drafts share the thirty app limit and deletion frees a slot`() = runBlocking {
+        repeat(30) { write("app$it/index.html", "draft") }
+        val reopened = MiniAppStore(root, privateRoot)
+        assertEquals(30, reopened.apps.value.size)
+        assertThrows(LabLimit::class.java) { write("another/index.html", "new", reopened) }
+        assertFalse(File(root, "another").exists())
+        write("app0/index.html", "changed", reopened)
+        reopened.preview("app0")
+        reopened.delete("app1")
+        write("another/index.html", "new", reopened)
+        assertEquals(30, reopened.apps.value.size)
+    }
+
+    @Test fun `thirty MiB draft counts data but not previous revisions`() = runBlocking {
+        install("water")
+        val chunk = ByteArray(1024 * 1024)
+        repeat(29) { store.writeDraft(File(root, "water/assets/$it.png"), chunk) }
+        store.writeDraft(File(root, "water/index.html"), chunk)
+        assertThrows(LabLimit::class.java) { write("water/data/value.json", "1") }
+        store.writeDraft(File(root, "water/index.html"), chunk.copyOf(chunk.size - 1))
+        write("water/data/value.json", "1")
+        assertEquals("1", store.readData("water", "value.json"))
+    }
+
+    @Test fun `full Lab still allows switching to an app with a longer id and deleting it`() = runBlocking {
+        install("longer")
+        install("x")
+        val filler = File(privateRoot, "other")
+        java.io.RandomAccessFile(filler, "rw").use {
+            it.setLength(300L * 1024 * 1024 - root.storedBytes() - privateRoot.storedBytes())
+        }
+        store.select("longer")
+        assertEquals("longer", store.selectedId.value)
+        store.delete("longer")
+        assertEquals("x", store.selectedId.value)
+    }
+
+    @Test fun `total limit checks preview state icon refresh and rollback before replacing anything`() = runBlocking {
+        install("water")
+        write("water/index.html", "v2")
+        val current = store.preview("water").revision
+        store.accept("water", current)
+        store.writeState("water", "key", "1")
+        val folder = store.installation("water")
+        store.refresh(folder, "old")
+        val expected = File(root, "water").storedBytes() + File(privateRoot, folder).storedBytes()
+        assertEquals(expected, store.deletionBytes("water"))
+        val filler = File(privateRoot, "other")
+        java.io.RandomAccessFile(filler, "rw").use {
+            it.setLength(300L * 1024 * 1024 - root.storedBytes() - privateRoot.storedBytes() - 1)
+        }
+        write("water/index.html", "v3!")
+        assertThrows(LabLimit::class.java) { write("water/index.html", "more") }
+        assertThrows(LabLimit::class.java) { runBlocking { store.preview("water") } }
+        assertThrows(LabLimit::class.java) { runBlocking { store.rollback("water") } }
+        assertThrows(LabLimit::class.java) { store.writeState("water", "key", "123") }
+        assertThrows(LabLimit::class.java) { runBlocking {
+            store.rename("water", "Title", "W", IconChange.Replace(byteArrayOf(1)))
+        } }
+        store.refresh(folder, "new larger response")
+        assertEquals("""{"text":"old"}""", store.readData("water", "latest.json"))
+        assertEquals("1", store.readState("water", "key"))
+        assertEquals("v3!", File(root, "water/index.html").readText())
+        assertEquals(current, store.apps.value.single().revision)
+        write("water/index.html", "v")
+        store.delete("water")
+        assertTrue(store.apps.value.isEmpty())
     }
 
     @Test fun `linked updates survive restart but cannot reach a reused ID`() = runBlocking {

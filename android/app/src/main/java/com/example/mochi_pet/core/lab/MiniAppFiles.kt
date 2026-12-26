@@ -2,7 +2,11 @@ package com.example.mochi_pet.core.lab
 
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.FileVisitResult
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.UUID
@@ -15,7 +19,27 @@ import org.jsoup.Jsoup
 
 internal const val DATA_LIMIT = 256 * 1024
 internal const val CODE_LIMIT = 1024 * 1024
-internal const val APP_LIMIT = 4 * CODE_LIMIT
+internal const val APP_LIMIT = 30 * CODE_LIMIT
+internal const val LAB_LIMIT = 300L * CODE_LIMIT
+internal const val APP_COUNT_LIMIT = 30
+internal const val COUNT_MESSAGE = "Lab has 30 mini apps. Delete an unused mini app before creating another."
+internal const val STORAGE_MESSAGE = "Lab storage limit (300 MB) reached. Delete an unused mini app to free space."
+internal const val APP_MESSAGE = "This mini app exceeds 30 MB. Reduce its files before continuing."
+
+internal class LabLimit(val reason: String) : IllegalArgumentException(reason)
+
+internal fun File.storedBytes(): Long {
+    if (Files.notExists(toPath(), NOFOLLOW_LINKS)) return 0
+    var total = 0L
+    Files.walkFileTree(toPath(), object : SimpleFileVisitor<Path>() {
+        override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+            val name = file.fileName.toString()
+            if (attrs.isRegularFile && !(name.startsWith(".mochi-") && name.endsWith(".part"))) total += attrs.size()
+            return FileVisitResult.CONTINUE
+        }
+    })
+    return total
+}
 private val segment = Regex("[A-Za-z0-9_-][A-Za-z0-9_.-]{0,95}")
 private val assetTypes = setOf("js", "css", "json", "png", "jpg", "jpeg", "webp", "gif", "svg", "woff", "woff2", "txt")
 private val number = Regex("-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")

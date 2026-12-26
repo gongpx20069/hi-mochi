@@ -46,8 +46,16 @@ Workspace/miniapp/<stable-id>/
 ```
 
 The host provisions draft directories and permits CSS/JS only here. A bundle
-is limited to 128 files, 1 MiB per code file, 256 KiB per data file and 4 MiB
-total. The store checks local references and snapshots the code. Only a
+is limited to 128 files, 1 MiB per code file, 256 KiB per data file and 30 MiB
+total including local data, not version copies. Lab allows 30 apps, counting
+unfinished drafts from the first successful write so users can delete them.
+The 300 MiB total counts file bytes in both the workspace and private Lab
+storage, including the catalog, current and previous code, pending preview,
+state, updates and icons. Replacements count their net change; transient
+atomic-write staging is not a second persisted copy. Refuse growth over quota
+without evicting apps or entries. The delete dialog estimates the space freed
+from both app directories. Keep one previous working revision.
+The store checks local references and snapshots the code. Only a
 matching successful render activates a preview. Failure keeps the last working
 revision; rollback restores code without reverting live data.
 

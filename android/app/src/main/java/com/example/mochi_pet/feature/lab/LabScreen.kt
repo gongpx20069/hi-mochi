@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -68,6 +69,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.mochi_pet.core.lab.MiniApp
+import com.example.mochi_pet.core.lab.APP_COUNT_LIMIT
+import com.example.mochi_pet.core.lab.COUNT_MESSAGE
+import com.example.mochi_pet.core.lab.LabLimit
 import com.example.mochi_pet.core.lab.IconChange
 import com.example.mochi_pet.core.lab.MiniAppStore
 import com.example.mochi_pet.feature.home.ConversationUiState
@@ -105,22 +109,24 @@ internal fun LabScreen(
     val railVisible by store.railVisible.collectAsStateWithLifecycle()
     val app = apps.find { it.id == selected } ?: apps.firstOrNull()
     val scope = rememberCoroutineScope()
-    var failure by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
     fun change(action: suspend () -> Unit) {
         scope.launch {
             try {
                 action()
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (limit: LabLimit) {
+                failure = limit.reason
             } catch (_: Exception) {
-                failure = true
+                failure = "Could not save this change. Try again."
             }
         }
     }
     LaunchedEffect(app?.id) { if (app == null && fullscreen) onFullscreen(false) }
     Column(Modifier.fillMaxSize().testTag("lab")) {
         if (!fullscreen) LabHeader(
-            app, railVisible,
+            app, railVisible, store,
             onToggle = { change { store.setRailVisible(!railVisible) } },
             onAsk = { onOpen(app?.id, "") },
             onExpand = { onFullscreen(true) },
@@ -133,7 +139,9 @@ internal fun LabScreen(
                 apps, app?.id,
                 onSelect = { id -> change { store.select(id) } },
                 onMove = { id, index -> change { store.move(id, index) } },
-                onAdd = { onOpen(null, "") },
+                onAdd = {
+                    if (apps.size >= APP_COUNT_LIMIT) failure = COUNT_MESSAGE else onOpen(null, "")
+                },
             )
             Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(0.dp))) {
                 if (app == null) EmptyLab { onOpen(null, it) }
@@ -155,11 +163,13 @@ internal fun LabScreen(
             }
         }
     }
-    if (failure) AlertDialog(
-        onDismissRequest = { failure = false },
-        text = { Text("Could not save this change. Try again.") },
-        confirmButton = { TextButton({ failure = false }) { Text("Close") } },
-    )
+    failure?.let { message ->
+        AlertDialog(
+            onDismissRequest = { failure = null },
+            text = { Text(message) },
+            confirmButton = { TextButton({ failure = null }) { Text("Close") } },
+        )
+    }
     conversation.labDraft?.let { draft ->
         LabRequestSheet(conversation, apps.find { it.id == draft.appId }?.title,
             onChange, onDismiss, onSend, onStartDictation, onFinishDictation, onCancelDictation)
@@ -235,6 +245,7 @@ private fun EmptyLab(onCreate: (String) -> Unit) {
 private fun LabHeader(
     app: MiniApp?,
     railVisible: Boolean,
+    store: MiniAppStore,
     onToggle: () -> Unit,
     onAsk: () -> Unit,
     onExpand: () -> Unit,
@@ -297,6 +308,20 @@ private fun LabHeader(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         RawText(app.title, style = MaterialTheme.typography.titleMedium)
                         Text("This stops linked updates and permanently deletes this mini app and all its entries.")
+                        var bytes by remember { mutableStateOf<Long?>(null) }
+                        LaunchedEffect(app) {
+                            bytes = try {
+                                store.deletionBytes(app.id)
+                            } catch (_: java.io.IOException) {
+                                -1L
+                            }
+                        }
+                        bytes?.let {
+                            if (it < 0) Text("Could not estimate space.")
+                            else RawText(localizeUiText("Estimated space freed: %s").format(
+                                android.text.format.Formatter.formatShortFileSize(LocalContext.current, it)),
+                                Modifier.testTag("lab-delete-size"))
+                        }
                     }
                 },
                 confirmButton = {

@@ -103,9 +103,32 @@ class MiniAppStore(
     private fun install(app: Entry) = privateRoot.child(app.folder)
     private fun revision(app: Entry, version: Revision) = install(app).child(version.id)
 
-    private fun commit(next: Catalog) {
-        if (next == catalog) return
-        catalogFile.replace(Json.encodeToString(next).encodeToByteArray())
+    private fun checkSlot(id: String) {
+        if (entry(id) == null && catalog.entries.size >= APP_COUNT_LIMIT) throw LabLimit(COUNT_MESSAGE)
+    }
+
+    private fun checkGrowth(delta: Long) {
+        if (delta > 0 && root.storedBytes() + privateRoot.storedBytes() + delta > LAB_LIMIT) {
+            throw LabLimit(STORAGE_MESSAGE)
+        }
+    }
+
+    private fun reportLimit(id: String, limit: LabLimit) {
+        models.value = models.value.map { if (it.id == id) it.copy(error = limit.reason) else it }
+    }
+
+    suspend fun deletionBytes(id: String) = io {
+        root.child(id).storedBytes() + install(requireNotNull(entry(id))).storedBytes()
+    }
+
+    // Check the combined change under the store lock, before publishing any files.
+    private fun commit(next: Catalog, delta: Long = 0, publish: () -> Unit = {}) {
+        val encoded = if (next != catalog) Json.encodeToString(next).encodeToByteArray() else null
+        val metadata = if (encoded == null) 0L else encoded.size - catalogFile.length()
+        checkGrowth(delta + metadata)
+        publish()
+        if (encoded == null) return
+        catalogFile.replace(encoded)
         catalog = next
         models.value = next.entries.map { it.model(privateRoot) }
         selected.value = next.selected
@@ -118,7 +141,13 @@ class MiniAppStore(
 
     suspend fun select(id: String) = io {
         requireNotNull(entry(id))
-        commit(catalog.copy(selected = id))
+        try {
+            commit(catalog.copy(selected = id))
+        } catch (limit: LabLimit) {
+            // A longer selection ID must not prevent opening an app to free space.
+            reportLimit(id, limit)
+        }
+        selected.value = id
     }
 
     suspend fun setRailVisible(visible: Boolean) = io { commit(catalog.copy(rail = visible)) }
@@ -143,11 +172,15 @@ class MiniAppStore(
             IconChange.Remove -> null
             is IconChange.Replace -> {
                 require(image.png.size in 1..DATA_LIMIT)
-                "icon-${UUID.randomUUID()}.png".also { install(app).child(it).replace(image.png) }
+                "icon-${UUID.randomUUID()}.png"
             }
         }
         try {
-            commit(catalog.update(updated.copy(iconFile = name)))
+            val oldSize = app.iconFile?.let { install(app).child(it).length() } ?: 0L
+            val delta = if (name == app.iconFile) 0L else ((image as? IconChange.Replace)?.png?.size ?: 0) - oldSize
+            commit(catalog.update(updated.copy(iconFile = name)), delta) {
+                if (image is IconChange.Replace) install(app).child(requireNotNull(name)).replace(image.png)
+            }
         } finally {
             if (app.iconFile != name) {
                 val obsolete = if (entry(id)?.iconFile == name) app.iconFile else name
@@ -177,15 +210,20 @@ class MiniAppStore(
         val bytes = result?.takeIf { it.isNotBlank() }?.let {
             buildJsonObject { put("text", it) }.toString().encodeToByteArray()
         }
-        if (bytes == null || bytes.size > DATA_LIMIT) {
-            commit(catalog.update(app.copy(refreshFailed = true)))
-            return@io
+        try {
+            if (bytes == null || bytes.size > DATA_LIMIT) {
+                commit(catalog.update(app.copy(refreshFailed = true)))
+                return@io
+            }
+            val file = install(app).child("latest.json")
+            val changed = !file.exists() || !file.bounded(DATA_LIMIT).contentEquals(bytes)
+            commit(catalog.update(app.copy(refreshFailed = false, updatedAt = System.currentTimeMillis(),
+                dataVersion = if (changed) app.dataVersion + 1 else app.dataVersion)), bytes.size - file.length()) {
+                if (changed) file.replace(bytes)
+            }
+        } catch (limit: LabLimit) {
+            reportLimit(app.id, limit)
         }
-        val file = install(app).child("latest.json")
-        val changed = !file.exists() || !file.bounded(DATA_LIMIT).contentEquals(bytes)
-        if (changed) file.replace(bytes)
-        commit(catalog.update(app.copy(refreshFailed = false, updatedAt = System.currentTimeMillis(),
-            dataVersion = if (changed) app.dataVersion + 1 else app.dataVersion)))
     }
 
     suspend fun delete(id: String) {
@@ -211,26 +249,32 @@ class MiniAppStore(
         return id to path
     }
 
-    @Synchronized
-    fun beforeWrite(file: File, bytes: ByteArray) {
+    private fun checkTarget(file: File, bytes: ByteArray): Pair<String, String> {
         val (id, path) = target(file)
-        val data = path.startsWith("data/")
+        checkSlot(id)
         require(path != "data/latest.json") { "latest.json is reserved for linked updates" }
-        require(bytes.size <= if (data) DATA_LIMIT else CODE_LIMIT)
-        if (path.endsWith(".json")) checkedJson(bytes.decodeToString(throwOnInvalidSequence = true))
-        val files = root.child(id).draftFiles()
-        require(files.size < 128 || path in files)
-        require(files.filterKeys { it != path }.values.sumOf { it.length() } + bytes.size <= APP_LIMIT)
+        require(bytes.size <= if (path.startsWith("data/")) DATA_LIMIT else CODE_LIMIT)
+        return id to path
+    }
+
+    @Synchronized
+    internal fun prepareWrite(file: File, bytes: ByteArray) {
+        checkTarget(file, bytes)
         Files.createDirectories(file.absoluteFile.parentFile!!.toPath())
     }
 
     @Synchronized
-    fun afterWrite(file: File) {
-        val (id, path) = target(file)
-        val app = entry(id) ?: return
-        if (path.startsWith("data/")) {
-            commit(catalog.update(app.copy(dataVersion = app.dataVersion + 1, updatedAt = System.currentTimeMillis())))
-        }
+    internal fun writeDraft(file: File, bytes: ByteArray, publish: () -> Unit = { file.replace(bytes) }) {
+        val (id, path) = checkTarget(file, bytes)
+        val data = path.startsWith("data/")
+        if (path.endsWith(".json")) checkedJson(bytes.decodeToString(throwOnInvalidSequence = true))
+        val files = root.child(id).draftFiles()
+        require(files.size < 128 || path in files)
+        val delta = bytes.size - file.length()
+        if (delta > 0 && files.values.sumOf { it.length() } + delta > APP_LIMIT) throw LabLimit(APP_MESSAGE)
+        val app = entry(id) ?: Entry(id, UUID.randomUUID().toString())
+        val updated = if (data) app.copy(dataVersion = app.dataVersion + 1, updatedAt = System.currentTimeMillis()) else app
+        commit(catalog.update(updated), delta, publish)
     }
 
     private fun metadata(id: String, bytes: ByteArray?): Revision {
@@ -254,10 +298,11 @@ class MiniAppStore(
 
     suspend fun preview(id: String): MiniApp = io {
         require(validId(id))
+        checkSlot(id)
         val old = entry(id)
         try {
             val files = root.child(id).draftFiles()
-            require(files.values.sumOf { it.length() } <= APP_LIMIT)
+            if (files.values.sumOf { it.length() } > APP_LIMIT) throw LabLimit(APP_MESSAGE)
             val code = files.filterKeys { !it.startsWith("data/") }.mapValues { it.value.bounded(CODE_LIMIT) }
             if (old != null && unchanged(old, code)) {
                 val app = old.copy(error = null)
@@ -271,9 +316,13 @@ class MiniAppStore(
                 updatedAt = timestamp, dataVersion = if (timestamp == 0L) 0 else 1)
             val directory = revision(app, version)
             try {
-                code.forEach { (name, bytes) -> directory.child(name).replace(bytes) }
                 val draft = app.copy(pending = version, error = null)
-                commit(catalog.update(draft).copy(selected = id))
+                val replaced = app.pending?.let {
+                    revision(app, it).storedBytes() + install(app).child("${it.id}.json").length()
+                } ?: 0L
+                commit(catalog.update(draft).copy(selected = id), code.values.sumOf { it.size.toLong() } - replaced) {
+                    code.forEach { (name, bytes) -> directory.child(name).replace(bytes) }
+                }
                 draft.model(privateRoot)
             } finally {
                 if (entry(id)?.pending != version) directory.removeTree()
@@ -282,6 +331,8 @@ class MiniAppStore(
                     Files.deleteIfExists(install(app).child("${it.id}.json").toPath())
                 }
             }
+        } catch (limit: LabLimit) {
+            throw limit
         } catch (error: IllegalArgumentException) {
             if (old != null) commit(catalog.update(old.copy(error = "Invalid Mini App draft")))
             throw IllegalArgumentException("Invalid Mini App draft", error)
@@ -293,8 +344,15 @@ class MiniAppStore(
         if (app.pending?.id != revision) return@io
         val staged = install(app).child("$revision.json")
         val state = if (staged.exists()) staged.name else app.stateFile
-        commit(catalog.update(app.copy(current = app.pending, previous = app.current, pending = null,
-            stateFile = state, error = null)))
+        val freed = (app.previous?.let { revision(app, it).storedBytes() } ?: 0L) +
+            if (state != app.stateFile) install(app).child(app.stateFile).length() else 0L
+        try {
+            commit(catalog.update(app.copy(current = app.pending, previous = app.current, pending = null,
+                stateFile = state, error = null)), -freed)
+        } catch (limit: LabLimit) {
+            discardPreview(app, app.pending, limit.reason)
+            throw limit
+        }
         if (state != app.stateFile) Files.deleteIfExists(install(app).child(app.stateFile).toPath())
         app.previous?.let { revision(app, it).removeTree() }
         Unit
@@ -304,9 +362,20 @@ class MiniAppStore(
         val app = entry(id) ?: return@io
         val pending = app.pending ?: return@io
         if (pending.id != revision) return@io
-        commit(catalog.update(app.copy(pending = null, error = reason.take(256))))
+        discardPreview(app, pending, reason)
+    }
+
+    private fun discardPreview(app: Entry, pending: Revision, reason: String) {
+        val staged = install(app).child("${pending.id}.json")
+        val freed = revision(app, pending).storedBytes() + staged.length()
+        try {
+            commit(catalog.update(app.copy(pending = null, error = reason.take(256))), -freed)
+        } catch (limit: LabLimit) {
+            commit(catalog.update(app.copy(pending = null)), -freed)
+            reportLimit(app.id, limit)
+        }
         revision(app, pending).removeTree()
-        Files.deleteIfExists(install(app).child("$revision.json").toPath())
+        Files.deleteIfExists(staged.toPath())
     }
 
     suspend fun rollback(id: String) = io {
@@ -316,9 +385,15 @@ class MiniAppStore(
         val source = revision(app, previous).draftFiles()
         val draft = root.child(id)
         val existing = draft.draftFiles()
-        source.forEach { (path, file) -> draft.child(path).replace(file.bounded(CODE_LIMIT)) }
-        existing.filterKeys { it !in source && !it.startsWith("data/") }.values.forEach { Files.delete(it.toPath()) }
-        commit(catalog.update(app.copy(current = previous, previous = app.current, error = null)))
+        val data = existing.filterKeys { it.startsWith("data/") }
+        val size = source.values.sumOf { it.length() } + data.values.sumOf { it.length() }
+        if (size > APP_LIMIT) throw LabLimit(APP_MESSAGE)
+        require(source.size + data.size <= 128)
+        commit(catalog.update(app.copy(current = previous, previous = app.current, error = null)),
+            size - existing.values.sumOf { it.length() }) {
+            source.forEach { (path, file) -> draft.child(path).replace(file.bounded(CODE_LIMIT)) }
+            existing.filterKeys { it !in source && it !in data }.values.forEach { Files.delete(it.toPath()) }
+        }
     }
 
     @Synchronized
@@ -365,6 +440,12 @@ class MiniAppStore(
         require(values.size <= 512)
         val encoded = Json.encodeToString(values).encodeToByteArray()
         require(encoded.size <= CODE_LIMIT)
+        try {
+            checkGrowth(encoded.size - file.length())
+        } catch (limit: LabLimit) {
+            reportLimit(appId, limit)
+            throw limit
+        }
         file.replace(encoded)
     }
 }

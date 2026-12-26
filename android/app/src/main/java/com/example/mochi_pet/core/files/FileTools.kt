@@ -5,6 +5,7 @@ import com.example.mochi_pet.core.agent.tool.ToolErrorCode
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.agent.tool.ToolInputException
 import com.example.mochi_pet.core.agent.tool.ToolResultEnvelope
+import com.example.mochi_pet.core.lab.LabLimit
 import com.example.mochi_pet.core.resources.AgentResources
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -108,6 +109,8 @@ fun workspaceFileTools(
                 return ToolResultEnvelope.error(ToolErrorCode.PERMISSION_DENIED, FileFailure.ACCESS_DENIED.name)
             } catch (_: IOException) {
                 return ToolResultEnvelope.error(ToolErrorCode.PROVIDER_ERROR, FileFailure.IO_ERROR.name)
+            } catch (limit: LabLimit) {
+                return ToolResultEnvelope.error(ToolErrorCode.CONFLICT, limit.reason)
             } catch (error: IllegalArgumentException) {
                 return ToolResultEnvelope.error(ToolErrorCode.INVALID_ARGS, error.message ?: "Invalid file arguments")
             }
