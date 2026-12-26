@@ -15,8 +15,10 @@ user entries. Examples include a water tracker, a game and a price dashboard.
 - A collapsible left rail shows app icons. Tap to switch, scroll vertically
   to browse and long-press to drag and persist the order. Keep `+` fixed at
   the bottom. Page gestures stay inside the app. Remember rail visibility.
-- `+` opens a text/voice sheet for creation. The Mochi face opens the same
-  sheet for changes to the current app. Chat and Companion can also initiate
+- `+` creates an app; **More > Edit with Mochi** edits the current one. Both
+  use Chat's composer with up to five lines and a right-hand send button.
+  Hold to dictate, release to transcribe or slide out to cancel.
+  Full screen is a direct header action. Chat and Companion can also initiate
   either flow. No separate editor, registration form or manual publish step.
 - Native controls own full screen, rename, icon, rollback and confirmed
   deletion. Renaming or reordering never changes the app ID.

@@ -1825,7 +1825,6 @@ private val ZH_UI_TEXT = mapOf(
     "Mini App unavailable. Check Android System WebView." to "小应用不可用，请检查 Android 系统 WebView。",
     "Describe your idea…" to "说说你的想法…",
     "What should change?" to "想做哪些修改？",
-    "Type or hold the text box to dictate." to "可以打字，也可以按住输入框说话。",
     "No browser is available" to "没有可用的浏览器",
     "This source cannot be opened safely" to "无法安全打开此来源",
     "This source URL is invalid" to "来源网址无效",
