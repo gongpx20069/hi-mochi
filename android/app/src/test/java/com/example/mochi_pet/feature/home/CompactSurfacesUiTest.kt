@@ -65,6 +65,7 @@ import java.util.Locale
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.assertTextContains
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -874,7 +875,29 @@ class CompactSurfacesUiTest {
         captureFixture("mochi-header", "navigation-header-large-text.png")
     }
 
-    @Test fun `Lab examples and fixed add open creation while the face edits the selected app`() {
+    @Test fun `Lab composer transcribes on release and waits for send without using the chat draft`() {
+        val directory = File("build/lab-ui-${java.util.UUID.randomUUID()}")
+        val store = MiniAppStore(File(directory, "workspace"), File(directory, "private"))
+        state.value = ConversationUiState(draft = "Keep this", labDraft = LabDraft(null))
+        compose.setContent { MochiTheme {
+            LabScreen(store, false, {}, state.value, onOpen = { _, _ -> },
+                onChange = { state.value = state.value.copy(labDraft = LabDraft(null, it)) },
+                onDismiss = {}, onSend = { sent += requireNotNull(state.value.labDraft).text },
+                onStartDictation = { started++ },
+                onFinishDictation = { state.value = state.value.copy(labDraft = LabDraft(null, "Water")) },
+                onCancelDictation = {})
+        } }
+        compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
+        compose.onNodeWithTag("dictation-input").performTouchInput { longClick() }
+        compose.onNodeWithTag("lab-request").assertTextContains("Water")
+        assertEquals(1, started)
+        assertTrue(sent.isEmpty())
+        compose.onNodeWithContentDescription("Send").performClick()
+        assertEquals(listOf("Water"), sent)
+        assertEquals("Keep this", state.value.draft)
+    }
+
+    @Test fun `Lab offers fullscreen directly and edits the selected app from the menu`() {
         val directory = File("build/lab-ui-${java.util.UUID.randomUUID()}")
         val root = File(directory, "workspace")
         val store = MiniAppStore(root, File(directory, "private"))
@@ -897,7 +920,9 @@ class CompactSurfacesUiTest {
                 store.reject(preview.id, preview.revision, "Mini App failed to load.")
             }
             compose.onNodeWithText("Mini App failed to load.").assertIsDisplayed()
-            compose.onNodeWithContentDescription("Edit with Mochi").performClick()
+            compose.onNodeWithContentDescription("Full screen").assertIsNotEnabled()
+            compose.onNodeWithContentDescription("More options").performClick()
+            compose.onNodeWithText("Edit with Mochi").performClick()
             compose.onNodeWithTag("lab-add").performClick()
             assertEquals(listOf(LabDraft(null, "Track my daily water intake"), LabDraft("water"), LabDraft(null)), requests)
             compose.onNodeWithContentDescription("Hide mini apps").performClick()

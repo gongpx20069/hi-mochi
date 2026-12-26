@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -56,7 +55,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -78,7 +76,8 @@ import com.example.mochi_pet.feature.home.MochiNavigationMark
 import com.example.mochi_pet.feature.home.Text
 import com.example.mochi_pet.feature.home.ToolGlyph
 import com.example.mochi_pet.feature.home.ToolGlyphIcon
-import com.example.mochi_pet.feature.home.holdToDictate
+import com.example.mochi_pet.feature.home.ComposerInput
+import com.example.mochi_pet.feature.home.ComposerSurface
 import com.example.mochi_pet.feature.home.localizeUiText
 import java.text.DateFormat
 import java.util.Date
@@ -256,12 +255,18 @@ private fun LabHeader(
         }
         RawText(app?.title ?: localizeUiText("Lab"), Modifier.weight(1f).padding(horizontal = 4.dp),
             style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        IconButton(onAsk, Modifier.semantics {
-            contentDescription = localizeUiText(if (app == null) "Create mini app" else "Edit with Mochi")
-        }) {
-            MochiNavigationMark(Modifier.size(36.dp).background(Color(0xFFFFC7B3), CircleShape).padding(2.dp))
-        }
         if (app != null) key(app.id) {
+            IconButton(onExpand, Modifier.semantics { contentDescription = localizeUiText("Full screen") },
+                enabled = app.revision.isNotEmpty()) {
+                Canvas(Modifier.size(19.dp)) {
+                    val length = size.width * .34f
+                    for (x in listOf(0f, size.width)) for (y in listOf(0f, size.height)) {
+                        val corner = Offset(x, y)
+                        drawLine(ink, corner, Offset(if (x == 0f) length else x - length, y), 2.dp.toPx())
+                        drawLine(ink, corner, Offset(x, if (y == 0f) length else y - length), 2.dp.toPx())
+                    }
+                }
+            }
             var expanded by remember { mutableStateOf(false) }
             var rename by rememberSaveable { mutableStateOf(false) }
             var delete by rememberSaveable { mutableStateOf(false) }
@@ -272,8 +277,7 @@ private fun LabHeader(
                     }
                 }
                 DropdownMenu(expanded, { expanded = false }) {
-                    DropdownMenuItem({ Text("Full screen") }, { expanded = false; onExpand() },
-                        enabled = app.revision.isNotEmpty())
+                    DropdownMenuItem({ Text("Edit with Mochi") }, { expanded = false; onAsk() })
                     DropdownMenuItem({ Text("Name and icon") }, { expanded = false; rename = true })
                     DropdownMenuItem({ Text("Restore previous version") }, { expanded = false; onRollback() },
                         enabled = app.canRollback && !app.preview)
@@ -437,52 +441,24 @@ private fun LabRequestSheet(
     val draft = state.labDraft ?: return
     val available = !state.submitting && (!state.isSending || state.queueEnabled)
     val idle = state.dictation == DictationPhase.IDLE
-    val keyboard = LocalSoftwareKeyboardController.current
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MochiNavigationMark(Modifier.size(40.dp).background(Color(0xFFFFC7B3), CircleShape))
-                Column(Modifier.weight(1f)) {
-                    Text(if (draft.appId == null) "Create mini app" else "Edit with Mochi",
-                        style = MaterialTheme.typography.titleLarge)
-                    if (title != null) RawText(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (draft.appId == null) Text("What shall we make?", style = MaterialTheme.typography.titleLarge)
+            else RawText("${localizeUiText("Edit with Mochi")} · ${title ?: draft.appId}",
+                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ComposerSurface(state.dictation) {
+                Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    ComposerInput(
+                        draft.text, onChange, state.dictation, available, available && idle && draft.text.isNotBlank(),
+                        onSend, onStart, onFinish, onCancel,
+                        placeholder = if (draft.appId == null) "Describe your idea…" else "What should change?",
+                        tag = "lab-request", maxLines = 5,
+                    )
                 }
-                IconButton(onDismiss, Modifier.semantics { contentDescription = localizeUiText("Close") }) {
-                    ToolGlyphIcon(ToolGlyph.CLOSE)
-                }
-            }
-            Box(Modifier.fillMaxWidth().holdToDictate(available, { keyboard?.hide(); onStart() }, onFinish, onCancel)) {
-                OutlinedTextField(
-                    draft.text, onChange, modifier = Modifier.fillMaxWidth().testTag("lab-request"),
-                    readOnly = !idle || state.submitting, minLines = 3, maxLines = 6, shape = RoundedCornerShape(16.dp),
-                    placeholder = { Text(if (draft.appId == null) "Describe your idea…" else "What should change?") },
-                )
             }
             state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Text(when (state.dictation) {
-                DictationPhase.IDLE -> "Type or hold the text box to dictate."
-                DictationPhase.RECORDING -> "Release to transcribe; move out to cancel"
-                DictationPhase.TRANSCRIBING -> "Transcribing..."
-            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = when (state.dictation) {
-                    DictationPhase.IDLE -> { -> keyboard?.hide(); onStart() }
-                    DictationPhase.RECORDING -> onFinish
-                    DictationPhase.TRANSCRIBING -> onCancel
-                }, enabled = available || !idle, modifier = Modifier.weight(1f, fill = false)) {
-                    Text(when (state.dictation) {
-                        DictationPhase.IDLE -> "Start dictation"
-                        DictationPhase.RECORDING -> "Finish dictation"
-                        DictationPhase.TRANSCRIBING -> "Cancel dictation"
-                    })
-                }
-                Button(onSend, enabled = available && idle && draft.text.isNotBlank()) {
-                    if (state.submitting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    else Text("Send")
-                }
-            }
         }
     }
 }

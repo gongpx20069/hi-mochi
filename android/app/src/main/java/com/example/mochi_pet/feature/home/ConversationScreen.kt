@@ -12,6 +12,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -91,14 +99,6 @@ internal fun ConversationSurface(
     }
     val input = state.draft
     val dictating = state.dictation != DictationPhase.IDLE
-    val keyboard = LocalSoftwareKeyboardController.current
-    val viewConfiguration = LocalViewConfiguration.current
-    val typingConfiguration = remember(viewConfiguration) {
-        object : ViewConfiguration by viewConfiguration {
-            // The parent owns long-press; ordinary text taps and cursor movement remain native.
-            override val longPressTimeoutMillis = Long.MAX_VALUE
-        }
-    }
     val canCompose = state.queueEnabled || !state.isSending
     val canSend = providerReady && (input.isNotBlank() || state.draftImage != null || state.draftFile != null) &&
         canCompose && !dictating && !state.preparingImage && !state.preparingFile && !state.submitting
@@ -222,89 +222,119 @@ internal fun ConversationSurface(
                     ) {
                         if (imageActions != null) ImageAttachmentButton(imageActions,
                             enabled = providerReady && canCompose && !dictating && !state.preparingImage && !state.preparingFile && !state.submitting)
-                        Box(
-                            Modifier.weight(1f).testTag("dictation-input")
-                                .holdToDictate(
-                                    enabled = canCompose,
-                                    onStart = { keyboard?.hide(); onStartDictation() },
-                                    onFinish = onFinishDictation,
-                                    onCancel = onCancelDictation,
-                                )
-                                .semantics {
-                                    customActions = when (state.dictation) {
-                                        DictationPhase.IDLE -> if (canCompose) {
-                                            listOf(CustomAccessibilityAction(localizeUiText("Start dictation")) { onStartDictation(); true })
-                                        } else emptyList()
-                                        DictationPhase.RECORDING -> listOf(
-                                            CustomAccessibilityAction(localizeUiText("Finish dictation")) { onFinishDictation(); true },
-                                            CustomAccessibilityAction(localizeUiText("Cancel dictation")) { onCancelDictation(); true },
-                                        )
-                                        DictationPhase.TRANSCRIBING -> listOf(
-                                            CustomAccessibilityAction(localizeUiText("Cancel dictation")) { onCancelDictation(); true },
-                                        )
-                                    } + if (state.quickEntry && !dictating) {
-                                        listOf(CustomAccessibilityAction(localizeUiText("Show conversation history")) { onShowHistory(); true })
-                                    } else emptyList()
-                                },
-                        ) {
-                            CompositionLocalProvider(LocalViewConfiguration provides typingConfiguration) {
-                                BasicTextField(
-                                    value = input,
-                                    onValueChange = onDraftChange,
-                                    modifier = Modifier.fillMaxWidth().testTag("conversation-input"),
-                                    enabled = canCompose && !voiceState.isListening && !dictating,
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                                    keyboardActions = KeyboardActions(onSend = { send() }),
-                                    decorationBox = { field ->
-                                        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-                                            if (input.isEmpty() || dictating) Text(
-                                                when (state.dictation) {
-                                                    DictationPhase.IDLE -> if (state.quickEntry) {
-                                                        "Type, hold to talk, swipe down for history"
-                                                    } else "Type or hold to dictate"
-                                                    DictationPhase.RECORDING -> "Release to transcribe; move out to cancel"
-                                                    DictationPhase.TRANSCRIBING -> "Transcribing..."
-                                                },
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = if (dictating) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Box(Modifier.alpha(if (dictating) 0f else 1f)) { field() }
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                        val sendLabel = localizeUiText(when {
-                            state.isSending && !state.queueEnabled -> "Cancel"
-                            dictating -> "Cancel dictation"
-                            else -> "Send"
-                        })
-                        FilledIconButton(
-                            onClick = when {
-                                state.isSending && !state.queueEnabled -> onCancel
-                                dictating -> onCancelDictation
-                                else -> send
-                            },
-                            enabled = (state.isSending && !state.queueEnabled) || dictating || canSend,
-                            modifier = Modifier.size(48.dp).semantics { contentDescription = sendLabel },
-                        ) {
-                            ToolGlyphIcon(when {
-                                state.isSending && !state.queueEnabled -> ToolGlyph.STOP
-                                dictating -> ToolGlyph.CLOSE
-                                else -> ToolGlyph.SEND
-                            }, Modifier.size(20.dp))
-                        }
+                        ComposerInput(
+                            input, onDraftChange, state.dictation, canCompose, canSend, send,
+                            onStartDictation, onFinishDictation, onCancelDictation,
+                            placeholder = if (state.quickEntry) "Type, hold to talk, swipe down for history" else "Type or hold to dictate",
+                            listening = voiceState.isListening,
+                            onShowHistory = onShowHistory.takeIf { state.quickEntry },
+                            onStop = onCancel.takeIf { !canCompose },
+                        )
                     }
                 }
             },
         )
     }
 }
+
+@Composable
+internal fun RowScope.ComposerInput(
+    input: String,
+    onChange: (String) -> Unit,
+    phase: DictationPhase,
+    canCompose: Boolean,
+    canSend: Boolean,
+    onSend: () -> Unit,
+    onStart: () -> Unit,
+    onFinish: () -> Unit,
+    onCancel: () -> Unit,
+    placeholder: String,
+    tag: String = "conversation-input",
+    maxLines: Int = 1,
+    listening: Boolean = false,
+    onShowHistory: (() -> Unit)? = null,
+    onStop: (() -> Unit)? = null,
+) {
+    val dictating = phase != DictationPhase.IDLE
+    val keyboard = LocalSoftwareKeyboardController.current
+    val configuration = LocalViewConfiguration.current
+    val typing = remember(configuration) {
+        object : ViewConfiguration by configuration {
+            // The parent owns long-press; ordinary text taps and cursor movement remain native.
+            override val longPressTimeoutMillis = Long.MAX_VALUE
+        }
+    }
+    Box(Modifier.weight(1f).testTag("dictation-input")
+        .holdToDictate(canCompose, { keyboard?.hide(); onStart() }, onFinish, onCancel)
+        .semantics {
+            customActions = buildList {
+                if (!dictating && canCompose) add(CustomAccessibilityAction(localizeUiText("Start dictation")) { onStart(); true })
+                if (phase == DictationPhase.RECORDING) add(CustomAccessibilityAction(localizeUiText("Finish dictation")) { onFinish(); true })
+                if (dictating) add(CustomAccessibilityAction(localizeUiText("Cancel dictation")) { onCancel(); true })
+                if (!dictating && onShowHistory != null) {
+                    add(CustomAccessibilityAction(localizeUiText("Show conversation history")) { onShowHistory(); true })
+                }
+            }
+        }) {
+        CompositionLocalProvider(LocalViewConfiguration provides typing) {
+            BasicTextField(
+                value = input, onValueChange = onChange, modifier = Modifier.fillMaxWidth().testTag(tag),
+                enabled = canCompose && !listening && !dictating, singleLine = maxLines == 1, maxLines = maxLines,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
+                decorationBox = { field ->
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+                        if (input.isEmpty() || dictating) Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (phase == DictationPhase.RECORDING) RecordingWave()
+                            Text(when (phase) {
+                                DictationPhase.IDLE -> placeholder
+                                DictationPhase.RECORDING -> "Release to transcribe; move out to cancel"
+                                DictationPhase.TRANSCRIBING -> "Transcribing..."
+                            }, style = MaterialTheme.typography.bodyMedium,
+                                color = if (dictating) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = minOf(maxLines, 2), overflow = TextOverflow.Ellipsis)
+                        }
+                        Box(Modifier.alpha(if (dictating) 0f else 1f)) { field() }
+                    }
+                },
+            )
+        }
+    }
+    val label = when {
+        onStop != null -> "Cancel"
+        dictating -> "Cancel dictation"
+        else -> "Send"
+    }
+    FilledIconButton(
+        onClick = onStop ?: if (dictating) onCancel else onSend,
+        enabled = onStop != null || dictating || canSend,
+        modifier = Modifier.size(48.dp).semantics { contentDescription = localizeUiText(label) },
+    ) {
+        ToolGlyphIcon(when {
+            onStop != null -> ToolGlyph.STOP
+            dictating -> ToolGlyph.CLOSE
+            else -> ToolGlyph.SEND
+        }, Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun RecordingWave() {
+    val phase by rememberInfiniteTransition(label = "recording").animateFloat(
+        0f, 6.283185f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "wave",
+    )
+    val color = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.padding(end = 8.dp).size(22.dp)) {
+        repeat(5) { i ->
+            val x = size.width * (i + .5f) / 5
+            val h = size.height * (.28f + .15f * kotlin.math.sin(phase + i * 1.4f))
+            drawLine(color, Offset(x, center.y - h), Offset(x, center.y + h), 2.dp.toPx())
+        }
+    }
+}
+
 @Composable
 private fun ConversationEmptyState() {
     Column(
