@@ -715,6 +715,51 @@ class MochiHomeViewModelTest {
         assertTrue(viewModel.agentSettingsState.value.settings.chatMuted)
     }
 
+    @Test fun `Lab dictation stays in the addressed app and never overwrites the Chat draft`() {
+        val voice = HoldingVoiceRuntimeFake()
+        val viewModel = dictationViewModel(voice)
+        viewModel.updateConversationDraft("Keep")
+        viewModel.navigate(MochiNavigationIntent.ShowLab)
+        viewModel.openLabDraft("water", "Change")
+        viewModel.startDictation()
+        voice.transcript!!.invoke("the layout")
+        viewModel.finishDictation()
+        assertEquals(LabDraft("water", "Change the layout"), viewModel.conversationState.value.labDraft)
+        viewModel.startDictation()
+        viewModel.dismissLabDraft()
+        viewModel.openLabDraft(null)
+        voice.transcript!!.invoke("late")
+        assertEquals(LabDraft(null), viewModel.conversationState.value.labDraft)
+        viewModel.navigate(MochiNavigationIntent.ShowToday)
+        viewModel.openMochi()
+        assertEquals(MochiSurface.Conversation, viewModel.surface.value)
+        assertEquals("Keep", viewModel.conversationState.value.draft)
+        assertEquals(null, viewModel.conversationState.value.labDraft)
+        assertTrue(viewModel.conversationState.value.messages.isEmpty())
+    }
+
+    @Test fun `Lab sends creation and revision requests through the same Agent while preserving Companion mode`() {
+        val viewModel = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(), providerSettingsRepository = ProviderSettingsRepositoryFake(),
+            agentRunnerBuilder = { _, _, _ -> AgentRunner { AgentReply("Reply") } },
+            ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+        )
+        viewModel.navigate(MochiNavigationIntent.ShowFace)
+        viewModel.navigate(MochiNavigationIntent.ShowLab)
+        viewModel.openLabDraft(null, "Water tracker")
+        viewModel.submitLabDraft()
+        assertEquals(null, viewModel.conversationState.value.labDraft)
+        viewModel.openLabDraft("water")
+        viewModel.updateLabDraft("Show ounces")
+        viewModel.submitLabDraft()
+        val messages = viewModel.conversationState.value.messages.map { it.text }
+        assertTrue(messages.any { "create" in it && "Water tracker" in it })
+        assertTrue(messages.any { "edit" in it && "water" in it && "Show ounces" in it })
+        viewModel.navigate(MochiNavigationIntent.ShowToday)
+        viewModel.openMochi()
+        assertEquals(MochiSurface.Face, viewModel.surface.value)
+    }
+
     @Test fun `dictation fills then appends to draft without invoking the Agent`() {
         val voice = HoldingVoiceRuntimeFake()
         val viewModel = dictationViewModel(voice)

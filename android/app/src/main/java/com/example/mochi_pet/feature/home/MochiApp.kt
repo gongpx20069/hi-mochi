@@ -67,6 +67,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.example.mochi_pet.MochiApplication
+import com.example.mochi_pet.feature.lab.LabScreen
 import com.example.mochi_pet.core.update.AppUpdate
 import com.example.mochi_pet.core.model.MochiSurface
 import com.example.mochi_pet.core.model.isHomePresentation
@@ -338,6 +339,10 @@ private fun MochiAppContent(
     launchAgentLink: (AgentLinkActivityRequest) -> Unit,
 ) {
     val surface by viewModel.surface.collectAsStateWithLifecycle()
+    var expandLab by rememberSaveable(surface) { mutableStateOf(false) }
+    val labFullscreen = surface == MochiSurface.Lab && expandLab
+    BackHandler(enabled = surface.isPlanner(), onBack = viewModel::openMochi)
+    BackHandler(enabled = labFullscreen) { expandLab = false }
     val plannerToday by journal.today.collectAsStateWithLifecycle()
     val journalSettingsState by journal.settings.collectAsStateWithLifecycle()
     LaunchedEffect(plannerToday) {
@@ -518,13 +523,13 @@ private fun MochiAppContent(
             viewModel.consumeProviderShareLink()
         }
     }
-    DisposableEffect(focusMode, activity, view) {
+    DisposableEffect(focusMode, labFullscreen, activity, view) {
         val window = activity?.window
         val insetsController = window?.let {
             WindowCompat.getInsetsController(it, view)
         }
         view.keepScreenOn = focusMode
-        if (focusMode) {
+        if (focusMode || labFullscreen) {
             insetsController?.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             insetsController?.hide(WindowInsetsCompat.Type.systemBars())
@@ -682,6 +687,21 @@ private fun MochiAppContent(
             }
         }
         SurfaceContent(
+            lab = {
+                LabScreen(
+                    store = application.miniAppStore,
+                    fullscreen = labFullscreen,
+                    onFullscreen = { expandLab = it },
+                    conversation = conversationState,
+                    onOpen = viewModel::openLabDraft,
+                    onChange = viewModel::updateLabDraft,
+                    onDismiss = viewModel::dismissLabDraft,
+                    onSend = viewModel::submitLabDraft,
+                    onStartDictation = onStartDictation,
+                    onFinishDictation = viewModel::finishDictation,
+                    onCancelDictation = viewModel::cancelDictation,
+                )
+            },
             plannerToday = plannerToday,
             surface = surface,
             plannerState = plannerState.copy(occupiedDates = plannerState.occupiedDates + journalDates, journalDates = journalDates),
@@ -905,11 +925,13 @@ private fun MochiAppContent(
                     )
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = if (labFullscreen) 0.dp else 16.dp, vertical = if (labFullscreen) 0.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                MochiTopBar(
+                if (!labFullscreen) MochiTopBar(
                     surface = surface,
+                    onPlanner = { viewModel.navigate(MochiNavigationIntent.ShowToday) },
+                    onReturn = viewModel::openMochi,
                     onBrowse = { showBrowserManager = true },
                     onTasks = { taskCenter.open() },
                     onSettings = {
@@ -926,7 +948,7 @@ private fun MochiAppContent(
                         onSetChatMuted = viewModel::setChatMuted,
                     )
                 }
-                if (!companionFaceVisible) {
+                if (!companionFaceVisible && !labFullscreen) {
                     ChatPipelineIndicator(state = visiblePipelineState)
                 }
                 if (surface == MochiSurface.Settings) {
@@ -937,7 +959,7 @@ private fun MochiAppContent(
                         .fillMaxWidth()
                         .weight(1f),
                     color = if (companionFaceVisible) Color.Transparent else MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(if (labFullscreen) 0.dp else 28.dp),
                     tonalElevation = if (companionFaceVisible) 0.dp else 6.dp,
                 ) {
                     if (homePresentation && browserState.active && !browserState.manual && assistanceRequest?.browser != true) {
@@ -964,7 +986,7 @@ private fun MochiAppContent(
                         }
                     } else {
                         renderSurface(
-                            if (homePresentation) {
+                            if (homePresentation || surface == MochiSurface.Lab) {
                                 Modifier
                             } else {
                                 Modifier.padding(18.dp)
@@ -972,7 +994,7 @@ private fun MochiAppContent(
                         )
                     }
                 }
-                NavigationBar(
+                if (!labFullscreen) NavigationBar(
                     surface = surface,
                     onNavigate = viewModel::navigate,
                     onOpenMochi = viewModel::openMochi,
@@ -1040,6 +1062,7 @@ private fun MochiSurface.displayName(): String =
         MochiSurface.Card -> "Mochi card"
         MochiSurface.Conversation -> "Conversation"
         MochiSurface.Settings -> "Settings"
+        MochiSurface.Lab -> "Lab"
         MochiSurface.Skills -> "Skills"
         MochiSurface.Tools -> "Tools"
         MochiSurface.Channels -> "Channels"
@@ -1053,6 +1076,7 @@ private fun MochiSurface.displayName(): String =
 
 @Composable
 private fun SurfaceContent(
+    lab: @Composable () -> Unit,
     onShowHistory: () -> Unit,
     plannerToday: LocalDate,
     journalSettings: @Composable () -> Unit,
@@ -1170,6 +1194,7 @@ private fun SurfaceContent(
         ) {
             ProviderOnboarding(providerSettingsState, onProviderProfileAction, onOpenSettingsPart)
         } else when (surface) {
+            MochiSurface.Lab -> lab()
             MochiSurface.Face,
             MochiSurface.DateTime,
             MochiSurface.Weather,

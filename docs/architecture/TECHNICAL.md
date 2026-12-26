@@ -742,6 +742,9 @@ changes or override an explicit stay/manual takeover. Confirm the return result
 and report failure separately without replaying the task. This is not a runtime
 cleanup guarantee on cancellation, process death or Android launch restrictions.
 
+The [Lab](LAB.md) `miniapp` Skill combines scoped workspace drafts with native
+navigation. No new Tool or Agent is required.
+
 The `workspace-files` Skill associates the five default-on native file Tools;
 `list_files` is its readiness requirement and the other four are optional.
 It teaches metadata-first discovery, bounded versioned reads, exact edits and

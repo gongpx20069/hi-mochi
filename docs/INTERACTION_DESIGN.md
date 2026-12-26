@@ -21,8 +21,9 @@ cancel Agent work. A result notification does not retain execution protection.
 | Tools | Provider connections and individual Tool controls |
 | Channels | User-named messaging connections and their task/delivery status |
 
-Bottom navigation is **Planner / Channels / Mochi / Skills / Tools**. The Mochi header
-uses a **Browse** shortcut in both Chat and Companion, opening the existing
+Bottom navigation is **Lab / Channels / Mochi / Skills / Tools**.
+[Lab](architecture/LAB.md) opens the last mini app. The Chat and Companion
+header offers **Planner** and **Browse**. Browse opens the existing
 secure website/search dialog without changing modes or clearing the draft.
 It is absent in Companion full screen and on other destinations; Tools retains
 its Websites and logins entry. Closing the dialog returns to its originating
@@ -838,7 +839,7 @@ Voice does not replace touch.
 
 All paths update the same `MochiSurface` state used by voice.
 
-Planner's bottom label is **日程** in Chinese. Today, month and date voice
+Planner's header shortcut is **日程** in Chinese. Today, month and date voice
 destinations render the same agenda; month navigation expands its date selector.
 Date selection updates immediately, while the last loaded agenda keeps its own
 date heading and cards until the new snapshot is ready. A fixed-size progress
@@ -1112,7 +1113,7 @@ shares without these fields import with system speech output. New shares use
 v5, include AI API protocol, and require an updated receiver; existing authenticated v2/v3/v4 links remain
 importable as additional saved connections.
 
-Skills sits beside Mochi, Planner, and Tools in bottom navigation.
+Skills sits between Mochi and Tools in bottom navigation.
 Installed/Explore uses a dark selected segment. Explore opens with the public
 skills.sh Trending (24h) leaderboard, then switches to search results after a
 query. Cards show rank, source, install count, and a derived popularity label.

@@ -60,7 +60,9 @@ consent, delivery and Android availability boundaries.
 - Full-screen animated Mochi face.
 - Listening, thinking, and speaking states.
 - Touch and gesture navigation remain available alongside voice navigation.
-- Bottom navigation has **Planner / Channels / Mochi / Skills / Tools**, with a
+- [Lab (工坊)](architecture/LAB.md) keeps interactive mini apps created and
+  revised in conversation. Planner opens from the Chat and Companion header.
+- Bottom navigation has **Lab / Channels / Mochi / Skills / Tools**, with a
   compact earless Mochi face on a warm circular background at the center. This is a navigation tab, not a voice
   trigger or new-task action. Mochi contains
   **Chat / Companion** (Chinese: **对话 / 陪伴**), selected in the compact header.

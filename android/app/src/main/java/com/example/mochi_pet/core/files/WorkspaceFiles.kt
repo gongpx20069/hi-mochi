@@ -1,5 +1,7 @@
 package com.example.mochi_pet.core.files
 
+import com.example.mochi_pet.core.lab.MiniAppStore
+
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -59,9 +61,12 @@ class WorkspaceFiles(
     private val externalRoots: List<File> = emptyList(),
     private val excludedRoots: List<File> = emptyList(),
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val miniApps: MiniAppStore? = null,
     private val onImported: () -> Unit = {},
 ) {
     val root: File = root.canonicalFile
+    private val lab = File(this.root, "miniapp").toPath()
+    private val labTypes = mapOf("css" to "text/css", "js" to "text/javascript")
     private val mutex = Mutex()
     private data class Stamp(val size: Long, val modified: FileTime, val key: Any?)
     private data class ReadVersion(val stamp: Stamp, val file: WorkspaceFile)
@@ -79,8 +84,8 @@ class WorkspaceFiles(
 
     suspend fun initialize() = io {
         resolve(root.path)
-        listOf("upload", "outputs", "work").forEach {
-            val directory = File(root, it)
+        listOf("upload", "outputs", "work", "miniapp").forEach {
+            val directory = resolve(it)
             if (!directory.isDirectory && !directory.mkdirs()) throw WorkspaceException(FileFailure.IO_ERROR)
         }
     }
@@ -115,7 +120,7 @@ class WorkspaceFiles(
             try {
                 resolve(file.path)
                 val match = if (!contents) file.name.contains(query, ignoreCase = true)
-                    else file.isFile && file.extension.lowercase() in textTypes &&
+                    else file.isFile && isText(file) &&
                         containsText(file, query).also { scannedBytes += file.length() }
                 if (match) matches += FileEntry(file.path, file.name, file.isDirectory, file.length())
             } catch (error: WorkspaceException) {
@@ -163,9 +168,17 @@ class WorkspaceFiles(
         version: String? = null,
         oldText: String? = null,
         newText: String? = null,
+        miniappId: String? = null,
         authorized: suspend () -> Boolean = { true },
     ): WorkspaceFile = io {
         val file = resolve(path)
+        val store = if (file.toPath().startsWith(lab) || miniappId != null) {
+            if (miniappId == null || !MiniAppStore.validId(miniappId) ||
+                !file.toPath().startsWith(lab.resolve(miniappId)) || ".." in File(path).toPath().map { it.toString() }) {
+                throw WorkspaceException(FileFailure.ACCESS_DENIED)
+            }
+            miniApps ?: throw WorkspaceException(FileFailure.ACCESS_DENIED)
+        } else null
         requireText(file)
         val exists = file.exists()
         if (mode == "create" && exists) throw WorkspaceException(FileFailure.STALE_VERSION)
@@ -186,6 +199,10 @@ class WorkspaceFiles(
         val bytes = content.toByteArray(Charsets.UTF_8)
         if (bytes.size > MAX_FILE_BYTES) throw WorkspaceException(FileFailure.TOO_LARGE)
         val parent = resolve(file.parent ?: throw WorkspaceException(FileFailure.INVALID_PATH))
+        if (store != null) {
+            if (!authorized()) throw WorkspaceException(FileFailure.ACCESS_DENIED)
+            store.beforeWrite(file, bytes)
+        }
         if (!parent.isDirectory) throw WorkspaceException(FileFailure.NOT_FOUND)
         val staging = File(parent, ".mochi-${UUID.randomUUID()}.part")
         try {
@@ -210,6 +227,7 @@ class WorkspaceFiles(
                     StandardCopyOption.REPLACE_EXISTING)
             }
             readVersions.remove(file.path)
+            if (before == null || !before.contentEquals(bytes)) store?.afterWrite(file)
             metadata(file, bytes)
         } finally {
             staging.delete()
@@ -410,12 +428,16 @@ class WorkspaceFiles(
         }
     }
 
+    private fun labType(file: File) = if (file.toPath().startsWith(lab)) labTypes[file.extension] else null
+
+    private fun isText(file: File) = file.extension.lowercase() in textTypes || labType(file) != null
+
     private fun mime(file: File): String =
-        storageTypes[file.extension.lowercase()] ?: throw WorkspaceException(FileFailure.UNSUPPORTED_FORMAT)
+        storageTypes[file.extension.lowercase()] ?: labType(file) ?: throw WorkspaceException(FileFailure.UNSUPPORTED_FORMAT)
 
     private fun requireText(file: File) {
         mime(file)
-        if (file.extension.lowercase() !in textTypes) throw WorkspaceException(FileFailure.UNSUPPORTED_PARSER)
+        if (!isText(file)) throw WorkspaceException(FileFailure.UNSUPPORTED_PARSER)
     }
 
     private fun metadata(file: File, bytes: ByteArray) = WorkspaceFile(file.path, file.name, mime(file), bytes.size.toLong(), digest(bytes))
