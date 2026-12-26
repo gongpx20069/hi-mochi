@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -88,6 +86,8 @@ internal fun MochiTopBar(
     onTasks: () -> Unit,
     onSettings: () -> Unit,
     onBrowse: () -> Unit = {},
+    onPlanner: () -> Unit = {},
+    onReturn: () -> Unit = {},
 ) {
     FlowRow(
         modifier = Modifier.fillMaxWidth().testTag("mochi-header"),
@@ -101,9 +101,12 @@ internal fun MochiTopBar(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )
-        Row(Modifier.width(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (surface.isHomePresentation() || surface == MochiSurface.Conversation) {
+                MochiHeaderAction("Planner", ToolGlyph.CALENDAR, "mochi-planner", onPlanner)
                 MochiHeaderAction("Browse", ToolGlyph.WEBSITES, "mochi-browse", onBrowse)
+            } else if (surface.isPlanner()) {
+                MochiHeaderAction("Back", ToolGlyph.RETURN, "planner-back", onReturn)
             }
             MochiHeaderAction("Tasks", ToolGlyph.TASKS, "mochi-tasks", onTasks)
             MochiHeaderAction(
@@ -115,6 +118,9 @@ internal fun MochiTopBar(
         }
     }
 }
+
+internal fun MochiSurface.isPlanner() = this == MochiSurface.Today || this is MochiSurface.CalendarMonth ||
+    this is MochiSurface.CalendarDay || this is MochiSurface.Todo
 
 @Composable
 private fun MochiHeaderAction(label: String, glyph: ToolGlyph, tag: String, onClick: () -> Unit) {
@@ -200,11 +206,10 @@ internal fun NavigationBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             MochiNavigationItem(
-                label = "Planner",
-                glyph = ToolGlyph.CALENDAR,
-                selected = surface == MochiSurface.Today || surface is MochiSurface.CalendarMonth ||
-                    surface is MochiSurface.CalendarDay || surface is MochiSurface.Todo,
-                onClick = { onNavigate(MochiNavigationIntent.ShowToday) },
+                label = "Lab",
+                glyph = ToolGlyph.APPS,
+                selected = surface == MochiSurface.Lab,
+                onClick = { onNavigate(MochiNavigationIntent.ShowLab) },
                 modifier = Modifier.weight(1f),
             )
             MochiNavigationItem(

@@ -39,6 +39,7 @@ private enum class ScheduleOperation {
 class ManageMochiScheduleTool(
     private val store: AgentScheduleStore,
     private val controller: AgentScheduleController,
+    private val miniApps: com.example.mochi_pet.core.lab.MiniAppStore? = null,
 ) : AgentTool {
     override val name = "manage_mochi_schedule"
     override val schema = AgentResources.toolDefinition(name)
@@ -127,7 +128,19 @@ class ManageMochiScheduleTool(
                 ?: (existing != null && existing.endsAt == null && existing.maxRuns == null &&
                     arguments.string("ends_at") == null && arguments.long("max_runs") == null),
         )
+        val owner = arguments.string("miniapp_id")?.let {
+            require(id == null) { "Only new schedules can be linked" }
+            requireNotNull(miniApps) { "Lab requires a local request" }.installation(it)
+        }
         val schedule = store.set(id, draft)
+        if (owner != null) {
+            try {
+                requireNotNull(miniApps).linkSchedule(owner, schedule.id)
+            } catch (error: Exception) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { store.remove(schedule.id) }
+                throw error
+            }
+        }
         controller.sync(schedule)
         return ToolResultEnvelope.success(schedule.toJson())
     }

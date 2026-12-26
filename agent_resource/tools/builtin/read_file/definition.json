@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "read_file",
-    "description": "Read a character-safe UTF-8 byte window of TXT, MD, CSV, JSON or HTML without executing it. Default 8192 bytes, maximum 32768. Returns version and previous/next offsets. Repeated paging is allowed without a cumulative quota. PDF, DOCX, XLSX and images return UNSUPPORTED_PARSER; never claim their contents were understood.",
+    "description": "Read a UTF-8 byte window of TXT, MD, CSV, JSON, HTML or Lab CSS/JS without executing it. Default 8192 bytes, maximum 32768. Returns version and previous/next offsets. PDF, DOCX, XLSX and images return UNSUPPORTED_PARSER; never claim their contents were understood.",
     "parameters": {
       "type": "object",
       "properties": {

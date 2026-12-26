@@ -12,6 +12,7 @@ android/
 │       ├── core/
 │       ├── feature/
 │       │   ├── home/
+│       │   ├── lab/
 │       │   └── journal/
 │       ├── platform/
 │       └── ui/
@@ -220,7 +221,8 @@ imports in Composable source files; it does not prove all ownership rules.
   model history. Current input supplies metadata and a real workspace path,
   never full document content.
 - `noBackupFilesDir/workspace` stores new uploads under
-  `upload/YYYY-MM-DD/{files,images}/<uuid>`, alongside `outputs` and `work`.
+  `upload/YYYY-MM-DD/{files,images}/<uuid>`, alongside `outputs`, `work` and
+  persistent [Lab](LAB.md) drafts in `miniapp`.
   Existing `inbox` paths remain readable and outside automatic cleanup.
   New images have independent persistent `chat-images` snapshots, marked by their
   private provenance manifests, so deleting an upload never breaks image history.

@@ -442,7 +442,8 @@ class ConversationRuntime(
                     followUpContinuation = event != null,
                     followUpTool = if (task.source.local && canContinue) FollowUpTool(
                         app.followUps, event?.originalTask ?: id,
-                        event?.let { FollowUpTool.Renewal(it.source, it.expiresAt, it.intervalMinutes, it::permits) },
+                        miniApps = app.miniAppStore,
+                        continuation = event?.let { FollowUpTool.Renewal(it.source, it.expiresAt, it.intervalMinutes, it::permits) },
                         request = event?.request ?: com.example.mochi_pet.core.followup.FollowUpRequest(
                             original?.query ?: task.query, original?.createdAt ?: task.createdAt,
                         ),
@@ -450,6 +451,7 @@ class ConversationRuntime(
                     taskTitle = if (event != null) "Follow-up" else if (task.source.local) "Conversation" else task.source.connectionName,
                     taskOwner = owner,
                     cameraTaskId = task.id,
+                    localInteraction = foreground,
                 ).run(AgentRunRequest(
                     provider = provider, query = query,
                     contextSnapshot = contextSnapshot,
@@ -482,6 +484,9 @@ class ConversationRuntime(
             }
             currentCoroutineContext().ensureActive()
             validateSource(task.source)
+            event?.request?.installation?.let {
+                app.miniAppStore.refresh(it, reply.reply.takeIf { event.outcome in setOf("matched", "reply", "changed") })
+            }
             store.complete(id, reply.reply)
             if (store.summary(id)?.status != ConversationTaskStatus.COMPLETED) return
             lease?.complete(notificationPreview(reply.reply))
