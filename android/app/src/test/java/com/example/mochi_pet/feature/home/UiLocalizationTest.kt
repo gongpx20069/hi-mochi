@@ -17,6 +17,7 @@ class UiLocalizationTest {
             "browser" to "浏览网站，搜索网页、微信公众号、小红书、抖音或微博内容。",
             "dingtalk" to "管理钉钉文档和个人消息。",
             "douban-ratings" to "查找豆瓣作品的评分和评论观点。",
+            "miniapp" to "在 Mochi 工坊中创建和修改交互式小应用、看板、记录工具和游戏。",
             "mochi-planner" to "创建、编辑和完成用户日程及其提醒。",
             "product-search" to "比较商品和价格，按要求联系卖家或加入购物车。",
             "smart-home" to "通过米家或 Home Assistant 读取设备状态并控制设备。",

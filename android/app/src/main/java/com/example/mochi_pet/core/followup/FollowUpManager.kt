@@ -31,7 +31,7 @@ private val localTime = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", java.
 internal fun followUpTime(millis: Long) = localTime.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
 
 @Serializable
-data class FollowUpRequest(val content: String, val time: Long) {
+data class FollowUpRequest(val content: String, val time: Long, val installation: String? = null) {
     override fun toString() = "FollowUpRequest(<redacted>)"
 }
 
@@ -144,6 +144,12 @@ class FollowUpManager<T> internal constructor(
         val items = watches.first()
         check(items.any { it.id == id }) { "This follow-up is no longer active." }
         save(items.filterNot { it.id == id }, items)
+    }
+
+    internal suspend fun forgetInstallation(folder: String) = changes.withLock {
+        val items = watches.first()
+        val remaining = items.filterNot { it.request?.installation == folder }
+        if (remaining.size != items.size) save(remaining, items)
     }
 
     internal suspend fun forget(matches: (T) -> Boolean) = changes.withLock {

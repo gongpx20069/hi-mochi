@@ -24,6 +24,7 @@ the assistant's prose. Both spoken and typed requests can use this workflow.
 | Current date or time | Home date-time |
 | Current weather | Home weather |
 | Today's plan | Planner > Today |
+| Lab or a specific mini app | `show_lab` or `show_miniapp` with its stable `miniapp_id` |
 | Another date | Planner > Calendar Day |
 | View Mochi execution results | show_schedule_results with schedule_id and optional run_id |
 | Explicit page request | Face, Conversation, Settings, month calendar or dated todos |

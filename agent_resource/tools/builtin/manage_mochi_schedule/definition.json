@@ -6,6 +6,7 @@
     "parameters": {
       "type": "object",
       "properties": {
+        "miniapp_id": {"type": "string", "description": "Create only: send authorized results to this Lab mini app."},
         "operation": {
           "type": "string",
           "enum": [

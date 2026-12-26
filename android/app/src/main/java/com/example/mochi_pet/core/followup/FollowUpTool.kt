@@ -20,6 +20,7 @@ internal class FollowUpTool<T>(
     private val originalTask: String,
     private val continuation: Renewal<T>? = null,
     private val request: FollowUpRequest? = null,
+    private val miniApps: com.example.mochi_pet.core.lab.MiniAppStore? = null,
 ) : AgentTool {
     class Renewal<T>(val source: String, val expiresAt: Long, val intervalMinutes: Int, val permits: (T) -> Boolean)
 
@@ -60,9 +61,13 @@ internal class FollowUpTool<T>(
                 require(deadline > now + interval * 60_000L) { "Allow time for at least one check before expiry." }
                 val details = if ("context" in arguments) arguments.requiredString("context") else null
                 require(details == null || details.length <= 1000) { "Keep context within 1000 characters." }
-                val target = observer.bind(source, JsonObject(arguments - setOf("operation", "source", "minutes", "interval_minutes", "context")))
+                val linked = if ("miniapp_id" in arguments) {
+                    require(continuation == null && miniApps != null && request != null) { "Lab requires a local request" }
+                    request.copy(installation = miniApps.installation(arguments.requiredString("miniapp_id")))
+                } else request
+                val target = observer.bind(source, JsonObject(arguments - setOf("operation", "source", "minutes", "interval_minutes", "context", "miniapp_id")))
                 require(continuation == null || continuation.permits(target)) { "A continuation cannot change its target." }
-                summary(manager.register(target, originalTask, deadline, interval, details, request))
+                summary(manager.register(target, originalTask, deadline, interval, details, linked))
             }
             "list" -> {
                 require(arguments.size == 1) { "List takes no additional fields." }

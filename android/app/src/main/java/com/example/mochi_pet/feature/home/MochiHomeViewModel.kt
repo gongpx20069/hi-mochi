@@ -241,12 +241,21 @@ internal val ConversationTaskChip.needsAttention: Boolean
     get() = status == "FAILED" || status == "INTERRUPTED" || status == "EXPIRED" ||
         delivery == "UNKNOWN" || delivery == "FAILED"
 
+data class LabDraft(val appId: String?, val text: String = "") {
+    internal fun request() = if (appId == null) {
+        "Use miniapp Skill to create and show a new Lab mini app: ${text.trim()}"
+    } else {
+        "Use miniapp Skill to edit and show Lab mini app $appId: ${text.trim()}"
+    }
+}
+
 data class ConversationUiState(
     val messages: List<ConversationMessage> = emptyList(),
     val isSending: Boolean = false,
     val errorMessage: String? = null,
     val pendingRemoteReports: List<PendingUpdate> = emptyList(),
     val draft: String = "",
+    val labDraft: LabDraft? = null,
     val draftImage: com.example.mochi_pet.platform.images.ChatImage? = null,
     val preparingImage: Boolean = false,
     val draftFile: com.example.mochi_pet.platform.files.ChatFile? = null,
@@ -709,7 +718,8 @@ class MochiHomeViewModel(
                     is com.example.mochi_pet.platform.channels.ConversationRuntimeEvent.Weather -> showWeather(event.weather)
                     is com.example.mochi_pet.platform.channels.ConversationRuntimeEvent.Completed -> {
                         if (!voiceState.value.isListening && mutableConversationState.value.dictation == DictationPhase.IDLE) {
-                            deliverAssistantReply(interactionVersion, mutableSurface.value == MochiSurface.Conversation,
+                            deliverAssistantReply(interactionVersion,
+                                mutableSurface.value == MochiSurface.Conversation || mutableSurface.value == MochiSurface.Lab,
                                 event.reply.reply, event.followUp, persisted = true,
                                 pendingReport = event.pendingReport)
                         }
@@ -940,6 +950,7 @@ class MochiHomeViewModel(
         navigationVersion++
         showConversationHistory()
         if (target != mutableSurface.value) cancelDictation()
+        if (target != MochiSurface.Lab && mutableConversationState.value.labDraft != null) dismissLabDraft()
         if (!target.isHomePresentation()) setCompanionVisible(false)
         if (target.isHomePresentation() || target == MochiSurface.Conversation) {
             val companion = target.isHomePresentation()
@@ -994,6 +1005,30 @@ class MochiHomeViewModel(
         mutableConversationState.update { it.copy(draft = text) }
     }
 
+    internal fun openLabDraft(appId: String?, text: String = "") {
+        if (mutableSurface.value != MochiSurface.Lab) return
+        cancelDictation()
+        mutableConversationState.update { it.copy(labDraft = LabDraft(appId, text), errorMessage = null) }
+    }
+
+    internal fun updateLabDraft(text: String) {
+        mutableConversationState.update { it.copy(labDraft = it.labDraft?.copy(text = text)) }
+    }
+
+    internal fun dismissLabDraft() {
+        cancelDictation()
+        mutableConversationState.update { it.copy(labDraft = null) }
+    }
+
+    internal fun submitLabDraft() {
+        val state = mutableConversationState.value
+        val draft = state.labDraft ?: return
+        if (mutableSurface.value != MochiSurface.Lab || state.dictation != DictationPhase.IDLE ||
+            draft.text.isBlank() || (state.isSending && !state.queueEnabled)) return
+        stopVoicePreview()
+        sendConversation(draft.request(), voiceInput = false, labDraft = draft)
+    }
+
     fun onAppVisibilityChanged(visible: Boolean, allowQuickEntry: Boolean = true) {
         if (!visible) {
             setCompanionVisible(false)
@@ -1015,7 +1050,8 @@ class MochiHomeViewModel(
     }
 
     fun startDictation() {
-        if (mutableSurface.value != MochiSurface.Conversation ||
+        val lab = mutableSurface.value == MochiSurface.Lab && mutableConversationState.value.labDraft != null
+        if ((!lab && mutableSurface.value != MochiSurface.Conversation) ||
             (mutableConversationState.value.isSending && !mutableConversationState.value.queueEnabled) ||
             mutableConversationState.value.dictation != DictationPhase.IDLE
         ) return
@@ -1079,9 +1115,12 @@ class MochiHomeViewModel(
         val text = transcript.trim()
         pendingDictation = null
         mutableConversationState.update {
+            val draft = it.labDraft?.text ?: it.draft
+            val result = if (text.isEmpty()) draft else draft +
+                (if (draft.isNotEmpty() && !draft.last().isWhitespace()) " " else "") + text
             it.copy(
-                draft = if (text.isEmpty()) it.draft else it.draft +
-                    (if (it.draft.isNotEmpty() && !it.draft.last().isWhitespace()) " " else "") + text,
+                draft = if (it.labDraft == null) result else it.draft,
+                labDraft = it.labDraft?.copy(text = result),
                 dictation = DictationPhase.IDLE,
                 errorMessage = if (text.isEmpty()) "No speech was detected" else null,
             )
@@ -1380,6 +1419,7 @@ class MochiHomeViewModel(
         query: String,
         voiceInput: Boolean,
         reportVersions: Set<AgentLinkResultVersion>? = null,
+        labDraft: LabDraft? = null,
     ) {
         if (mutableConversationState.value.submitting) return
         if (!providerAvailable) {
@@ -1388,9 +1428,10 @@ class MochiHomeViewModel(
         }
         closeManualBrowser()
         val continueListeningAfterReply = voiceInput && reportVersions == null
-        val image = if (voiceInput) null else mutableConversationState.value.draftImage
-        val file = if (voiceInput) null else mutableConversationState.value.draftFile
-        if (!voiceInput && (mutableConversationState.value.preparingImage ||
+        val fromChat = !voiceInput && labDraft == null
+        val image = if (fromChat) mutableConversationState.value.draftImage else null
+        val file = if (fromChat) mutableConversationState.value.draftFile else null
+        if (fromChat && (mutableConversationState.value.preparingImage ||
                 mutableConversationState.value.preparingFile)) return
         val trimmed = query.trim().ifEmpty { if (image != null) "[Image]" else if (file != null) "[File]" else "" }
         if (trimmed.isEmpty()) {
@@ -1415,7 +1456,8 @@ class MochiHomeViewModel(
                     pipelinePresentation.submissionAccepted(taskId)
                     mutableConversationState.update {
                         it.copy(
-                            draft = if (!voiceInput && it.draft == query) "" else it.draft,
+                            draft = if (fromChat && it.draft == query) "" else it.draft,
+                            labDraft = it.labDraft?.takeUnless { current -> current === labDraft },
                             draftImage = if (it.draftImage?.id == image?.id) null else it.draftImage,
                             draftFile = if (it.draftFile?.id == file?.id) null else it.draftFile,
                             submitting = false,
@@ -1448,10 +1490,11 @@ class MochiHomeViewModel(
         voiceRuntime?.stopSpeaking()
         agentJob?.cancel()
         voiceInteraction = voiceInput
-        val chatReply = mutableSurface.value == MochiSurface.Conversation
+        val chatReply = mutableSurface.value == MochiSurface.Conversation || labDraft != null
         val version = ++interactionVersion
         mutableConversationState.update {
             it.copy(
+                labDraft = it.labDraft?.takeUnless { current -> current === labDraft },
                 messages = it.messages + ConversationMessage(
                     id = UUID.randomUUID().toString(),
                     role = ConversationRole.USER,
@@ -3628,6 +3671,7 @@ class MochiHomeViewModel(
             MochiSurface.DateTime,
             MochiSurface.Card,
             MochiSurface.Settings,
+            MochiSurface.Lab,
             MochiSurface.Skills,
             MochiSurface.Tools,
             MochiSurface.Channels,

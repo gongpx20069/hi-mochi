@@ -45,6 +45,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
 import com.example.mochi_pet.core.model.MochiSurface
+import com.example.mochi_pet.core.lab.MiniAppStore
+import com.example.mochi_pet.feature.lab.LabScreen
+import com.example.mochi_pet.feature.lab.IconCrop
 import com.example.mochi_pet.core.navigation.MochiNavigationIntent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Density
@@ -63,6 +66,7 @@ import java.util.Locale
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.assertTextContains
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -800,13 +804,15 @@ class CompactSurfacesUiTest {
         compose.onNodeWithText("Companion").assertDoesNotExist()
     }
 
-    @Test fun `browser shortcut belongs to both Mochi modes without replacing other header actions`() {
+    @Test fun `planner and browser belong to both Mochi modes and planner offers a return action`() {
         val surface = mutableStateOf<MochiSurface>(MochiSurface.Conversation)
         var browsed = 0
+        var planned = 0
+        var returned = 0
         var tasks = 0
         var settings = 0
         compose.setContent { MochiTheme {
-            MochiTopBar(surface.value, { tasks++ }, { settings++ }, { browsed++ })
+            MochiTopBar(surface.value, { tasks++ }, { settings++ }, { browsed++ }, { planned++ }, { returned++ })
         } }
         listOf(MochiSurface.Conversation, MochiSurface.Face).forEach {
             compose.runOnIdle { surface.value = it }
@@ -814,17 +820,23 @@ class CompactSurfacesUiTest {
             val bounds = browse.getUnclippedBoundsInRoot()
             assertTrue(bounds.width >= 48.dp && bounds.height >= 48.dp)
             browse.performClick()
+            compose.onNodeWithTag("mochi-planner").assertIsDisplayed().performClick()
             compose.onNodeWithText("Tasks").assertIsDisplayed().performClick()
             compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
         }
         assertEquals(2, browsed)
+        assertEquals(2, planned)
         assertEquals(2, tasks)
         assertEquals(2, settings)
         captureFixture("mochi-header", "navigation-header.png")
-        listOf(MochiSurface.Today, MochiSurface.Skills, MochiSurface.Tools, MochiSurface.Settings).forEach {
+        listOf(MochiSurface.Today, MochiSurface.Lab, MochiSurface.Skills, MochiSurface.Tools, MochiSurface.Settings).forEach {
             compose.runOnIdle { surface.value = it }
             compose.onNodeWithTag("mochi-browse").assertDoesNotExist()
+            compose.onNodeWithTag("mochi-planner").assertDoesNotExist()
+            if (it == MochiSurface.Today) compose.onNodeWithTag("planner-back").assertIsDisplayed().performClick()
+            else compose.onNodeWithTag("planner-back").assertDoesNotExist()
         }
+        assertEquals(1, returned)
         compose.onNodeWithText("Done").assertIsDisplayed().performClick()
         assertEquals(3, settings)
     }
@@ -842,11 +854,15 @@ class CompactSurfacesUiTest {
             compose.runOnIdle { fontScale.value = scale }
             val header = compose.onNodeWithTag("mochi-header").getUnclippedBoundsInRoot()
             var previousRight = header.left
-            listOf("Browse" to "mochi-browse", "Tasks" to "mochi-tasks", "Settings" to "mochi-settings").forEach { (label, tag) ->
+            var previousBottom = header.top
+            listOf("Planner" to "mochi-planner", "Browse" to "mochi-browse", "Tasks" to "mochi-tasks",
+                "Settings" to "mochi-settings").forEach { (label, tag) ->
                 val action = compose.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
                 assertTrue(action.width >= 48.dp && action.height >= 48.dp)
+                if (action.top >= previousBottom) previousRight = header.left
                 assertTrue(action.left >= previousRight && action.right <= header.right)
                 previousRight = action.right
+                previousBottom = action.bottom
                 val layouts = mutableListOf<TextLayoutResult>()
                 compose.onNodeWithText(label).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
                 val layout = layouts.single()
@@ -858,6 +874,90 @@ class CompactSurfacesUiTest {
             compose.onNodeWithText("Mochi").assertIsDisplayed()
         }
         captureFixture("mochi-header", "navigation-header-large-text.png")
+    }
+
+    @Test fun `Lab composer transcribes on release and waits for send without using the chat draft`() {
+        val directory = File("build/lab-ui-${java.util.UUID.randomUUID()}")
+        val store = MiniAppStore(File(directory, "workspace"), File(directory, "private"))
+        state.value = ConversationUiState(draft = "Keep this", labDraft = LabDraft(null))
+        compose.setContent { MochiTheme {
+            LabScreen(store, false, {}, state.value, onOpen = { _, _ -> },
+                onChange = { state.value = state.value.copy(labDraft = LabDraft(null, it)) },
+                onDismiss = {}, onSend = { sent += requireNotNull(state.value.labDraft).text },
+                onStartDictation = { started++ },
+                onFinishDictation = { state.value = state.value.copy(labDraft = LabDraft(null, "Water")) },
+                onCancelDictation = {})
+        } }
+        compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
+        compose.onNodeWithTag("dictation-input").performTouchInput { longClick() }
+        compose.onNodeWithTag("lab-request").assertTextContains("Water")
+        assertEquals(1, started)
+        assertTrue(sent.isEmpty())
+        compose.onNodeWithContentDescription("Send").performClick()
+        assertEquals(listOf("Water"), sent)
+        assertEquals("Keep this", state.value.draft)
+    }
+
+    @Test fun `Lab icon zoom and pan clamp the saved square to the photo`() {
+        val image = Bitmap.createBitmap(600, 300, Bitmap.Config.ARGB_8888)
+        assertEquals(android.graphics.Rect(150, 0, 450, 300), IconCrop().bounds(image))
+        val crop = IconCrop().adjust(image, 2f, Offset(-10f, 10f))
+        assertEquals(android.graphics.Rect(450, 0, 600, 150), crop.bounds(image))
+        val png = crop.encode(image).png
+        val result = android.graphics.BitmapFactory.decodeByteArray(png, 0, png.size)
+        assertEquals(192, result.width)
+        assertEquals(192, result.height)
+    }
+
+    @Test fun `Lab offers fullscreen directly and edits the selected app from the menu`() {
+        val directory = File("build/lab-ui-${java.util.UUID.randomUUID()}")
+        val root = File(directory, "workspace")
+        val store = MiniAppStore(root, File(directory, "private"))
+        val requests = mutableListOf<LabDraft>()
+        try {
+            compose.setContent { MochiTheme {
+                LabScreen(store, false, {}, state.value,
+                    onOpen = { id, text -> requests += LabDraft(id, text) },
+                    onChange = {}, onDismiss = {}, onSend = {}, onStartDictation = {},
+                    onFinishDictation = {}, onCancelDictation = {})
+            } }
+            compose.onNodeWithText("Track my daily water intake").performClick()
+            val file = File(root, "water/index.html")
+            val html = "<p>Water</p>"
+            store.writeDraft(file, html.encodeToByteArray())
+            kotlinx.coroutines.runBlocking {
+                val preview = store.preview("water")
+                store.reject(preview.id, preview.revision, "Mini App failed to load.")
+            }
+            compose.onNodeWithText("Mini App failed to load.").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Full screen").assertIsNotEnabled()
+            kotlinx.coroutines.runBlocking {
+                val png = IconCrop().encode(Bitmap.createBitmap(100, 200, Bitmap.Config.ARGB_8888))
+                store.rename("water", "Water", "W", png)
+            }
+            compose.onNodeWithContentDescription("More options").performClick()
+            compose.onNodeWithText("Name and icon").performClick()
+            compose.onNodeWithText("Choose image").assertIsDisplayed()
+            compose.onNodeWithText("Use emoji").performClick()
+            compose.onNodeWithText("Icon or emoji").assertIsDisplayed()
+            compose.onNodeWithText("Save").performClick()
+            compose.waitUntil { store.apps.value.single().iconFile == null }
+            compose.onNodeWithContentDescription("More options").performClick()
+            compose.onNodeWithText("Edit with Mochi").performClick()
+            compose.onNodeWithTag("lab-add").performClick()
+            assertEquals(listOf(LabDraft(null, "Track my daily water intake"), LabDraft("water"), LabDraft(null)), requests)
+            compose.onNodeWithContentDescription("Hide mini apps").performClick()
+            compose.waitUntil { !store.railVisible.value }
+            compose.onNodeWithTag("lab-add").assertDoesNotExist()
+            compose.onNodeWithContentDescription("More options").performClick()
+            compose.onNodeWithText("Delete").performClick()
+            compose.waitUntil { compose.onAllNodes(hasTestTag("lab-delete-size")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("lab-delete-size").assertIsDisplayed()
+            compose.onNodeWithText("Cancel").performClick()
+            assertEquals("water", store.apps.value.single().id)
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 
     @Test fun `icon navigation retains labels selected state and all five destinations`() {
@@ -873,7 +973,7 @@ class CompactSurfacesUiTest {
         } }
         compose.onNodeWithText("Mochi").assertIsSelected().performClick()
         var previousRight = 0.dp
-        listOf("Planner", "Channels", "Mochi", "Skills", "Tools").forEach {
+        listOf("Lab", "Channels", "Mochi", "Skills", "Tools").forEach {
             val tab = compose.onNodeWithText(it).assertIsDisplayed()
             val bounds = tab.getUnclippedBoundsInRoot()
             assertTrue(bounds.width >= 48.dp && bounds.height >= 48.dp)
@@ -896,7 +996,7 @@ class CompactSurfacesUiTest {
         assertTrue(circle.top >= content.bottom)
         val centerLabel = compose.onNodeWithTag("navigation-label-Mochi", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertEquals(2.dp, centerLabel.top - circle.bottom)
-        listOf("Skills", "Tools", "Planner", "Channels").forEach { label ->
+        listOf("Skills", "Tools", "Lab", "Channels").forEach { label ->
             val icon = compose.onNodeWithTag("navigation-icon-$label", useUnmergedTree = true).getUnclippedBoundsInRoot()
             val text = compose.onNodeWithTag("navigation-label-$label", useUnmergedTree = true).getUnclippedBoundsInRoot()
             assertEquals(4.dp, text.top - icon.bottom)
@@ -911,9 +1011,9 @@ class CompactSurfacesUiTest {
         compose.onNodeWithTag("navigation-host").performTouchInput {
             click(Offset(24.dp.toPx(), (navigation.top - host.top - 4.dp).toPx()))
         }
-        assertEquals(listOf(MochiNavigationIntent.ShowToday, MochiNavigationIntent.ShowChannels,
+        assertEquals(listOf(MochiNavigationIntent.ShowLab, MochiNavigationIntent.ShowChannels,
             MochiNavigationIntent.ShowSkills, MochiNavigationIntent.ShowTools), destinations)
-        listOf(MochiSurface.Today to "Planner", MochiSurface.Skills to "Skills", MochiSurface.Tools to "Tools",
+        listOf(MochiSurface.Lab to "Lab", MochiSurface.Skills to "Skills", MochiSurface.Tools to "Tools",
             MochiSurface.Channels to "Channels").forEach { (target, label) ->
             compose.runOnIdle { surface.value = target }
             compose.onNodeWithText(label).assertIsSelected()
@@ -932,7 +1032,7 @@ class CompactSurfacesUiTest {
         } }
         val bar = compose.onNodeWithTag("bottom-navigation").getUnclippedBoundsInRoot()
         captureFixture("bottom-navigation", "centered-navigation-large-text.png")
-        listOf("Planner", "Channels", "Mochi", "Skills", "Tools").forEach { label ->
+        listOf("Lab", "Channels", "Mochi", "Skills", "Tools").forEach { label ->
             val node = compose.onNodeWithText(label).assertIsDisplayed()
             val bounds = node.getUnclippedBoundsInRoot()
             assertTrue(bounds.width >= 48.dp && bounds.height >= 48.dp)

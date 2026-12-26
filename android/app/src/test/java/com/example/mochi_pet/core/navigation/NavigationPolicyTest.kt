@@ -13,6 +13,26 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class NavigationPolicyTest {
+    @Test fun `Lab accepts explicit app IDs but never file paths or planner requests`() = runBlocking {
+        val decisions = mutableListOf<NavigationDecision>()
+        val tool = NavigateMochiUiTool(policy) { decisions += it }
+        val args = buildJsonObject {
+            put("operate", "show_miniapp")
+            put("reason", "explicit_ui_request")
+            put("miniapp_id", "water")
+        }
+        tool.execute(args, context)
+        val decision = decisions.single()
+        assertEquals(MochiSurface.Lab, MochiNavigationReducer.reduce(decision.intent))
+        assertEquals(JsonPrimitive("water"), decision.directive.toJson()["miniapp_id"])
+        val request = parseUiDirectiveRequest(args)
+        for (invalid in listOf(request.copy(miniappId = null), request.copy(miniappId = "../water"),
+            request.copy(operation = NavigationOperation.SHOW_FACE), request.copy(date = today),
+            request.copy(reason = NavigationReason.CURRENT_TIME_DATE))) {
+            assertThrows(ToolInputException::class.java) { policy.decide(invalid, context) }
+        }
+    }
+
     @Test
     fun `voice exit preserves presentation and requires an explicit request without planner arguments`() = runBlocking {
         val decisions = mutableListOf<NavigationDecision>()
