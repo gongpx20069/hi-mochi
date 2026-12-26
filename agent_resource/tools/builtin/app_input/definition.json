@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "app_input",
-    "description": "Enter text into a current app_read ref advertising input. Currently limited to recognized search fields; never passwords, codes or payment data. Read again afterward.",
+    "description": "Type text to replace an Android app field at scope.index. No submission. Verify.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -15,6 +15,7 @@
           "maxLength": 100
         },
         "text": {
+          "description": "No credentials, codes, payment or identity data.",
           "type": "string",
           "maxLength": 200
         }

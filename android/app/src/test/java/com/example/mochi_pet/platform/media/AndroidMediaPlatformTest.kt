@@ -142,7 +142,7 @@ class AndroidMediaPlatformTest {
         assertTrue(shadowOf(context.getSystemService(AudioManager::class.java)).dispatchedMediaKeyEvents.isEmpty())
     }
 
-    @Test fun `installed player opening requires a resumed unlocked activity and never requires notification access`(): Unit = runBlocking {
+    @Test fun `opening requires a local turn and visible app assistance even in a resumed activity`(): Unit = runBlocking {
         installPlayer("com.tencent.qqmusic")
         val player = platform.read().players.single()
         assertTrue(player.canOpen)
@@ -153,8 +153,11 @@ class AndroidMediaPlatformTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup()
         try {
             platform.onActivityResumed(activity.get())
-            platform.open(player.id)
-            assertEquals("com.tencent.qqmusic", shadowOf(activity.get()).nextStartedActivity.component?.packageName)
+            assertThrows(MediaFailure::class.java) { runBlocking { platform.open(player.id) } }
+            val turn = AppControlTurn(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!)
+            assertThrows(MediaFailure::class.java) { runBlocking(turn) { platform.open(player.id) } }
+            assertFalse(turn.used)
+            assertEquals(null, shadowOf(activity.get()).nextStartedActivity)
             platform.onActivityPaused(activity.get())
             assertThrows(MediaFailure::class.java) { runBlocking { platform.open(player.id) } }
             platform.onActivityResumed(activity.get())

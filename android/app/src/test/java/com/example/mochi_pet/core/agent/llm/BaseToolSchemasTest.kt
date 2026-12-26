@@ -64,9 +64,9 @@ class BaseToolSchemasTest {
         val camera = CameraCaptureTool({ error("Unexpected camera capture") }) { error("Unexpected permission check") }
         val all = previousBase + apps + media + camera
         assertEquals(15, previousBase.size)
-        assertEquals(5, apps.size)
+        assertEquals(6, apps.size)
         assertEquals(4, media.size)
-        assertEquals(25, all.map(AgentTool::name).distinct().size)
+        assertEquals(26, all.map(AgentTool::name).distinct().size)
         val search = ToolDisclosurePolicy.searchSchema
         val chatSchemas = all.filter { it.name in ToolDisclosurePolicy.baseNames }.map(AgentTool::schema) + search
         assertEquals(10, chatSchemas.size)
@@ -93,9 +93,9 @@ class BaseToolSchemasTest {
         }
         val totals = buildJsonObject {
             put("existing_15_chat_array", bytes(previousBase.map(AgentTool::schema)))
-            put("existing_25_chat_array", bytes(all.map(AgentTool::schema)))
+            put("existing_26_chat_array", bytes(all.map(AgentTool::schema)))
             put("existing_15_responses_array", bytes(responses(previousBase.map(AgentTool::schema))))
-            put("existing_25_responses_array", bytes(responses(all.map(AgentTool::schema))))
+            put("existing_26_responses_array", bytes(responses(all.map(AgentTool::schema))))
             put("base_16_chat_array", bytes(previousBase.map(AgentTool::schema) + search))
             put("chat_initial_array", bytes(chatSchemas))
             put("companion_initial_array", bytes(companionSchemas))

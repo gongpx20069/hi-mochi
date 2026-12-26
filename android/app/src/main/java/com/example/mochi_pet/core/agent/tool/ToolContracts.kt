@@ -26,16 +26,19 @@ data class ToolResultEnvelope(
     @Transient
     val modelImages: List<ModelImageAttachment> = emptyList(),
     val reason: ToolErrorReason? = null,
+    @Transient val snapshotAppId: String? = null,
 ) {
     companion object {
         fun success(
             data: JsonElement? = null,
             modelImages: List<ModelImageAttachment> = emptyList(),
+            snapshotAppId: String? = null,
         ): ToolResultEnvelope =
             ToolResultEnvelope(
                 status = "ok",
                 data = data,
                 modelImages = modelImages,
+                snapshotAppId = snapshotAppId,
             )
 
         fun error(
@@ -61,10 +64,18 @@ data class ModelImageAttachment(
 class ModelImageRelay {
     private var image: ModelImageAttachment? = null
     private var handedToSubagent = false
+    var ambiguous = false
+        private set
+
+    @Synchronized
+    fun invalidateForMultipleImages() {
+        ambiguous = true
+        image = null
+    }
 
     @Synchronized
     fun offer(candidate: ModelImageAttachment) {
-        if (image == null) {
+        if (!ambiguous && !handedToSubagent && image == null) {
             image = candidate
         }
     }
@@ -124,6 +135,8 @@ data class ToolExecutionContext(
     val modelImageRelay: ModelImageRelay = ModelImageRelay(),
     val toolDirectory: ToolDirectorySnapshot? = null,
     val cardEvidence: List<com.example.mochi_pet.core.presentation.CardToolEvidence> = emptyList(),
+    // Opaque active profile identity, never a model argument or result.
+    val appVisionProvider: String? = null,
 )
 
 data class ToolDirectorySnapshot(

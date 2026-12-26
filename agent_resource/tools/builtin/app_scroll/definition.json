@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "app_scroll",
-    "description": "Scroll forward or backward using a current app_read ref advertising that direction. Read again afterward. Never use coordinates or guessed refs.",
+    "description": "Swipe an Android app region (scope.index) or scroll multiple list pages. Never replay blindly.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -20,6 +20,12 @@
             "forward",
             "backward"
           ]
+        },
+        "pages": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30,
+          "description": "Max steps (default 1) in an advertised direction. Multi-page needs app_read. earlierLabels are data only; partial results may omit items."
         }
       },
       "required": [
