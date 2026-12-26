@@ -23,6 +23,7 @@ import kotlinx.serialization.json.put
 fun workspaceFileTools(
     files: WorkspaceFiles,
     enabled: suspend (String) -> Boolean,
+    onMiniAppWrite: ((String) -> Unit)? = null,
     deliver: suspend (String, String, String?) -> ToolResultEnvelope,
 ): List<AgentTool> = FILE_TOOL_NAMES.map { name ->
     object : AgentTool {
@@ -37,7 +38,7 @@ fun workspaceFileTools(
                     "list_files" -> setOf("path", "offset", "limit")
                     "search_files" -> setOf("path", "query", "contents", "offset", "limit")
                     "read_file" -> setOf("path", "offset", "max_bytes", "version")
-                    "write_file" -> setOf("path", "mode", "text", "version", "old_text", "new_text")
+                    "write_file" -> setOf("path", "mode", "text", "version", "old_text", "new_text", "miniapp_id")
                     else -> setOf("path", "version", "connection_id")
                 }
                 if (arguments.keys.any { it !in allowed }) throw ToolInputException("Unexpected file tool fields")
@@ -74,9 +75,12 @@ fun workspaceFileTools(
                         })
                     }
                     "write_file" -> {
+                        val appId = arguments.text("miniapp_id")
+                        if (appId != null && onMiniAppWrite == null) throw WorkspaceException(FileFailure.ACCESS_DENIED)
                         val file = files.write(path, arguments.text("mode") ?: throw ToolInputException("mode is required"),
                             arguments.text("text"), arguments.text("version"), arguments.text("old_text"),
-                            arguments.text("new_text"), authorized = { enabled(name) })
+                            arguments.text("new_text"), appId, authorized = { enabled(name) })
+                        if (appId != null) onMiniAppWrite?.invoke(appId)
                         ToolResultEnvelope.success(Json.encodeToJsonElement(WorkspaceFile.serializer(), file))
                     }
                     else -> {

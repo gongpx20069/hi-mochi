@@ -1,8 +1,8 @@
 # Mochi Lab (工坊)
 
-**Design proposal, not shipped.** A Mini App (小应用) is an interactive page
+A Mini App (小应用) is an interactive page
 created and revised through conversation. Unlike a transient [Companion
-card](../architecture/CARD_PRESENTATION.md), it can run offline and remember
+card](CARD_PRESENTATION.md), it can run offline and remember
 user entries. Examples include a water tracker, a game and a price dashboard.
 
 ## Navigation and interaction
@@ -23,10 +23,10 @@ user entries. Examples include a water tracker, a game and a price dashboard.
 
 ## Creation and updates
 
-Reuse the Main Agent and add one `miniapp` Skill. Plan no new Agent or Tool.
-Use `list_files`, `read_file` and versioned `write_file` edits. Extend
-`navigate_mochi_ui` with `show_miniapp` and `miniapp_id` for foreground use.
-Navigation opens a validated revision; it never executes an arbitrary path.
+The `miniapp` Skill uses the Main Agent's `list_files`, `read_file` and
+versioned `write_file`. A local write must supply a matching `miniapp_id`.
+`navigate_mochi_ui(show_miniapp, miniapp_id)` previews edits made in this
+turn or selects the installed app. It never opens an arbitrary path.
 
 ```text
 Workspace/miniapp/<stable-id>/
@@ -38,12 +38,11 @@ Workspace/miniapp/<stable-id>/
   data/            Agent-refreshed data, separate from user entries
 ```
 
-Today `write_file` needs an existing directory and does not accept standalone
-CSS or JS. The host should provision app directories and scope extra file
-types and writes to the authorized app draft. Do not expand general file
-permissions. Stage related changes together, validate local references and
-preview the result before atomically activating a revision. On failure keep
-the last working version and show the error. Never activate a partial write.
+The host provisions draft directories and permits CSS/JS only here. A bundle
+is limited to 128 files, 1 MiB per code file, 256 KiB per data file and 4 MiB
+total. The store checks local references and snapshots the code. Only a
+matching successful render activates a preview. Failure keeps the last working
+revision; rollback restores code without reverting live data.
 
 Protect `Workspace/miniapp` from automatic expiry, cache or chat cleanup and
 ordinary file-tool deletion or overwrite. Keep app order, active revision
@@ -67,17 +66,8 @@ mochi.onDataChanged(refresh)
 ```
 
 Opening, sorting, filtering and recording entries need no model calls.
-Use authorized schedules and `follow_up` for external updates without a live
-WebView. Refresh only changed data, notify the visible app and show the last
-successful refresh separately from any subsequent failure.
-
-## First implementation checkpoint
-
-Create a water tracker by voice, log a drink offline, switch apps, restart
-Mochi and change the layout through conversation. Verify the entry survives
-cleanup, a failed edit and rollback. Verify another app cannot read it.
-Then exercise a multi-file dashboard with a scheduled refresh while closed.
-
-Evaluate Android home-screen shortcuts and import/export after this flow.
-Cloud sync, public sharing, collaboration and a marketplace are out of scope
-for the first version.
+New authorized schedules and `follow_up` watches can bind to an installation
+with `miniapp_id`. The host exposes the latest successful reply as
+`mochi.data.read("latest.json")` (`{text}`), even after a later failure.
+Only changed results notify the page. Reusing a deleted ID does not reconnect
+old updates.

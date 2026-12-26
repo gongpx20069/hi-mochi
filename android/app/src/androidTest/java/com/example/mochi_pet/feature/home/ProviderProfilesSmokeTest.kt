@@ -309,12 +309,14 @@ class ProviderProfilesSmokeTest {
         assertEquals(false, state.value.quickEntry)
     }
 
-    @Test fun homeBrowserShortcutReturnsToBothModesWithoutChangingTheDraft() {
+    @Test fun homeShortcutsReturnToBothModesWithoutChangingTheDraft() {
         useConnectedLayout()
         compose.onNode(hasText("Mochi") and hasClickAction()).performClick()
         compose.onNode(hasText(localizeUiText("Chat")) and hasClickAction()).performClick()
         compose.onNodeWithTag("conversation-input").performTextInput("Browser shortcut draft")
         hideKeyboard()
+        compose.onNodeWithTag("mochi-planner").performClick()
+        compose.onNodeWithTag("planner-back").performClick()
         compose.onNodeWithTag("mochi-browse").performClick()
         compose.onNodeWithTag("browser-search").assertIsDisplayed()
         compose.onNodeWithTag("browser-management-close").performClick()
@@ -324,6 +326,8 @@ class ProviderProfilesSmokeTest {
         compose.onNodeWithTag("conversation-input").performTextClearance()
         hideKeyboard()
         compose.onNode(hasText(localizeUiText("Companion")) and hasClickAction()).performClick()
+        compose.onNodeWithTag("mochi-planner").performClick()
+        compose.onNodeWithTag("planner-back").performClick()
         compose.onNodeWithTag("mochi-browse").performClick()
         compose.onNodeWithTag("browser-management").assertIsDisplayed()
         compose.onNodeWithTag("browser-management-close").performClick()
@@ -359,7 +363,7 @@ class ProviderProfilesSmokeTest {
         assertTrue(speaker.bottom < composer.getUnclippedBoundsInRoot().top)
         val input = compose.onNodeWithTag("conversation-input")
         hideKeyboard()
-        val headerTags = listOf("mochi-browse", "mochi-tasks", "mochi-settings")
+        val headerTags = listOf("mochi-planner", "mochi-browse", "mochi-tasks", "mochi-settings")
         val headerTops = headerTags.map { compose.onNodeWithTag(it).getUnclippedBoundsInRoot().top }
         input.performTextInput("Synthetic local draft. ".repeat(20))
         compose.waitUntil(10_000) {

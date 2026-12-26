@@ -184,12 +184,24 @@ class MochiApplication : Application() {
         MochiDatabase.create(this)
     }
 
+    val miniAppStore: com.example.mochi_pet.core.lab.MiniAppStore by lazy {
+        com.example.mochi_pet.core.lab.MiniAppStore(
+            File(noBackupFilesDir.canonicalFile, "workspace/miniapp"), File(noBackupFilesDir, "lab"),
+        ) { id ->
+            followUps.forgetInstallation(miniAppStore.installation(id))
+            for (schedule in miniAppStore.linkedSchedules(id)) {
+                if (agentScheduleStore.get(schedule) != null) agentScheduleStore.remove(schedule)
+                agentScheduleController.cancel(schedule)
+            }
+        }
+    }
+
     val workspaceFiles by lazy {
         com.example.mochi_pet.core.files.WorkspaceFiles(
             File(noBackupFilesDir, "workspace"),
             (listOf(android.os.Environment.getExternalStorageDirectory()) +
                 getExternalFilesDirs(null).mapNotNull { it?.parentFile?.parentFile?.parentFile?.parentFile }).distinct(),
-            onImported = ::requestUploadCleanup,
+            miniApps = miniAppStore, onImported = ::requestUploadCleanup,
         )
     }
     val uploadMaintenance by lazy {
@@ -568,6 +580,7 @@ class MochiApplication : Application() {
             return false
         }
         val userText = "[Scheduled Agent · ${schedule.name}]\n${schedule.prompt}"
+        val installation = miniAppStore.scheduleOwner(schedule.scheduleId)
         return try {
             currentCoroutineContext().ensureActive()
             val provider = providerSettingsRepository.loadRuntimeConfig()
@@ -603,6 +616,7 @@ class MochiApplication : Application() {
                 )
             }
             agentMemoryRepository.saveScheduledTurn(schedule.id, userText, reply.reply)
+            installation?.let { miniAppStore.refresh(it, reply.reply) }
             val updated = agentScheduleStore.finishRun(
                 id = id,
                 state = com.example.mochi_pet.core.schedule.ScheduleRunState.SUCCESS,
@@ -632,6 +646,7 @@ class MochiApplication : Application() {
                 error,
             )
             val message = error.message ?: "Mochi could not complete this request"
+            installation?.let { miniAppStore.refresh(it, null) }
             agentMemoryRepository.saveScheduledTurn(
                 schedule.id,
                 userText,

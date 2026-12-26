@@ -66,13 +66,24 @@ suspend fun MochiApplication.createAgentRunner(
     includeAppControl: Boolean = true,
     followUpContinuation: Boolean = false,
     followUpTool: AgentTool? = null,
+    localInteraction: Boolean = true,
 ): AgentRunner {
     withContext(Dispatchers.IO) { AgentResources.catalog.preloadToolDefinitions() }
     val owner = taskOwner ?: currentCoroutineContext().job
     val diagnosticLogger = taskDiagnosticLogger(taskScheduleId, taskTitle, owner)
     val navigationPolicy = NavigationPolicy()
     var appliedNavigation: NavigationDecision? = null
+    val drafts = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     val recordingSink = UiDirectiveSink { decision ->
+        if (decision.intent == MochiNavigationIntent.ShowLab) {
+            require(localInteraction) { "Lab requires a local request" }
+            decision.directive.miniappId?.let { id ->
+                if (id in drafts) {
+                    miniAppStore.preview(id)
+                    drafts.remove(id)
+                } else miniAppStore.select(id)
+            }
+        }
         if (decision.intent != MochiNavigationIntent.EndVoiceSession) {
             appliedNavigation = decision
         }
@@ -90,6 +101,7 @@ suspend fun MochiApplication.createAgentRunner(
         }
         builtInTools += com.example.mochi_pet.core.files.workspaceFileTools(
             workspaceFiles, toolCatalogRepository::isBuiltInEnabled,
+            onMiniAppWrite = if (localInteraction) ({ id -> drafts.add(id); Unit }) else null,
         ) deliver@{ path, version, connectionId ->
             val route = fileOutbox.route(cameraTaskId, connectionId)
             if (route != null) {
@@ -113,7 +125,8 @@ suspend fun MochiApplication.createAgentRunner(
                 }
             }
         }
-        builtInTools += ManageMochiScheduleTool(agentScheduleStore, agentScheduleController)
+        builtInTools += ManageMochiScheduleTool(agentScheduleStore, agentScheduleController,
+            if (localInteraction) miniAppStore else null)
         builtInTools += com.example.mochi_pet.core.memory.RecallMemoryTool(memoryRecallStore)
         builtInTools += com.example.mochi_pet.core.images.CameraCaptureTool(
             camera = { facing ->

@@ -6,6 +6,7 @@
     "parameters": {
       "type": "object",
       "properties": {
+        "miniapp_id": {"type": "string", "description": "Create only: send authorized results to this Lab mini app."},
         "operation": { "type": "string", "enum": ["create", "list", "check", "cancel"], "description": "Create a watch (up to 10 active), list active watches, check now, or cancel by ID." },
         "context": { "type": "string", "maxLength": 1000, "description": "Create: only essential background missing from the original request. The new run has no recent conversation history. Never include secrets." },
         "inputs": {

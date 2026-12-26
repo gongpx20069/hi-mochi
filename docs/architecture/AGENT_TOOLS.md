@@ -43,7 +43,8 @@ during paging. This is weak read validation, not an immutable snapshot. Editing
 and delivery always rehash actual contents before committing. Repeated pages
 have no cumulative read quota; context
 compaction owns conversation history. Strict UTF-8 validation rejects malformed
-text. TXT/MD/CSV/JSON/HTML are text; HTML is never executed. Images and
+text. TXT/MD/CSV/JSON/HTML are text. File tools never execute HTML.
+[Lab](LAB.md) drafts also support CSS/JS. Images and
 PDF/DOCX/XLSX return `UNSUPPORTED_PARSER`; storage/delivery does not prove
 comprehension. Other extensions return `UNSUPPORTED_FORMAT`.
 
@@ -820,6 +821,8 @@ either previous capability was explicitly disabled.
 
 Operations:
 
+- `show_lab` or `show_miniapp` with a stable `miniapp_id` and
+  `explicit_ui_request`. See [Lab](LAB.md) for draft and update scope.
 - `show_face`
 - `show_date_time`
 - `show_weather`

@@ -35,6 +35,22 @@ class WorkspaceFilesTest {
     @Before fun setup() = runBlocking { external.mkdirs(); files.initialize() }
     @After fun cleanup() { directory.deleteRecursively() }
 
+    @Test fun `only scoped Lab writes provision drafts and upload cleanup preserves them`() = runBlocking {
+        val store = com.example.mochi_pet.core.lab.MiniAppStore(File(root.canonicalFile, "miniapp"), File(directory, "lab"))
+        val workspace = WorkspaceFiles(root, miniApps = store)
+        val path = "miniapp/water/main.js"
+        expect(FileFailure.ACCESS_DENIED) { workspace.write(path, "create", "x") }
+        expect(FileFailure.ACCESS_DENIED) { workspace.write(path, "create", "x", miniappId = "other") }
+        expect(FileFailure.UNSUPPORTED_FORMAT) { workspace.write("work/main.js", "create", "x") }
+        workspace.write(path, "create", "let x = 1", miniappId = "water")
+        workspace.write("miniapp/water/index.html", "create", "<script src='main.js'></script>", miniappId = "water")
+        val preview = store.preview("water")
+        store.accept("water", preview.revision)
+        workspace.cleanUploads(Instant.now().plus(Duration.ofDays(100))) { true }
+        assertEquals("let x = 1", workspace.read(path).text)
+        assertEquals("let x = 1", store.resource("water", preview.revision, "main.js")!!.decodeToString())
+    }
+
     @Test fun `UTF8 paging is lossless repeatable bounded and version bound`() = runBlocking {
         val text = "A中😀".repeat(9000)
         val file = files.write("outputs/report.txt", "create", text)

@@ -4,11 +4,6 @@ These are deferred ideas, not shipped features or a commitment to implement
 them next. Current requirements belong in [PRD](PRD.md); implemented capabilities
 and verification boundaries belong in [Implementation status](IMPLEMENTATION_STATUS.md).
 
-## Mochi Lab (工坊)
-
-See the [Lab technical proposal](proposals/LAB.md) for persistent
-personal dashboards and interactive tools created through conversation.
-
 ## Voice and background reliability
 
 Make everyday use dependable before adding more integrations.
