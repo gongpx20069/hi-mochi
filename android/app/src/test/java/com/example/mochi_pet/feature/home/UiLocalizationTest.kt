@@ -13,7 +13,7 @@ class UiLocalizationTest {
     @Test
     fun `concise bundled Skill descriptions localize without changing runtime sources`() {
         val expected = mapOf(
-            "app-assistant" to "操作用户选择的 Android 应用并关闭挡路的弹窗。",
+            "app-assistant" to "操控 Android 应用：打开应用、读取屏幕内容、点击、输入、滚动，以及自动完成多步任务。",
             "browser" to "浏览网站，搜索网页、微信公众号、小红书、抖音或微博内容。",
             "dingtalk" to "管理钉钉文档和个人消息。",
             "douban-ratings" to "查找豆瓣作品的评分和评论观点。",

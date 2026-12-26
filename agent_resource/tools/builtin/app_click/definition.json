@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "app_click",
-    "description": "Click one current app_read ref advertising click. Read again afterward. Never guess coordinates or selectors, replay uncertain actions, or handle login, payments, permission grants, sending or deletion. You should close obstructing ads and ordinary popups through role=dismiss refs, but never activate ad content, collect rewards, accept offers or buy anything. If no unambiguous dismiss control is exposed, ask the user rather than guessing.",
+    "description": "Tap or long press an Android app control. Dismiss popups only via explicit close/skip.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -11,8 +11,13 @@
           "maxLength": 100
         },
         "ref": {
+          "description": "Latest scope.index offering click or long_click. Click send only for an explicitly requested chat message after verifying recipient and draft. Never replay, follow ads, accept offers, log in, pay, grant, publish, delete or confirm sensitive actions.",
           "type": "string",
           "maxLength": 100
+        },
+        "long_press": {
+          "type": "boolean",
+          "description": "True for a long_click instead of a tap."
         }
       },
       "required": [

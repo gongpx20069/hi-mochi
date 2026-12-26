@@ -242,6 +242,18 @@ does not imply that ordinary inference sets a limit.
 
 ## 7. Run context and compaction transaction
 
+App Control also reduces observations locally before estimation, without a model
+call. Keep the latest two successful snapshots in full internally. On the third,
+replace only the oldest snapshot with expired labels and text, preserving its
+Tool call, outcome and list evidence. Errors and unrelated results are untouched.
+For normal inference the latest action may use a smaller same-app delta against
+the previous full snapshot. Explicit reads, standalone launches, incomplete
+screens, major control changes and missing bases use full results. Expired
+controls retain label order, duplicates and observed toggle states.
+Global compaction operates on self-contained
+blocks; removing the base invalidates its delta. This trades some prefix-cache
+reuse for less repeated input; it does not change global budget thresholds.
+
 Represent fixed input, the current trajectory summary, complete recent blocks,
 and a separate program-owned execution state. An execution block consists of one
 assistant Tool-call response plus all matching results. Never split the pair or

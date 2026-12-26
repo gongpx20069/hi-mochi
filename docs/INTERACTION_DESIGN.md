@@ -484,10 +484,20 @@ operations for voice/text requests. These set rather than toggle the mode.
 Entering preserves an existing Home presentation, or opens Home from another
 page; exiting preserves the current page. Focus belongs to the Home ViewModel's
 saved state. Temporarily opening a selected external app does not exit Focus:
-after completing and verifying the app task, App Control returns to the
+on success, cancellation, interruption or failure, App Control returns to the
 existing Mochi screen, still focused if it was focused before. The standby
 idle timer restarts after returning; external navigation is not a request to
 show Face or Conversation.
+
+App Control uses a draggable accessibility overlay, not a general overlay
+permission. The Companion face and localized stage stay visible between tools,
+including during model thinking. Keep the warning against switching apps visible.
+Tap to pause/resume or end control and return. Pausing invalidates old controls.
+An unexpected app switch, lost overlay, lock or service loss interrupts control.
+The overlay never displays replies. Deliver the result on the originating Chat
+or Companion presentation, preserving Focus. When Android blocks a launch,
+offer a private return notification if permitted and hold the report until
+Mochi resumes. Do not read a result aloud in the external app.
 
 When enabled, an idle Focus presentation enters low-power standby after 30
 seconds by default. Settings places this low-priority option last and offers
@@ -739,7 +749,7 @@ and individual Tool switches remain on the card; opening management does not
 change authorization, enablement or credentials.
 
 The Tools surface orders **Agent Browser**, **App Control**, **Media Control**,
-then **Amap Maps**, outside **Mochi Built-ins**. App Control has five Tools and
+then **Amap Maps**, outside **Mochi Built-ins**. App Control has six Tools and
 Media Control has four, each with its own master switch and collapsed child
 switches. Settings survive migration, including old disabled operations.
 Each card has one short capability description: operating allowed apps, or

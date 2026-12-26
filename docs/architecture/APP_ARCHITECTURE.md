@@ -102,7 +102,7 @@ The task center observes these owners rather than executing their work.
 | `FollowUpManager` | up to ten encrypted watches, serialized checks and deduplicated handoff to the conversation queue |
 | `CardHtml` / `CardWebView` | bounded jsoup parsing and allowlist reconstruction / on-demand offline, scriptless Companion HTML/SVG rendering; no Browser session ownership |
 | `MediaToolRuntime` / `AndroidMediaPlatform` | typed media actions, live Tool gates, serialized outcome checks, ephemeral player/session IDs, native discovery and search dispatch, weak resumed-Activity launch ownership and local media volume |
-| `AppToolRuntime` / `AppPlatform` | five foreground-only app Tools, generic app discovery, navigation and control contracts without media access, one shared reference owner per registry; production uses AndroidMediaPlatform with a mutex shared with MediaToolRuntime |
+| `AppToolRuntime` / `AppPlatform` | six foreground-only app Tools, generic discovery, navigation, conditional batches and control without media access, one shared reference owner per registry; production uses AndroidMediaPlatform with a mutex shared with MediaToolRuntime |
 | `AppAccessibilityService` | selected-package active-window checks, bounded filtered native control snapshots, short-lived single-use references and Android actions; never model planning or persisted screen contents |
 | `UserAssistanceCoordinator` | process-local ID-correlated, cancellable pending question/browser handoff |
 | `BrowserSettings` | visited host/time and last Agent-selected mode in Tool DataStore; no credentials or manual mode overrides |

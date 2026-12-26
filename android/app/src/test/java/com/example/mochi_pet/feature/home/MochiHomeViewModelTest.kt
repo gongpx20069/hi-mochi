@@ -78,6 +78,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MochiHomeViewModelTest {
+    @Test fun `app reports restore companion focus and show interrupted chat without duplicating saved replies`() {
+        val model = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(), ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+        )
+        model.navigate(MochiNavigationIntent.ShowConversation)
+        val report = com.example.mochi_pet.platform.channels.AppControlReport(
+            MochiSurface.Face, focusMode = true, text = "Done", completed = true, followUp = false, pendingReport = null,
+        )
+        model.presentAppReport(report)
+        assertEquals(MochiSurface.Face, model.surface.value)
+        assertTrue(model.focusMode.value)
+        assertEquals("Done", model.appReport.value)
+        model.dismissAppReport()
+
+        val chat = report.copy(surface = MochiSurface.Conversation, focusMode = false)
+        model.presentAppReport(chat.copy(completed = false, text = "Interrupted"))
+        assertEquals(MochiSurface.Conversation, model.surface.value)
+        assertFalse(model.focusMode.value)
+        assertEquals("Interrupted", model.appReport.value)
+        model.dismissAppReport()
+        val history = model.conversationState.value.messages
+        model.presentAppReport(chat)
+        assertNull(model.appReport.value)
+        assertEquals(history, model.conversationState.value.messages)
+    }
+
     @Test fun `automatic browser keeps wake capture open but manual browsing and takeover close it`() {
         val browser = com.example.mochi_pet.platform.browser.AgentBrowserUiState(active = true)
         val wake = WakeRuntimeFake()

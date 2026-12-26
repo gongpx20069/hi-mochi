@@ -1564,13 +1564,15 @@ private val ZH_UI_TEXT = mapOf(
     "Read Apps" to "读取应用",
     "Navigate Apps" to "应用导航",
     "Click App Controls" to "点击控件",
-    "App Search Input" to "输入搜索内容",
+    "App Text Input" to "应用文字输入",
     "Scroll Apps" to "滚动界面",
-    "Discover allowed apps or read the current app controls." to "查看允许的应用或读取当前界面的控件。",
+    "App Action Sequence" to "批量操作应用",
+    "Run conditional steps in one allowed app, stopping on uncertainty." to "在同一已授权应用内按条件执行多步操作，遇到不确定情况就停止。",
+    "Read selected apps and controls, or request one window image with consent." to "查看所选应用和控件，或经同意获取一次应用窗口截图。",
     "Open an app, go back or return to Mochi." to "打开应用、返回上页或回到 Mochi。",
-    "Click a currently available app control." to "点击当前可操作的应用控件。",
-    "Enter text into an allowed search field." to "在允许的搜索框中输入文字。",
-    "Scroll a currently available app region." to "滚动当前可操作的应用区域。",
+    "Tap or long-press an available app control." to "点击或长按可操作的应用控件。",
+    "Fill ordinary text fields without sending or submitting." to "填写普通文本框，不发送或提交。",
+    "Scroll an app region or read several list pages." to "滚动应用区域或读取多页列表。",
     "Control playback, request songs and adjust media volume." to "控制播放、点歌和调节媒体音量。",
     "Enabled · playback control and verification" to "已开启 · 控制播放与验证播放结果",
     "Not enabled · playback control and verification" to "未开启 · 用于控制播放与验证结果",
@@ -1610,6 +1612,10 @@ private val ZH_UI_TEXT = mapOf(
     "Open settings" to "前往设置",
     "Accessibility is a broad Android permission." to "无障碍是范围较广的 Android 系统权限。",
     "Only your selected apps" to "仅操作你选择的应用",
+    "On Android 14 or later, you can approve sharing one app window with your image-enabled model. No local OCR is used." to
+        "在 Android 14 及以上版本，你可以单次批准将应用窗口截图发给已开启图片输入的模型。不使用本地文字识别。",
+    "Drag Mochi to move it. Tap to pause or stop. Stay in the selected app until Mochi returns to report the result." to
+        "拖动老莫可移动浮窗，轻点可暂停或停止。请勿切屏，任务结束后老莫会返回原页面汇报结果。",
     "Your model reads filtered controls and chooses actions for your request. Interface text may reach your model Provider and conversation history." to
         "模型读取经过过滤的控件，按你的请求决定操作。相关界面文字可能发送给模型提供商并进入对话记录。",
     "You stay in control" to "控制权始终在你手中",
@@ -1895,8 +1901,8 @@ private val ZH_UI_TEXT = mapOf(
     "Read bounded UTF-8 windows; file contents may reach the selected model." to "分段读取 UTF-8 文本，文件内容可能发送给所选模型。",
     "Create or atomically modify version-checked user text files." to "创建或在校验版本后原子修改用户文本文件。",
     "Freeze a file version as a result attachment." to "固定文件版本并作为结果附件发送。",
-    "Operate user-selected Android apps and dismiss obstructing popups." to
-        "操作用户选择的 Android 应用并关闭挡路的弹窗。",
+    "Control Android apps: open apps, read screens, tap, type, scroll, and automate multi-step tasks." to
+        "操控 Android 应用：打开应用、读取屏幕内容、点击、输入、滚动，以及自动完成多步任务。",
     "Browse websites and search the web, WeChat, Xiaohongshu, Douyin or Weibo." to
         "浏览网站，搜索网页、微信公众号、小红书、抖音或微博内容。",
     "Search current public web information." to "搜索当前公开网页信息。",

@@ -228,7 +228,7 @@ class MediaToolsUiTest {
         compose.onAllNodes(isToggleable())[3].assertIsNotEnabled()
     }
 
-    @Test fun `app collection has its own scope assistance and five tools without player permission`() {
+    @Test fun `app collection has its own scope assistance and tools without player permission`() {
         compose.setContent {
             MochiTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -245,7 +245,7 @@ class MediaToolsUiTest {
         compose.onNodeWithTag("media-app-assistance").performClick()
         compose.onNodeWithText("Only your selected apps").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
-        compose.onNodeWithText("Show tools (5)").performScrollTo().performClick()
+        compose.onNodeWithText("Show tools (${APP_TOOL_NAMES.size})").performScrollTo().performClick()
         APP_TOOL_NAMES.forEach { compose.onNodeWithText(it).performScrollTo().assertIsDisplayed() }
         compose.onAllNodes(isToggleable())[1].assertIsNotEnabled()
     }

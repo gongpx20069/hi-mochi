@@ -13,6 +13,7 @@ import com.example.mochi_pet.core.agent.llm.OpenAiProviderConfig
 import com.example.mochi_pet.core.agent.llm.OpenAiProviderException
 import com.example.mochi_pet.core.agent.llm.ProviderContextLimitException
 import com.example.mochi_pet.core.agent.llm.OutputLimitField
+import com.example.mochi_pet.core.agent.tool.ToolResultEnvelope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,7 @@ class AgentRunContext(
         private set
     private val hasPendingUpdates = pendingUpdates != null
     val trajectory = mutableListOf<OpenAiChatMessage>()
+    private val appSnapshots = AppSnapshotHistory()
     var summary: TrajectorySummary? = null
         private set
     private var summaryMessage: OpenAiChatMessage? = null
@@ -57,9 +59,19 @@ class AgentRunContext(
         if (message.role == "tool") completedTools++
     }
 
+    internal fun appendTool(message: OpenAiChatMessage, name: String, result: ToolResultEnvelope) {
+        append(message)
+        appSnapshots.record(trajectory, name, result)
+    }
+
     fun messages(extra: OpenAiChatMessage? = null): List<OpenAiChatMessage> {
         val input = pendingUpdates?.let { fixed.dropLast(1) + it + fixed.takeLast(1) } ?: fixed
-        return input + listOfNotNull(summaryMessage) + trajectory + listOfNotNull(extra)
+        return buildList(input.size + trajectory.size + 2) {
+            addAll(input)
+            summaryMessage?.let { add(it) }
+            trajectory.mapTo(this, appSnapshots::project)
+            extra?.let { add(it) }
+        }
     }
 
     fun candidate(summary: TrajectorySummary, tail: List<OpenAiChatMessage>, extra: OpenAiChatMessage?) =
@@ -71,6 +83,7 @@ class AgentRunContext(
         pendingUpdates = null
         trajectory.clear()
         trajectory.addAll(tail)
+        appSnapshots.retain(tail)
     }
 
     fun failure(reason: ContextFailure, compactionReason: CompactionReason? = null): AgentContextException {

@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_control_overlay_warning">请勿切屏，以免任务失败</string>
+    <string name="app_control_overlay_paused">已暂停</string>
+    <string name="app_control_overlay_ready">就绪</string>
+    <string name="app_control_overlay_returning">正在返回 Mochi</string>
+    <string name="app_control_overlay_expand">展开任务控制</string>
+    <string name="app_control_overlay_collapse">收起任务控制</string>
+    <string name="app_control_overlay_pause">暂停</string>
+    <string name="app_control_overlay_resume">继续</string>
+    <string name="app_control_overlay_stop">停止</string>
+    <string name="app_control_overlay_return">返回</string>
+</resources>

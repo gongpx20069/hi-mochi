@@ -336,7 +336,8 @@ class MochiApplication : Application() {
     }
 
     val mediaPlatform by lazy {
-        com.example.mochi_pet.platform.media.AndroidMediaPlatform(this) {
+        com.example.mochi_pet.platform.media.AndroidMediaPlatform(this,
+            readingEnabled = { toolCatalogRepository.isBuiltInEnabled("app_read") }) {
             toolCatalogRepository.mediaAppPackages() ?:
                 com.example.mochi_pet.platform.media.selectableApps(this).filter { it.music }.map { it.packageName }.toSet()
         }

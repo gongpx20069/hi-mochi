@@ -63,6 +63,7 @@ suspend fun MochiApplication.createAgentRunner(
     chatClient: OpenAiChatClient = openAiChatClient,
     taskOwner: Job? = null,
     cameraTaskId: String? = null,
+    includeAppControl: Boolean = true,
     followUpContinuation: Boolean = false,
     followUpTool: AgentTool? = null,
 ): AgentRunner {
@@ -126,7 +127,7 @@ suspend fun MochiApplication.createAgentRunner(
         )
     }
     builtInTools += mediaToolRuntime.tools(extensionScope, toolCatalogRepository::isBuiltInEnabled)
-    builtInTools += appToolRuntime.tools(extensionScope, toolCatalogRepository::isBuiltInEnabled)
+    if (includeAppControl) builtInTools += appToolRuntime.tools(extensionScope, toolCatalogRepository::isBuiltInEnabled)
     val foregroundInteractions = includeBrowserInteractions && extensionScope == ExtensionToolScope.FOREGROUND_MAIN
     if (foregroundInteractions) {
         builtInTools += NavigateMochiUiTool(

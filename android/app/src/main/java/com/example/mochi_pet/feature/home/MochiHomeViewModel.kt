@@ -484,6 +484,9 @@ class MochiHomeViewModel(
 
     val surface: StateFlow<MochiSurface> = mutableSurface.asStateFlow()
     val focusMode: StateFlow<Boolean> = savedStateHandle.getStateFlow("focus_mode", false)
+    private val mutableAppReport = MutableStateFlow<String?>(null)
+    internal val appReport = mutableAppReport.asStateFlow()
+    internal fun dismissAppReport() { mutableAppReport.value = null }
     val plannerState: StateFlow<PlannerSurfaceState> =
         mutablePlannerState.asStateFlow()
     val conversationState: StateFlow<ConversationUiState> =
@@ -630,8 +633,32 @@ class MochiHomeViewModel(
         }
     }
 
+    internal fun presentAppReport(report: com.example.mochi_pet.platform.channels.AppControlReport) {
+        val chat = report.surface == MochiSurface.Conversation
+        if (chat) {
+            navigate(MochiNavigationIntent.ShowConversation)
+        } else {
+            if (!mutableSurface.value.isHomePresentation()) navigate(MochiNavigationIntent.ShowFace)
+            setFocusMode(report.focusMode)
+        }
+        showConversationHistory()
+        if (!report.completed || !chat) mutableAppReport.value = report.text
+        if (!voiceState.value.isListening && mutableConversationState.value.dictation == DictationPhase.IDLE) {
+            deliverAssistantReply(interactionVersion, chat, report.text, report.followUp,
+                persisted = true, pendingReport = report.pendingReport)
+        }
+    }
+
     private fun observeSharedConversation() {
         val runtime = conversationRuntime ?: return
+        viewModelScope.launch(mainDispatcher) {
+            kotlinx.coroutines.flow.combine(runtime.appReports, runtime.appResumed, appReport) { reports, resumed, visible ->
+                reports.firstOrNull()?.takeIf { resumed && visible == null }
+            }.collect { report ->
+                if (report == null || !runtime.consumeReport(report)) return@collect
+                presentAppReport(report)
+            }
+        }
         mutableConversationState.update { it.copy(queueEnabled = true) }
         val memory = agentMemoryRepository ?: return
         viewModelScope.launch(ioDispatcher) {
@@ -1371,6 +1398,7 @@ class MochiHomeViewModel(
         }
         showConversationHistory()
         val submittedSurface = mutableSurface.value
+        val submittedFocusMode = focusMode.value
         conversationRuntime?.let { runtime ->
             replyPlaybackVersion++
             voiceRuntime?.stopSpeaking()
@@ -1382,6 +1410,7 @@ class MochiHomeViewModel(
                     val taskId = runtime.submitLocal(trimmed, submittedSurface,
                         continueListeningAfterReply, imageId = image?.id, fileId = file?.id,
                         reportVersions = reportVersions,
+                        focusMode = submittedFocusMode,
                         presentCard = if (submittedSurface.isHomePresentation()) { card -> presentAgentCard(card) } else null)
                     pipelinePresentation.submissionAccepted(taskId)
                     mutableConversationState.update {
@@ -3981,7 +4010,7 @@ internal fun conversationPipelineState(
     ChatPipelineUiState(it.stage.toUiStage(), it.detail)
 } ?: ChatPipelineUiState(ChatPipelineStage.SKILLING)
 
-private fun AgentPipelineStage.toUiStage(): ChatPipelineStage =
+internal fun AgentPipelineStage.toUiStage(): ChatPipelineStage =
     when (this) {
         AgentPipelineStage.SKILLING -> ChatPipelineStage.SKILLING
         AgentPipelineStage.THINKING -> ChatPipelineStage.THINKING

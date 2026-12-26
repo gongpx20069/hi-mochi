@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.mochi_pet.MainActivity
 import com.example.mochi_pet.MochiApplication
+import com.example.mochi_pet.platform.media.withDeviceAppTurn
 import com.example.mochi_pet.createAgentRunner
 import com.example.mochi_pet.core.agent.llm.OpenAiChatClient
 import com.example.mochi_pet.core.agent.llm.OpenAiChatRequest
@@ -417,7 +418,7 @@ class AuthorizedShoppingDiagnosticTest {
             if (browserMode) app.agentBrowserRuntime.beginTurn(wait = false)
             try {
                 val reply = withTimeout(12 * 60_000L) {
-                    runner.run(AgentRunRequest(
+                    val request = AgentRunRequest(
                         provider = config,
                         query = if (cartReadback) {
                             "只读恢复刚才的购物任务：刚才在鑫喆数码专营店选择“【港版】Switch 2游戏机【单机 多语言版】”，" +
@@ -460,7 +461,9 @@ class AuthorizedShoppingDiagnosticTest {
                             "这是已授权的真实任务，不是模拟。最终分别报告比价范围、文档链接和加购状态。",
 
                         context = ToolExecutionContext(LocalDate.now(), MochiSurface.Conversation),
-                    ))
+                    )
+                    if (browserMode || recoverDocument) runner.run(request)
+                    else app.withDeviceAppTurn { runner.run(request) }
                 }
                 save("finished", reply.reply)
             } catch (error: Exception) {
