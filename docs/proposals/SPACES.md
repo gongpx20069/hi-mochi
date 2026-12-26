@@ -8,6 +8,25 @@ it keeps its data and can be reopened, used offline and revised by asking
 Mochi. For example, a water tracker records each tap locally. A price tracker
 can refresh on a schedule and notify the user when a price drops.
 
+## UI draft for discussion
+
+- **Entry:** Try a Spaces shortcut beside Browse in Chat and Companion.
+  Keep the five bottom destinations. Back restores the originating mode
+  and any unsent draft.
+- **Library:** Show pinned Spaces first, then recently opened ones. Use
+  two columns on phones or one with large text. Each tile shows a title,
+  a useful value (such as “1,250 / 2,000 ml”) and freshness, not a live
+  WebView. An empty library offers a creation prompt and example requests.
+- **Create:** The plus button opens a short text or voice request. Show a
+  working preview before saving. Scheduling is a separate opt-in.
+- **Use and edit:** Open the page full screen with native Back, title and
+  overflow controls. “Ask Mochi” opens a bottom sheet scoped to this Space.
+  Preview layout changes before applying or discarding them. Ordinary taps
+  such as logging a drink save immediately without an Agent round trip.
+
+Open decisions: shortcut placement, tile density and whether editing should
+stay on the page or return to Chat.
+
 ## Proposed design
 
 - **Interaction:** Create a Space from Chat or Companion. Reopen it from a
