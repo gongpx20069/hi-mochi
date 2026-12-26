@@ -2,6 +2,8 @@ package com.example.mochi_pet.core.navigation
 
 import com.example.mochi_pet.core.resources.AgentResources
 import com.example.mochi_pet.core.agent.tool.AgentTool
+import com.example.mochi_pet.core.agent.tool.ToolErrorCode
+import com.example.mochi_pet.core.lab.LabLimit
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.agent.tool.ToolInputException
 import com.example.mochi_pet.core.agent.tool.ToolResultEnvelope
@@ -361,7 +363,11 @@ class NavigateMochiUiTool(
     ): ToolResultEnvelope {
         val request = parseUiDirectiveRequest(arguments)
         val decision = policy.decide(request, context)
-        sink.apply(decision)
+        try {
+            sink.apply(decision)
+        } catch (limit: LabLimit) {
+            return ToolResultEnvelope.error(ToolErrorCode.CONFLICT, limit.reason)
+        }
         return ToolResultEnvelope.success(decision.directive.toJson())
     }
 }

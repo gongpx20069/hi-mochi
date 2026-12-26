@@ -924,9 +924,7 @@ class CompactSurfacesUiTest {
             compose.onNodeWithText("Track my daily water intake").performClick()
             val file = File(root, "water/index.html")
             val html = "<p>Water</p>"
-            store.beforeWrite(file, html.encodeToByteArray())
-            file.writeText(html)
-            store.afterWrite(file)
+            store.writeDraft(file, html.encodeToByteArray())
             kotlinx.coroutines.runBlocking {
                 val preview = store.preview("water")
                 store.reject(preview.id, preview.revision, "Mini App failed to load.")
@@ -953,6 +951,8 @@ class CompactSurfacesUiTest {
             compose.onNodeWithTag("lab-add").assertDoesNotExist()
             compose.onNodeWithContentDescription("More options").performClick()
             compose.onNodeWithText("Delete").performClick()
+            compose.waitUntil { compose.onAllNodes(hasTestTag("lab-delete-size")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("lab-delete-size").assertIsDisplayed()
             compose.onNodeWithText("Cancel").performClick()
             assertEquals("water", store.apps.value.single().id)
         } finally {

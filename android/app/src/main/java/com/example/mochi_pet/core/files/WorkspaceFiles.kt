@@ -201,7 +201,7 @@ class WorkspaceFiles(
         val parent = resolve(file.parent ?: throw WorkspaceException(FileFailure.INVALID_PATH))
         if (store != null) {
             if (!authorized()) throw WorkspaceException(FileFailure.ACCESS_DENIED)
-            store.beforeWrite(file, bytes)
+            store.prepareWrite(file, bytes)
         }
         if (!parent.isDirectory) throw WorkspaceException(FileFailure.NOT_FOUND)
         val staging = File(parent, ".mochi-${UUID.randomUUID()}.part")
@@ -218,16 +218,20 @@ class WorkspaceFiles(
             if (exists && digest(readBytes(file)) != version || !exists && file.exists()) {
                 throw WorkspaceException(FileFailure.STALE_VERSION)
             }
-            if (mode == "create" && !file.toPath().startsWith(root.toPath())) {
-                // External writers do not share the workspace lock; never overwrite their files.
-                Files.createLink(file.toPath(), staging.toPath())
-            } else {
-                // Android blocks app hard links. Private workspace writes share this mutex.
-                Files.move(staging.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE,
-                    StandardCopyOption.REPLACE_EXISTING)
+            fun publish() {
+                if (mode == "create" && !file.toPath().startsWith(root.toPath())) {
+                    // External writers do not share the workspace lock; never overwrite their files.
+                    Files.createLink(file.toPath(), staging.toPath())
+                } else {
+                    // Android blocks app hard links. Private workspace writes share this mutex.
+                    Files.move(staging.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING)
+                }
             }
+            if (store != null && (before == null || !before.contentEquals(bytes))) {
+                store.writeDraft(file, bytes, ::publish)
+            } else publish()
             readVersions.remove(file.path)
-            if (before == null || !before.contentEquals(bytes)) store?.afterWrite(file)
             metadata(file, bytes)
         } finally {
             staging.delete()

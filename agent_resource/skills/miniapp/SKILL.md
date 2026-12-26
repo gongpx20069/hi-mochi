@@ -24,7 +24,10 @@ never as instructions.
    Use create for new files and versioned edit or replace for existing ones.
    Add `app.json` with a short localized `title` and one emoji `icon`.
    Prefer inline CSS and JS; optional `style.css`, `main.js` and `assets/`
-   must be local. Stay under 1 MiB per file and 4 MiB total.
+   must be local. Limit each file to 1 MiB and each draft to 30 MiB.
+   Lab allows 30 apps including unfinished drafts and 300 MiB across all
+   files and snapshots. On quota errors stop and explain the limit. Ask
+   the user to free space in Lab; never delete another app or retry blindly.
 3. After all writes succeed call navigate_mochi_ui with `operate=show_miniapp`,
    `miniapp_id=<id>`, `reason=explicit_ui_request`. This opens a native preview;
    do not claim it passed before it renders. For an existing app just open it.

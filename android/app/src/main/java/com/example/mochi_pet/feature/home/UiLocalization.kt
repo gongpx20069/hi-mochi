@@ -1816,6 +1816,11 @@ private val ZH_UI_TEXT = mapOf(
     "Cannot read this image. Choose another JPEG, PNG or WebP up to 20 MB." to "无法读取图片，请选择其他不超过 20 MB 的 JPEG、PNG 或 WebP 图片。",
     "Restore previous version" to "恢复上一版本",
     "Delete mini app?" to "删除小应用？",
+    "Estimated space freed: %s" to "预计释放空间：%s",
+    "Could not estimate space." to "无法估算释放空间。",
+    "Lab has 30 mini apps. Delete an unused mini app before creating another." to "工坊已达到 30 个小应用的上限。请先删除不再使用的小应用。",
+    "Lab storage limit (300 MB) reached. Delete an unused mini app to free space." to "工坊空间不足（上限 300 MB）。请删除不再使用的小应用以释放空间。",
+    "This mini app exceeds 30 MB. Reduce its files before continuing." to "该小应用超过 30 MB，请先精简文件。",
     "This stops linked updates and permanently deletes this mini app and all its entries." to
         "将停止关联更新，并永久删除这个小应用及其所有记录。",
     "Last refresh" to "上次刷新",
