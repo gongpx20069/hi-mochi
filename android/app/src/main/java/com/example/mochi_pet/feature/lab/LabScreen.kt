@@ -348,8 +348,7 @@ private fun LabRail(
     var dragging by remember(ids) { mutableStateOf<Int?>(null) }
     var center by remember { mutableFloatStateOf(0f) }
     val source = dragging
-    val destination = if (source == null) null else
-        ((scroll.value + center) / step - .5f).roundToInt().coerceIn(ids.indices)
+    fun destination() = ((scroll.value + center) / step - .5f).roundToInt().coerceIn(ids.indices)
     LaunchedEffect(source) {
         if (source != null) while (true) {
             val edge = minOf(step * .7f, scroll.viewportSize / 3f)
@@ -377,16 +376,17 @@ private fun LabRail(
             apps.forEachIndexed { index, item ->
                 key(item.id) {
                     val active = selected == item.id
-                    val offset = when {
-                        source == null || destination == null -> 0f
-                        source == index -> center + scroll.value - (index + .5f) * step
-                        index in (source + 1)..destination -> -step.toFloat()
-                        index in destination until source -> step.toFloat()
-                        else -> 0f
-                    }
                     Box(
                         Modifier.size(itemHeight).zIndex(if (index == source) 1f else 0f)
-                            .graphicsLayer { translationY = offset }
+                            .graphicsLayer {
+                                translationY = when {
+                                    source == null -> 0f
+                                    source == index -> center + scroll.value - (index + .5f) * step
+                                    index in (source + 1)..destination() -> -step.toFloat()
+                                    index in destination() until source -> step.toFloat()
+                                    else -> 0f
+                                }
+                            }
                             .padding(3.dp).clip(RoundedCornerShape(15.dp))
                             .background(when {
                                 index == source -> MaterialTheme.colorScheme.secondaryContainer
@@ -399,7 +399,7 @@ private fun LabRail(
                                     onDrag = { change, amount -> change.consume(); center += amount.y },
                                     onDragCancel = { dragging = null },
                                     onDragEnd = {
-                                        val target = ((scroll.value + center) / step - .5f).roundToInt().coerceIn(ids.indices)
+                                        val target = destination()
                                         dragging = null
                                         if (target != index) onMove(item.id, target)
                                     },

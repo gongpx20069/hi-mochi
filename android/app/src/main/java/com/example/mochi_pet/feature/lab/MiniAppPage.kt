@@ -65,7 +65,7 @@ internal fun MiniAppPage(
     }
 }
 
-private class MiniAppWebView(context: Context, private var version: Long) : WebView(context) {
+private class MiniAppWebView @JvmOverloads constructor(context: Context, private var version: Long = 0L) : WebView(context) {
     private val scope = MainScope()
     private var ready = false
     private var refreshPending = false

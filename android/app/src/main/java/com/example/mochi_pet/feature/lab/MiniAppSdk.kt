@@ -13,46 +13,48 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 internal fun WebView.installMiniAppSdk(origin: String, appId: String, revision: String, store: MiniAppStore, scope: CoroutineScope) {
-    if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
-        !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-        error("WebView update required")
-    }
-    val serial = Dispatchers.IO.limitedParallelism(1)
-    var pending = 0
-    WebViewCompat.addWebMessageListener(this, "mochiPort", setOf(origin)) { _, message, source, main, reply ->
-        if (!main || source.toString().removeSuffix("/") != origin || message.type != WebMessageCompat.TYPE_STRING) {
-            return@addWebMessageListener
-        }
-        val text = message.data ?: return@addWebMessageListener
-        val id = text.take(11).substringBefore('\n')
-        if (id.length !in 1..10 || !id.all { it in '0'..'9' }) return@addWebMessageListener
-        if (pending >= 16 || text.length > 134_000) {
-            reply.postMessage(id)
-            return@addWebMessageListener
-        }
-        pending++
-        scope.launch {
-            try {
-                val result = withContext(serial) {
-                    runCatching {
-                        val (op, name, value) = parseMiniAppCall(text.substringAfter('\n'))
-                        when (op) {
-                            "get" -> store.readState(appId, name)
-                            "read" -> store.readData(appId, name)
-                            else -> {
-                                store.writeState(appId, name, value, revision)
-                                null
-                            }
-                        } ?: "null"
-                    }.getOrNull()?.takeIf { it.length <= 256 * 1024 }
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            val serial = Dispatchers.IO.limitedParallelism(1)
+            var pending = 0
+            WebViewCompat.addWebMessageListener(this, "mochiPort", setOf(origin)) { _, message, source, main, reply ->
+                if (!main || source.toString().removeSuffix("/") != origin || message.type != WebMessageCompat.TYPE_STRING) {
+                    return@addWebMessageListener
                 }
-                reply.postMessage(if (result == null) id else "$id\n$result")
-            } finally {
-                pending--
+                val text = message.data ?: return@addWebMessageListener
+                val id = text.take(11).substringBefore('\n')
+                if (id.length !in 1..10 || !id.all { it in '0'..'9' }) return@addWebMessageListener
+                if (pending >= 16 || text.length > 134_000) {
+                    reply.postMessage(id)
+                    return@addWebMessageListener
+                }
+                pending++
+                scope.launch {
+                    try {
+                        val result = withContext(serial) {
+                            runCatching {
+                                val (op, name, value) = parseMiniAppCall(text.substringAfter('\n'))
+                                when (op) {
+                                    "get" -> store.readState(appId, name)
+                                    "read" -> store.readData(appId, name)
+                                    else -> {
+                                        store.writeState(appId, name, value, revision)
+                                        null
+                                    }
+                                } ?: "null"
+                            }.getOrNull()?.takeIf { it.length <= 256 * 1024 }
+                        }
+                        reply.postMessage(if (result == null) id else "$id\n$result")
+                    } finally {
+                        pending--
+                    }
+                }
             }
+            WebViewCompat.addDocumentStartJavaScript(this, MINI_APP_SDK, setOf(origin))
+            return
         }
     }
-    WebViewCompat.addDocumentStartJavaScript(this, MINI_APP_SDK, setOf(origin))
+    error("WebView update required")
 }
 
 internal fun parseMiniAppCall(payload: String): List<String> {

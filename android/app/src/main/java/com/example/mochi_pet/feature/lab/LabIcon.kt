@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.createBitmap
 import com.example.mochi_pet.core.images.ImageNormalizer
 import com.example.mochi_pet.core.lab.IconChange
 import com.example.mochi_pet.core.lab.MiniApp
@@ -94,7 +95,7 @@ internal data class IconCrop(val zoom: Float = 1f, val center: Offset = Offset(.
     }
 
     fun encode(image: Bitmap): IconChange.Replace {
-        val icon = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
+        val icon = createBitmap(192, 192)
         try {
             android.graphics.Canvas(icon).drawBitmap(image, bounds(image), Rect(0, 0, 192, 192), Paint(Paint.FILTER_BITMAP_FLAG))
             val output = ByteArrayOutputStream()
