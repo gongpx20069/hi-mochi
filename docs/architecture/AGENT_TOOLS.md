@@ -494,7 +494,13 @@ explicit empty selection, and remaining media switches are preserved.
 
 Launch timeouts distinguish missing accessibility windows, unavailable roots
 and foreground mismatch, then return to Mochi without relaunching.
-Empty snapshots retry READ only, up to three times, and report a reason.
+Empty snapshots retry READ only, up to three times, refreshing Android's
+accessibility cache on API 33+. An invisible container does not prune its
+subtree: only visible nodes in the selected package and window can supply
+labels or actions. Private-screen and WebView restrictions still apply.
+`root_not_visible` means an invisible root without children;
+`no_visible_children` means no visible same-window descendants were found;
+`no_eligible_elements` means filtering left no usable elements.
 Text-only snapshots are readable but do not provide controls. Neither empty
 nor truncated snapshots establish absence. For explicitly requested chat,
 verify recipient and draft before a separate `app_click` on `send`. Only

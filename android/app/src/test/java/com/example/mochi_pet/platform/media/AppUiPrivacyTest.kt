@@ -186,11 +186,37 @@ class AppUiPrivacyTest {
         var reads = 0
         val empty = AppUiSnapshot(emptyList(), false, "empty_accessibility_tree")
         val page = AppUiSnapshot(listOf(AppUiElement("", "Ready", emptyList())), false)
-        assertEquals(page, readUntilPopulated { if (++reads == 2) page else empty })
+        var refreshes = 0
+        assertEquals(page, readUntilPopulated({ refreshes++ }) { if (++reads == 2) page else empty })
         assertEquals(2, reads)
+        assertEquals(1, refreshes)
         reads = 0
-        assertEquals(empty, readUntilPopulated { reads++; empty })
+        assertEquals(empty, readUntilPopulated({ refreshes++ }) { reads++; empty })
         assertEquals(4, reads)
+        assertEquals(4, refreshes)
+    }
+
+    @Test fun `invisible containers expose only visible same app children and never their own handles`() {
+        val controller = Robolectric.buildService(AppAccessibilityService::class.java).create()
+        try {
+            val root = node("Hidden root").apply { isVisibleToUser = false }
+            val wrapper = node("Hidden wrapper").apply { isVisibleToUser = false }
+            shadowOf(root).addChild(wrapper)
+            shadowOf(wrapper).addChild(node("Hidden").apply { isVisibleToUser = false })
+            shadowOf(wrapper).addChild(node("Foreign").apply { packageName = "fixture.other" })
+            fun read() = controller.get().snapshot(root, "fixture.music", "owner")
+            assertEquals("no_visible_children", read().emptyReason)
+            shadowOf(wrapper).addChild(node("Pay"))
+            assertEquals("no_eligible_elements", read().emptyReason)
+            shadowOf(wrapper).addChild(node("Chats"))
+            val item = read().elements.single()
+            assertEquals("Chats", item.label)
+            assertEquals(listOf("click"), item.actions)
+            shadowOf(wrapper).addChild(node("Password"))
+            assertEquals(ToolErrorCode.PERMISSION_DENIED, assertThrows(MediaFailure::class.java) { read() }.code)
+        } finally {
+            controller.destroy()
+        }
     }
 
     @Test fun `only the matching editor and owner can send the draft once`() {
@@ -198,7 +224,7 @@ class AppUiPrivacyTest {
         val service = controller.get()
         try {
             org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(service, "onServiceConnected")
-            val root = node().apply { isClickable = false }
+            val root = node().apply { isVisibleToUser = false }
             val editor = node(id = "chat_input").apply { isEditable = true }
             val button = node("发送")
             shadowOf(root).addChild(editor)

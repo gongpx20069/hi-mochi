@@ -52,14 +52,22 @@ class MediaSessionAccessService : NotificationListenerService()
 
 private const val RETURN_NOTIFICATION = 4217
 
-internal suspend fun readUntilPopulated(read: suspend () -> AppUiSnapshot): AppUiSnapshot {
+internal suspend fun readUntilPopulated(
+    refresh: () -> Unit,
+    read: suspend () -> AppUiSnapshot,
+): AppUiSnapshot {
     var page = read()
     for (wait in listOf(200L, 400L, 800L)) {
         if (page.elements.isNotEmpty()) break
         delay(wait)
+        refresh()
         page = read()
     }
     return page
+}
+
+private fun AppAccessibilityService.refreshTree() {
+    if (Build.VERSION.SDK_INT >= 33) clearCache()
 }
 
 fun mediaNotificationAccessGranted(context: Context): Boolean {
@@ -241,7 +249,7 @@ class AndroidMediaPlatform(
             turn.start(service, packageName, launching = false)
         }
         turn.awaitReady()
-        if (action == AppUiAction.READ) return@withContext readUntilPopulated {
+        if (action == AppUiAction.READ) return@withContext readUntilPopulated(service::refreshTree) {
             turn.awaitReady()
             checkActive()
             if (!readingEnabled() || packageName !in allowedPackages()) {
@@ -268,7 +276,7 @@ class AndroidMediaPlatform(
             if (now - start < 800 && now - maxOf(start, service.lastChangeAt) < 200) continue
             if (service.focusedPackage() != packageName) continue
             return try {
-                readUntilPopulated {
+                readUntilPopulated(service::refreshTree) {
                     turn.awaitReady()
                     checkActive()
                     if (!readingEnabled() || packageName !in allowedPackages()) {

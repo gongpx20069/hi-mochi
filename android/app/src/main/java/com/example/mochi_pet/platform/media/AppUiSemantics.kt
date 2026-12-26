@@ -125,7 +125,7 @@ internal object AppUiSemantics {
         repeat(3) {
             if (current.childCount != 1) return null
             val child = current.getChild(0) ?: return null
-            if (child.packageName != node.packageName || !child.isVisibleToUser || child.isPassword ||
+            if (child.windowId != node.windowId || child.packageName != node.packageName || !child.isVisibleToUser || child.isPassword ||
                 child.isClickable || child.isLongClickable || child.isEditable ||
                 child.className?.toString()?.endsWith("WebView") == true) return null
             ownLabel(child).takeIf(String::isNotBlank)?.let { return it }
@@ -144,7 +144,8 @@ internal object AppUiSemantics {
         var parent = node.parent
         repeat(4) {
             val current = parent ?: return false
-            if (current.packageName != node.packageName || !current.isVisibleToUser || current.isClickable) return false
+            if (current.windowId != node.windowId || current.packageName != node.packageName ||
+                !current.isVisibleToUser || current.isClickable) return false
             if (searchContainer.containsMatchIn(current.viewIdResourceName.orEmpty().substringAfterLast('/'))) return true
             parent = current.parent
         }
@@ -160,7 +161,8 @@ internal object AppUiSemantics {
         var count = 0
         while (children.isNotEmpty() && count++ < 20) {
             val child = children.removeFirst()
-            if (child.packageName != node.packageName || !child.isVisibleToUser || child.isPassword || child.isEditable ||
+            if (child.windowId != node.windowId || child.packageName != node.packageName ||
+                !child.isVisibleToUser || child.isPassword || child.isEditable ||
                 child.className?.toString()?.endsWith("WebView") == true) continue
             ownLabel(child).takeIf(String::isNotBlank)?.let(labels::add)
             for (i in 0 until child.childCount) child.getChild(i)?.let(children::addLast)

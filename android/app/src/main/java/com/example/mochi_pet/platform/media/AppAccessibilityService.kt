@@ -206,18 +206,23 @@ class AppAccessibilityService : AccessibilityService() {
         val queue = ArrayDeque<Entry>().apply { add(Entry(root, false, null)) }
         val nodes = mutableListOf<Entry>()
         var visited = 0
+        var visibleChild = false
         while (queue.isNotEmpty() && visited++ < 1_000) {
             val (node, web, inheritedList) = queue.removeFirst()
-            if (node.packageName?.toString() != packageName || !node.isVisibleToUser) continue
+            if (node.packageName?.toString() != packageName || node.windowId != root.windowId) continue
+            // A layout container can be invisible while its children are on screen.
+            val visible = node.isVisibleToUser
+            if (!visible && node.childCount == 0) continue
+            if (visible && node !== root) visibleChild = true
             val webRoot = node.className?.toString()?.endsWith("WebView") == true
             if (AppUiSemantics.privateNode(node) ||
                 ((web || webRoot) && (node.isEditable || node.className?.toString()?.endsWith("EditText") == true))) {
                 throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "This screen may contain private authentication or payment data. Handle it yourself.")
             }
-            val listKey = if (node.isScrollable && !web && !webRoot) {
+            val listKey = if (visible && node.isScrollable && !web && !webRoot) {
                 "${node.windowId}:${node.hashCode()}:${node.viewIdResourceName}:${node.className}:${Rect().also(node::getBoundsInScreen)}"
             } else inheritedList
-            if (!webRoot) nodes += Entry(node, web, listKey)
+            if (visible && !webRoot) nodes += Entry(node, web, listKey)
             if (node.childCount > 1000 - visited - queue.size) {
                 throw MediaFailure(ToolErrorCode.CONFLICT, "The app screen is too complex to inspect safely.")
             }
@@ -260,9 +265,9 @@ class AppAccessibilityService : AccessibilityService() {
         handles.keys.retainAll(bounded.map { it.ref }.toSet())
         val reason = when {
             bounded.isNotEmpty() -> null
-            !root.isVisibleToUser -> "root_not_visible"
+            !root.isVisibleToUser && root.childCount == 0 -> "root_not_visible"
             root.childCount == 0 && AppUiSemantics.ownLabel(root).isBlank() -> "empty_accessibility_tree"
-            nodes.size <= 1 && root.childCount > 0 -> "no_visible_children"
+            !visibleChild && root.childCount > 0 -> "no_visible_children"
             else -> "no_eligible_elements"
         }
         return AppUiSnapshot(bounded, bounded.size < elements.size, reason)
