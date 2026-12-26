@@ -26,7 +26,14 @@ data class MiniApp(
     val canRollback: Boolean,
     val updatedAt: Long,
     val error: String?,
+    val iconFile: File? = null,
 )
+
+sealed interface IconChange {
+    data object Keep : IconChange
+    data object Remove : IconChange
+    class Replace(val png: ByteArray) : IconChange
+}
 
 @Serializable
 private data class Revision(val id: String, val title: String, val icon: String)
@@ -43,15 +50,17 @@ private data class Entry(
     val pending: Revision? = null,
     val title: String? = null,
     val icon: String? = null,
+    val iconFile: String? = null,
     val dataVersion: Long = 0,
     val updatedAt: Long = 0,
     val error: String? = null,
 ) {
-    fun model(): MiniApp {
+    fun model(privateRoot: File): MiniApp {
         val shown = pending ?: current
         return MiniApp(id, title ?: shown?.title ?: id, icon ?: shown?.icon ?: "🧩", shown?.id.orEmpty(),
             dataVersion, pending != null, previous != null && pending == null, updatedAt,
-            error ?: if (refreshFailed) "Refresh failed" else null)
+            error ?: if (refreshFailed) "Refresh failed" else null,
+            iconFile?.let { privateRoot.child(folder).child(it) })
     }
 }
 
@@ -83,7 +92,7 @@ class MiniAppStore(
     private val privateRoot = privateRoot.absoluteFile
     private val catalogFile get() = privateRoot.child("catalog.json")
     private var catalog = if (catalogFile.exists()) Json.decodeFromString<Catalog>(catalogFile.readText()) else Catalog()
-    private val models = MutableStateFlow(catalog.entries.map(Entry::model))
+    private val models = MutableStateFlow(catalog.entries.map { it.model(this.privateRoot) })
     private val selected = MutableStateFlow(catalog.selected)
     private val rail = MutableStateFlow(catalog.rail)
     val apps: StateFlow<List<MiniApp>> = models.asStateFlow()
@@ -98,7 +107,7 @@ class MiniAppStore(
         if (next == catalog) return
         catalogFile.replace(Json.encodeToString(next).encodeToByteArray())
         catalog = next
-        models.value = next.entries.map(Entry::model)
+        models.value = next.entries.map { it.model(privateRoot) }
         selected.value = next.selected
         rail.value = next.rail
     }
@@ -126,9 +135,25 @@ class MiniAppStore(
         require(it.length in 1..limit && it.none(Char::isISOControl))
     }
 
-    suspend fun rename(id: String, title: String, icon: String) = io {
+    suspend fun rename(id: String, title: String, icon: String, image: IconChange = IconChange.Keep) = io {
         val app = requireNotNull(entry(id))
-        commit(catalog.update(app.copy(title = label(title, 64), icon = label(icon, 16))))
+        val updated = app.copy(title = label(title, 64), icon = label(icon, 16))
+        val name = when (image) {
+            IconChange.Keep -> app.iconFile
+            IconChange.Remove -> null
+            is IconChange.Replace -> {
+                require(image.png.size in 1..DATA_LIMIT)
+                "icon-${UUID.randomUUID()}.png".also { install(app).child(it).replace(image.png) }
+            }
+        }
+        try {
+            commit(catalog.update(updated.copy(iconFile = name)))
+        } finally {
+            if (app.iconFile != name) {
+                val obsolete = if (entry(id)?.iconFile == name) app.iconFile else name
+                obsolete?.let { Files.deleteIfExists(install(app).child(it).toPath()) }
+            }
+        }
     }
 
     // Bind background results to this installation, never to a reusable display ID.
@@ -237,7 +262,7 @@ class MiniAppStore(
             if (old != null && unchanged(old, code)) {
                 val app = old.copy(error = null)
                 commit(catalog.update(app).copy(selected = id))
-                return@io app.model()
+                return@io app.model(privateRoot)
             }
             validateBundle(code)
             val version = metadata(id, code["app.json"])
@@ -249,7 +274,7 @@ class MiniAppStore(
                 code.forEach { (name, bytes) -> directory.child(name).replace(bytes) }
                 val draft = app.copy(pending = version, error = null)
                 commit(catalog.update(draft).copy(selected = id))
-                draft.model()
+                draft.model(privateRoot)
             } finally {
                 if (entry(id)?.pending != version) directory.removeTree()
                 else app.pending?.let {

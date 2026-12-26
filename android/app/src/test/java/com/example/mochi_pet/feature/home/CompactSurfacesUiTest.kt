@@ -47,6 +47,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import com.example.mochi_pet.core.model.MochiSurface
 import com.example.mochi_pet.core.lab.MiniAppStore
 import com.example.mochi_pet.feature.lab.LabScreen
+import com.example.mochi_pet.feature.lab.IconCrop
 import com.example.mochi_pet.core.navigation.MochiNavigationIntent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Density
@@ -897,6 +898,17 @@ class CompactSurfacesUiTest {
         assertEquals("Keep this", state.value.draft)
     }
 
+    @Test fun `Lab icon zoom and pan clamp the saved square to the photo`() {
+        val image = Bitmap.createBitmap(600, 300, Bitmap.Config.ARGB_8888)
+        assertEquals(android.graphics.Rect(150, 0, 450, 300), IconCrop().bounds(image))
+        val crop = IconCrop().adjust(image, 2f, Offset(-10f, 10f))
+        assertEquals(android.graphics.Rect(450, 0, 600, 150), crop.bounds(image))
+        val png = crop.encode(image).png
+        val result = android.graphics.BitmapFactory.decodeByteArray(png, 0, png.size)
+        assertEquals(192, result.width)
+        assertEquals(192, result.height)
+    }
+
     @Test fun `Lab offers fullscreen directly and edits the selected app from the menu`() {
         val directory = File("build/lab-ui-${java.util.UUID.randomUUID()}")
         val root = File(directory, "workspace")
@@ -921,6 +933,17 @@ class CompactSurfacesUiTest {
             }
             compose.onNodeWithText("Mini App failed to load.").assertIsDisplayed()
             compose.onNodeWithContentDescription("Full screen").assertIsNotEnabled()
+            kotlinx.coroutines.runBlocking {
+                val png = IconCrop().encode(Bitmap.createBitmap(100, 200, Bitmap.Config.ARGB_8888))
+                store.rename("water", "Water", "W", png)
+            }
+            compose.onNodeWithContentDescription("More options").performClick()
+            compose.onNodeWithText("Name and icon").performClick()
+            compose.onNodeWithText("Choose image").assertIsDisplayed()
+            compose.onNodeWithText("Use emoji").performClick()
+            compose.onNodeWithText("Icon or emoji").assertIsDisplayed()
+            compose.onNodeWithText("Save").performClick()
+            compose.waitUntil { store.apps.value.single().iconFile == null }
             compose.onNodeWithContentDescription("More options").performClick()
             compose.onNodeWithText("Edit with Mochi").performClick()
             compose.onNodeWithTag("lab-add").performClick()

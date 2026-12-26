@@ -22,6 +22,11 @@ user entries. Examples include a water tracker, a game and a price dashboard.
   either flow. No separate editor, registration form or manual publish step.
 - Native controls own full screen, rename, icon, rollback and confirmed
   deletion. Renaming or reordering never changes the app ID.
+  **More > Name and icon** accepts emoji or an image from Android's photo
+  picker. Drag and zoom the square crop before saving. Only the cropped
+  thumbnail is kept in private installation storage, outside Workspace,
+  WebView and model inputs. Updates and rollback preserve it. Switching back
+  to emoji or deleting the app removes it.
 
 ## Creation and updates
 

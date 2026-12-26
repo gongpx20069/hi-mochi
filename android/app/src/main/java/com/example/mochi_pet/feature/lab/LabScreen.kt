@@ -30,7 +30,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text as RawText
 import androidx.compose.material3.TextButton
@@ -69,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.mochi_pet.core.lab.MiniApp
+import com.example.mochi_pet.core.lab.IconChange
 import com.example.mochi_pet.core.lab.MiniAppStore
 import com.example.mochi_pet.feature.home.ConversationUiState
 import com.example.mochi_pet.feature.home.DictationPhase
@@ -124,7 +124,7 @@ internal fun LabScreen(
             onToggle = { change { store.setRailVisible(!railVisible) } },
             onAsk = { onOpen(app?.id, "") },
             onExpand = { onFullscreen(true) },
-            onRename = { title, icon -> if (app != null) change { store.rename(app.id, title, icon) } },
+            onRename = { title, icon, image -> if (app != null) change { store.rename(app.id, title, icon, image) } },
             onRollback = { if (app != null) change { store.rollback(app.id) } },
             onDelete = { if (app != null) change { store.delete(app.id) } },
         )
@@ -238,7 +238,7 @@ private fun LabHeader(
     onToggle: () -> Unit,
     onAsk: () -> Unit,
     onExpand: () -> Unit,
-    onRename: (String, String) -> Unit,
+    onRename: (String, String, IconChange) -> Unit,
     onRollback: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -286,7 +286,10 @@ private fun LabHeader(
                         { expanded = false; delete = true })
                 }
             }
-            if (rename) RenameDialog(app, { rename = false }) { title, icon -> rename = false; onRename(title, icon) }
+            if (rename) RenameDialog(app, { rename = false }) { title, icon, image ->
+                rename = false
+                onRename(title, icon, image)
+            }
             if (delete) AlertDialog(
                 onDismissRequest = { delete = false },
                 title = { Text("Delete mini app?") },
@@ -303,26 +306,6 @@ private fun LabHeader(
             )
         }
     }
-}
-
-@Composable
-private fun RenameDialog(app: MiniApp, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
-    var title by rememberSaveable { mutableStateOf(app.title) }
-    var icon by rememberSaveable { mutableStateOf(app.icon) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Name and icon") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(title, { if (it.length <= 64) title = it }, singleLine = true, label = { Text("Name") })
-                OutlinedTextField(icon, { if (it.length <= 16) icon = it }, singleLine = true, label = { Text("Icon or emoji") })
-            }
-        },
-        confirmButton = {
-            TextButton({ onSave(title.trim(), icon.trim()) }, enabled = title.isNotBlank() && icon.isNotBlank()) { Text("Save") }
-        },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
-    )
 }
 
 @Composable
@@ -411,7 +394,7 @@ private fun LabRail(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        RawText(item.icon, Modifier.clearAndSetSemantics {}, fontSize = 22.sp, maxLines = 1)
+                        LabIcon(item)
                     }
                 }
             }
