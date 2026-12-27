@@ -12,6 +12,7 @@ import java.time.Duration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -39,6 +40,7 @@ import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, shadows = [AppControlTurnTest.ConnectedService::class])
+@OptIn(ExperimentalCoroutinesApi::class)
 class AppControlTurnTest {
     @Implements(AccessibilityService::class)
     class ConnectedService : ShadowAccessibilityService() {

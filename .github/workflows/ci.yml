@@ -51,6 +51,17 @@ jobs:
           chmod +x gradlew
           python3 ../.github/scripts/run_gradle.py verifyNative verifyRelease --no-daemon
 
+      - name: Upload failed native test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-test-failures
+          path: |
+            android/**/build/test-results/**/*.xml
+            android/**/build/reports/tests/**
+          if-no-files-found: ignore
+          retention-days: 7
+
   android-instrumentation:
     name: Android Smoke (API ${{ matrix.api-level }})
     runs-on: ubuntu-24.04

@@ -127,6 +127,8 @@ read retries and the real handoff gate; they never open third-party apps or send
 messages. JVM window fixtures separately cover native handle revocation,
 stop/focus interruption and blocked-return notification recovery. These checks
 do not establish OEM overlay or WeChat interoperability.
+Failed native verification retains JVM test XML and HTML reports for seven
+days, including underlying coroutine exceptions that the console summary omits.
 The emulator grants the app's requested runtime permissions at install,
 disables animations, and disconnects Wi-Fi/mobile data before execution.
 Because radio toggles do not cover every emulator network transport, CI also
