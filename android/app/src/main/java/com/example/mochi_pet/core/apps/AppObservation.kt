@@ -37,6 +37,7 @@ internal fun AppUiSnapshot.compact(): JsonObject = buildJsonObject {
             else -> "unreadable"
         })
         put("reason", if (labels.isNotEmpty()) "text_only" else emptyReason ?: "no_readable_elements")
+        if (elements.isEmpty()) put("recovery", "handoff_or_return")
     }
     val scope = controls.firstOrNull()?.ref?.substringBefore('.')?.takeIf { prefix ->
         controls.indices.all { controls[it].ref == "$prefix.$it" }

@@ -217,6 +217,13 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                             collectPages(platform, id, action, requireNotNull(ref), owner, prior, pages, ::checkRead)
                         } else null
                         val observed = if (batch != null) batch.latest else platform.appUi(id, action, ref, text, owner, ::checkEnabled)
+                        if (vision && observed?.elements.isNullOrEmpty()) {
+                            throw MediaFailure(ToolErrorCode.CONFLICT,
+                                "Screen unreadable (${observed?.emptyReason ?: "no_readable_elements"}). " +
+                                    "Vision requires a readable, inspectable window; no image was captured. " +
+                                    "Use app_navigate handoff or return, not repeated reads or vision requests. " +
+                                    "Read again after manual help changes the page.")
+                        }
                         val page = if (vision && observed != null) {
                             checkReadTarget()
                             image = platform.captureApp(id, requireNotNull(context.appVisionProvider), ::checkReadTarget)

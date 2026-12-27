@@ -515,6 +515,12 @@ labels or actions. Private-screen and WebView restrictions still apply.
 `root_not_visible` means an invisible root without children;
 `no_visible_children` means no visible same-window descendants were found;
 `no_eligible_elements` means filtering left no usable elements.
+An empty snapshot includes `recovery=handoff_or_return` after bounded retries.
+Use manual handoff or return instead of repeating reads, relaunching or requesting
+vision for that page. A fresh read after manual help may recover; no app-wide
+incompatibility flag is persisted. Vision is only a supplement to an already
+readable, inspectable window, not an empty-tree fallback. Empty vision requests
+fail before capture; readable snapshots still undergo all native capture checks.
 Text-only snapshots are readable but do not provide controls. Neither empty
 nor truncated snapshots establish absence. For explicitly requested chat,
 verify recipient and draft before a separate `app_click` on `send`. Only

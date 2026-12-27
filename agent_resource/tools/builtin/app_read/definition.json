@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "app_read",
-    "description": "List allowed Android apps or inspect screen text, UI controls and screenshots with consent.",
+    "description": "List allowed Android apps or inspect screen text, UI controls and screenshots with consent. recovery=handoff_or_return: read retries exhausted; use app_navigate handoff or return, not repeated reads, relaunch or vision. Reassess after manual help.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -17,7 +17,7 @@
         },
         "vision": {
           "type": "boolean",
-          "description": "Requires app_id and insufficient text. Ask once to share this window with the image provider. Never for private screens or after denial."
+          "description": "Requires app_id and a readable, inspectable window with insufficient text. Not a fallback for empty or unreadable trees. Ask once to share with the image provider; never for private screens or after denial."
         }
       },
       "required": []

@@ -480,6 +480,9 @@ may dismiss obstructing ads/popups before continuing the requested task.
 Explicitly requested ordinary chat messages may be sent after checking the
 recipient and draft. Opening an app and reading its contents are separate
 outcomes; empty reads retry without replaying actions and report a reason.
+After retries are exhausted, direct the Agent to manual handoff or return,
+not repeated reads or a visual fallback. Reading can resume after manual help;
+empty trees are not eligible for window sharing.
 Activating ads, accepting offers, login, payments, permission grants and other
 sensitive steps require manual help. Unknown or unsupported
 interfaces fail explicitly; selecting an app does not certify compatibility.

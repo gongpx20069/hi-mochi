@@ -25,6 +25,50 @@ class AppToolsTest {
     private val runtime = AppToolRuntime(platform)
     private fun registry() = ToolRegistry(runtime.tools(ExtensionToolScope.FOREGROUND_MAIN) { enabled })
 
+    @Test fun `empty observations recommend handoff without claiming task success and later reads can recover`() = runTest {
+        platform.observe = true
+        platform.controls = emptyList()
+        platform.emptyReason = "root_not_visible"
+        val tools = registry()
+        val opened = tools.execute("app_navigate", """{"app_id":"app-1","action":"open"}""", context)
+        assertEquals("foreground_observed", opened.data!!.jsonObject.getValue("outcome").jsonPrimitive.content)
+        val empty = opened.data.jsonObject.getValue("snapshot").jsonObject
+        assertEquals("empty_root", empty.getValue("state").jsonPrimitive.content)
+        assertEquals("handoff_or_return", empty.getValue("recovery").jsonPrimitive.content)
+        platform.controls = null
+        platform.emptyReason = null
+        val recovered = tools.execute("app_read", """{"app_id":"app-1"}""", context)
+        val fresh = recovered.data!!.jsonObject.getValue("snapshot").jsonObject
+        assertEquals("true", fresh.getValue("readable").jsonPrimitive.content)
+        assertFalse("recovery" in fresh)
+        assertEquals(listOf("open"), platform.actions)
+    }
+
+    @Test fun `unreadable vision requests never capture and do not prevent later eligible captures`() = runTest {
+        val tools = registry()
+        val visionContext = context.copy(modelImageInputAllowed = true, appVisionProvider = "opaque-profile")
+        val args = """{"app_id":"app-1","vision":true}"""
+        platform.controls = emptyList()
+        for (reason in listOf("root_not_visible", "no_visible_children", "no_eligible_elements")) {
+            platform.emptyReason = reason
+            val result = tools.execute("app_read", args, visionContext)
+            assertEquals("CONFLICT", result.code)
+            assertTrue(result.message.orEmpty().contains(reason))
+            assertTrue(result.message.orEmpty().contains("handoff or return"))
+            assertTrue(result.modelImages.isEmpty())
+        }
+        assertTrue(platform.actions.isEmpty())
+        platform.controls = listOf(AppUiElement("", "Readable heading", emptyList()))
+        platform.emptyReason = null
+        val result = tools.execute("app_read", args, visionContext)
+        assertEquals("ok", result.status)
+        assertEquals(1, result.modelImages.size)
+        val page = result.data!!.jsonObject.getValue("snapshot").jsonObject
+        assertEquals("text_only", page.getValue("state").jsonPrimitive.content)
+        assertFalse("recovery" in page)
+        assertEquals(listOf("capture"), platform.actions)
+    }
+
     @Test fun `batch recovers a stale named list once but never replays a click`() = runTest {
         platform.observe = true
         val tools = registry()
@@ -332,6 +376,7 @@ class AppToolsTest {
         var truncated = false
         var labels = listOf("List text")
         var controls: List<AppUiElement>? = null
+        var emptyReason: String? = null
         val actions = mutableListOf<String>()
         private var owner: String? = null
         private var currentRef: String? = null
@@ -369,7 +414,7 @@ class AppToolsTest {
                 this.owner = owner
                 val newRef = "ref-${++reads}"
                 currentRef = newRef
-                controls?.let { return AppUiSnapshot(it, false) }
+                controls?.let { return AppUiSnapshot(it, false, emptyReason) }
                 return AppUiSnapshot(listOf(
                     AppUiElement(newRef, "Search", listOf("click", "long_click", "input", "scroll_forward"), listKey = "list"),
                     AppUiElement("", labels.getOrNull(reads - 1) ?: labels.last(), emptyList(), listKey = "list"),

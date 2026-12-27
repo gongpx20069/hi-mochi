@@ -122,7 +122,12 @@ The explicit
 [`CiSmokeTestSuite`](../android/app/src/androidTest/java/com/example/mochi_pet/CiSmokeTestSuite.kt)
 allowlist covers connection/settings screens, REST/MCP editors, task-center
 navigation, local WebView semantic snapshots, and bundled synthetic wake-word
-audio. The emulator grants the app's requested runtime permissions at install,
+audio. App Control recovery smoke tests use synthetic page snapshots, bounded
+read retries and the real handoff gate; they never open third-party apps or send
+messages. JVM window fixtures separately cover native handle revocation,
+stop/focus interruption and blocked-return notification recovery. These checks
+do not establish OEM overlay or WeChat interoperability.
+The emulator grants the app's requested runtime permissions at install,
 disables animations, and disconnects Wi-Fi/mobile data before execution.
 Because radio toggles do not cover every emulator network transport, CI also
 uses root-capable Google APIs images to reject non-loopback IPv4/IPv6 traffic
