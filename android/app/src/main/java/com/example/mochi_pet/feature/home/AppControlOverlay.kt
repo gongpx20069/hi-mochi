@@ -204,6 +204,7 @@ internal class AppControlOverlay(
             else -> localizeUiText(stage.displayText(), strings.resources.configuration.locales[0].language)
         }
         var expanded by remember { mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(paused) { if (paused) expanded = true }
         val toggle = if (expanded) R.string.app_control_overlay_collapse else R.string.app_control_overlay_expand
         Surface(
             modifier = Modifier.width(236.dp),
@@ -236,7 +237,7 @@ internal class AppControlOverlay(
                     Column(Modifier.weight(1f)) {
                         MaterialText(status, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                         MaterialText(
-                            strings.getString(R.string.app_control_overlay_warning),
+                            strings.getString(if (paused) R.string.app_control_overlay_handoff else R.string.app_control_overlay_warning),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

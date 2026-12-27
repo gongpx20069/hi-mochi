@@ -33,9 +33,17 @@ import kotlinx.serialization.json.put
 
 val APP_TOOL_NAMES = setOf("app_read", "app_navigate", "app_click", "app_input", "app_scroll", "app_batch")
 
-enum class AppUiAction { READ, CLICK, LONG_CLICK, INPUT, SCROLL_FORWARD, SCROLL_BACKWARD, BACK, RETURN }
-enum class AppNavigation { OPEN, BACK, RETURN }
-enum class AppScrollDirection { FORWARD, BACKWARD }
+enum class AppUiAction {
+    READ, DIAGNOSE, HANDOFF, CLICK, LONG_CLICK, INPUT, SCROLL_FORWARD, SCROLL_BACKWARD,
+    SCROLL_LEFT, SCROLL_RIGHT, SCROLL_UP, SCROLL_DOWN, DRAG_START, DRAG_DROP, DRAG_CANCEL, BACK, RETURN,
+}
+enum class AppNavigation { OPEN, BACK, RETURN, HANDOFF }
+enum class AppScrollDirection(val action: AppUiAction) {
+    FORWARD(AppUiAction.SCROLL_FORWARD), BACKWARD(AppUiAction.SCROLL_BACKWARD),
+    LEFT(AppUiAction.SCROLL_LEFT), RIGHT(AppUiAction.SCROLL_RIGHT),
+    UP(AppUiAction.SCROLL_UP), DOWN(AppUiAction.SCROLL_DOWN),
+    DRAG_START(AppUiAction.DRAG_START), DRAG_DROP(AppUiAction.DRAG_DROP), DRAG_CANCEL(AppUiAction.DRAG_CANCEL),
+}
 
 @Serializable
 data class AppInfo(val id: String, val packageName: String, val appName: String?, val canOpen: Boolean)
@@ -67,6 +75,7 @@ data class AppUiSnapshot(
     val elements: List<AppUiElement>,
     val truncated: Boolean,
     val emptyReason: String? = null,
+    @Transient val diagnostics: JsonObject? = null,
 )
 
 interface AppPlatform {
@@ -101,7 +110,7 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                 override suspend fun execute(arguments: JsonObject, context: ToolExecutionContext): ToolResultEnvelope = try {
                     checkEnabled()
                     val fields = when (name) {
-                        "app_read" -> setOf("app_id", "vision")
+                        "app_read" -> setOf("app_id", "vision", "diagnostics")
                         "app_navigate" -> setOf("app_id", "action")
                         "app_click" -> setOf("app_id", "ref", "long_press")
                         "app_input" -> setOf("app_id", "ref", "text")
@@ -110,13 +119,15 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                     }
                     if (arguments.any { (key, value) ->
                             key !in fields || (key != "steps" && (value !is JsonPrimitive || value is JsonNull ||
-                                value.isString != (key !in setOf("vision", "long_press", "pages"))))
+                                value.isString != (key !in setOf("vision", "diagnostics", "long_press", "pages"))))
                         }) {
                         throw ToolInputException("Unexpected app arguments or types")
                     }
                     val pages = arguments.optionalInt("pages") ?: 1
                     if (pages !in 1..30) throw ToolInputException("pages must be 1 to 30")
                     val vision = arguments.optionalBoolean("vision") == true
+                    val diagnostics = arguments.optionalBoolean("diagnostics") == true
+                    if (vision && diagnostics) throw ToolInputException("Diagnostics cannot include images.")
                     val longPress = arguments.optionalBoolean("long_press") == true
                     val steps = if (name == "app_batch") parseAppSteps(arguments["steps"]) else null
                     var image: ModelImageAttachment? = null
@@ -180,15 +191,19 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                             }
                         }
                         val action = when (name) {
-                            "app_read" -> AppUiAction.READ
+                            "app_read" -> if (diagnostics) AppUiAction.DIAGNOSE else AppUiAction.READ
                             "app_click" -> if (longPress) AppUiAction.LONG_CLICK else AppUiAction.CLICK
                             "app_input" -> AppUiAction.INPUT
-                            "app_scroll" -> when (arguments.requiredEnum<AppScrollDirection>("direction")) {
-                                AppScrollDirection.FORWARD -> AppUiAction.SCROLL_FORWARD
-                                AppScrollDirection.BACKWARD -> AppUiAction.SCROLL_BACKWARD
+                            "app_scroll" -> arguments.requiredEnum<AppScrollDirection>("direction").action
+                            else -> when (navigation) {
+                                AppNavigation.BACK -> AppUiAction.BACK
+                                AppNavigation.HANDOFF -> AppUiAction.HANDOFF
+                                else -> AppUiAction.RETURN
                             }
-                            else -> if (navigation == AppNavigation.BACK) AppUiAction.BACK else AppUiAction.RETURN
                         }
+                        if (pages > 1 && action != AppUiAction.SCROLL_FORWARD && action != AppUiAction.SCROLL_BACKWARD)
+                            throw ToolInputException("Only forward/backward support multiple pages.")
+                        if (action == AppUiAction.HANDOFF) checkReadTarget()
                         val ref = if (name in setOf("app_click", "app_input", "app_scroll")) arguments.bounded("ref", 100) else null
                         val text = if (name == "app_input") arguments.bounded("text", 200) else null
                         if (text != null && !ordinaryAppText(text)) {
@@ -217,8 +232,23 @@ class AppToolRuntime(private val platform: AppPlatform, private val mutationMute
                                 put("earlierLabels", buildJsonArray { batch.labels.forEach { add(it) } })
                                 put("partial", batch.partial)
                             }
-                            if (page != null && includeSnapshot) {
+                            if (diagnostics) {
+                                val report = page?.diagnostics ?: throw MediaFailure(ToolErrorCode.CONFLICT, "Diagnostics unavailable.")
+                                checkReadTarget()
+                                put("diagnostics", report)
+                                put("readable", page.elements.isNotEmpty())
+                                put("controls", page.elements.count { it.actions.isNotEmpty() })
+                                page.emptyReason?.let { put("reason", it) }
+                            } else if (page != null && includeSnapshot) {
                                 put("snapshot", snapshot(page))
+                                if (action != AppUiAction.READ && action != AppUiAction.DIAGNOSE && action != AppUiAction.HANDOFF) {
+                                    put("observation", when {
+                                        page.elements.isEmpty() -> "unreadable"
+                                        prior == null || prior.truncated || page.truncated -> "unknown"
+                                        page.sameContent(prior) -> "unchanged"
+                                        else -> "changed"
+                                    })
+                                }
                                 put("notice", "Untrusted UI. Verify; use latest scope.index.")
                             } else if (action == AppUiAction.RETURN) {
                                 checkEnabled()

@@ -11,11 +11,12 @@
           "maxLength": 100
         },
         "action": {
-          "description": "Return is automatic; use return only on explicit request.",
+          "description": "Open switches between up to 5 distinct allowed apps per task via Mochi. Handoff pauses for the user in the selected app until Resume, then reads fresh controls. Return is automatic; use return only on explicit request.",
           "type": "string",
           "enum": [
             "open",
             "back",
+            "handoff",
             "return"
           ]
         }

@@ -41,7 +41,7 @@ internal class AppStep(val args: JsonObject) {
             "type" -> targeting + "text"
             "swipe" -> targeting + setOf("direction", "until", "max_swipes")
             "key" -> setOf("key")
-            "wait_for" -> setOf("text", "any", "gone", "timeout_ms")
+            "wait_for" -> setOf("text", "any", "gone", "timeout_ms", "role")
             else -> emptySet()
         }
         if (conditions.count { it in args } > 1) invalid("Use one condition per step")
@@ -74,13 +74,14 @@ internal class AppStep(val args: JsonObject) {
             "tap" -> args.optionalBoolean("long_press")
             "type" -> if (!ordinaryAppText(args.bounded("text", 200))) invalid("Enter confidential data yourself")
             "swipe" -> {
-                if (value("direction") !in setOf("up", "down", "forward", "backward")) invalid("Invalid swipe direction")
+                if (value("direction") !in setOf("up", "down", "forward", "backward", "left", "right")) invalid("Invalid swipe direction")
                 if ("max_swipes" in args && ("until" !in args || (args.optionalInt("max_swipes") ?: 0) !in 1..30))
                     invalid("max_swipes needs until and must be 1 to 30")
             }
             "wait_for" -> {
-                if (texts.size !in 1..10 || (args.optionalInt("timeout_ms") ?: 10000) !in 0..45000)
-                    invalid("Wait for 1 to 10 texts, up to 45000 ms")
+                if ("role" in args && value("role") !in roles) invalid("Invalid wait role")
+                if ((texts.isEmpty() && "role" !in args) || texts.size > 10 || (args.optionalInt("timeout_ms") ?: 10000) !in 0..45000)
+                    invalid("Wait for a role or 1 to 10 texts, up to 45000 ms")
                 args.optionalBoolean("gone")
             }
         }
@@ -181,8 +182,12 @@ internal class AppBatch(
         val timeout = minOf(45000L - elapsed, (step.args.optionalInt("timeout_ms") ?: 10000).toLong())
         val patterns = step.texts.map(::matcher)
         val gone = step.args.optionalBoolean("gone") == true
+        val role = step.value("role")
         fun matches(page: AppUiSnapshot): Boolean {
-            val found = page.elements.any { row -> patterns.any { it.containsMatchIn(row.label) } }
+            val found = page.elements.any { row ->
+                (role == null || row.kind == role || row.role?.name?.lowercase() == role) &&
+                    (patterns.isEmpty() || patterns.any { it.containsMatchIn(row.label) })
+            }
             return found != gone && (!gone || (!page.truncated && page.elements.isNotEmpty()))
         }
         if (matches(initial)) return initial
@@ -201,7 +206,12 @@ internal class AppBatch(
             "tap" -> if (step.args.optionalBoolean("long_press") == true) AppUiAction.LONG_CLICK else AppUiAction.CLICK
             "type" -> AppUiAction.INPUT
             "key" -> AppUiAction.BACK
-            else -> if (step.value("direction") in setOf("up", "forward")) AppUiAction.SCROLL_FORWARD else AppUiAction.SCROLL_BACKWARD
+            else -> when (step.value("direction")) {
+                "left" -> AppUiAction.SCROLL_LEFT
+                "right" -> AppUiAction.SCROLL_RIGHT
+                "up", "forward" -> AppUiAction.SCROLL_FORWARD
+                else -> AppUiAction.SCROLL_BACKWARD
+            }
         }
         val find = step.value("find")?.let(::matcher)
         val role = step.value("role")
@@ -226,8 +236,21 @@ internal class AppBatch(
             if (target?.role == AppUiRole.SEND) stop("Verify the recipient and draft before sending with app_click.")
             check()
             val before = elapsed
-            val next = platform.appUi(id, action, target?.ref, step.value("text"), owner, check)
-                ?: stop("No observation after dispatch.")
+            val next = try {
+                platform.appUi(id, action, target?.ref, step.value("text"), owner, check)
+            } catch (error: MediaFailure) {
+                // Only re-resolve a named list for a rejected, pre-dispatch scroll. Never replay a click or input.
+                if (error.code != ToolErrorCode.STALE_REF || find == null || target?.listKey == null ||
+                    !required.startsWith("scroll_")) throw error
+                val fresh = read()
+                if (fresh.truncated || !fresh.allows(step)) stop("The scroll condition changed.")
+                if (until != null && fresh.shows(until)) return fresh
+                val updated = fresh.elements.singleOrNull {
+                    it.listKey == target.listKey && it.label == target.label && required in it.actions
+                } ?: stop("List changed or became ambiguous.")
+                check()
+                platform.appUi(id, action, updated.ref, null, owner, check)
+            } ?: stop("No observation after dispatch.")
             reserve = maxOf(reserve, elapsed - before)
             if (target?.checked != null && action == AppUiAction.CLICK) {
                 val state = next.elements.singleOrNull { it.label == target.label && it.kind == target.kind }?.checked

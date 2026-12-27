@@ -1,6 +1,7 @@
 <resources>
     <string name="app_control_overlay_warning">Please don’t switch apps or the task may fail.</string>
     <string name="app_control_overlay_paused">Paused</string>
+    <string name="app_control_overlay_handoff">Take over in this app. Tap Resume when ready.</string>
     <string name="app_control_overlay_ready">Ready</string>
     <string name="app_control_overlay_returning">Returning to Mochi</string>
     <string name="app_control_overlay_expand">Show task controls</string>

@@ -461,10 +461,13 @@ launchable apps or deselect all. Selection is persisted locally and checked
 again before app/session discovery and operations. The model cannot change it.
 OS settings, permission controllers and installers are not automation targets.
 
-The five generic app Tools provide model-directed, foreground-only accessibility
+The six generic app Tools provide model-directed, foreground-only accessibility
 inspection, click/long press, ordinary text editing, bounded multi-page scrolling,
 Back and return to Mochi. Only a local conversation may control the UI. A movable
 Mochi overlay must be available before leaving the app; users can pause or stop.
+Within one task, switching between up to five distinct authorized apps requires a
+native confirmation. Manual handoff resumes with a new observation. Directional
+scrolls and same-window drag/drop use advertised native controls only.
 It is not a per-player click script. Users must separately enable Android
 accessibility after a disclosure that filtered interface text can reach the
 model and conversation history. Password/private-authentication screens,

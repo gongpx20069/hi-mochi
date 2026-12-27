@@ -25,6 +25,55 @@ class AppToolsTest {
     private val runtime = AppToolRuntime(platform)
     private fun registry() = ToolRegistry(runtime.tools(ExtensionToolScope.FOREGROUND_MAIN) { enabled })
 
+    @Test fun `batch recovers a stale named list once but never replays a click`() = runTest {
+        platform.observe = true
+        val tools = registry()
+        platform.rejectNextRef = true
+        val scroll = tools.execute("app_batch",
+            """{"app_id":"app-1","steps":[{"tool":"swipe","find":"Search","direction":"forward"}]}""", context)
+        assertEquals("ok", scroll.status)
+        platform.rejectNextRef = true
+        val click = tools.execute("app_batch",
+            """{"app_id":"app-1","steps":[{"tool":"tap","find":"Search"}]}""", context)
+        assertEquals("STALE_REF", click.code)
+        assertEquals(listOf("SCROLL_FORWARD"), platform.actions)
+    }
+
+    @Test fun `diagnostic report contains no controls text or image and cannot request vision`() = runTest {
+        val tools = registry()
+        val report = tools.execute("app_read", """{"app_id":"app-1","diagnostics":true}""", context)
+        assertEquals("ok", report.status)
+        assertTrue("diagnostics" in report.data!!.jsonObject)
+        assertFalse("Search" in report.data.toString() || "snapshot" in report.data.jsonObject)
+        val denied = tools.execute("app_read", """{"app_id":"app-1","diagnostics":true,"vision":true}""", context)
+        assertEquals("error", denied.status)
+        assertTrue(platform.actions.isEmpty())
+    }
+
+    @Test fun `role waits match semantics and require text on the same row when specified`() = runTest {
+        platform.controls = listOf(AppUiElement("r", "Find", listOf("click"), AppUiRole.SEARCH),
+            AppUiElement("", "Other", emptyList()))
+        val tools = registry()
+        suspend fun wait(extra: String) = tools.execute("app_batch",
+            """{"app_id":"app-1","steps":[{"tool":"wait_for","role":"search","timeout_ms":0$extra}]}""", context)
+        assertEquals("ok", wait("").status)
+        assertEquals("TIMEOUT", wait(""","text":"Other"""").code)
+        assertTrue(platform.actions.isEmpty())
+    }
+
+    @Test fun `fresh refs do not imply progress and drag cannot repeat through paging`() = runTest {
+        platform.observe = true
+        platform.labels = listOf("Home")
+        val tools = registry()
+        tools.execute("app_read", """{"app_id":"app-1"}""", context)
+        val invalid = tools.execute("app_scroll", """{"app_id":"app-1","ref":"ref-1","direction":"drag_start","pages":2}""", context)
+        assertEquals("error", invalid.status)
+        tools.execute("app_read", """{"app_id":"app-1"}""", context)
+        val result = tools.execute("app_click", """{"app_id":"app-1","ref":"ref-2"}""", context)
+        assertEquals("unchanged", result.data!!.jsonObject.getValue("observation").jsonPrimitive.content)
+        assertEquals(listOf("CLICK"), platform.actions)
+    }
+
     @Test fun `discovery and opening are independent of media and accessibility but UI needs assistance`() = runTest {
         val registry = registry()
         assertEquals(APP_TOOL_NAMES, registry.names)
@@ -286,6 +335,7 @@ class AppToolsTest {
         val actions = mutableListOf<String>()
         private var owner: String? = null
         private var currentRef: String? = null
+        var rejectNextRef = false
         private var reads = 0
         override suspend fun apps() = AppCatalog(listOf(AppInfo("app-1", "fixture.reader", "Reader", true)), assistance, assistance)
         override suspend fun open(appId: String, checkActive: suspend () -> Unit) {
@@ -311,6 +361,10 @@ class AppToolsTest {
         ): AppUiSnapshot? {
             checkActive()
             if (!assistance) throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "No app assistance")
+            if (action == AppUiAction.DIAGNOSE) return AppUiSnapshot(
+                listOf(AppUiElement("r", "Search", listOf("click"))), false,
+                diagnostics = kotlinx.serialization.json.buildJsonObject {},
+            )
             if (action == AppUiAction.READ) {
                 this.owner = owner
                 val newRef = "ref-${++reads}"
@@ -322,6 +376,10 @@ class AppToolsTest {
                 ), truncated)
             }
             if (action == AppUiAction.RETURN) return null
+            if (rejectNextRef) {
+                rejectNextRef = false
+                throw MediaFailure(ToolErrorCode.STALE_REF, "Expired before dispatch")
+            }
             if (this.owner != owner || currentRef != ref || ref == null) {
                 throw MediaFailure(ToolErrorCode.CONFLICT, "Stale or foreign reference")
             }

@@ -16,9 +16,17 @@
         },
         "direction": {
           "type": "string",
+          "description": "Only use advertised scroll_* or native drag_* actions. Start a drag, then use a fresh same-window drop or cancel ref. No coordinates.",
           "enum": [
             "forward",
-            "backward"
+            "backward",
+            "left",
+            "right",
+            "up",
+            "down",
+            "drag_start",
+            "drag_drop",
+            "drag_cancel"
           ]
         },
         "pages": {

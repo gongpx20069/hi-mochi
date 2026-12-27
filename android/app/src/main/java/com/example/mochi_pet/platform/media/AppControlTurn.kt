@@ -3,7 +3,6 @@ package com.example.mochi_pet.platform.media
 import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.os.SystemClock
-import android.view.accessibility.AccessibilityWindowInfo
 import com.example.mochi_pet.core.agent.AgentPipelineStage
 import com.example.mochi_pet.core.agent.tool.ToolErrorCode
 import com.example.mochi_pet.core.media.MediaFailure
@@ -25,6 +24,20 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal class AppTurnTargets {
+    private val visited = mutableSetOf<String>()
+
+    fun check(target: String) {
+        if (target !in visited && visited.size >= 5)
+            throw MediaFailure(ToolErrorCode.CONFLICT, "Five distinct apps already used. Start a new task for another app.")
+    }
+
+    fun enter(target: String) {
+        check(target)
+        visited += target
+    }
+}
+
 /** Owned by one local queue entry, not by the Activity or a single tool call. */
 internal class AppControlTurn(private val owner: Job) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<AppControlTurn>
@@ -38,6 +51,9 @@ internal class AppControlTurn(private val owner: Job) : AbstractCoroutineContext
     private var returning = false
     private var confirming = false
     private var target: String? = null
+    private val targets = AppTurnTargets()
+    private var lastTarget: String? = null
+    private var needsRead = false
     @Volatile var used = false
         private set
     @Volatile var interrupted = false
@@ -55,6 +71,54 @@ internal class AppControlTurn(private val owner: Job) : AbstractCoroutineContext
     suspend fun awaitReady() {
         paused.first { !it }
         currentCoroutineContext().ensureActive()
+        owner.ensureActive()
+    }
+
+    private fun pause() {
+        paused.value = true
+        needsRead = true
+        service?.invalidateControls()
+        render()
+    }
+
+    fun resume() {
+        paused.value = false
+        render()
+    }
+
+    suspend fun handoff() {
+        pause()
+        if (kotlinx.coroutines.withTimeoutOrNull(60_000) { awaitReady() } == null) {
+            stop(true)
+            owner.ensureActive()
+        }
+    }
+
+    fun observed() { needsRead = false }
+
+    fun checkDispatch() {
+        owner.ensureActive()
+        if (paused.value || needsRead || returning)
+            throw MediaFailure(ToolErrorCode.CONFLICT, "User takeover. Read the current app before continuing; do not replay.")
+    }
+
+    suspend fun prepareLaunch(platform: AndroidMediaPlatform, access: AppAccessibilityService, next: String) {
+        checkDispatch()
+        targets.check(next)
+        val current = lastTarget ?: return
+        if (target == null && current == next) return
+        if (current == next) throw MediaFailure(ToolErrorCode.CONFLICT, "App already selected. Read it instead of relaunching.")
+        if (target != null && (access !== service || access.focusedPackage() != current))
+            throw MediaFailure(ToolErrorCode.CONFLICT, "Foreground changed. No app opened.")
+        access.invalidateControls()
+        if (!withConfirmation { access.confirmSwitch(next) })
+            throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App switch not approved. Do not retry.")
+        checkDispatch()
+        if (target != null && access.focusedPackage() != current)
+            throw MediaFailure(ToolErrorCode.CONFLICT, "Foreground changed during approval. No app opened.")
+        // Keep the existing foreground-only launcher and revoke the old overlay before switching.
+        if (!finish(platform)) throw MediaFailure(ToolErrorCode.CONFLICT, "Mochi did not resume. No new app opened.")
+        awaitReady()
     }
 
     suspend fun <T> withConfirmation(block: suspend () -> T): T {
@@ -77,21 +141,20 @@ internal class AppControlTurn(private val owner: Job) : AbstractCoroutineContext
         owner.ensureActive()
         if (overlay != null) {
             if (access !== service || target != packageName || returning) {
-                throw MediaFailure(ToolErrorCode.CONFLICT, "Return to Mochi before changing apps.")
+                throw MediaFailure(ToolErrorCode.CONFLICT, "Use app_navigate open to request an authorized switch.")
             }
             return
         }
+        if (!launching) {
+            if (lastTarget != null && lastTarget != packageName)
+                throw MediaFailure(ToolErrorCode.CONFLICT, "Request an app switch with app_navigate open.")
+            access.rootFor(packageName)
+        }
+        targets.check(packageName)
         val bubble = AppControlOverlay(
             access,
-            onPause = {
-                paused.value = true
-                access.invalidateControls()
-                render()
-            },
-            onResume = {
-                paused.value = false
-                render()
-            },
+            onPause = ::pause,
+            onResume = ::resume,
             onStop = { stop(false) },
             onReturn = { stop(false) },
             onLost = { stop(true) },
@@ -99,15 +162,17 @@ internal class AppControlTurn(private val owner: Job) : AbstractCoroutineContext
         if (!bubble.show()) {
             throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "Cannot show Mochi controls. No action was taken.")
         }
+        targets.enter(packageName)
         used = true
         overlay = bubble
         service = access
         target = packageName
+        lastTarget = packageName
         access.avoidTarget = bubble::avoid
         access.serviceInfo = access.serviceInfo.apply { packageNames = arrayOf(packageName) }
         render()
         monitor = main.launch {
-            var deadline = SystemClock.elapsedRealtime() + if (launching) 5_000 else 750
+            var deadline = SystemClock.elapsedRealtime() + if (launching) 8_500 else 750
             while (isActive) {
                 delay(250)
                 if (AppAccessibilityService.current() !== access ||
@@ -163,9 +228,7 @@ internal class AppControlTurn(private val owner: Job) : AbstractCoroutineContext
 }
 
 internal fun AppAccessibilityService.focusedPackage(): String? = try {
-    val window = windows.singleOrNull { it.isFocused && it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-    val root = if (window == null) rootInActiveWindow else window.root
-    root?.packageName?.toString()
+    selectedRoot()?.packageName?.toString()
 } catch (_: SecurityException) {
     null
 }

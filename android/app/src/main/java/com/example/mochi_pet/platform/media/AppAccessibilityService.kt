@@ -89,11 +89,24 @@ class AppAccessibilityService : AccessibilityService() {
     private val handles = mutableMapOf<String, Handle>()
     private data class Draft(val owner: String, val editor: AccessibilityNodeInfo, val text: String)
     private var draft: Draft? = null
+    private var pendingInput: Draft? = null
+    private data class Drag(val owner: String, val target: String, val window: Int)
+    private var drag: Drag? = null
     private val random = SecureRandom()
     internal var lastChangeAt: Long = 0L
         private set
     internal var avoidTarget: ((Rect) -> Unit)? = null
-    internal fun invalidateControls() { handles.clear(); draft = null }
+    internal fun invalidateControls() { handles.clear(); draft = null; pendingInput = null; drag = null }
+
+    internal fun verifyInput(owner: String): Boolean {
+        val expected = pendingInput ?: return false
+        pendingInput = null
+        return handles.values.any {
+            it.owner == owner && expected.owner == owner && it.node == expected.editor &&
+                it.node.windowId == expected.editor.windowId && "input" in it.actions &&
+                !it.node.isShowingHintText && it.node.text?.toString() == expected.text
+        }
+    }
 
     override fun onServiceConnected() { connected = WeakReference(this) }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -102,7 +115,10 @@ class AppAccessibilityService : AccessibilityService() {
             lastChangeAt = SystemClock.elapsedRealtime()
         }
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-            event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) handles.clear()
+            event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            handles.clear()
+            drag = null
+        }
     }
     override fun onInterrupt() { invalidateControls() }
     override fun onDestroy() {
@@ -118,22 +134,24 @@ class AppAccessibilityService : AccessibilityService() {
     }
 
     internal fun foregroundProblem(): String {
-        val applications = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+        val all = windows
+        val applications = all.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
         return when {
-            applications.isEmpty() -> "Android exposed no application window to accessibility. Foreground unknown."
+            all.count { it.isFocused } > 1 -> "ambiguous_focus: Multiple focused windows. Wait for the transition."
+            all.any { it.isFocused && it.type != AccessibilityWindowInfo.TYPE_APPLICATION } ->
+                "obscured: A non-app window has focus. Let the user handle it."
+            applications.isEmpty() -> "no_window: Android exposed no application window to accessibility. Foreground unknown."
             applications.none { it.isFocused } -> "No focused application window was exposed. Foreground unknown."
-            applications.singleOrNull { it.isFocused }?.root == null -> "The focused application window has no readable root."
+            applications.singleOrNull { it.isFocused }?.root == null -> "no_root: The focused application window has no readable root."
             else -> "The selected app was not observed in the foreground."
         }
     }
 
     internal fun rootFor(packageName: String): AccessibilityNodeInfo {
         requireAvailable()
-        val focused = windows.singleOrNull {
-            it.isFocused && it.type == AccessibilityWindowInfo.TYPE_APPLICATION
-        }
-        val root = if (focused != null) focused.root else rootInActiveWindow
+        val root = selectedRoot()
         if (root == null) {
+            invalidateControls()
             Log.w("MochiAppUi", "foreground_window_unavailable")
             throw MediaFailure(ToolErrorCode.CONFLICT, foregroundProblem())
         }
@@ -182,6 +200,12 @@ class AppAccessibilityService : AccessibilityService() {
         handles.clear()
         if (!stillAvailable) staleControl("reference_not_in_snapshot", "The screen changed or a sensitive screen appeared. No action was taken.")
         draft = null
+        pendingInput = null
+        val source = Drag(owner, packageName, root.windowId)
+        if (action == AppUiAction.DRAG_DROP || action == AppUiAction.DRAG_CANCEL) {
+            if (drag != source) staleControl("drag_expired", "No matching drag in this window.")
+        }
+        drag = null
         avoidTarget?.invoke(Rect().also(node::getBoundsInScreen))
         val accepted = when (action) {
             AppUiAction.CLICK -> node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
@@ -191,11 +215,13 @@ class AppAccessibilityService : AccessibilityService() {
             })
             AppUiAction.SCROLL_FORWARD -> node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
             AppUiAction.SCROLL_BACKWARD -> node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
-            else -> error("Action handled above")
+            else -> node.performAction(nativeMovement.getValue(action).id)
         }
         if (!accepted) throw MediaFailure(ToolErrorCode.CONFLICT, "The app did not accept the action. Read current state; do not replay automatically.")
-        if (action == AppUiAction.INPUT && AppUiSemantics.isMessageField(node)) {
-            draft = Draft(owner, node, requireNotNull(text))
+        if (action == AppUiAction.DRAG_START) drag = source
+        if (action == AppUiAction.INPUT) {
+            pendingInput = Draft(owner, node, requireNotNull(text))
+            if (AppUiSemantics.isMessageField(node)) draft = pendingInput
         }
         return null
     }
@@ -244,7 +270,13 @@ class AppAccessibilityService : AccessibilityService() {
         val elements = nodes.mapNotNull { (node, web, listKey) ->
             val control = AppUiSemantics.describe(node, web) ?: return@mapNotNull null
             if (control.role == AppUiRole.SEND && !canSend) return@mapNotNull null
-            val actions = control.actions
+            val actions = control.actions.filter {
+                when (it) {
+                    "drag_start" -> drag == null
+                    "drag_drop", "drag_cancel" -> drag == Drag(owner, packageName, root.windowId)
+                    else -> true
+                }
+            }
             val key = if (actions.isEmpty()) "" else "$scope.${handles.size}"
             if (actions.isNotEmpty()) handles[key] = Handle(node, fingerprint(node, control), actions, owner, packageName, SystemClock.elapsedRealtime())
             val kind = when {

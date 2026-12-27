@@ -167,8 +167,18 @@ class AndroidMediaPlatform(
             ?: throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "Enable App assistance before opening an app.")
         turn.awaitReady()
         checkActive()
+        turn.prepareLaunch(this@AndroidMediaPlatform, service, packageName)
+        checkActive()
+        if (requireAppPackage(appId) != packageName || AppAccessibilityService.current() !== service)
+            throw MediaFailure(ToolErrorCode.CONFLICT, "App or accessibility changed during switch.")
+        turn.checkDispatch()
         turn.start(service, packageName, launching = true)
-        launch(intent)
+        try {
+            launch(intent)
+        } catch (error: MediaFailure) {
+            turn.finish(this@AndroidMediaPlatform)
+            throw error
+        }
     }
 
     override suspend fun observeOpenedApp(
@@ -245,21 +255,48 @@ class AndroidMediaPlatform(
             ?: throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App assistance is not connected. Check App Control accessibility access and reopen Mochi.")
         checkActive()
         if (action != AppUiAction.RETURN) {
-            if (!turn.used) service.rootFor(packageName)
+            if (action == AppUiAction.DIAGNOSE &&
+                application.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0)
+                throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "Window diagnostics require a Dev build.")
+            if (action == AppUiAction.HANDOFF) service.rootFor(packageName)
             turn.start(service, packageName, launching = false)
         }
         turn.awaitReady()
-        if (action == AppUiAction.READ) return@withContext readUntilPopulated(service::refreshTree) {
-            turn.awaitReady()
-            checkActive()
-            if (!readingEnabled() || packageName !in allowedPackages()) {
-                throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App reading access changed.")
-            }
-            requireNotNull(service.execute(packageName, action, null, null, owner))
+        if (action == AppUiAction.HANDOFF) turn.handoff()
+        if (action == AppUiAction.READ || action == AppUiAction.DIAGNOSE || action == AppUiAction.HANDOFF) {
+            return@withContext observeScreen(service, packageName, owner, checkActive, action == AppUiAction.DIAGNOSE)
         }
+        if (action != AppUiAction.RETURN) turn.checkDispatch()
         val snapshot = service.execute(packageName, action, ref, text, owner)
         if (action == AppUiAction.RETURN || !readingEnabled()) return@withContext snapshot
-        observeAfterAction(service, packageName, owner, checkActive)
+        val observed = observeAfterAction(service, packageName, owner, checkActive)
+        if (action == AppUiAction.INPUT && (observed == null || !service.verifyInput(owner))) {
+            service.invalidateControls()
+            throw MediaFailure(ToolErrorCode.CONFLICT, "Input dispatched but not confirmed in the same editor. Inspect before continuing; do not repeat.")
+        }
+        observed
+    }
+
+    private suspend fun observeScreen(
+        service: AppAccessibilityService, packageName: String, owner: String, checkActive: suspend () -> Unit,
+        diagnose: Boolean = false,
+    ): AppUiSnapshot {
+        val turn = requireAppTurn()
+        val trace = if (diagnose) AppWindowTrace() else null
+        val start = SystemClock.elapsedRealtime()
+        val result = readUntilPopulated(service::refreshTree) {
+            turn.awaitReady()
+            checkActive()
+            if (!readingEnabled() || packageName !in allowedPackages())
+                throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App reading access changed.")
+            turn.awaitReady()
+            val root = service.rootFor(packageName)
+            val page = service.snapshot(root, packageName, owner)
+            trace?.record(service, packageName, root, SystemClock.elapsedRealtime() - start, page.emptyReason)
+            page
+        }
+        if (diagnose) service.invalidateControls() else turn.observed()
+        return if (trace == null) result else result.copy(diagnostics = trace.result())
     }
 
     private suspend fun observeAfterAction(
@@ -269,21 +306,26 @@ class AndroidMediaPlatform(
         val start = SystemClock.elapsedRealtime()
         val turn = requireAppTurn()
         // Leave time to report a missing window before the launch watchdog cancels the turn.
-        while (SystemClock.elapsedRealtime() - start < (if (launching) 4_500 else 3_000)) {
+        var stableSince = 0L
+        var lastWindow: Int? = null
+        while (SystemClock.elapsedRealtime() - start < (if (launching) 8_000 else 3_000)) {
             delay(100)
             turn.awaitReady()
             val now = SystemClock.elapsedRealtime()
-            if (now - start < 800 && now - maxOf(start, service.lastChangeAt) < 200) continue
-            if (service.focusedPackage() != packageName) continue
+            val root = service.selectedRoot()
+            if (root == null || root.packageName?.toString() != packageName) {
+                lastWindow = null
+                continue
+            }
+            if (root.windowId != lastWindow) {
+                lastWindow = root.windowId
+                stableSince = now
+                continue
+            }
+            // Bound noisy content events (timers, progress bars) without ignoring a window change.
+            if (now - stableSince < 900 && now - maxOf(stableSince, service.lastChangeAt) < 250) continue
             return try {
-                readUntilPopulated(service::refreshTree) {
-                    turn.awaitReady()
-                    checkActive()
-                    if (!readingEnabled() || packageName !in allowedPackages()) {
-                        throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "App access changed after dispatch.")
-                    }
-                    requireNotNull(service.execute(packageName, AppUiAction.READ, null, null, owner))
-                }
+                observeScreen(service, packageName, owner, checkActive)
             } catch (failure: MediaFailure) {
                 throw MediaFailure(failure.code, "Action dispatched; outcome unknown. Do not repeat. ${failure.message}")
             }

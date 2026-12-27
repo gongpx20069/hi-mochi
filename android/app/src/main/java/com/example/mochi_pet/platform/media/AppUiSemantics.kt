@@ -3,10 +3,24 @@ package com.example.mochi_pet.platform.media
 import android.os.Build
 import android.text.InputType
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import com.example.mochi_pet.core.apps.AppUiAction
 import com.example.mochi_pet.core.apps.AppUiRole
 import java.util.Locale
 
 internal data class AppUiControl(val label: String, val actions: List<String>, val role: AppUiRole?)
+
+internal val nativeMovement = buildMap {
+    put(AppUiAction.SCROLL_UP, AccessibilityAction.ACTION_SCROLL_UP)
+    put(AppUiAction.SCROLL_DOWN, AccessibilityAction.ACTION_SCROLL_DOWN)
+    put(AppUiAction.SCROLL_LEFT, AccessibilityAction.ACTION_SCROLL_LEFT)
+    put(AppUiAction.SCROLL_RIGHT, AccessibilityAction.ACTION_SCROLL_RIGHT)
+    if (Build.VERSION.SDK_INT >= 32) {
+        put(AppUiAction.DRAG_START, AccessibilityAction.ACTION_DRAG_START)
+        put(AppUiAction.DRAG_DROP, AccessibilityAction.ACTION_DRAG_DROP)
+        put(AppUiAction.DRAG_CANCEL, AccessibilityAction.ACTION_DRAG_CANCEL)
+    }
+}
 
 internal object AppUiSemantics {
     private val dismissText = Regex(
@@ -104,6 +118,12 @@ internal object AppUiSemantics {
             if (node.isEnabled && node.isScrollable) {
                 if (node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }) add("scroll_forward")
                 if (node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD }) add("scroll_backward")
+            }
+            if (node.isEnabled && !node.isEditable && role == null) {
+                for ((action, native) in nativeMovement) {
+                    if (action.name.startsWith("DRAG_") && raw.isBlank()) continue
+                    if (native in node.actionList) add(action.name.lowercase())
+                }
             }
         }
         if (raw.isBlank() && actions.isEmpty()) return null

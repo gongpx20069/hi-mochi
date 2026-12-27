@@ -11,6 +11,10 @@
           "type": "string",
           "maxLength": 100
         },
+        "diagnostics": {
+          "type": "boolean",
+          "description": "Dev builds only, on explicit diagnostic request with app_id. Structural window and retry report instead of screen text or refs. Never combine with vision."
+        },
         "vision": {
           "type": "boolean",
           "description": "Requires app_id and insufficient text. Ask once to share this window with the image provider. Never for private screens or after denial."

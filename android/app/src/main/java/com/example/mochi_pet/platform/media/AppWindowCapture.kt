@@ -124,16 +124,35 @@ internal fun inspectCaptureTree(root: AccessibilityNodeInfo, packageName: String
 }
 
 private suspend fun AppAccessibilityService.confirmCapture(packageName: String, destination: String): Boolean {
+    val chinese = AppLanguage.localizedContext(this).resources.configuration.locales[0].language == "zh"
+    return confirmAppAction(
+        if (chinese) "Mochi · 分享当前应用窗口？" else "Mochi · Share this app window?",
+        if (chinese) "将 $packageName 的一张窗口截图发送给你的 AI 服务商（$destination）？" +
+            "请先确认窗口中没有隐私信息。服务商可能会保留截图。"
+            else "Send one screenshot of $packageName to your AI provider ($destination)? " +
+                "Only share if the window contains no private information. The provider may retain it.",
+        if (chinese) "仅分享一次" else "Share once",
+    )
+}
+
+internal suspend fun AppAccessibilityService.confirmSwitch(next: String): Boolean {
+    val chinese = AppLanguage.localizedContext(this).resources.configuration.locales[0].language == "zh"
+    return confirmAppAction(
+        if (chinese) "Mochi · 切换应用？" else "Mochi · Switch apps?",
+        if (chinese) "在本次任务中打开 $next？之前的界面信息仍在对话上下文中。"
+        else "Open $next in this task? Previous screen information remains in the conversation context.",
+        if (chinese) "切换" else "Switch",
+    )
+}
+
+private suspend fun AppAccessibilityService.confirmAppAction(title: String, message: String, positive: String): Boolean {
     val decision = CompletableDeferred<Boolean>()
     val chinese = AppLanguage.localizedContext(this).resources.configuration.locales[0].language == "zh"
     val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-        .setTitle(if (chinese) "Mochi · 分享当前应用窗口？" else "Mochi · Share this app window?")
-        .setMessage(if (chinese) "将 $packageName 的一张窗口截图发送给你的 AI 服务商（$destination）？" +
-            "请先确认窗口中没有隐私信息。服务商可能会保留截图。"
-            else "Send one screenshot of $packageName to your AI provider ($destination)? " +
-                "Only share if the window contains no private information. The provider may retain it.")
+        .setTitle(title)
+        .setMessage(message)
         .setNegativeButton(if (chinese) "取消" else "Cancel") { _, _ -> decision.complete(false) }
-        .setPositiveButton(if (chinese) "仅分享一次" else "Share once") { _, _ -> decision.complete(true) }
+        .setPositiveButton(positive) { _, _ -> decision.complete(true) }
         .setOnDismissListener { decision.complete(false) }
         .create()
     requireNotNull(dialog.window).apply {

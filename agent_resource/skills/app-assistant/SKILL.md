@@ -20,6 +20,10 @@ metadata:
   Never guess app IDs, element refs or coordinates.
 - Open verifies foreground only. If unreadable, report the snapshot
   reason separately. An empty snapshot does not prove absence.
+  For explicit Dev diagnostics use app_read diagnostics=true without vision.
+  Switch via open only for requested apps (max five distinct apps); never transfer
+  private data implicitly. Discard old refs. For manual help use handoff
+  and reassess the resumed screen. A changed screen is not proof of success.
 - Send ordinary chat only on explicit request. Verify the recipient,
   type with app_input, check the draft, then app_click send once.
   Drafting is not permission to send. Never retry uncertain sends.

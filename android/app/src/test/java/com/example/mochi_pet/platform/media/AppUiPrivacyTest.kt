@@ -8,6 +8,7 @@ import com.example.mochi_pet.core.apps.AppUiAction
 import com.example.mochi_pet.core.apps.AppUiSnapshot
 import com.example.mochi_pet.core.apps.AppUiElement
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.async
 import com.example.mochi_pet.core.media.MediaFailure
 import com.example.mochi_pet.core.agent.tool.ToolErrorCode
 import org.junit.Assert.assertEquals
@@ -25,6 +26,77 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class AppUiPrivacyTest {
+    @Test fun `manual handoff blocks dispatch until resumed and freshly observed`() = runTest {
+        val turn = AppControlTurn(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!)
+        val waiting = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { turn.handoff() }
+        assertFalse(waiting.isCompleted)
+        turn.resume()
+        waiting.await()
+        assertEquals(ToolErrorCode.CONFLICT, assertThrows(MediaFailure::class.java) { turn.checkDispatch() }.code)
+        turn.observed()
+        turn.checkDispatch()
+    }
+    @Test fun `five distinct apps are allowed and switching back does not spend another slot`() {
+        val targets = AppTurnTargets()
+        listOf("a", "b", "a", "c", "b", "d", "e").forEach(targets::enter)
+        assertEquals(ToolErrorCode.CONFLICT, assertThrows(MediaFailure::class.java) { targets.enter("f") }.code)
+        targets.enter("a")
+    }
+
+    @Test fun `diagnostics preserve each retry without leaking text or foreign app identity`() {
+        val controller = Robolectric.buildService(AppAccessibilityService::class.java).create()
+        try {
+            val service = controller.get()
+            val root = node("private conversation").apply { isVisibleToUser = false }
+            shadowOf(service).setRootInActiveWindow(node("foreign label").apply { packageName = "fixture.foreign" })
+            val trace = AppWindowTrace()
+            trace.record(service, "fixture.music", root, 0, "root_not_visible")
+            root.isVisibleToUser = true
+            shadowOf(root).addChild(node("private child"))
+            trace.record(service, "fixture.music", root, 200, null)
+            val report = trace.result().toString()
+            assertTrue(report.contains("\"retries\":1"))
+            assertTrue(report.contains("\"visible\":false,\"children\":0"))
+            assertTrue(report.contains("\"visible\":true,\"children\":1"))
+            assertFalse(report.contains("private") || report.contains("foreign") || report.contains("activeRoot"))
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test fun `directional scroll and drag require advertised native actions and matching drag owner`() {
+        val controller = Robolectric.buildService(AppAccessibilityService::class.java).create()
+        try {
+            val service = controller.get()
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(service, "onServiceConnected")
+            val root = node()
+            val source = node("Item").apply {
+                addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_DRAG_START)
+                addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT)
+            }
+            val destination = node("Shelf").apply { addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_DRAG_DROP) }
+            shadowOf(root).addChild(source)
+            shadowOf(root).addChild(destination)
+            shadowOf(service).setRootInActiveWindow(root)
+            for (item in listOf(source, destination)) {
+                shadowOf(item).setRefreshReturnValue(true)
+                shadowOf(item).setOnPerformActionListener { _, _ -> true }
+            }
+            fun read(owner: String) = service.snapshot(root, "fixture.music", owner).elements
+            val first = read("owner")
+            val start = first.single { "drag_start" in it.actions }
+            assertTrue("scroll_left" in start.actions && "scroll_right" !in start.actions)
+            assertFalse(first.any { "drag_drop" in it.actions })
+            service.execute("fixture.music", AppUiAction.DRAG_START, start.ref, null, "owner")
+            assertFalse(read("other").any { "drag_drop" in it.actions })
+            val drop = read("owner").single { "drag_drop" in it.actions }
+            service.execute("fixture.music", AppUiAction.DRAG_DROP, drop.ref, null, "owner")
+            assertFalse(read("owner").any { "drag_drop" in it.actions })
+        } finally {
+            controller.destroy()
+        }
+    }
+
     @Suppress("DEPRECATION")
     @Test fun `focused application root overrides stale active root without reading behind a foreign focused window`() {
         val controller = Robolectric.buildService(AppAccessibilityService::class.java).create()
@@ -53,6 +125,9 @@ class AppUiPrivacyTest {
             assertEquals(ToolErrorCode.CONFLICT, assertThrows(MediaFailure::class.java) {
                 service.rootFor("fixture.music")
             }.code)
+            shadowOf(service).setWindows(listOf(window, window))
+            assertNull(service.selectedRoot())
+            assertTrue(service.foregroundProblem().startsWith("ambiguous_focus"))
             shadowOf(service).setWindows(emptyList())
             assertTrue(service.foregroundProblem().contains("no application window"))
         } finally {
@@ -242,6 +317,8 @@ class AppUiPrivacyTest {
             editor.text = "你好"
             assertFalse(read("other").any { it.role == AppUiRole.SEND })
             val send = read().single { it.role == AppUiRole.SEND }
+            assertTrue(service.verifyInput("owner"))
+            assertFalse(service.verifyInput("owner"))
             service.execute("fixture.music", AppUiAction.CLICK, send.ref, null, "owner")
             assertEquals(listOf(AccessibilityNodeInfo.ACTION_CLICK), shadowOf(button).performedActions)
             assertFalse(read().any { it.role == AppUiRole.SEND })

@@ -494,6 +494,9 @@ App Control uses a draggable accessibility overlay, not a general overlay
 permission. The Companion face and localized stage stay visible between tools,
 including during model thinking. Keep the warning against switching apps visible.
 Tap to pause/resume or end control and return. Pausing invalidates old controls.
+Manual handoff expands the controls and asks the user to finish in the current
+app, then tap Resume for a fresh observation. A requested target change shows
+a native confirmation naming the destination before returning via Mochi.
 An unexpected app switch, lost overlay, lock or service loss interrupts control.
 The overlay never displays replies. Deliver the result on the originating Chat
 or Companion presentation, preserving Focus. When Android blocks a launch,

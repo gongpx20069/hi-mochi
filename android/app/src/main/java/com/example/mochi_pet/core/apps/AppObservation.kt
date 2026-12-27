@@ -20,12 +20,22 @@ internal fun ordinaryAppText(text: String): Boolean =
     !confidential.containsMatchIn(Normalizer.normalize(text, Normalizer.Form.NFKC)) &&
         text.none { Character.getType(it) == Character.FORMAT.toInt() || it == '\u2028' || it == '\u2029' }
 
+internal fun AppUiSnapshot.sameContent(other: AppUiSnapshot): Boolean =
+    elements.size == other.elements.size && elements.indices.all { index ->
+        elements[index].copy(ref = "") == other.elements[index].copy(ref = "")
+    }
+
 internal fun AppUiSnapshot.compact(): JsonObject = buildJsonObject {
     val controls = elements.filter { it.actions.isNotEmpty() }
     val labels = elements.filter { it.actions.isEmpty() }.map { it.label }.distinct()
     put("foreground", true)
     put("readable", elements.isNotEmpty())
     if (controls.isEmpty()) {
+        put("state", when {
+            labels.isNotEmpty() -> "text_only"
+            emptyReason == "root_not_visible" || emptyReason == "empty_accessibility_tree" -> "empty_root"
+            else -> "unreadable"
+        })
         put("reason", if (labels.isNotEmpty()) "text_only" else emptyReason ?: "no_readable_elements")
     }
     val scope = controls.firstOrNull()?.ref?.substringBefore('.')?.takeIf { prefix ->
