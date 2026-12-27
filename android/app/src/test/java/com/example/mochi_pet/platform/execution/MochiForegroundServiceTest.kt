@@ -23,11 +23,24 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowApplication
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [29, 35], application = MochiApplication::class)
+@Config(
+    sdk = [29, 35],
+    application = MochiApplication::class,
+    shadows = [MochiForegroundServiceTest.ServiceApplication::class],
+)
 class MochiForegroundServiceTest {
+    @Implements(MochiApplication::class)
+    class ServiceApplication : ShadowApplication() {
+        // Service fixtures need the real host/wake dependencies, not process-wide startup jobs.
+        @Implementation fun onCreate() = Unit
+    }
+
     @Before fun grantManifestSignaturePermission() {
         val app = ApplicationProvider.getApplicationContext<MochiApplication>()
         shadowOf(app).grantPermissions("${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
