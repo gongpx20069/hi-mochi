@@ -670,6 +670,11 @@ class MochiHomeViewModelTest {
         )
         viewModel.navigate(MochiNavigationIntent.ShowConversation)
         viewModel.setChatMuted(true)
+        viewModel.presentAppReport(com.example.mochi_pet.platform.channels.AppControlReport(
+            MochiSurface.Face, focusMode = false, text = "Stopped", followUp = false, pendingReport = null,
+        ))
+        assertTrue(voice.spokenTexts.isEmpty())
+        viewModel.navigate(MochiNavigationIntent.ShowConversation)
         viewModel.sendConversation("Chat question")
         assertTrue(voice.spokenTexts.isEmpty())
         assertEquals("Reply", viewModel.conversationState.value.messages.last().text)

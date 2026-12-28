@@ -488,7 +488,9 @@ saved state. Temporarily opening a selected external app does not exit Focus:
 on success, cancellation, interruption or failure, App Control returns to the
 existing Mochi screen, still focused if it was focused before. The standby
 idle timer restarts after returning; external navigation is not a request to
-show Face or Conversation.
+show Face or Conversation. App Control records the final reply or stop notice in
+shared history before optional speech. Chat mute, listening or dictation suppress
+App Control speech on either surface without queuing a later replay.
 
 App Control uses a draggable accessibility overlay, not a general overlay
 permission. The Companion face and localized stage stay visible between tools,

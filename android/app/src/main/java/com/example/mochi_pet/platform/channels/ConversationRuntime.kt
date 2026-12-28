@@ -366,7 +366,7 @@ class ConversationRuntime(
         val foreground = task.source.local && !task.source.replyEvent
         val control = AppControlTurn(owner)
         var result: AppControlReport? = null
-        var failure = R.string.app_control_failed
+        var failure = R.string.app_control_cancelled
         var lease: ExecutionLease? = null
         val browser = BrowserTurn(app.agentBrowserRuntime, background = !foreground)
         var resumed = false
@@ -534,6 +534,7 @@ class ConversationRuntime(
             withContext(NonCancellable) { store.updateStatus(id, ConversationTaskStatus.CANCELLED) }
             throw error
         } catch (error: Exception) {
+            failure = R.string.app_control_failed
             lease?.fail()
             store.updateStatus(id, ConversationTaskStatus.FAILED,
                 error = "Task could not finish. Check model, permissions and connection; prior operations may have completed.")
@@ -546,7 +547,7 @@ class ConversationRuntime(
                             control.finish(app.mediaPlatform)
                         } finally {
                             val report = result ?: AppControlReport(input.surface, input.focusMode,
-                                app.getString(failure), false, null)
+                                store.saveAppControlReport(id, app.getString(failure)), false, null)
                             reports.update { it + report }
                         }
                     }

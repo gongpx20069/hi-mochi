@@ -100,6 +100,7 @@ interface ConversationTaskStore {
     suspend fun get(id: String): ConversationTask?
     suspend fun updateStatus(id: String, status: ConversationTaskStatus, step: String = "", error: String? = null)
     suspend fun complete(id: String, reply: String)
+    suspend fun saveAppControlReport(id: String, text: String): String
     suspend fun delivery(id: String, status: ConversationDeliveryStatus, error: String? = null)
     suspend fun prepareDelivery(id: String, parts: Int)
     suspend fun confirmDeliveryPart(id: String, part: Int)
@@ -249,6 +250,22 @@ class RoomConversationTaskStore(
                 deliveryPartsTotal = if (source.local) 0 else splitChannelReply(reply).size,
             ))
         }
+    }
+
+    override suspend fun saveAppControlReport(id: String, text: String): String = database.withTransaction {
+        require(text.isNotBlank() && text.length <= MAX_TEXT_CHARS)
+        val task = requireTask(id)
+        val source = task.sourceMetadata()
+        check(source.local && !source.replyEvent)
+        // Cancellation can race with an already committed reply. Never replace it with a stop notice.
+        if (task.validStatus() == ConversationTaskStatus.COMPLETED) return@withTransaction checkNotNull(task.reply)
+        check(task.validStatus() in setOf(ConversationTaskStatus.CANCELLED, ConversationTaskStatus.FAILED,
+            ConversationTaskStatus.INTERRUPTED))
+        memories.appControlReport("$id:assistant")?.let { return@withTransaction it }
+        val report = task.memory("assistant", text, maxOf(clock.millis(), task.createdAt + 1), source)
+            .copy(type = "app_control_report", taskStatus = task.status, searchText = "")
+        memories.insertMemoryRows(listOf(report))
+        text
     }
 
     override suspend fun delivery(id: String, status: ConversationDeliveryStatus, error: String?) {

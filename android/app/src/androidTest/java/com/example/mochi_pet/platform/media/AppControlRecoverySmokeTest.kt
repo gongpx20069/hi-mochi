@@ -1,5 +1,8 @@
 package com.example.mochi_pet.platform.media
 
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.view.accessibility.AccessibilityManager
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.mochi_pet.core.agent.tool.ModelImageAttachment
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
@@ -31,6 +34,15 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class AppControlRecoverySmokeTest {
+    @Test fun installedServiceSupportsDismissGestures() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val service = context.getSystemService(AccessibilityManager::class.java).installedAccessibilityServiceList.single {
+            val info = it.resolveInfo.serviceInfo
+            info.packageName == context.packageName && info.name == AppAccessibilityService::class.java.name
+        }
+        assertTrue(service.capabilities and AccessibilityServiceInfo.CAPABILITY_CAN_PERFORM_GESTURES != 0)
+    }
+
     @Test fun emptyScreenRecoversAfterManualHandoffWithoutCapturingOrActing(): Unit = runBlocking(Dispatchers.Default) {
         withTimeout(15_000) {
             val turn = AppControlTurn(currentCoroutineContext().job)

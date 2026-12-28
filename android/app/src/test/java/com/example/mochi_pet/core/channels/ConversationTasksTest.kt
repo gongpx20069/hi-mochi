@@ -52,6 +52,27 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class ConversationTasksTest {
+    @Test fun `app control stop reports survive in history without promoting unsuccessful turns`() = runBlocking {
+        for (status in listOf(ConversationTaskStatus.CANCELLED, ConversationTaskStatus.FAILED, ConversationTaskStatus.INTERRUPTED)) {
+            val task = store.admit("Open app", ConversationSource())
+            store.updateStatus(task.id, ConversationTaskStatus.RUNNING)
+            store.updateStatus(task.id, status)
+            assertEquals("Check last action", store.saveAppControlReport(task.id, "Check last action"))
+            assertEquals("Check last action", store.saveAppControlReport(task.id, "Duplicate"))
+            val rows = memories.observeHistory().first().filter { it.taskId == task.id }
+            assertEquals(listOf("user", "assistant"), rows.map { it.role })
+            assertEquals("Check last action", rows.last().content)
+            assertTrue(rows.all { it.taskStatus == status.name })
+            assertEquals(status, store.get(task.id)?.status)
+        }
+        assertTrue(store.recentLocalReplies().isEmpty())
+        assertTrue(memories.loadContext("Check last action", 10).recentMessages.isEmpty())
+        val completed = store.admit("Open app", ConversationSource())
+        store.complete(completed.id, "Done")
+        assertEquals("Done", store.saveAppControlReport(completed.id, "Stopped"))
+        assertEquals(2, memories.observeHistory().first().count { it.taskId == completed.id })
+    }
+
     @Test fun `a retried follow-up admission never replays a completed Main turn`() = runBlocking {
         val event = ConversationSource(messageId = "follow-up:fixture", replyContext = "website evidence")
         val first = store.admit("Browser follow-up", event)

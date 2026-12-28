@@ -648,7 +648,8 @@ class MochiHomeViewModel(
             setFocusMode(report.focusMode)
         }
         showConversationHistory()
-        if (!voiceState.value.isListening && mutableConversationState.value.dictation == DictationPhase.IDLE) {
+        if (!voiceState.value.isListening && mutableConversationState.value.dictation == DictationPhase.IDLE &&
+            !mutableAgentSettingsState.value.settings.chatMuted) {
             deliverAssistantReply(interactionVersion, chat, report.text, report.followUp,
                 persisted = true, pendingReport = report.pendingReport)
         }
