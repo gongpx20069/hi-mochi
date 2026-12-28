@@ -47,7 +47,8 @@ Tell Mochi what you want to do. You don't need to know which tool to call.
 | --- | --- |
 | “Keep me company while I write.” | Chat by text or voice, customize Mochi’s personality or use the full-screen clock with animated expressions |
 | “How do the two products in this photo differ?” | Discuss an uploaded picture or a new photo with an image-capable model |
-| “Build a water tracker that adds 200 ml per tap.” | Create a mini app in [Lab](https://gongpx20069.github.io/hi-mochi/wiki/capabilities/#lab), log entries offline and ask Mochi to revise it later |
+| “Build a water tracker that adds 200 ml per tap.” | Create an offline mini app in [Lab](https://gongpx20069.github.io/hi-mochi/wiki/capabilities/#lab) and check your daily total anytime |
+| “Add an Undo button to my water tracker.” | Update the existing mini app without losing your entries |
 | “Search my music app for quiet piano. Don’t play anything yet.” | [Search, tap and scroll](https://gongpx20069.github.io/hi-mochi/wiki/capabilities/#app-control) in allowed apps, or use Media Control to request music, control playback and adjust volume |
 | “Remind me about my appointment tomorrow at three. Give me a briefing every morning.” | Manage calendar events, dated todos and reminders, schedule recurring AI tasks and navigate by voice |
 | “Tell me what changed when this public GitHub PR merges.” | Follow public PRs, price drops on supported web pages or incoming replies and act when a condition is met |
@@ -59,11 +60,11 @@ Tell Mochi what you want to do. You don't need to know which tool to call.
 | “Save this as a text file and send it to me.” | Upload attachments in Chat or owner-bound Channels. Enable Workspace Files Tools to edit text, save or share results and send files to a bound channel |
 | “Can I reach you on WeChat?” | Continue the same conversation through [Channels](https://gongpx20069.github.io/hi-mochi/wiki/channels/) with a linked Feishu, DingTalk or eligible personal WeChat account |
 
-**Finding your way around v1.0.34:** Use the **Lab** tab to build your own mini apps.
-**Planner** is now beside Browse at the top of Chat and Companion.
-To work in installed apps, select them in **Tools > App Control** and start from Mochi on your unlocked phone.
-Each request can use up to five distinct apps. You approve switches and can pause, take over or stop from the overlay.
-After taking over, stay in the app and tap **Resume** so Mochi can read the current page again.
+**Lab:** Tap **+** in the Lab tab and describe the mini app you want. To change it, choose **More > Edit with Mochi**.
+
+**App Control:** Select apps in **Tools > App Control** and start from Mochi on your unlocked phone. Approve switches between up to five distinct apps per request. Use the overlay to pause, take over or stop. After taking over, tap **Resume** in the same app.
+
+**Planner:** Look beside Browse at the top of Chat or Companion.
 
 **Limits:** DingTalk Workspace requires your organization to enable CLI access, but no personal server.
 Voice confirmation is supported; encrypted messages and background subscriptions are not.
