@@ -82,8 +82,13 @@ The bilingual model guides and Chinese quick start include the locally bundled,
 original `assets/modelscope-binding.svg` entry illustration, with localized alt
 text and captions identifying it as a schematic rather than a screenshot.
 Do not embed account data or load third-party tutorial images at runtime.
-Speech covers Android, iFlytek and Azure, including saving credentials before
+Speech covers Android, iFlytek, Volcengine Doubao and Azure, including saving credentials before
 voice previews and explicitly selecting a saved speech account.
+Keep Doubao setup linked from the Wiki index, quick start and speech guide.
+Use the new Speech console API key, not an LLM key or legacy AppID/Access Token
+pair. Explain separate activation of Flash recognition (`volc.bigasr.auc_turbo`)
+and Seed TTS 2.0 (`seed-tts-2.0`), the default Vivi voice and saving before
+previewing. Wake acknowledgements use a bundled sound independent of the provider.
 Link iFlytek credential help directly to `https://console.xfyun.cn/services/iat`;
 explain the WebAPI app and Voice Dictation (Streaming) service prerequisites.
 AppID, APIKey and APISecret must come from the same selected application.
@@ -160,6 +165,11 @@ guidance. Placeholder model IDs are not recommendations; the Chinese suggested
 model mirrors that release's picker without guaranteeing account availability.
 Keep cropped forms readable rather than scaling a whole phone down. Review both
 languages at 320/390 and desktop widths after changes.
+
+Lead homepage cards with concrete user goals. Keep conditional follow-ups at
+`capabilities/#automations` and text-file workflows at `capabilities/#files`.
+Distinguish scheduled work from webpage and public GitHub PR condition checks,
+and DingTalk Workspace document/chat access from the DingTalk messaging channel.
 
 Preserve named AI and speech accounts, document collaboration
 with Notion/Tencent Docs/Feishu, and task-center guidance. Keep onboarding and

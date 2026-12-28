@@ -33,6 +33,7 @@
    create/select a WebAPI app and enable **Voice Dictation (Streaming)**.
    Copy that app's AppID, APIKey and APISecret into **Settings > Speech and wake**,
    then save and select the account. Or use built-in Android speech without an extra key.
+   [Doubao and Azure Speech](https://gongpx20069.github.io/hi-mochi/wiki/speech/) are also supported.
 3. **Chat or talk.** Type or hold the input to dictate, then tap Send.
    Switch to **Companion** and say **“Hi Mochi”** for hands-free conversation.
 
@@ -40,20 +41,34 @@ Wake listening requires Companion to be visible with the screen unlocked.
 
 ## What you can do
 
-| You want to… | Mochi can help |
-| --- | --- |
-| Chat or keep a desk companion | Text and voice conversations, expressions, full-screen clock, customizable personality |
-| Organize your day | Calendar events, dated todos, reminders, recurring AI tasks and voice navigation between screens |
-| Follow up | Get notified or continue a task when a price drops, a reply arrives or a public GitHub PR merges |
-| Recall earlier conversations | Optional Daily journal and Memory Recall with links to original messages |
-| Research and browse | Read links, browse manually, compare products, check Douban ratings and research the Magnificent Seven |
-| Work with documents | Find, draft and update authorized [Notion](https://www.notion.com/help/notion-mcp), [Tencent Docs](https://docs.qq.com/open/auth/mcp.html), [Feishu](https://open.feishu.cn/app) and [DingTalk](https://mcp.dingtalk.com/) documents |
-| DingTalk Workspace | One Skill and [Workspace](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli) login for documents and ordinary chat history/personal text messages; organization CLI access required, no personal server needed. Sending requires your instruction or confirmation, including voice. Encrypted messages and background subscriptions are not supported |
-| Plan a trip | Research routes, weather, trains, flights and nearby businesses with [Amap](https://console.amap.com/) and the browser |
-| Use phone apps | Operate allowed apps, request music, control playback and adjust media volume |
-| Work with files | Upload files/images in Chat or owner-bound Channels; enable Workspace Files Tools to read/edit text, save/share results, or send files to a bound Channel. PDF/Office files are stored, not parsed; DingTalk cannot send HTML/text files |
+Tell Mochi what you want to do. You don't need to know which tool to call.
 
-> “Summarize this page.” · “Remind me tomorrow at three.” · “Find a nearby café.”
+| Try asking… | What Mochi can do |
+| --- | --- |
+| “Keep me company while I write.” | Chat by text or voice, customize Mochi’s personality or use the full-screen clock with animated expressions |
+| “How do the two products in this photo differ?” | Discuss an uploaded picture or a new photo with an image-capable model |
+| “Build a water tracker that adds 200 ml per tap.” | Create an offline mini app in [Lab](https://gongpx20069.github.io/hi-mochi/wiki/capabilities/#lab) and check your daily total anytime |
+| “Add an Undo button to my water tracker.” | Update the existing mini app without losing your entries |
+| “Search my music app for quiet piano. Don’t play anything yet.” | [Search, tap and scroll](https://gongpx20069.github.io/hi-mochi/wiki/capabilities/#app-control) in allowed apps, or use Media Control to request music, control playback and adjust volume |
+| “Remind me about my appointment tomorrow at three. Give me a briefing every morning.” | Manage calendar events, dated todos and reminders, schedule recurring AI tasks and navigate by voice |
+| “Tell me what changed when this public GitHub PR merges.” | Follow public PRs, price drops on supported web pages or incoming replies and act when a condition is met |
+| “What did we decide last time?” | Use optional Daily journal and Memory Recall to find earlier conversations and original messages |
+| “Compare the products in these links.” | Read links, browse the web, compare products, check Douban ratings and research the Magnificent Seven |
+| “Plan a weekend trip and find a café nearby.” | Research routes, weather, trains, flights and nearby businesses with [Amap](https://console.amap.com/) and the browser |
+| “Turn these notes into a document.” | Find, draft and update authorized [Notion](https://www.notion.com/help/notion-mcp), [Tencent Docs](https://docs.qq.com/open/auth/mcp.html), [Feishu](https://open.feishu.cn/app) and [DingTalk](https://mcp.dingtalk.com/) documents |
+| “Find that DingTalk discussion and draft a reply.” | Use one [DingTalk Workspace](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli) login to search ordinary chats, work with documents and send text on your instruction or confirmation |
+| “Save this as a text file and send it to me.” | Upload attachments in Chat or owner-bound Channels. Enable Workspace Files Tools to edit text, save or share results and send files to a bound channel |
+| “Can I reach you on WeChat?” | Continue the same conversation through [Channels](https://gongpx20069.github.io/hi-mochi/wiki/channels/) with a linked Feishu, DingTalk or eligible personal WeChat account |
+
+**Lab:** Tap **+** in the Lab tab and describe the mini app you want. To change it, choose **More > Edit with Mochi**.
+
+**App Control:** Select apps in **Tools > App Control** and start from Mochi on your unlocked phone. Approve switches between up to five distinct apps per request. Use the overlay to pause, take over or stop. After taking over, tap **Resume** in the same app.
+
+**Planner:** Look beside Browse at the top of Chat or Companion.
+
+**Limits:** DingTalk Workspace requires your organization to enable CLI access, but no personal server.
+Voice confirmation is supported; encrypted messages and background subscriptions are not.
+Mochi stores PDF and Office files without parsing them. DingTalk cannot send HTML or plain-text files.
 
 Enable the **Skills** and **Tools** you need; the app shows any missing setup.
 Browse the **skills.sh market** for community Skills, or add MCP and HTTPS REST tools.
@@ -89,6 +104,9 @@ cloud voice replies are a separate opt-in.
 | Doubao Speech | [Get a Speech API key](https://console.volcengine.com/speech/new/setting/apikeys) · [Speech recognition and synthesis setup](https://gongpx20069.github.io/hi-mochi/wiki/speech/#doubao) |
 | Azure Speech | [Create resource](https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices) · [Quick start](https://learn.microsoft.com/azure/ai-services/speech-service/get-started-speech-to-text) |
 | Android system speech | Built in; no extra API key |
+
+For Doubao, use a Speech API key from the new Volcengine console. Enable Flash recognition
+for dictation and, separately, Seed TTS 2.0 for spoken replies. The default voice is Vivi.
 
 ### Messaging channels (preview)
 
