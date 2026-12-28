@@ -430,7 +430,7 @@ conversation history; authentication material is excluded.
 
 Two independent bundled groups appear between Agent Browser and Amap Maps,
 outside Mochi Built-ins: **App Control** (`app_read`, `app_navigate`, `app_click`,
-`app_input`, `app_scroll`), then **Media Control** (`media_read`,
+`app_input`, `app_scroll`, `app_batch`), then **Media Control** (`media_read`,
 `media_play_from_search`, `media_control`, `media_volume`). Their master and
 individual switches default to enabled, preserve old disabled settings on
 migration, and subsequently operate independently. App Tools support foreground
@@ -461,21 +461,40 @@ launchable apps or deselect all. Selection is persisted locally and checked
 again before app/session discovery and operations. The model cannot change it.
 OS settings, permission controllers and installers are not automation targets.
 
-The five generic app Tools provide model-directed, foreground-only accessibility
-inspection, click, search-field input, scrolling, Back and return to Mochi.
+The six generic app Tools provide model-directed, foreground-only accessibility
+inspection, click/long press, ordinary text editing, bounded multi-page scrolling,
+Back and return to Mochi. Only a local conversation may control the UI. A movable
+Mochi overlay must be available before leaving the app; users can pause or stop.
+Within one task, switching between up to five distinct authorized apps requires a
+native confirmation. Manual handoff resumes with a new observation. Directional
+scrolls and same-window drag/drop use advertised native controls only.
 It is not a per-player click script. Users must separately enable Android
 accessibility after a disclosure that filtered interface text can reach the
 model and conversation history. Password/private-authentication screens,
-WebViews and recognized sensitive controls are excluded. Explicit safe Close,
+editable web forms and recognized sensitive controls are excluded. Filtered
+WebView leaf content is read-only except explicitly labeled, enabled close/skip
+controls, which allow one touch within the validated visible control bounds,
+followed by a fresh observation. There is no automatic native-click retry or
+model-specified coordinate fallback.
+This dismissal rule is app-independent; it does not enable web forms, purchases
+or consent actions. On Android 14+, a user can approve sharing one
+eligible app window with the active image-enabled provider. No local OCR, full
+display fallback or additional model is used. Explicit safe Close,
 Cancel, Not now and Skip-ad controls, including recognized native close icons,
 may dismiss obstructing ads/popups before continuing the requested task.
+Explicitly requested ordinary chat messages may be sent after checking the
+recipient and draft. Opening an app and reading its contents are separate
+outcomes; empty reads retry without replaying actions and report a reason.
+After retries are exhausted, direct the Agent to manual handoff or return,
+not repeated reads or a visual fallback. Reading can resume after manual help;
+empty trees are not eligible for window sharing.
 Activating ads, accepting offers, login, payments, permission grants and other
 sensitive steps require manual help. Unknown or unsupported
 interfaces fail explicitly; selecting an app does not certify compatibility.
 App discovery uses `app_id`, without requiring media discovery or player access.
 Navigation never accepts song-verification arguments. Optional player access
 allows `media_read` to verify exact playing-session title/artist after UI
-selection; `app_navigate` then returns to Mochi separately without changing its
+selection; the runtime returns to Mochi on every terminal path without changing its
 previous presentation or Focus mode. Without player access,
 UI actions remain available but playback must not be claimed as verified by
 media-session metadata.

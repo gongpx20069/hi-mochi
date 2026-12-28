@@ -78,6 +78,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MochiHomeViewModelTest {
+    @Test fun `app reports restore companion focus and deliver replies without duplicating saved history`() {
+        val voice = VoiceRuntimeFake("")
+        val model = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(), voiceRuntime = voice,
+            ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+        )
+        model.navigate(MochiNavigationIntent.ShowConversation)
+        val report = com.example.mochi_pet.platform.channels.AppControlReport(
+            MochiSurface.Face, focusMode = true, text = "Done", followUp = false, pendingReport = null,
+        )
+        model.presentAppReport(report)
+        assertEquals(MochiSurface.Face, model.surface.value)
+        assertTrue(model.focusMode.value)
+        assertEquals(listOf("Done"), voice.spokenTexts)
+        model.presentAppReport(report.copy(text = "Interrupted"))
+        assertEquals(MochiSurface.Face, model.surface.value)
+        assertTrue(model.focusMode.value)
+        assertEquals(listOf("Done", "Interrupted"), voice.spokenTexts)
+
+        val chat = report.copy(surface = MochiSurface.Conversation, focusMode = false)
+        model.presentAppReport(chat.copy(text = "Interrupted"))
+        assertEquals(MochiSurface.Conversation, model.surface.value)
+        assertFalse(model.focusMode.value)
+        val history = model.conversationState.value.messages
+        model.presentAppReport(chat)
+        assertEquals(history, model.conversationState.value.messages)
+        assertEquals(listOf("Done", "Interrupted", "Interrupted", "Done"), voice.spokenTexts)
+    }
+
     @Test fun `automatic browser keeps wake capture open but manual browsing and takeover close it`() {
         val browser = com.example.mochi_pet.platform.browser.AgentBrowserUiState(active = true)
         val wake = WakeRuntimeFake()
@@ -641,6 +670,11 @@ class MochiHomeViewModelTest {
         )
         viewModel.navigate(MochiNavigationIntent.ShowConversation)
         viewModel.setChatMuted(true)
+        viewModel.presentAppReport(com.example.mochi_pet.platform.channels.AppControlReport(
+            MochiSurface.Face, focusMode = false, text = "Stopped", followUp = false, pendingReport = null,
+        ))
+        assertTrue(voice.spokenTexts.isEmpty())
+        viewModel.navigate(MochiNavigationIntent.ShowConversation)
         viewModel.sendConversation("Chat question")
         assertTrue(voice.spokenTexts.isEmpty())
         assertEquals("Reply", viewModel.conversationState.value.messages.last().text)

@@ -534,6 +534,89 @@ class AgentOrchestratorTest {
             )
         }
 
+    @Test fun `app window goes only to the next main completion and never to the image relay`() = runBlocking {
+        val client = QueueChatClient(
+            toolResponse("call_1", "app_read", "{}"),
+            toolResponse("call_2", "app_read", "{}"),
+            finalResponse("Done."),
+        )
+        val tool = CameraImageTool("app_read")
+        val input = request().copy(
+            provider = OpenAiProviderConfig(endpoint = provider.endpoint, apiKey = provider.apiKey,
+                model = provider.model, imageInputEnabled = true, contextIdentity = "profile-id"),
+            context = context.copy(modelImageInputAllowed = true),
+        )
+        orchestrator(client, ToolRegistry(listOf(tool))).run(input)
+        assertEquals(listOf("profile-id", null), tool.imageProviders)
+        assertEquals(listOf(0, 1, 0), client.requests.map { request ->
+            request.messages.flatMap { it.contentParts.orEmpty() }.count { it.imageUrl != null }
+        })
+        assertTrue(client.requests.flatMap { it.messages }.filter { it.role == "tool" }.none {
+            it.content.orEmpty().contains("profile-id") || it.content.orEmpty().contains("AQID")
+        })
+    }
+
+    @Test fun `app vision rejects disabled profiles and nonlocal requests before capture`() = runBlocking {
+        for ((source, enabled) in listOf("local" to false, "wechat" to true)) {
+            val client = QueueChatClient(toolResponse("call_1", "app_read", "{}"), finalResponse("Done."))
+            val tool = CameraImageTool("app_read")
+            orchestrator(client, ToolRegistry(listOf(tool))).run(request().copy(
+                source = source,
+                provider = OpenAiProviderConfig(endpoint = provider.endpoint, apiKey = provider.apiKey,
+                    model = provider.model, imageInputEnabled = enabled, contextIdentity = "profile-id"),
+                context = context.copy(modelImageInputAllowed = true, appVisionProvider = "stale"),
+            ))
+            assertEquals(listOf<String?>(null), tool.imageProviders)
+            assertTrue(client.requests.last().messages.none { it.contentParts.orEmpty().any { part -> part.imageUrl != null } })
+        }
+    }
+
+    @Test fun `uploaded photo can be delegated once without replaying it in later messages`() = runBlocking {
+        val images = mutableListOf<ModelImageAttachment?>()
+        val delegate = DelegateAgentTool(SerialSubagentCoordinator(SubagentExecutor { _, _, _, image ->
+            images += image
+            "Observations"
+        }))
+        val args = """{"agent":"researcher","task":"Identify product","include_image":true}"""
+        val client = QueueChatClient(
+            toolResponse("first", "delegate_agent", args),
+            toolResponse("again", "delegate_agent", args),
+            finalResponse("Done"),
+        )
+        val photo = ModelImageAttachment("image/png", byteArrayOf(7, 8, 9))
+        orchestrator(client, ToolRegistry(listOf(delegate))).run(request().copy(
+            provider = OpenAiProviderConfig(endpoint = provider.endpoint, apiKey = provider.apiKey,
+                model = provider.model, imageInputEnabled = true),
+            context = context.copy(modelImageInputAllowed = true),
+            inputImage = photo,
+        ))
+        assertEquals(photo, images.single())
+        assertTrue(client.requests.first().messages.last().contentParts!!.first().text.orEmpty().contains("include_image=true"))
+        assertTrue(client.requests.last().messages.last().content.orEmpty().contains("NOT_FOUND"))
+        assertTrue(client.requests.drop(1).flatMap { it.messages }.none { it.contentParts.orEmpty().any { part -> part.imageUrl != null } })
+    }
+
+    @Test fun `second image blocks ambiguous handoff and app windows are never delegated`() = runBlocking {
+        for ((source, upload) in listOf("camera_image" to true, "app_read" to false, "app_read" to true)) {
+            val delegate = DelegateAgentTool(SerialSubagentCoordinator(SubagentExecutor { _, _, _, _ ->
+                error("Unexpected image delegation")
+            }))
+            val client = QueueChatClient(
+                toolResponse("image", source, "{}"),
+                toolResponse("delegate", "delegate_agent", """{"agent":"analyst","task":"Inspect","include_image":true}"""),
+                finalResponse("Done"),
+            )
+            orchestrator(client, ToolRegistry(listOf(CameraImageTool(source), delegate))).run(request().copy(
+                provider = OpenAiProviderConfig(endpoint = provider.endpoint, apiKey = provider.apiKey,
+                    model = provider.model, imageInputEnabled = true, contextIdentity = "profile-id"),
+                context = context.copy(modelImageInputAllowed = true),
+                inputImage = if (upload) ModelImageAttachment("image/png", byteArrayOf(7)) else null,
+            ))
+            assertTrue(client.requests[1].messages.last().contentParts!!.first().text.orEmpty().contains("unavailable"))
+            assertTrue(client.requests.last().messages.last().content.orEmpty().contains(if (upload) "CONFLICT" else "NOT_FOUND"))
+        }
+    }
+
     @Test
     fun `image relay opens only after Main Agent receives the image`() =
         runBlocking {
@@ -991,8 +1074,8 @@ private class EchoTool : AgentTool {
     ): ToolResultEnvelope = ToolResultEnvelope.success(arguments)
 }
 
-private class CameraImageTool : AgentTool {
-    override val name: String = "camera_image"
+private class CameraImageTool(override val name: String = "camera_image") : AgentTool {
+    val imageProviders = mutableListOf<String?>()
     override val schema: JsonObject = functionToolSchema(
         name = name,
         description = "Return a transient test image",
@@ -1003,8 +1086,9 @@ private class CameraImageTool : AgentTool {
     override suspend fun execute(
         arguments: JsonObject,
         context: ToolExecutionContext,
-    ): ToolResultEnvelope =
-        ToolResultEnvelope.success(
+    ): ToolResultEnvelope {
+        imageProviders += context.appVisionProvider
+        return ToolResultEnvelope.success(
             data = buildJsonObject {
                 put("image_available", true)
             },
@@ -1019,6 +1103,7 @@ private class CameraImageTool : AgentTool {
                 emptyList()
             },
         )
+    }
 }
 
 private class SearchTool : AgentTool {

@@ -232,10 +232,13 @@ class DelegateAgentTool(
         }
         val includeImage = arguments.optionalBoolean("include_image") ?: false
         val modelImage = if (includeImage) {
+            if (context.modelImageRelay.ambiguous) {
+                return ToolResultEnvelope.error(ToolErrorCode.CONFLICT, "Multiple images in this run. Delegate text evidence instead.")
+            }
             context.modelImageRelay.takeForSubagent()
                 ?: return ToolResultEnvelope.error(
                     ToolErrorCode.NOT_FOUND,
-                    "No validated camera image is available for delegation.",
+                    "No eligible image remains for delegation in this run.",
                 )
         } else {
             null

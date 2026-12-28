@@ -1,5 +1,6 @@
 package com.example.mochi_pet.core.tools
 
+import android.app.Application
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -36,7 +37,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
@@ -65,7 +67,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = Application::class)
 class ToolCatalogTest {
     // The fake MCP client performs no HTTP; this literal keeps URL validation DNS-free.
     private val manualEndpoint = "https://203.0.113.1/mcp"
@@ -592,8 +594,8 @@ class ToolCatalogTest {
     }
 
     @After
-    fun tearDown() {
-        scope.cancel()
+    fun tearDown(): Unit = runBlocking {
+        scope.coroutineContext.job.cancelAndJoin()
         directory.deleteRecursively()
     }
 

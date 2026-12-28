@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_control_return_report">Return to Mochi for the app task report</string>
+    <string name="app_control_interrupted">App control was interrupted. The screen or permission changed. Check the last action before retrying.</string>
+    <string name="app_control_cancelled">App control stopped. Actions already sent may still take effect.</string>
+    <string name="app_control_failed">The app task could not finish. Check the last action before retrying.</string>
+</resources>

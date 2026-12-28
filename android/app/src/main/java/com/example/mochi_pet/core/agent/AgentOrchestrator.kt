@@ -18,6 +18,7 @@ import com.example.mochi_pet.core.agent.llm.OpenAiChatRequest
 import com.example.mochi_pet.core.agent.llm.OpenAiProviderConfig
 import com.example.mochi_pet.core.agent.tool.AgentToolJson
 import com.example.mochi_pet.core.agent.tool.ModelImageAttachment
+import com.example.mochi_pet.core.agent.tool.ModelImageRelay
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.agent.tool.ToolRegistry
 import com.example.mochi_pet.core.agent.tool.ToolDiscovery
@@ -222,10 +223,9 @@ class AgentOrchestrator(
 
             val cardEvidence = mutableListOf<CardToolEvidence>()
             var finalReplyRepairAttempted = false
-            var pendingModelImageMessage: OpenAiChatMessage? = request.inputImage?.let {
-                modelImageMessage(it, AgentPromptMessage.INPUT_IMAGE.text)
-            }
-            var pendingRelayImage: ModelImageAttachment? = request.inputImage
+            val imageRelay = ModelImageRelay()
+            var pendingImage = request.inputImage
+            var imageSource: String? = null
             var modelImageConsumed = false
             while (true) {
                 kotlinx.coroutines.currentCoroutineContext()[AgentExecutionCheckpoint]?.awaitTurn?.invoke()
@@ -248,10 +248,20 @@ class AgentOrchestrator(
                         toolRound = toolRounds,
                     ),
                 )
-                val relayImageAfterResponse = pendingRelayImage
                 val visibleSchemas = if (finalReplyRepairAttempted) emptyList() else discovery.schemas()
                 visibleSchemas.forEach(com.example.mochi_pet.core.agent.tool.ToolSchemaLanguage::requireEnglish)
                 val suppliedNames = visibleSchemas.mapTo(mutableSetOf(), ToolDiscovery::schemaName)
+                val canDelegateImage = "delegate_agent" in suppliedNames && imageSource != "app_read" && !imageRelay.ambiguous
+                val pendingModelImageMessage = pendingImage?.let { image ->
+                    val caption = imageSource?.let { AgentPromptMessage.TOOL_IMAGE.text.replace("{tool_name}", it) }
+                        ?: AgentPromptMessage.INPUT_IMAGE.text
+                    val hint = when {
+                        "delegate_agent" !in suppliedNames -> ""
+                        canDelegateImage -> " " + AgentPromptMessage.IMAGE_DELEGATION.text
+                        else -> " " + AgentPromptMessage.IMAGE_NO_DELEGATION.text
+                    }
+                    modelImageMessage(image, caption + hint)
+                }
                 val response = contextSession?.complete(runContext, visibleSchemas, pendingModelImageMessage)
                     ?: chatClient.complete(
                     config = request.provider,
@@ -261,11 +271,8 @@ class AgentOrchestrator(
                         tools = visibleSchemas,
                     ),
                 )
-                pendingModelImageMessage = null
-                pendingRelayImage = null
-                relayImageAfterResponse?.let {
-                    request.context.modelImageRelay.offer(it)
-                }
+                if (canDelegateImage) pendingImage?.let(imageRelay::offer)
+                pendingImage = null
                 val assistantMessage = response.choices.firstOrNull()?.message
                     ?: throw AgentProtocolException(
                         "Provider response did not contain an assistant message",
@@ -340,15 +347,22 @@ class AgentOrchestrator(
                             toolName = toolCall.function.name,
                         ),
                     )
+                    val appRead = toolCall.function.name == "app_read"
+                    val appVisionProvider = request.provider.contextIdentity?.takeIf {
+                        it.isNotBlank() && appRead && request.source == "local" &&
+                            !request.followUpEvent && diagnosticActor == "main"
+                    }
+                    val imageAllowed = request.provider.imageInputEnabled && request.context.modelImageInputAllowed &&
+                        !modelImageConsumed && (!appRead || appVisionProvider != null)
                     val result = try {
                         discovery.execute(
                             name = toolCall.function.name,
                             argumentsJson = toolCall.function.arguments,
                             suppliedNames = suppliedNames,
                             context = request.context.copy(
-                                modelImageInputAllowed =
-                                    request.context.modelImageInputAllowed &&
-                                        !modelImageConsumed,
+                                modelImageRelay = imageRelay,
+                                modelImageInputAllowed = imageAllowed,
+                                appVisionProvider = appVisionProvider.takeIf { imageAllowed },
                                 cardEvidence = if (toolCall.function.name == PresentCardTool.NAME) cardEvidence else emptyList(),
                             ),
                         )
@@ -390,24 +404,15 @@ class AgentOrchestrator(
                             "Tool result exceeded the agent context limit",
                         )
                     }
-                    runContext.append(OpenAiChatMessage(
+                    runContext.appendTool(OpenAiChatMessage(
                         role = "tool",
                         toolCallId = toolCall.id,
                         content = encodedResult,
-                    ))
-                    if (
-                        request.provider.imageInputEnabled &&
-                        request.context.modelImageInputAllowed &&
-                        !modelImageConsumed &&
-                        result.modelImages.isNotEmpty()
-                    ) {
-                        val image = result.modelImages.first()
-                        pendingModelImageMessage = modelImageMessage(
-                            image = image,
-                            text =
-                                AgentPromptMessage.TOOL_IMAGE.text.replace("{tool_name}", toolCall.function.name),
-                        )
-                        pendingRelayImage = image
+                    ), toolCall.function.name, result)
+                    if (imageAllowed && result.status == "ok" && result.modelImages.isNotEmpty()) {
+                        if (request.inputImage != null || result.modelImages.size > 1) imageRelay.invalidateForMultipleImages()
+                        pendingImage = result.modelImages.first()
+                        imageSource = toolCall.function.name
                         modelImageConsumed = true
                     }
 

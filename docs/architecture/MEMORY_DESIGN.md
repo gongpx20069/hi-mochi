@@ -86,7 +86,9 @@ promotes that row to `user_msg`, indexes it, appends exactly one indexed
 `assistant_msg`, and publishes the result/status in one transaction.
 Repeated completion cannot append another reply. Failed, cancelled,
 interrupted and expired inputs remain history records without becoming
-successful conversation evidence. Background follow-up events are not user
+successful conversation evidence. Local App Control failures and stops add one
+history-only `app_control_report` per task, never a successful reply or recall entry.
+Background follow-up events are not user
 turns and do not publish their inputs or results to Chat memory. Intermediate
 Tool traces remain run-local.
 

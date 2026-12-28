@@ -121,9 +121,11 @@ internal fun AppControlProviderCard(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Only your selected apps", fontWeight = FontWeight.SemiBold)
                         Text("Your model reads filtered controls and chooses actions for your request. Interface text may reach your model Provider and conversation history.")
+                        Text("On Android 14 or later, you can approve sharing one app window with your image-enabled model. No local OCR is used.")
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("You stay in control", fontWeight = FontWeight.SemiBold)
+                        Text("Drag Mochi to move it. Tap to pause or stop. Stay in the selected app until Mochi returns to report the result.")
                         Text("Mochi can close explicit safe popups. Handle login, payments, permission grants and other sensitive steps yourself. Remove apps or disable access at any time.")
                     }
                     Text("In Android settings, enable 'Mochi app assistance'.", color = MaterialTheme.colorScheme.primary)

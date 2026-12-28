@@ -122,7 +122,19 @@ The explicit
 [`CiSmokeTestSuite`](../android/app/src/androidTest/java/com/example/mochi_pet/CiSmokeTestSuite.kt)
 allowlist covers connection/settings screens, REST/MCP editors, task-center
 navigation, local WebView semantic snapshots, and bundled synthetic wake-word
-audio. The emulator grants the app's requested runtime permissions at install,
+audio. App Control recovery smoke tests use synthetic page snapshots, bounded
+read retries and the real handoff gate; they never open third-party apps or send
+messages. JVM window fixtures separately cover native handle revocation,
+stop/focus interruption and blocked-return notification recovery. These checks
+do not establish OEM overlay or WeChat interoperability.
+Failed native verification retains JVM test XML and HTML reports for seven
+days, including underlying coroutine exceptions that the console summary omits.
+Native CI also prints Gradle exception stacks so packaging failures retain their
+underlying cause rather than only the worker exception summary.
+Foreground-service JVM fixtures shadow only `MochiApplication.onCreate` so they
+retain real host/wake dependencies without starting unrelated process-wide
+WorkManager jobs. Each fixture still destroys its service and cancels owned runs.
+The emulator grants the app's requested runtime permissions at install,
 disables animations, and disconnects Wi-Fi/mobile data before execution.
 Because radio toggles do not cover every emulator network transport, CI also
 uses root-capable Google APIs images to reject non-loopback IPv4/IPv6 traffic
@@ -467,6 +479,15 @@ native close/search icon discovery, rejected ambiguous ad wrappers, shared regis
 separate playback verification/navigation results. The opt-in device fixture uses
 `UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES`; it must not suppress the
 user-authorized production service while testing it.
+`AppAssistanceDeviceTest#verifyAuthorizedPopupDismissal` is separate opt-in
+acceptance for a popup already displayed in an authorized app. Require device-owner
+approval and pass `mochiDismissPopup=true`, `mochiPopupPackage` and the exact
+`mochiPopupCloseLabel`. It applies the production snapshot/semantic policy to real
+`UiAutomation` nodes, uses the production node-bound touch-point policy for one
+uniquely matched dismiss control, then observes its disappearance without
+retrying the touch. It never opens an ad or
+changes app selections. This verifies native dismissal, not a complete Agent run;
+JVM fixtures separately cover service dispatch and reference revalidation.
 Do not grant accessibility via ADB; users enable it manually after disclosure.
 Focus navigation regressions are in `NavigationPolicyTest`,
 `MochiNavigationReducerTest` and `MochiHomeViewModelTest`: explicit-intent policy,

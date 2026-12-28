@@ -9,6 +9,7 @@ import com.example.mochi_pet.feature.home.RestApiSmokeTest
 import com.example.mochi_pet.feature.home.TaskCenterSmokeTest
 import com.example.mochi_pet.feature.home.HtmlCardSmokeTest
 import com.example.mochi_pet.platform.browser.AgentBrowserSemanticSnapshotTest
+import com.example.mochi_pet.platform.media.AppControlRecoverySmokeTest
 import com.example.mochi_pet.platform.wake.WakeKeywordDeviceTest
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
@@ -26,6 +27,7 @@ import org.junit.runners.Suite
     TaskCenterSmokeTest::class,
     HtmlCardSmokeTest::class,
     AgentBrowserSemanticSnapshotTest::class,
+    AppControlRecoverySmokeTest::class,
     WakeKeywordDeviceTest::class,
 )
 class CiSmokeTestSuite {

@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "app_navigate",
-    "description": "Navigate a discovered app: open from a resumed, unlocked Mochi foreground conversation; back within the current app; return to Mochi. After completing the requested app task, use return to restore Mochi's existing screen and Focus mode; do not use Mochi UI navigation to reset its screen. Return verifies navigation only. For music, verify the requested song with media_read before returning when player access is granted; otherwise do not claim verified playback.",
+    "description": "Open (launch) an allowed Android app, go back or return to Mochi. Verify the screen.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -11,10 +11,12 @@
           "maxLength": 100
         },
         "action": {
+          "description": "Open switches between up to 5 distinct allowed apps per task via Mochi. Handoff pauses for the user in the selected app until Resume, then reads fresh controls. Return is automatic; use return only on explicit request.",
           "type": "string",
           "enum": [
             "open",
             "back",
+            "handoff",
             "return"
           ]
         }

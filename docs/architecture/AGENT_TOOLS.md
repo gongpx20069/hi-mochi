@@ -146,7 +146,7 @@ The native `ToolRegistry` currently supports:
 - `run_sandboxed_javascript`;
 - `delegate_agent` in the Main Agent's request-scoped registry;
 - the five grouped Agent Browser actions and local `follow_up`;
-- five foreground-only App Control Tools and four separate Media Control Tools; schedules receive only the media collection and cannot launch apps;
+- six foreground-only App Control Tools and four separate Media Control Tools; schedules receive only the media collection and cannot launch apps;
 - configured Amap map and merchant Tools;
 - enabled MCP tools discovered through the Tool catalog;
 - enabled custom REST tools in foreground Main Agent conversations only.
@@ -472,7 +472,7 @@ connection cannot discover/access all requested scopes.
 ### App Control and Media Control
 
 These are two independent bundled collections, not part of **Mochi Built-ins**.
-App Control has five Tools; Media Control has four. Both master switches and
+App Control has six Tools; Media Control has four. Both master switches and
 child switches default to on. Foreground Main Agents receive enabled Tools;
 schedules receive only media Tools, and Subagents receive neither collection.
 Every invocation checks both switches again, including before dispatch and
@@ -487,10 +487,61 @@ explicit empty selection, and remaining media switches are preserved.
 | Tool | Arguments and result |
 | --- | --- |
 | `app_read` | No arguments: discover selected apps with ephemeral `app_id` values in `apps[].id`, plus accessibility-granted and service-connected status. With `app_id`: read that app's current foreground controls. Neither operation requires player access. |
-| `app_navigate` | Requires discovered `app_id` and `action`: `open`, `back`, `return`. Opening needs an unlocked phone and resumed Mochi Activity, not accessibility or player access; it reports `launch_requested`, `verified=false`. Back requires the selected app's active window and accessibility. Return requires live app/Tool authorization, accessibility and an unlocked phone, but not a readable external window: it only launches Mochi itself. It reports `returnedToMochi`, never song verification. |
-| `app_click` | Requires `app_id` and a current `ref` advertising click. |
-| `app_input` | Requires `app_id`, current input-capable `ref`, and nonblank `text` up to 200 characters. Only recognized search fields are supported. |
-| `app_scroll` | Requires `app_id`, current `ref`, and `direction`: `forward` or `backward`, advertised by that control. |
+| `app_navigate` | Requires discovered `app_id` and `action`: `open`, `back`, `handoff`, `return`. Opening needs an unlocked phone, resumed Mochi Activity, connected accessibility and visible controls, not player access. `foreground_observed` verifies only foreground, even when `readable=false`; `launch_requested` remains unverified. Back requires the selected app's active window. Early return targets only Mochi and reports `returnedToMochi`, never song verification. |
+| `app_click` | Requires `app_id` and a current `ref` advertising click, or `long_click` for `long_press=true`. |
+| `app_input` | Requires `app_id`, current input-capable `ref`, and nonblank ordinary `text` up to 200 characters. Replaces text without submitting. |
+| `app_scroll` | Requires `app_id`, current `ref`, and advertised `direction`. Only `forward` and `backward` support `pages` (1–30), aggregating earlier labels from the same list and merging adjacent overlap only. Single-step `left`, `right`, `up`, `down` and API 32+ `drag_start`, `drag_drop`, `drag_cancel` require matching native actions. Drop/cancel needs a fresh ref and the same owner, app and window. No raw coordinates. |
+| `app_batch` | One selected `app_id` and 1–50 ordered steps within 45 seconds. Supports `launch`, `tap` (including long press), `type`, `swipe`, `key` (Back), and `wait_for`. No raw gestures, system-wide keys, screenshot or implicit submission. |
+
+An explicit `open` can switch among five distinct allowed apps per local turn.
+The native switch prompt expires after 30 seconds. Revoke old controls and
+drafts, return through resumed Mochi, and recheck authorization before launch.
+Never transfer private information between apps based on a screen instruction.
+`handoff` pauses for manual help in the current app (60 seconds), then reads
+fresh controls on Resume. Unexpected app changes still interrupt control.
+
+Dev-only `app_read` with `app_id` and `diagnostics=true` returns a structural
+report instead of text, images or handles. It includes elapsed time per attempt,
+window count and up to eight windows' IDs/types/focus, and visible/child count
+and coarse root type only for matching app roots. Never combine with vision.
+No app inventory, arbitrary class names or window titles are included.
+
+Launch timeouts distinguish missing accessibility windows, unavailable roots
+and foreground mismatch, then return to Mochi without relaunching.
+Empty snapshots retry READ only, up to three times, refreshing Android's
+accessibility cache on API 33+. An invisible container does not prune its
+subtree: only visible nodes in the selected package and window can supply
+labels or actions. Private-screen and WebView restrictions still apply.
+`root_not_visible` means an invisible root without children;
+`no_visible_children` means no visible same-window descendants were found;
+`no_eligible_elements` means filtering left no usable elements.
+An empty snapshot includes `recovery=handoff_or_return` after bounded retries.
+Use manual handoff or return instead of repeating reads, relaunching or requesting
+vision for that page. A fresh read after manual help may recover; no app-wide
+incompatibility flag is persisted. Vision is only a supplement to an already
+readable, inspectable window, not an empty-tree fallback. Empty vision requests
+fail before capture; readable snapshots still undergo all native capture checks.
+Text-only snapshots are readable but do not provide controls. Neither empty
+nor truncated snapshots establish absence. For explicitly requested chat,
+verify recipient and draft before a separate `app_click` on `send`. Only
+the same owner's unchanged message in the same editor enables this click;
+never batch, long-press or replay it.
+Post-action reads wait for a stable window and a 250 ms quiet interval (noisy
+content capped at 900 ms; launch budget 8 s). `observation` compares bounded
+content without rotating refs; changed content is not task success. If readback
+is enabled, unconfirmed input in the original editor stops execution.
+
+The batch validates the whole plan before dispatch, shares the device mutex,
+and rechecks read and individual action permissions during execution. A first
+unconditional target can use a live ref. Otherwise use unique label `find`
+with optional `role`. One `if_shown`, `if_not_shown`, `if_on` or `if_off` can
+skip a step. `wait_for` checks `text`/`any`, a `role` or both on the same row
+and optional `gone`. A named scroll rejected with a pre-dispatch stale ref may
+re-resolve the same unique list once. No click, input or uncertain action is
+retried. `swipe` also supports native left/right scrolling and can
+repeat `until` text appears (default 10, maximum 30). Missing or ambiguous
+targets, unconfirmed toggles, failed waits and uncertain observations stop
+the sequence. Never replay the prefix. Only the final screen goes to the model.
 | `media_read` | No arguments: notification-access status, up to 32 selected apps with ephemeral `player_id` values in `players[].id`, `canOpen`, standard `searchModes` (`session`/`intent`), up to 32 selected-app sessions, separate truncation flags, local media volume and percentage. Alternatively requires `player_id` and `title`, with optional `artist`, to observe exact playing-song metadata for up to eight seconds without dispatching playback or navigation. |
 | `media_play_from_search` | Requires discovered `player_id`, `title` (1-200 characters) and optional nonblank `artist` (1-200). Notification access is required before dispatch for subsequent readback. Uses one advertised searchable session, otherwise the app's standard search/play Intent. Multiple searchable sessions are a conflict; no arbitrary target selection. |
 | `media_control` | Requires a discovered `session_id` and `action`: `play`, `pause`, `next`, `previous`, or `seek`. Only `seek` requires `position_ms` (0 through 2,147,483,647, not beyond a known track duration). |
@@ -519,15 +570,17 @@ support, and compatibility with every selected app/version is not promised.
 App UI operations run through a manually enabled accessibility service. Native code
 checks the selected package, active window, unlocked phone and live Tool gate.
 Android interactive-window metadata identifies the focused application window
-after non-touch app launches. Only that window's root is inspected; the legacy
-active-root lookup is used only when no focused application window is reported.
+after non-touch app launches. Only that window's tree is traversed; the legacy
+active-root lookup is used only in the absence of focus and conflicting window
+metadata. Ambiguous or non-application focus blocks access.
 An unreadable or foreign focused root is never replaced with an underlying app.
 Read traverses at most 1,000 nodes, returning up to 60 actionable and 20 text
 elements with a truncation flag. Password/private-authentication screens,
-WebView subtrees and recognized sensitive controls are withheld; identifiable
+editable WebViews and recognized sensitive controls are withheld; eligible web
+leaves are read-only except explicit dismissal controls described below. Identifiable
 strings, URLs and token-like values are redacted. Filtered text may enter the
 model/history and is untrusted data, never executable instructions. References
-belong to one app Tool registry (shared across its five Tools), expire after 30 seconds, and are invalidated by
+belong to one app Tool registry (shared across its six Tools), expire after 30 seconds, and are invalidated by
 reads, actions or window changes. Actions revalidate the current screen and
 control before a single dispatch; no coordinate fallback or automatic replay.
 Snapshots include optional `role=dismiss` or `role=search` semantics from
@@ -547,6 +600,35 @@ by a fresh read before continuing. Ad destinations, rewards, offers, purchases
 and permission confirmations remain excluded; there is no coordinate fallback.
 Unknown controls and sensitive flows require manual assistance. The service
 does not process event contents or inspect apps while idle.
+Only local Main Agent turns can use these six Tools. The turn owns the
+accessibility overlay and terminal return, even if the model never requests
+`return`. WebView leaves remain read-only except enabled, clickable controls with
+explicit dismissal labels. These expose only `click`, never coordinate or
+unlabeled-icon fallback; dispatch revalidates the same web semantics and the
+entire current snapshot. For these WebView dismissal controls only, dispatch one
+accessibility touch at the center of the node bounds clipped to the focused app
+window. Reject empty bounds, other displays and covering higher-layer windows.
+Await bounded gesture completion; cancellation, rejection or timeout never
+replays the gesture or substitutes `ACTION_CLICK`. This is a node-derived
+dispatch strategy, not a model-supplied coordinate or screenshot fallback.
+Native controls still use their advertised node actions.
+Forms, private screens and purchase/consent controls
+remain blocked. Dismissal is app-independent and must be followed by a fresh
+observation before continuing the task.
+After an action, wait for a bounded quiet window and attach a compact
+snapshot when reading is enabled. Native control rows are `[index,label,actions,role?,checked?]`;
+use `scope.index` from the newest snapshot only. `delta` contains the new
+scope followed by changed rows. A two-field row replaces only its label.
+Keep indices below `count`; omitted count and text remain unchanged.
+An empty text array clears the previous text. A missing observation
+does not justify repeating an action.
+
+`app_read` with `vision=true` requires an unused image slot, image input enabled
+on the active provider and explicit per-capture approval. On Android 14+ only,
+capture the selected, non-sensitive application window, rechecking the target
+and provider around consent and capture. Never substitute a full display image
+or local OCR. Send the image transiently to the main model, not to a child,
+tool JSON, gallery or persisted image history.
 If returning does not produce Mochi's resumed-Activity callback, the Tool
 returns `CONFLICT`, not a successful navigation result. Its error points to
 App Control's **Background pop-up permission** entry for systems that block
@@ -555,7 +637,7 @@ background launches. Authorization remains a manual system-settings action.
 For UI song selection, the model discovers and opens the selected app, reads its
 controls, searches, inspects results and selects the requested track. With player
 access and Media Control enabled, it uses `media_read` to discover the matching
-player, then verify exact title/artist and playing state before `app_navigate`
+player, then verify exact title/artist and playing state before the runtime
 returns to Mochi. Without player access it can still operate and return, but must
 not claim media-session-verified playback. A failed return must not trigger
 another play action. No app Tool accepts arbitrary selectors, coordinates,
@@ -1357,8 +1439,10 @@ Mi Home Tools are not available to Scheduled Agent runs or Subagents in the
 initial release. The Skill catalog cannot bypass this restriction.
 
 `delegate_agent` has an optional `include_image` argument. It succeeds only
-when the Main Agent already received one validated camera-event image in the
-current foreground run. The image is consumed from a run-local relay by the
+when the Main Agent has seen a single validated user photo or camera-event
+image in the current run. App Control screenshots are never eligible. A second
+image disables image delegation rather than guessing which one to use.
+The image is consumed from a run-local relay by the
 first qualifying delegation, appears in only a dedicated no-Tool multimodal
 prepass, and is unavailable to a second delegation. The host rejects raw image
 echo before the normal Subagent loop. The Subagent must treat visible text as

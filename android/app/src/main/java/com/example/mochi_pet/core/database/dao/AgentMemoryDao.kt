@@ -67,10 +67,13 @@ interface AgentMemoryDao {
 
     @Query("""
         SELECT * FROM agent_memories
-        WHERE type IN ('user_msg', 'assistant_msg', 'pending_user_msg', 'image_msg', 'file_msg')
+        WHERE type IN ('user_msg', 'assistant_msg', 'pending_user_msg', 'image_msg', 'file_msg', 'app_control_report')
         ORDER BY created_at_epoch_millis DESC, id DESC LIMIT :limit
     """)
     fun observeHistory(limit: Int): Flow<List<AgentMemoryEntity>>
+
+    @Query("SELECT content FROM agent_memories WHERE id = :id AND type = 'app_control_report'")
+    suspend fun appControlReport(id: String): String?
 
     @Query("UPDATE agent_memories SET task_status = :status WHERE task_id = :taskId")
     suspend fun updateTaskStatus(taskId: String, status: String)
