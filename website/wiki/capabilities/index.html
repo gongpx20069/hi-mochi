@@ -38,7 +38,7 @@
           <p>Images sent for analysis leave the phone for your model provider. Do not enable automatic capture where it could photograph people or private surroundings without consent.</p>
         </details>
         <details class="wiki-disclosure" id="appearance" data-appearance-feature><summary>Navigation, appearance and language</summary>
-          <p>The bottom navigation is <strong>Planner · Channels · Mochi · Skills · Tools</strong>, with Mochi in the center. Chat and Companion are modes within Mochi, not separate Agents.</p>
+          <p>The bottom tabs are <strong>Lab · Channels · Mochi · Skills · Tools</strong>. Chat and Companion share one assistant. Looking for your calendar? Tap <strong>Planner</strong> beside Browse at the top of Chat or Companion.</p>
           <p>Settings offers Dark, Light or Follow system appearance, plus English, Simplified Chinese or system language. Appearance and interface language do not configure your model or speech provider; choose the wake phrase separately in Speech and wake.</p>
         </details>
         <details class="wiki-disclosure" id="planner"><summary>Calendar, todos and reminders</summary>
@@ -104,11 +104,23 @@
           <p>Save named connections, including multiple accounts with the same provider. Official endpoint presets simplify setup; Azure and custom endpoints remain available. Supply your own API key and a tool-capable model.</p>
           <p>Choose a supported protocol under Advanced connection settings → API protocol. New OpenAI/Azure connections default to Responses; other presets and existing connections retain Chat Completions. Errors do not trigger automatic protocol switching. Follow the <a href="../models/">AI provider guide</a>.</p>
         </details>
-        <details class="wiki-disclosure" id="app-control" data-app-control-feature><summary>App control · Early access</summary>
-          <p>Let Mochi open an app you selected, read supported native controls, search, click, and scroll. Ordinary popups and ads require explicit close or skip controls; this is not limited to music apps.</p>
+        <details class="wiki-disclosure" id="lab" data-lab-feature><summary>Lab · Build a mini app in conversation</summary>
+          <p>Turn a daily habit into a tool you can reopen inside Mochi. No extra APK is needed. To work with an app already on your phone, see <a href="#app-control">App Control</a>.</p>
+          <ol>
+            <li><strong>Create.</strong>Tap + in Lab or ask in Chat: “Make a water tracker. Each tap adds 200 ml. Show today’s total and remember it when I reopen the tracker.”</li>
+            <li><strong>Try it.</strong>Tap twice in the preview and check for 400 ml. Leave Lab and come back to check that the total is still there. Tap icons on the left to switch apps, or hold and drag to reorder them.</li>
+            <li><strong>Revise.</strong>Choose More → Edit with Mochi and ask: “Add Undo and keep my entries.” If you prefer the old design, Restore previous version rolls back the code, not your entries.</li>
+          </ol>
+          <p>Creating and editing use your model. If a Tool is missing, check Lab in Skills for the required file and navigation Tools. The finished local tracker works offline without a model call per entry. Mini apps cannot access the network directly; live dashboards need separately authorized updates.</p>
+          <p class="wiki-note">Confirming deletion stops linked updates and permanently removes the app’s entries. To change its appearance instead, use More → Name and icon.</p>
+        </details>
+        <details class="wiki-disclosure" id="app-control" data-app-control-feature><summary>App Control · Work in apps on your phone</summary>
+          <p>Start with a task you can verify: “Open my music app, search for ‘quiet piano’ and tell me the first three results. Don’t play or save anything.” Name an installed app you have allowed.</p>
           <ol><li>Open Tools → App Control, enable the Tools you need, and choose Allowed apps. Music apps are selected initially; add other apps or remove any selection.</li><li>Open App assistance and manually enable the Android accessibility service. Some phones also need Background pop-up permission to open Mochi over another foreground app.</li><li>Start from an unlocked, foreground conversation. App Assistant is on by default and explains missing Tools; it never grants permissions. Media Control and Player access are separate and needed for media-session playback verification, not ordinary app operation.</li></ol>
-          <p>Music is one example, not a compatibility guarantee. Exact-song playback is still being validated. A successful tap does not prove completion; returning preserves Mochi's previous page and mode.</p>
-          <p>No arbitrary screen coordinates, unattended background control, or bypassing login, payments, permission prompts, or unreadable screens. Filtered interface text used by the Agent reaches your model provider.</p>
+          <p><strong>Watch the overlay.</strong> Mochi can search, scroll, wait for results and tap explicit Close or Skip controls. Tap the overlay to pause, resume or stop. One request can use up to five distinct apps, not just five taps. Check the destination before approving a switch. Switching apps yourself may interrupt the task.</p>
+          <p><strong>Can you see a page that Mochi can’t read?</strong> Some pages expose no readable Android controls. When Mochi asks for help, stay in the app, dismiss the popup or open the right page yourself, then tap Resume on the overlay within 60 seconds. If the page is still unreadable, return to Mochi rather than repeatedly reopening it. Using a <a href="../channels/">WeChat channel</a> is separate from operating WeChat on screen.</p>
+          <p><strong>Check the outcome.</strong> Mochi preserves your previous page and Focus mode and saves stop or interruption notices in chat history. Stopping cannot undo an action already sent. Check the recipient and draft before sending a message. If delivery is unclear, inspect the conversation before trying again. Exact-song playback is not guaranteed across apps.</p>
+          <p>Filtered interface text reaches your model provider. On Android 14+ with an image-capable model, you can approve sending a screenshot of the target app window for extra context. Screenshots are not a fallback for an unreadable page. Handle sign-in, payments and permission prompts yourself. Arbitrary coordinate taps and unattended background control are not supported.</p>
         </details>
         <details class="wiki-disclosure" id="skills" data-skills-feature><summary>Community Skills</summary>
           <p>Browse, search, and install community Skills from the built-in skills.sh market. Skills guide Mochi through tasks; enabling one does not automatically enable its Tools. Check dependencies and grant only the access you need.</p>

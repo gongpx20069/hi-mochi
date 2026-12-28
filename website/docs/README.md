@@ -53,7 +53,7 @@ primary navigation. It opens the repository in a new tab, with a localized
 accessible label; narrow screens show only the logo. Bundle the Octicons logo
 locally with its MIT notice, without third-party widgets or star-count requests.
 Quick start, model setup and speech setup belong under Wiki, not in the primary navigation.
-Both homepages are concise product introductions: a hero, eight linked capability
+Both homepages are concise product introductions: a hero, nine linked capability
 cards, five optional integration cards and a brief privacy note. Cards lead to
 the relevant Wiki page or section. Do not duplicate setup steps or the Wiki
 directory on the homepage. They do not contain the operating manual or release history. The
@@ -112,8 +112,9 @@ entries, and Skill dependencies versus Tool permissions. English uses Groq;
 Chinese uses ModelScope. Each homepage also has a `figure.home-app-preview`
 showing Companion, without a numbered setup tutorial.
 
-The homepage and quick-start figures follow **v1.0.28**, commit `1d6583d`,
-including Planner / Channels / centered Mochi / Skills / Tools navigation.
+The homepage and quick-start figures follow **v1.0.34**, commit `545a441`,
+including Lab / Channels / centered Mochi / Skills / Tools navigation and
+Planner beside Browse in the header.
 The centered mark is a local SVG translated from `MochiNavigationMark` in
 `ToolSettingsRow.kt`. The quick-start figure intentionally omits attachment
 controls, with the omission stated in its caption. Other figures retain their
@@ -218,6 +219,13 @@ configuration-check guidance in the quick start, including its
 possible model-request cost. Skill Market does not auto-enable dependent Tools.
 REST copy must distinguish its public HTTPS JSON scope from MCP support.
 
+Keep separate bilingual links to `capabilities/#lab` and `capabilities/#app-control`
+from Home, the Wiki index and quick start. Lab builds mini apps inside Mochi.
+Explain offline entries, model-assisted edits, rollback versus deletion, and
+separately authorized data updates. App Control operates existing phone apps.
+Explain the five-app limit, switch confirmation, timed handoff, stop reports
+and optional window screenshots, which cannot recover an unreadable page.
+
 The App Control feature is built into Mochi, not an extension or a music-only
 integration. Describe user-selected apps, supported native controls, explicit
 safe popup dismissal and returning with the previous page/Focus mode. Keep
@@ -308,7 +316,7 @@ link to the user guide for cache and compatibility details.
 
 ## Release links
 
-Both homepages provide a direct ARM64 APK link and four official extension
+Both homepages provide a direct ARM64 APK link and five official extension
 downloads. The quick-start pages recommend ARM64 and offer `arm64-v8a`,
 `armeabi-v7a`, `x86`, `x86_64`, and `universal` in a native disclosure, including
 without JavaScript.
@@ -323,15 +331,15 @@ the independent AgentLink downloads retain their original GitHub destinations.
 The English homepage and quick start keep GitHub downloads and a checked-in fallback. On page
 load, `scripts.js` reads GitHub's public `releases/latest` API, validates the
 returned repository URLs, and updates the displayed version, all architecture
-downloads, release page links, and all four extension APK links. All assets and repository
+downloads, release page links, and all five extension APK links. All assets and repository
 URLs are validated even when some downloads are not displayed on that page.
 Validation completes before any link changes, so missing/untrusted extensions
 preserve the matching bundled release as a whole. If the API is unavailable or
 rate-limited, the fallback remains usable. AgentLink pages do not request the
 Mochi release API.
 
-The bundled release is **v1.0.28**. After publishing a new release and completing
-full anonymous download and SHA-256 verification of all ten CNB mirror files,
+The bundled release is **v1.0.34**. After publishing a new release and completing
+full anonymous download and SHA-256 verification of all eleven CNB mirror files,
 update both homepages and quick-start guides' architecture/extension URLs,
 release-page URLs, and version labels together. Retain the last verified Chinese version if mirroring fails;
 do not switch to GitHub or advertise a CNB APK that has not been mirrored.

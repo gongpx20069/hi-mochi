@@ -168,7 +168,7 @@ def main() -> None:
             source = page.read_text(encoding="utf-8")
             for feature in (
                 "smart-home", "speech", "documents", "connections", "tasks",
-                "browser", "app-control", "skills", "api", "memory",
+                "browser", "lab", "app-control", "skills", "api", "memory",
                 "channels", "images", "appearance",
             ):
                 if source.count(f"data-{feature}-feature") != 1:
@@ -193,8 +193,11 @@ def main() -> None:
                     errors.append(f"{relative_page}: missing Wiki entry {guide}")
             cards = re.search(r'<div class="home-cards">(.*?)</div>', source, re.S)
             card_links = re.findall(r'<a href="([^"]+)"', cards.group(1)) if cards else []
-            if len(card_links) != 8 or not all(link.startswith("wiki/") for link in card_links):
+            if len(card_links) != 9 or not all(link.startswith("wiki/") for link in card_links):
                 errors.append(f"{relative_page}: every capability card must link to a Wiki guide")
+            for anchor in ("lab", "app-control"):
+                if f"wiki/capabilities/#{anchor}" not in card_links:
+                    errors.append(f"{relative_page}: missing {anchor} guide card")
             if {"install", "wiki", "download-options"} & parser.ids:
                 errors.append(f"{relative_page}: setup and guide directories belong in Wiki, not homepage sections")
             for extension in ("mijia", "termux", "agentlink", "webdav", "homeassistant", "workbuddy"):
