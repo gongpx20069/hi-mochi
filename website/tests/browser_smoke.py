@@ -144,7 +144,7 @@ def main() -> None:
                     if is_home:
                         check_app_illustrations(page, ["companion"])
                         assert page.locator("#install, #wiki, #download-options").count() == 0
-                        assert page.locator(".home-cards > a").count() == 8
+                        assert page.locator(".home-cards > a").count() == 9
                         preview = page.locator("[data-extension-card='webdav']")
                         assert preview.get_attribute("data-release-status") == "released-preview"
                         assert preview.locator("[data-extension-download='webdav']").count() == 1
@@ -215,7 +215,7 @@ def main() -> None:
                             const cards = document.querySelectorAll(
                                 "[data-speech-feature], [data-documents-feature], [data-memory-feature], " +
                                 "[data-connections-feature], [data-tasks-feature], " +
-                                "[data-browser-feature], [data-app-control-feature], [data-skills-feature], [data-api-feature], " +
+                                "[data-browser-feature], [data-lab-feature], [data-app-control-feature], [data-skills-feature], [data-api-feature], " +
                                 "[data-extension-card], .link-benefits article, .link-stage, " +
                                 ".al-agent-card, .al-feature-grid article, .al-setup-grid li, .home-cards > a"
                             );
@@ -427,9 +427,10 @@ def check_app_illustrations(page, expected: list[str]) -> None:
         if figure.get_attribute("data-app-illustration") in ("chat", "companion"):
             tabs = panel.locator(".app-shot-nav > span")
             assert tabs.all_text_contents() == (
-                ["日程", "渠道", "Mochi", "技能", "工具"] if chinese
-                else ["Planner", "Channels", "Mochi", "Skills", "Tools"]
+                ["工坊", "渠道", "Mochi", "技能", "工具"] if chinese
+                else ["Lab", "Channels", "Mochi", "Skills", "Tools"]
             )
+            assert panel.locator(".app-shot-toolbar > span").first.inner_text() == ("日程" if chinese else "Planner")
             assert tabs.nth(2).locator("img").get_attribute("src").endswith("mochi-navigation.svg")
         assert panel.locator(".app-shot-pin").all_text_contents() == (
             [] if is_companion else ["1", "2", "3"]
@@ -606,7 +607,7 @@ def check_wiki(browser, port: int, screenshots: Path | None) -> None:
                     page.wait_for_function("document.getElementById('llm-and-agent').open")
                     assert page.locator("#llm-and-agent p").first.is_visible()
                 if javascript and guide == "capabilities/":
-                    for anchor in ("planner", "browser", "memory", "documents", "app-control",
+                    for anchor in ("planner", "browser", "memory", "documents", "lab", "app-control",
                                    "channels", "images", "appearance", "homeassistant-extension",
                                    "mijia-extension", "termux-extension", "agentlink-extension", "webdav-extension",
                                    "workbuddy-extension"):
