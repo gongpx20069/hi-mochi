@@ -493,9 +493,6 @@ class MochiHomeViewModel(
 
     val surface: StateFlow<MochiSurface> = mutableSurface.asStateFlow()
     val focusMode: StateFlow<Boolean> = savedStateHandle.getStateFlow("focus_mode", false)
-    private val mutableAppReport = MutableStateFlow<String?>(null)
-    internal val appReport = mutableAppReport.asStateFlow()
-    internal fun dismissAppReport() { mutableAppReport.value = null }
     val plannerState: StateFlow<PlannerSurfaceState> =
         mutablePlannerState.asStateFlow()
     val conversationState: StateFlow<ConversationUiState> =
@@ -651,7 +648,6 @@ class MochiHomeViewModel(
             setFocusMode(report.focusMode)
         }
         showConversationHistory()
-        if (!report.completed || !chat) mutableAppReport.value = report.text
         if (!voiceState.value.isListening && mutableConversationState.value.dictation == DictationPhase.IDLE) {
             deliverAssistantReply(interactionVersion, chat, report.text, report.followUp,
                 persisted = true, pendingReport = report.pendingReport)
@@ -661,8 +657,8 @@ class MochiHomeViewModel(
     private fun observeSharedConversation() {
         val runtime = conversationRuntime ?: return
         viewModelScope.launch(mainDispatcher) {
-            kotlinx.coroutines.flow.combine(runtime.appReports, runtime.appResumed, appReport) { reports, resumed, visible ->
-                reports.firstOrNull()?.takeIf { resumed && visible == null }
+            kotlinx.coroutines.flow.combine(runtime.appReports, runtime.appResumed) { reports, resumed ->
+                reports.firstOrNull()?.takeIf { resumed }
             }.collect { report ->
                 if (report == null || !runtime.consumeReport(report)) return@collect
                 presentAppReport(report)

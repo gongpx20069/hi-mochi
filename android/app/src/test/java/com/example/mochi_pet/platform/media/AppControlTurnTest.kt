@@ -57,7 +57,7 @@ class AppControlTurnTest {
             handoff.await()
             assertThrows(MediaFailure::class.java) { turn.checkDispatch() }
             assertThrows(MediaFailure::class.java) {
-                service.execute("fixture.reader", AppUiAction.CLICK, old, null, "owner")
+                kotlinx.coroutines.runBlocking { service.execute("fixture.reader", AppUiAction.CLICK, old, null, "owner") }
             }
             val fresh = service.snapshot(root, "fixture.reader", "owner").elements.single().ref
             turn.observed()

@@ -2,6 +2,12 @@ package com.example.mochi_pet.platform.media
 
 import android.util.Log
 import android.app.UiAutomation
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -10,6 +16,7 @@ import com.example.mochi_pet.MochiApplication
 import com.example.mochi_pet.core.agent.tool.ToolExecutionContext
 import com.example.mochi_pet.core.agent.tool.ToolRegistry
 import com.example.mochi_pet.core.extensions.ExtensionToolScope
+import com.example.mochi_pet.core.apps.AppUiRole
 import com.example.mochi_pet.core.model.MochiSurface
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +52,80 @@ internal suspend fun <T> MochiApplication.withDeviceAppTurn(block: suspend () ->
 class AppAssistanceDeviceTest {
     private data class Control(val ref: String, val label: String, val actions: List<String>, val role: String?) {
         fun supports(action: String) = action in actions
+    }
+
+    @Test fun verifyAuthorizedPopupDismissal(): Unit = runBlocking(Dispatchers.Default) {
+        val arguments = InstrumentationRegistry.getArguments()
+        assumeTrue(arguments.getString("mochiDismissPopup") == "true")
+        val packageName = requireNotNull(arguments.getString("mochiPopupPackage"))
+        val label = requireNotNull(arguments.getString("mochiPopupCloseLabel")).trim()
+        check(label.isNotEmpty())
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val automation = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
+                AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
+        }
+        // Instrumentation may disconnect the production service; use its snapshot policy on real nodes.
+        val reader = AppAccessibilityService()
+        var readable = false
+        suspend fun closeControl(): AccessibilityNodeInfo? {
+            val focused = withTimeout(5_000) {
+                var window = automation.windows.singleOrNull { it.isFocused }
+                while (window == null) {
+                    delay(100)
+                    window = automation.windows.singleOrNull { it.isFocused }
+                }
+                window
+            }
+            check(focused.type == AccessibilityWindowInfo.TYPE_APPLICATION)
+            val root = requireNotNull(focused.root)
+            check(root.packageName?.toString() == packageName) { "The authorized app is not foreground" }
+            val snapshot = reader.snapshot(root, packageName, "popup-acceptance")
+            readable = snapshot.elements.isNotEmpty()
+            val matches = snapshot.elements.filter {
+                it.role == AppUiRole.DISMISS && it.label.trim() == label && it.actions == listOf("click")
+            }
+            Log.i("MochiAppUiCheck", "popupRead elements=${snapshot.elements.size} reason=${snapshot.emptyReason} " +
+                "dismiss=${snapshot.elements.count { it.role == AppUiRole.DISMISS }} labelMatches=${matches.size}")
+            check(matches.size <= 1) { "Ambiguous dismissal controls" }
+            if (matches.isEmpty()) return null
+            val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Boolean>>().apply { add(root to false) }
+            val nodes = mutableListOf<AccessibilityNodeInfo>()
+            var visited = 0
+            while (queue.isNotEmpty() && visited++ < 1_000) {
+                val (node, web) = queue.removeFirst()
+                if (node.packageName?.toString() != packageName || node.windowId != root.windowId) continue
+                val webRoot = node.className?.toString()?.endsWith("WebView") == true
+                val control = if (node.isVisibleToUser && !webRoot) AppUiSemantics.describe(node, web) else null
+                if (control?.role == AppUiRole.DISMISS && control.label.trim() == label &&
+                    control.actions == listOf("click")) nodes += node
+                for (index in 0 until node.childCount) node.getChild(index)?.let { queue.add(it to (web || webRoot)) }
+            }
+            check(queue.isEmpty()) { "Traversal limit exceeded" }
+            return nodes.single()
+        }
+        val control = withTimeout(5_000) {
+            var found = closeControl()
+            while (found == null) { delay(250); found = closeControl() }
+            found
+        }
+        check(control.refresh() && closeControl() == control) { "Popup changed before dispatch" }
+        val point = dismissalTouchPoint(control, automation.windows)
+        val downTime = SystemClock.uptimeMillis()
+        fun touch(action: Int) {
+            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, point.x, point.y, 0)
+            try {
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                check(automation.injectInputEvent(event, true)) { "Touch was not accepted; do not retry" }
+            } finally {
+                event.recycle()
+            }
+        }
+        touch(MotionEvent.ACTION_DOWN)
+        try { delay(80) } finally { touch(MotionEvent.ACTION_UP) }
+        withTimeout(5_000) { while (closeControl() != null || !readable) delay(250) }
+        Log.i("MochiAppUiCheck", "popupClosed=true singleTouch=true productionSnapshot=true")
     }
 
     @Test fun verifyAuthorizedXiaomiSong(): Unit = runBlocking(Dispatchers.Default) {

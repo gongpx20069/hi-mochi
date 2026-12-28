@@ -78,30 +78,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MochiHomeViewModelTest {
-    @Test fun `app reports restore companion focus and show interrupted chat without duplicating saved replies`() {
+    @Test fun `app reports restore companion focus and deliver replies without duplicating saved history`() {
+        val voice = VoiceRuntimeFake("")
         val model = MochiHomeViewModel(
-            plannerStore = PlannerStoreFake(), ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+            plannerStore = PlannerStoreFake(), voiceRuntime = voice,
+            ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
         )
         model.navigate(MochiNavigationIntent.ShowConversation)
         val report = com.example.mochi_pet.platform.channels.AppControlReport(
-            MochiSurface.Face, focusMode = true, text = "Done", completed = true, followUp = false, pendingReport = null,
+            MochiSurface.Face, focusMode = true, text = "Done", followUp = false, pendingReport = null,
         )
         model.presentAppReport(report)
         assertEquals(MochiSurface.Face, model.surface.value)
         assertTrue(model.focusMode.value)
-        assertEquals("Done", model.appReport.value)
-        model.dismissAppReport()
+        assertEquals(listOf("Done"), voice.spokenTexts)
+        model.presentAppReport(report.copy(text = "Interrupted"))
+        assertEquals(MochiSurface.Face, model.surface.value)
+        assertTrue(model.focusMode.value)
+        assertEquals(listOf("Done", "Interrupted"), voice.spokenTexts)
 
         val chat = report.copy(surface = MochiSurface.Conversation, focusMode = false)
-        model.presentAppReport(chat.copy(completed = false, text = "Interrupted"))
+        model.presentAppReport(chat.copy(text = "Interrupted"))
         assertEquals(MochiSurface.Conversation, model.surface.value)
         assertFalse(model.focusMode.value)
-        assertEquals("Interrupted", model.appReport.value)
-        model.dismissAppReport()
         val history = model.conversationState.value.messages
         model.presentAppReport(chat)
-        assertNull(model.appReport.value)
         assertEquals(history, model.conversationState.value.messages)
+        assertEquals(listOf("Done", "Interrupted", "Interrupted", "Done"), voice.spokenTexts)
     }
 
     @Test fun `automatic browser keeps wake capture open but manual browsing and takeover close it`() {

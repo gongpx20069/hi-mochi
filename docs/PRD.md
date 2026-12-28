@@ -472,7 +472,12 @@ It is not a per-player click script. Users must separately enable Android
 accessibility after a disclosure that filtered interface text can reach the
 model and conversation history. Password/private-authentication screens,
 editable web forms and recognized sensitive controls are excluded. Filtered
-WebView leaf text is read-only. On Android 14+, a user can approve sharing one
+WebView leaf content is read-only except explicitly labeled, enabled close/skip
+controls, which allow one touch within the validated visible control bounds,
+followed by a fresh observation. There is no automatic native-click retry or
+model-specified coordinate fallback.
+This dismissal rule is app-independent; it does not enable web forms, purchases
+or consent actions. On Android 14+, a user can approve sharing one
 eligible app window with the active image-enabled provider. No local OCR, full
 display fallback or additional model is used. Explicit safe Close,
 Cancel, Not now and Skip-ad controls, including recognized native close icons,

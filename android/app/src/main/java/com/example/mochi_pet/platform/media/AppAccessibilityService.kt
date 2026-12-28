@@ -84,7 +84,7 @@ internal object AppUiPrivacy {
 class AppAccessibilityService : AccessibilityService() {
     private data class Handle(
         val node: AccessibilityNodeInfo, val fingerprint: String, val actions: List<String>,
-        val owner: String, val packageName: String, val created: Long,
+        val owner: String, val packageName: String, val created: Long, val web: Boolean,
     )
     private val handles = mutableMapOf<String, Handle>()
     private data class Draft(val owner: String, val editor: AccessibilityNodeInfo, val text: String)
@@ -163,7 +163,7 @@ class AppAccessibilityService : AccessibilityService() {
         return root
     }
 
-    internal fun execute(packageName: String, action: AppUiAction, ref: String?, text: String?, owner: String): AppUiSnapshot? {
+    internal suspend fun execute(packageName: String, action: AppUiAction, ref: String?, text: String?, owner: String): AppUiSnapshot? {
         if (action == AppUiAction.RETURN) {
             requireAvailable()
             invalidateControls()
@@ -188,7 +188,7 @@ class AppAccessibilityService : AccessibilityService() {
             node.packageName?.toString() != packageName) {
             staleControl("reference_node_unavailable", "The app control changed. Read again before choosing an action.")
         }
-        if (fingerprint(node) != handle.fingerprint) {
+        if (fingerprint(node, AppUiSemantics.describe(node, handle.web)) != handle.fingerprint) {
             staleControl("reference_control_changed", "The app control changed. Read again before choosing an action.")
         }
         if (action.name.lowercase() !in handle.actions) throw MediaFailure(ToolErrorCode.PERMISSION_DENIED, "This control does not permit that action.")
@@ -208,7 +208,7 @@ class AppAccessibilityService : AccessibilityService() {
         drag = null
         avoidTarget?.invoke(Rect().also(node::getBoundsInScreen))
         val accepted = when (action) {
-            AppUiAction.CLICK -> node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            AppUiAction.CLICK -> if (handle.web) touchDismissControl(node) else node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             AppUiAction.LONG_CLICK -> node.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
             AppUiAction.INPUT -> node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, requireNotNull(text))
@@ -278,7 +278,7 @@ class AppAccessibilityService : AccessibilityService() {
                 }
             }
             val key = if (actions.isEmpty()) "" else "$scope.${handles.size}"
-            if (actions.isNotEmpty()) handles[key] = Handle(node, fingerprint(node, control), actions, owner, packageName, SystemClock.elapsedRealtime())
+            if (actions.isNotEmpty()) handles[key] = Handle(node, fingerprint(node, control), actions, owner, packageName, SystemClock.elapsedRealtime(), web)
             val kind = when {
                 node.isCheckable -> if (node.className?.endsWith("Switch") == true) "switch" else "checkbox"
                 node.isEditable -> "input"

@@ -1,14 +1,19 @@
 package com.example.mochi_pet.platform.media
 
 import android.app.Application
+import android.graphics.Rect
+import android.graphics.PointF
 import android.text.InputType
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.example.mochi_pet.core.apps.AppUiRole
 import com.example.mochi_pet.core.apps.AppUiAction
 import com.example.mochi_pet.core.apps.AppUiSnapshot
 import com.example.mochi_pet.core.apps.AppUiElement
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import com.example.mochi_pet.core.media.MediaFailure
 import com.example.mochi_pet.core.agent.tool.ToolErrorCode
 import org.junit.Assert.assertEquals
@@ -87,10 +92,10 @@ class AppUiPrivacyTest {
             val start = first.single { "drag_start" in it.actions }
             assertTrue("scroll_left" in start.actions && "scroll_right" !in start.actions)
             assertFalse(first.any { "drag_drop" in it.actions })
-            service.execute("fixture.music", AppUiAction.DRAG_START, start.ref, null, "owner")
+            service.executeNow("fixture.music", AppUiAction.DRAG_START, start.ref, null, "owner")
             assertFalse(read("other").any { "drag_drop" in it.actions })
             val drop = read("owner").single { "drag_drop" in it.actions }
-            service.execute("fixture.music", AppUiAction.DRAG_DROP, drop.ref, null, "owner")
+            service.executeNow("fixture.music", AppUiAction.DRAG_DROP, drop.ref, null, "owner")
             assertFalse(read("owner").any { "drag_drop" in it.actions })
         } finally {
             controller.destroy()
@@ -140,16 +145,16 @@ class AppUiPrivacyTest {
         val service = controller.get()
         org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(service, "onServiceConnected")
         try {
-            assertNull(service.execute("fixture.music", AppUiAction.RETURN, null, null, "owner"))
+            assertNull(service.executeNow("fixture.music", AppUiAction.RETURN, null, null, "owner"))
             shadowOf(service.getSystemService(android.app.KeyguardManager::class.java)).setKeyguardLocked(true)
             val error = assertThrows(MediaFailure::class.java) {
-                service.execute("fixture.music", AppUiAction.RETURN, null, null, "owner")
+                service.executeNow("fixture.music", AppUiAction.RETURN, null, null, "owner")
             }
             assertEquals(ToolErrorCode.PERMISSION_DENIED, error.code)
         } finally {
             controller.destroy()
         }
-        assertThrows(MediaFailure::class.java) { service.execute("fixture.music", AppUiAction.RETURN, null, null, "owner") }
+        assertThrows(MediaFailure::class.java) { service.executeNow("fixture.music", AppUiAction.RETURN, null, null, "owner") }
     }
 
     @Test fun `explicit dismiss labels and native close icons are actionable without enabling ad destinations`() {
@@ -311,7 +316,7 @@ class AppUiPrivacyTest {
             }
             fun read(owner: String = "owner") = service.snapshot(root, "fixture.music", owner).elements
             val input = read().single { "input" in it.actions }
-            service.execute("fixture.music", AppUiAction.INPUT, input.ref, "你好", "owner")
+            service.executeNow("fixture.music", AppUiAction.INPUT, input.ref, "你好", "owner")
             editor.text = "other"
             assertFalse(read().any { it.role == AppUiRole.SEND })
             editor.text = "你好"
@@ -319,7 +324,7 @@ class AppUiPrivacyTest {
             val send = read().single { it.role == AppUiRole.SEND }
             assertTrue(service.verifyInput("owner"))
             assertFalse(service.verifyInput("owner"))
-            service.execute("fixture.music", AppUiAction.CLICK, send.ref, null, "owner")
+            service.executeNow("fixture.music", AppUiAction.CLICK, send.ref, null, "owner")
             assertEquals(listOf(AccessibilityNodeInfo.ACTION_CLICK), shadowOf(button).performedActions)
             assertFalse(read().any { it.role == AppUiRole.SEND })
         } finally {
@@ -370,7 +375,7 @@ class AppUiPrivacyTest {
         assertNull(AppUiSemantics.describe(item))
     }
 
-    @Test fun `web semantics expose only filtered leaf text without actionable refs`() {
+    @Test fun `ordinary web semantics expose only filtered leaf text without actionable refs`() {
         val item = node("Article https://example.com/private").apply { isLongClickable = true }
         val control = AppUiSemantics.describe(item, web = true)!!
         assertEquals("Article [link]", control.label)
@@ -379,6 +384,90 @@ class AppUiPrivacyTest {
         assertNull(AppUiSemantics.describe(item, web = true))
         assertNull(AppUiSemantics.describe(node("Confirm"), web = true))
         assertNull(AppUiSemantics.describe(node("Public", "otp_input"), web = true))
+    }
+
+    @Test fun `web dismissal requires explicit labels and exposes only click across app packages`() {
+        for (packageName in listOf("fixture.reader", "fixture.player")) {
+            for (label in listOf("关闭弹窗", "关闭广告", "跳过广告", "Close", "Skip ad")) {
+                val button = node().apply {
+                    this.packageName = packageName
+                    className = "android.widget.Button"
+                    contentDescription = label
+                    isLongClickable = true
+                    isScrollable = true
+                    addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+                }
+                val control = AppUiSemantics.describe(button, web = true)!!
+                assertEquals(label, AppUiRole.DISMISS, control.role)
+                assertEquals(label, listOf("click"), control.actions)
+                button.isEnabled = false
+                assertTrue(AppUiSemantics.describe(button, web = true)?.actions.orEmpty().isEmpty())
+            }
+        }
+        for (button in listOf(
+            node("开通会员"), node("关闭并购买"), node("Allow"), node("取消订阅"),
+            node("Close").apply { contentDescription = "Subscribe" },
+            node(id = "ad_close"), node("Close", "confirmPurchase"),
+            node("Close").apply { isCheckable = true },
+        )) {
+            assertTrue(AppUiSemantics.describe(button, web = true)?.actions.orEmpty().isEmpty())
+        }
+        val container = node("Close")
+        shadowOf(container).addChild(node("Subscribe"))
+        assertNull(AppUiSemantics.describe(container, web = true))
+    }
+
+    @Test fun `web close dispatch touches once and does not replay or click changed offers`() = runTest {
+        val controller = Robolectric.buildService(AppAccessibilityService::class.java).create()
+        try {
+            val service = controller.get()
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(service, "onServiceConnected")
+            val root = node().apply { className = "android.webkit.WebView" }
+            val close = node().apply {
+                contentDescription = "关闭弹窗"
+                className = "android.widget.Button"
+                isScrollable = true
+                addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+                setBoundsInScreen(Rect(90, 50, 110, 70))
+            }
+            shadowOf(root).addChild(close)
+            shadowOf(service).setRootInActiveWindow(root)
+            val window = AccessibilityWindowInfo.obtain()
+            shadowOf(window).apply {
+                setId(root.windowId)
+                setDisplayId(0)
+                setRoot(root)
+                setFocused(true)
+                setType(AccessibilityWindowInfo.TYPE_APPLICATION)
+                setBoundsInScreen(Rect(0, 0, 100, 200))
+            }
+            shadowOf(service).setWindows(listOf(window))
+            shadowOf(service).setCanDispatchGestures(true)
+            shadowOf(close).setRefreshReturnValue(true)
+            fun read() = service.snapshot(root, "fixture.music", "owner").elements.single()
+            val first = read()
+            assertEquals(listOf("click"), first.actions)
+            assertEquals(PointF(95f, 60f), dismissalTouchPoint(close, listOf(window)))
+            val action = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                service.execute("fixture.music", AppUiAction.CLICK, first.ref, null, "owner")
+            }
+            val gesture = shadowOf(service).gesturesDispatched.single()
+            assertFalse(action.isCompleted)
+            gesture.callback().onCompleted(gesture.description())
+            action.await()
+            assertTrue(shadowOf(close).performedActions.isEmpty())
+            assertThrows(MediaFailure::class.java) {
+                service.executeNow("fixture.music", AppUiAction.CLICK, first.ref, null, "owner")
+            }
+            val changed = read()
+            close.contentDescription = "开通会员"
+            assertEquals(ToolErrorCode.STALE_REF, assertThrows(MediaFailure::class.java) {
+                service.executeNow("fixture.music", AppUiAction.CLICK, changed.ref, null, "owner")
+            }.code)
+            assertEquals(1, shadowOf(service).gesturesDispatched.size)
+        } finally {
+            controller.destroy()
+        }
     }
 
     @Test fun `snapshots rotate short refs and refuse an entire web form or private screen`() {
@@ -405,6 +494,67 @@ class AppUiPrivacyTest {
         }
     }
 
+    @Test fun `dismiss touch rejects covered offscreen foreign and ambiguous windows`() {
+        val close = node("Close").apply { setBoundsInScreen(Rect(20, 20, 40, 40)) }
+        val window = touchWindow(close)
+        assertEquals(PointF(30f, 30f), dismissalTouchPoint(close, listOf(window)))
+        val overlay = AccessibilityWindowInfo.obtain()
+        shadowOf(overlay).apply { setId(99); setLayer(2); setBoundsInScreen(Rect(0, 0, 50, 50)) }
+        assertThrows(MediaFailure::class.java) { dismissalTouchPoint(close, listOf(window, overlay)) }
+        assertThrows(MediaFailure::class.java) { dismissalTouchPoint(close, listOf(window, window)) }
+        close.setBoundsInScreen(Rect(300, 300, 350, 350))
+        assertThrows(MediaFailure::class.java) { dismissalTouchPoint(close, listOf(window)) }
+        close.setBoundsInScreen(Rect(20, 20, 40, 40))
+        shadowOf(window).setRoot(node().apply { packageName = "fixture.other" })
+        assertThrows(MediaFailure::class.java) { dismissalTouchPoint(close, listOf(window)) }
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun `cancelled timed out and owner cancelled dismissal gestures never retry`() = runTest {
+        for (outcome in listOf("cancelled", "timeout", "owner")) {
+            val controller = Robolectric.buildService(AppAccessibilityService::class.java).create()
+            try {
+                val service = controller.get()
+                val close = node("Close").apply { setBoundsInScreen(Rect(20, 20, 40, 40)) }
+                shadowOf(service).setWindows(listOf(touchWindow(close)))
+                shadowOf(service).setCanDispatchGestures(true)
+                val result = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                    runCatching { service.touchDismissControl(close) }
+                }
+                val gesture = shadowOf(service).gesturesDispatched.single()
+                when (outcome) {
+                    "cancelled" -> gesture.callback().onCancelled(gesture.description())
+                    "timeout" -> advanceTimeBy(1_501)
+                    else -> {
+                        result.cancel()
+                        gesture.callback().onCompleted(gesture.description())
+                    }
+                }
+                if (outcome == "owner") {
+                    result.join()
+                    assertTrue(result.isCancelled)
+                } else {
+                    assertEquals(ToolErrorCode.CONFLICT, (result.await().exceptionOrNull() as MediaFailure).code)
+                }
+                assertEquals(1, shadowOf(service).gesturesDispatched.size)
+                assertTrue(shadowOf(close).performedActions.isEmpty())
+            } finally {
+                controller.destroy()
+            }
+        }
+    }
+
+    private fun touchWindow(root: AccessibilityNodeInfo) = AccessibilityWindowInfo.obtain().also {
+        shadowOf(it).apply {
+            setId(root.windowId)
+            setDisplayId(0)
+            setRoot(root)
+            setFocused(true)
+            setType(AccessibilityWindowInfo.TYPE_APPLICATION)
+            setBoundsInScreen(Rect(0, 0, 100, 200))
+        }
+    }
+
     @Test fun `private screen markers block snapshots and identifiable strings are redacted`() {
         assertTrue(AppUiPrivacy.privateScreen("账号与安全"))
         assertTrue(AppUiPrivacy.privateScreen("Enter password"))
@@ -413,4 +563,8 @@ class AppUiPrivacyTest {
         assertFalse(text.contains("?q="))
         assertTrue(text.contains("[redacted]"))
     }
+
+    private fun AppAccessibilityService.executeNow(
+        packageName: String, action: AppUiAction, ref: String?, text: String?, owner: String,
+    ): AppUiSnapshot? = runBlocking { execute(packageName, action, ref, text, owner) }
 }

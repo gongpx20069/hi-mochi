@@ -477,6 +477,15 @@ native close/search icon discovery, rejected ambiguous ad wrappers, shared regis
 separate playback verification/navigation results. The opt-in device fixture uses
 `UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES`; it must not suppress the
 user-authorized production service while testing it.
+`AppAssistanceDeviceTest#verifyAuthorizedPopupDismissal` is separate opt-in
+acceptance for a popup already displayed in an authorized app. Require device-owner
+approval and pass `mochiDismissPopup=true`, `mochiPopupPackage` and the exact
+`mochiPopupCloseLabel`. It applies the production snapshot/semantic policy to real
+`UiAutomation` nodes, uses the production node-bound touch-point policy for one
+uniquely matched dismiss control, then observes its disappearance without
+retrying the touch. It never opens an ad or
+changes app selections. This verifies native dismissal, not a complete Agent run;
+JVM fixtures separately cover service dispatch and reference revalidation.
 Do not grant accessibility via ADB; users enable it manually after disclosure.
 Focus navigation regressions are in `NavigationPolicyTest`,
 `MochiNavigationReducerTest` and `MochiHomeViewModelTest`: explicit-intent policy,

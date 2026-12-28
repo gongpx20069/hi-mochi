@@ -499,7 +499,9 @@ app, then tap Resume for a fresh observation. A requested target change shows
 a native confirmation naming the destination before returning via Mochi.
 An unexpected app switch, lost overlay, lock or service loss interrupts control.
 The overlay never displays replies. Deliver the result on the originating Chat
-or Companion presentation, preserving Focus. When Android blocks a launch,
+or Companion presentation, preserving Focus, without an additional result dialog.
+Returning only restores the existing page; replies use the normal conversation
+history and speech behavior. When Android blocks a launch,
 offer a private return notification if permitted and hold the report until
 Mochi resumes. Do not read a result aloud in the external app.
 

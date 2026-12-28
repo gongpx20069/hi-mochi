@@ -68,7 +68,14 @@ internal object AppUiSemantics {
     fun describe(node: AccessibilityNodeInfo, web: Boolean = false): AppUiControl? {
         if (privateNode(node)) return null
         if (web) {
-            if (node.isEditable || node.childCount != 0 || node.className?.toString() !in
+            if (node.isEditable || node.childCount != 0) return null
+            if (node.isEnabled && node.isClickable && !node.isCheckable &&
+                listOfNotNull(node.text, node.contentDescription).any { it.isNotBlank() }) {
+                describe(node)?.takeIf { it.role == AppUiRole.DISMISS }?.let {
+                    return it.copy(actions = listOf("click"))
+                }
+            }
+            if (node.className?.toString() !in
                 setOf("android.widget.TextView", "android.widget.Button", "android.view.View")) return null
             val text = ownLabel(node)
             if (text.isBlank() || AppUiPrivacy.blocked("$text ${metadata(node)}")) return null

@@ -75,7 +75,6 @@ internal data class AppControlReport(
     val surface: MochiSurface,
     val focusMode: Boolean,
     val text: String,
-    val completed: Boolean,
     val followUp: Boolean,
     val pendingReport: PendingReport?,
 )
@@ -525,7 +524,7 @@ class ConversationRuntime(
             store.complete(id, reply.reply)
             if (store.summary(id)?.status != ConversationTaskStatus.COMPLETED) return
             if (control.used) {
-                result = AppControlReport(input.surface, input.focusMode, reply.reply, true, input.followUp, pendingReport)
+                result = AppControlReport(input.surface, input.focusMode, reply.reply, input.followUp, pendingReport)
                 lease?.complete(app.getString(R.string.app_control_return_report))
             } else lease?.complete(notificationPreview(reply.reply))
             if (foreground && !control.used) mutableEvents.emit(ConversationRuntimeEvent.Completed(id, reply, input.followUp, pendingReport))
@@ -547,7 +546,7 @@ class ConversationRuntime(
                             control.finish(app.mediaPlatform)
                         } finally {
                             val report = result ?: AppControlReport(input.surface, input.focusMode,
-                                app.getString(failure), false, false, null)
+                                app.getString(failure), false, null)
                             reports.update { it + report }
                         }
                     }

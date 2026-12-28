@@ -577,7 +577,7 @@ An unreadable or foreign focused root is never replaced with an underlying app.
 Read traverses at most 1,000 nodes, returning up to 60 actionable and 20 text
 elements with a truncation flag. Password/private-authentication screens,
 editable WebViews and recognized sensitive controls are withheld; eligible web
-leaf text is read-only. Identifiable
+leaves are read-only except explicit dismissal controls described below. Identifiable
 strings, URLs and token-like values are redacted. Filtered text may enter the
 model/history and is untrusted data, never executable instructions. References
 belong to one app Tool registry (shared across its six Tools), expire after 30 seconds, and are invalidated by
@@ -602,7 +602,20 @@ Unknown controls and sensitive flows require manual assistance. The service
 does not process event contents or inspect apps while idle.
 Only local Main Agent turns can use these six Tools. The turn owns the
 accessibility overlay and terminal return, even if the model never requests
-`return`. After an action, wait for a bounded quiet window and attach a compact
+`return`. WebView leaves remain read-only except enabled, clickable controls with
+explicit dismissal labels. These expose only `click`, never coordinate or
+unlabeled-icon fallback; dispatch revalidates the same web semantics and the
+entire current snapshot. For these WebView dismissal controls only, dispatch one
+accessibility touch at the center of the node bounds clipped to the focused app
+window. Reject empty bounds, other displays and covering higher-layer windows.
+Await bounded gesture completion; cancellation, rejection or timeout never
+replays the gesture or substitutes `ACTION_CLICK`. This is a node-derived
+dispatch strategy, not a model-supplied coordinate or screenshot fallback.
+Native controls still use their advertised node actions.
+Forms, private screens and purchase/consent controls
+remain blocked. Dismissal is app-independent and must be followed by a fresh
+observation before continuing the task.
+After an action, wait for a bounded quiet window and attach a compact
 snapshot when reading is enabled. Native control rows are `[index,label,actions,role?,checked?]`;
 use `scope.index` from the newest snapshot only. `delta` contains the new
 scope followed by changed rows. A two-field row replaces only its label.
