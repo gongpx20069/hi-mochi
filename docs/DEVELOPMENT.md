@@ -129,6 +129,8 @@ stop/focus interruption and blocked-return notification recovery. These checks
 do not establish OEM overlay or WeChat interoperability.
 Failed native verification retains JVM test XML and HTML reports for seven
 days, including underlying coroutine exceptions that the console summary omits.
+Native CI also prints Gradle exception stacks so packaging failures retain their
+underlying cause rather than only the worker exception summary.
 Foreground-service JVM fixtures shadow only `MochiApplication.onCreate` so they
 retain real host/wake dependencies without starting unrelated process-wide
 WorkManager jobs. Each fixture still destroys its service and cancels owned runs.

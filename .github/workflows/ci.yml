@@ -49,7 +49,7 @@ jobs:
       - name: Verify native project
         run: |
           chmod +x gradlew
-          python3 ../.github/scripts/run_gradle.py verifyNative verifyRelease --no-daemon
+          python3 ../.github/scripts/run_gradle.py verifyNative verifyRelease --no-daemon --stacktrace
 
       - name: Upload failed native test reports
         if: failure()
