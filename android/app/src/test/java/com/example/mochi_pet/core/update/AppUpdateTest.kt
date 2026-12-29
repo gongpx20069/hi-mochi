@@ -43,6 +43,7 @@ class AppUpdateTest {
             ExtensionApk.TERMUX to "Mochi-Termux-Extension-v1.0.0.apk",
             ExtensionApk.WEBDAV to "Mochi-WebDAV-Extension-v1.0.0.apk",
             ExtensionApk.HOMEASSISTANT to "Mochi-HomeAssistant-Extension-v1.0.0.apk",
+            ExtensionApk.HEADSET to "Mochi-Headset-Extension-v1.0.0.apk",
         )
         val base = "https://github.com/$UPDATE_RELEASE_REPOSITORY/releases/download/v1.0.0/"
         val response = release(

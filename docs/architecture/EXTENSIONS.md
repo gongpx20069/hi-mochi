@@ -3,7 +3,8 @@
 ## 1. Scope
 
 Mochi extensions are separately installed Android APKs that provide optional
-typed Tools without increasing every base APK. They are not Agent Skills,
+capabilities without increasing every base APK. Most expose typed Tools;
+Headset assistant is an input extension. They are not Agent Skills,
 downloaded scripts, remote MCP servers, dynamic-feature splits, or dynamically
 loaded DEX/JAR files.
 
@@ -11,7 +12,8 @@ The extensions are **Mochi Mi Home Extension**, an optional unofficial
 connector for selected Mi Home devices, **Mochi Termux Extension**, an
 optional local shell connector, **Mochi WebDAV Files Extension**, a scoped
 remote-file connector, **Mochi Home Assistant Extension**, a client for an
-existing HA MCP Server, and **Mochi WorkBuddy Extension**, a PC assistant client.
+existing HA MCP Server, **Mochi WorkBuddy Extension**, a PC assistant client,
+and **Mochi Headset Extension**, a system-assistant input entry.
 The host accepts only explicit
 official package IDs signed by the same release certificate as Mochi.
 Arbitrary third-party extension discovery is not supported.
@@ -51,6 +53,7 @@ android/
 | `:extensions:webdav` | `com.example.mochi_pet.extension.webdav` / `com.example.mochi_webdav` | HTTPS WebDAV, encrypted connection, scoped file operations, private binary staging and native file pickers |
 | `:extensions:homeassistant` | `com.example.mochi_pet.extension.homeassistant` / `com.example.mochi_ha` | HA MCP client, local OAuth/PKCE, encrypted multi-instance connections and explicitly selected remote tools |
 | `:extensions:workbuddy` | `com.example.mochi_pet.extension.workbuddy` / `com.example.mochi_workbuddy` | Official-page sign-in and user-selected desktop conversations |
+| `:extensions:headset` | `com.example.mochi_pet.extension.headset` / `com.example.mochi_headset` | Default-assistant setup, gesture testing, and signed one-turn voice handoff; no Tool schema |
 
 All Mochi applications use `minSdk 26`, the same release version, and the same
 signing key. Each extension is one universal APK, bundling its dependencies'
@@ -76,13 +79,19 @@ existing model-schema preparation/disclosure path still applies.
 
 The Tools surface contains a stable Mi Home card even when the package is
 absent. **Install extension** resolves the corresponding universal Mi Home,
-Termux, WebDAV, WorkBuddy or Home Assistant APK in Mochi's latest stable GitHub Release and opens that
+Termux, WebDAV, WorkBuddy, Headset or Home Assistant APK in Mochi's latest stable GitHub Release and opens that
 asset directly. It validates the exact package filename, repository/tag URL,
 uploaded state and nonzero size; it never substitutes another extension or the
 base app. Missing assets or lookup failures show retry feedback, not a Release
 page disguised as a download. Leaving the surface cancels pending navigation.
 The external browser handles downloading; Android owns installation confirmation. Mochi never
 silently installs packages or requests broad package installation access.
+
+Headset has a persistent card in the same Extensions list, not in Speech
+settings. Package presence, matching signatures, and Android's active assistant
+determine its status on entry and resume. Its setup Activity is opened explicitly
+with the host locale; it has no Binder Tool discovery, Tool enable switch, or
+model-visible placeholder Tools.
 
 The extension manifest has no `MAIN/LAUNCHER` activity. Its label and icon are
 visible only in the system installer and Android application settings.

@@ -1,5 +1,11 @@
 <resources>
     <string name="headset_title">Headset assistant</string>
+    <string name="headset_description">Use your headset’s system-assistant gesture for one voice conversation. This is not wake-word listening.</string>
+    <string name="headset_not_installed">Optional extension · not installed</string>
+    <string name="headset_untrusted">Installed package could not be trusted</string>
+    <string name="headset_setup_required">Installed · choose the default assistant</string>
+    <string name="headset_selected">Selected as the default assistant</string>
+    <string name="headset_setup">Setup and how to use</string>
     <string name="headset_unavailable">Install the matching Mochi Headset extension.</string>
     <string name="headset_permission">Allow microphone access to talk.</string>
     <string name="headset_unlock">Unlock your phone and try again.</string>

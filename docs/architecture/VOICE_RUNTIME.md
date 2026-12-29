@@ -2,11 +2,19 @@
 
 ## Headset assistant
 
-Setup opens Android's voice input settings to choose the default digital
-assistant. An available assistant role is not necessarily requestable by apps,
+Tools > Extensions owns the Headset card and setup entry, including installation.
+It is separate from wake-word settings. Setup opens Android's voice input
+settings to choose the default digital assistant. An available assistant role
+is not necessarily requestable by apps,
 so setup does not use `RoleManager.createRequestRoleIntent`. Selection stays
 inside system settings; returning or cancelling re-reads the active assistant
 instead of assuming the selection changed.
+
+The setup guide explains the headset-specific assistant gesture, waits for a
+real signal without recording, and distinguishes test success from a live
+conversation. Users exit setup and trigger again to talk; Bluetooth gestures
+must be configured in the earbud app and are not inferred from connection or
+default-assistant selection.
 
 The selected Headset extension launches a signed, foreground `HeadsetTurnActivity`
 on an unlocked phone. It does not install a media session or listen for sound.

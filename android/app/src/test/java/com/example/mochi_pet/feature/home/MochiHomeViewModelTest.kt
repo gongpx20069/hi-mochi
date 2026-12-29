@@ -905,6 +905,8 @@ class MochiHomeViewModelTest {
         assertEquals("https://example.com/HOMEASSISTANT.apk", viewModel.toolsState.value.authorizationUrl)
         viewModel.onWorkBuddyAction(WorkBuddyAction.INSTALL)
         assertEquals("https://example.com/WORKBUDDY.apk", viewModel.toolsState.value.authorizationUrl)
+        viewModel.installHeadsetExtension()
+        assertEquals("https://example.com/HEADSET.apk", viewModel.toolsState.value.authorizationUrl)
         viewModel.onAgentLinkAction(AgentLinkUiAction.Install)
         assertEquals("https://example.com/AGENTLINK.apk", viewModel.toolsState.value.authorizationUrl)
         assertTrue(viewModel.toolsState.value.feedback.orEmpty().contains("pre-release"))

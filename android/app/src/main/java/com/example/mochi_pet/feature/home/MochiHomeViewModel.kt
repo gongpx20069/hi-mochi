@@ -2969,6 +2969,10 @@ class MochiHomeViewModel(
         downloadExtension(ExtensionApk.MIJIA)
     }
 
+    fun installHeadsetExtension() {
+        downloadExtension(ExtensionApk.HEADSET)
+    }
+
     private fun downloadExtension(extension: ExtensionApk) {
         cancelExtensionDownload()
         val version = extensionDownloadVersion

@@ -115,7 +115,7 @@ class MediaToolsUiTest {
         }
         listOf("Mochi Built-ins", "File Management", "Agent Browser", "App Control", "Media Control", "Amap Maps",
             "Tencent Docs", "Feishu", "Notion", "Custom MCP", "Fixture REST",
-            "Mi Home", "Termux", "WebDAV Files", "AgentLink").forEach { check(it, titleStyle) }
+            "Headset assistant", "Mi Home", "Termux", "WebDAV Files", "AgentLink").forEach { check(it, titleStyle) }
         listOf(
             "Memory, schedules, follow-ups, camera, weather, navigation, sandbox, and channel messages · 2 tools",
             "Browse, search, read, write, and deliver files · 5 tools",

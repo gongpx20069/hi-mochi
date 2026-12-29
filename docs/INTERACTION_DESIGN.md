@@ -1570,13 +1570,32 @@ future-dated todos are not carried into Today.
 
 ## 7. Unified extension experience
 
-**Headset** is an input extension, not a Tool. Only a matching signed install
-adds Settings > Speech > Headset assistant. Connect a headset, choose Mochi
-Headset in Android's default assistant settings and test while setup is open
-(no recording). Hold a wired remote's center button or use the earbud's native
-assistant gesture. Configure the physical shortcut in the vendor app, not by
-remapping track changes. Exit setup to talk. Other system assistant shortcuts
-may also invoke Mochi. Choose another default assistant to turn it off.
+**Headset assistant** is an input extension, not a model-facing Tool. Its card
+always appears under Tools > Extensions, including before installation; it
+does not live under Settings > Speech or Wake word. The card offers the matching
+release APK when absent, rejects untrusted installs, and shows whether Android
+has selected it as the default assistant. **Setup and how to use** opens the
+signed extension guide; returning refreshes the status without a fake enable
+switch or automatically changing the system assistant.
+
+The guide explicitly distinguishes the headset's system-assistant gesture
+from saying a wake phrase. Connect a headset, open Android's default assistant
+settings, choose Mochi Headset, and return. For Bluetooth, configure an unused
+gesture as **Voice assistant** in the official earbud app; no universal
+double-tap or long-press is promised. For wired headsets, follow their documented
+assistant shortcut, not an ordinary play/pause click. Do not remap music or
+noise controls. The test waits for a real assistant signal and confirms it
+without recording or sending a message; skipping it is labeled **Exit and test
+later**, not success.
+
+To talk, exit setup, keep the phone unlocked, trigger the same gesture again,
+and wait for the acknowledgement or Listening screen before speaking. One
+answer ends the turn; another question needs another trigger. Troubleshooting
+explains that vendor-only assistants and headsets without a system-assistant
+gesture may not work. A phone shortcut configured to open the default digital
+assistant is an alternative with a headset connected; changing the default
+assistant does not configure those shortcuts. Choose another default assistant
+to turn the extension entry off.
 
 **Implementation status:** the shared shell, Termux/Mi Home setup, Mochi-owned
 integration cards, and explicit enablement are implemented. AgentLink's external
