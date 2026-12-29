@@ -48,6 +48,8 @@ CI and release builds use JDK 21; Kotlin and Java application bytecode still
 target Java 17. The build rejects older Gradle JVMs before running tasks.
 The app's unit-test JVM exports `java.base/jdk.internal.access` for Robolectric's
 API 37 shared-memory emulation; this does not change the APK runtime.
+The host test worker has a 2 GiB heap and restarts after 40 test classes so
+multi-SDK Robolectric resources do not accumulate across the entire suite.
 Host UI tests pin Espresso 3.8.0-alpha01 and Test Core 1.8.0-alpha01: Espresso
 3.7.0 reflects on the removed `InputManager.getInstance()` API on Android 17.
 These are test-only dependencies, not production application libraries.
