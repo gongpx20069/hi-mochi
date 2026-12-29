@@ -98,6 +98,7 @@ The task center observes these owners rather than executing their work.
 | `AgentTaskRuntime` | Bounded process-local run observations and exact foreground coroutine ownership |
 | `ExecutionSessions` / `AndroidExecutionHost` | Exact conversation-Job execution leases, foreground-start acknowledgement, progress and terminal notification identity; no second queue |
 | `MochiForegroundService` | Shared microphone/data-sync foreground lifecycle, mode-specific notification, bounded CPU wake protection and exact-run Stop |
+| `ChatTaskOverlayController` / `ChatTaskOverlayState` | Process-local Chat admission IDs, read-only task/progress observation, permission/visibility gates and dismissible avatar; no execution ownership |
 | `TaskCenterViewModel` | Read-only source aggregation, explicit source-specific actions and cancellable configuration reports |
 | `AgentBrowserRuntime` | per-turn WebView, mode, snapshots, handoff and serialized cleanup/deletion |
 | `FollowUpManager` | up to ten encrypted watches, serialized checks and deduplicated handoff to the conversation queue |
@@ -295,6 +296,17 @@ imports in Composable source files; it does not prove all ownership rules.
   Journal content is not inserted into conversation memory. Scheduled chat
   copies carry nullable `source_run_id` for evidence deduplication.
 - DataStore owns non-relational preferences.
+  Agent settings expose a shared observation flow; `display.task_overlay_enabled`
+  defaults to true when absent, independently of Android's overlay grant.
+  Chat overlay admission IDs and hidden/seen badges remain process-local rather
+  than persisting a second task state. `MainActivity` supplies visibility and
+  `ConversationRuntime` supplies admitted Chat IDs and progress. The overlay
+  observes each admitted ID through Room's `observeSummary`, not the filtered
+  task-center list, which omits successful/cancelled local receipts. Each
+  subscription ends on terminal status or deletion; only the process-local
+  terminal badge remains until foreground return or explicit hide.
+  The shared capsule/window UI retains accessibility-overlay target avoidance
+  for App Control and uses a separate non-focusable application window for Chat.
 - The Tool catalog stores REST connections and endpoint definitions alongside
   existing settings; an absent REST field decodes as empty. Tokens use
   the existing Keystore cipher; summaries exclude plaintext credentials.
@@ -409,6 +421,12 @@ imports in Composable source files; it does not prove all ownership rules.
   inherit it. The Home ViewModel validates current Companion state on Main
   before applying a card. Final reply delivery never stages or replays cards.
 - DataStore owns Focus standby enablement and its validated idle-delay choice.
+- Agent settings DataStore also owns the installation-local permission-guide
+  completion bit (default false on new and upgraded stores). Home ViewModel writes
+  it on explicit completion/skip; it is not an authorization cache. The home UI
+  reads live Android grants and enabled Tool summaries, serializes Activity Result
+  requests and refreshes on resume. No permission guide action executes a Tool,
+  enables wake capture, or changes provider credentials.
   The default is enabled after 30 seconds; no Room migration is involved.
   The same Agent settings store owns Chat-only mute (default off). Its UI
   applies immediately; a persistence failure is explicit and retains the

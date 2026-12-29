@@ -77,7 +77,8 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew verifyNative verifyRelease \
-            "-PmochiVersionName=$VERSION" --no-daemon --stacktrace
+            "-PmochiVersionName=$VERSION" --no-daemon --stacktrace --max-workers=2 \
+            '-Dorg.gradle.jvmargs=-Xmx6G -Dfile.encoding=UTF-8'
 
       - name: Prepare and validate release assets
         env:

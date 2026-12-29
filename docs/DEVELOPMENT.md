@@ -48,6 +48,8 @@ CI and release builds use JDK 21; Kotlin and Java application bytecode still
 target Java 17. The build rejects older Gradle JVMs before running tasks.
 The app's unit-test JVM exports `java.base/jdk.internal.access` for Robolectric's
 API 37 shared-memory emulation; this does not change the APK runtime.
+The host test worker has a 2 GiB heap and restarts after 40 test classes so
+multi-SDK Robolectric resources do not accumulate across the entire suite.
 Host UI tests pin Espresso 3.8.0-alpha01 and Test Core 1.8.0-alpha01: Espresso
 3.7.0 reflects on the removed `InputManager.getInstance()` API on Android 17.
 These are test-only dependencies, not production application libraries.
@@ -107,6 +109,15 @@ That Linux-only task is skipped on Windows; CI must pass it before delivery.
 
 CI also runs `:app:connectedDebugAndroidTest` on fresh x86_64 Google APIs
 emulators for API 29 (Android 10) and API 35 (Android 15).
+Root-screen smoke fixtures explicitly skip the optional permission guide before
+navigating. Permission-guide JVM fixtures cover enabled-tool filtering, runtime
+grant/denial, basic-only startup eligibility, old/new notification flows and special-access settings return.
+For device acceptance, update with `adb install -r` without clearing data, open
+the first-launch guide when basic grants are missing, and leave actual grants to
+the user. Existing users with all basic grants should see no automatic guide;
+do not revoke their grants or clear their setup state to force a preview.
+The installer cannot host
+Mochi's own permission guide.
 AVDs use 2 GiB RAM and a 256 MiB application heap. RAM size and AVD
 `vm.heapSize` alone do not override the system image's separate ART growth
 limit. Before installing Mochi, `configure-smoke-heap.sh` verifies an emulator
@@ -131,6 +142,9 @@ Failed native verification retains JVM test XML and HTML reports for seven
 days, including underlying coroutine exceptions that the console summary omits.
 Native CI also prints Gradle exception stacks so packaging failures retain their
 underlying cause rather than only the worker exception summary.
+Native CI and signed-release builds cap Gradle at two workers and use a 6 GiB
+Gradle heap to bound simultaneous ABI/universal APK compression. These workflow
+limits do not change the Android application's heap or local build defaults.
 Foreground-service JVM fixtures shadow only `MochiApplication.onCreate` so they
 retain real host/wake dependencies without starting unrelated process-wide
 WorkManager jobs. Each fixture still destroys its service and cancels owned runs.
@@ -171,6 +185,20 @@ separate acceptance work. The workflow and its emulator setup are in
 
 For a narrow iteration, run the smallest affected Gradle test or compile task
 before returning to the full gates.
+Chat overlay/update regressions use `:app:testDebugUnitTest --tests
+"*ChatTaskOverlay*Test" --tests "*AppMaintenanceSettingsTest" --tests "*AppUpdate*Test"
+--tests "*AgentSettingsRepositoryTest" --tests "*ProviderProfilesUiTest" --tests
+"*MochiHomeViewModelTest" --tests "*AppControl*Test" --tests "*AppUiPrivacyTest"`.
+The overlay host fixtures exercise permission, preference, lock, visibility,
+attachment-failure and App Control exclusivity gates on API 29/35 with a recording
+WindowManager. Real Room fixtures cover local success/cancellation disappearing
+from attention queries while per-ID overlay observations retain the terminal
+badge, release subscriptions and clear it on foreground return. Compose fixtures
+cover settings placement, localized actions, terminal animation shutdown and
+delayed permission eligibility without lost or replayed voice entry. Update
+fixtures distinguish mirror failures and fence late automatic results after
+manual interaction. These do not establish real overlay grants, touch routing,
+drag bounds, or improved survival on Huawei/HarmonyOS; those require device checks.
 Companion HTML card regressions use `:app:testDebugUnitTest --tests
 "*CardHtmlTest" --tests "*CardPresentationTest" --tests "*CardWebViewTest"`.
 `HtmlCardSmokeTest` runs in the isolated API 29/35 suite and verifies real

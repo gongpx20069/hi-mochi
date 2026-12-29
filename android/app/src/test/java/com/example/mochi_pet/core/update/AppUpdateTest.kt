@@ -20,6 +20,22 @@ import java.util.Locale
 import org.junit.Test
 
 class AppUpdateTest {
+    @Test fun `manual checks distinguish current unavailable pending and ready without changing automatic checks`() = runBlocking {
+        val current = clientFor(release(emptyList(), tag = "v${com.example.mochi_pet.BuildConfig.VERSION_NAME}"))
+        assertEquals(AppUpdateCheck.Current, current.checkResult(emptyList(), Locale.ENGLISH))
+        assertNull(current.check(emptyList(), Locale.ENGLISH))
+        for (invalid in listOf(release(emptyList(), tag = "invalid"), release(emptyList(), draft = true), JsonObject(emptyMap()))) {
+            assertEquals(AppUpdateCheck.Unavailable, clientFor(invalid).checkResult(emptyList(), Locale.ENGLISH))
+        }
+        val offline = AppUpdateClient(OkHttpClient.Builder().addInterceptor { throw IOException("offline") }.build())
+        assertEquals(AppUpdateCheck.Unavailable, offline.checkResult(emptyList(), Locale.ENGLISH))
+        val pending = clientFor(release(listOf(asset("Mochi-v9.0.0-universal.apk"))))
+        assertEquals(AppUpdateCheck.MirrorPending, pending.checkResult(emptyList(), Locale.CHINESE))
+        assertNull(pending.check(emptyList(), Locale.CHINESE))
+        val ready = pending.checkResult(emptyList(), Locale.ENGLISH) as AppUpdateCheck.Available
+        assertEquals(downloadUrl("Mochi-v9.0.0-universal.apk"), ready.update.apkUrl)
+    }
+
     @Test
     fun `each extension resolves its own universal APK even when the app is already current`() = runBlocking {
         val names = mapOf(
@@ -172,6 +188,24 @@ class AppUpdateTest {
         val update = checkNotNull(clientFor(release, mirrorStatus = 200, mirrorSize = 1024)
             .check(listOf("arm64-v8a"), Locale.CHINESE))
         assertEquals("$CNB_RELEASE_ROOT/v9.0.0/Mochi-v9.0.0-universal.apk", update.apkUrl)
+    }
+
+    @Test
+    fun `mirror transport and HTTP failures are unavailable rather than pending`() = runBlocking {
+        val release = release(listOf(asset("Mochi-v9.0.0-universal.apk")))
+        for (status in listOf(403, 429, 500, 503)) {
+            assertEquals(AppUpdateCheck.Unavailable,
+                clientFor(release, mirrorStatus = status).checkResult(emptyList(), Locale.CHINESE))
+        }
+        for ((status, size) in listOf(404 to 0L, 200 to 1023L)) {
+            assertEquals(AppUpdateCheck.MirrorPending,
+                clientFor(release, mirrorStatus = status, mirrorSize = size).checkResult(emptyList(), Locale.CHINESE))
+        }
+        val client = clientFor(release) { url ->
+            if (url.startsWith(CNB_RELEASE_ROOT)) throw IOException("Synthetic mirror timeout")
+        }
+        assertEquals(AppUpdateCheck.Unavailable, client.checkResult(emptyList(), Locale.CHINESE))
+        assertNull(client.check(emptyList(), Locale.CHINESE))
     }
 
     @Test

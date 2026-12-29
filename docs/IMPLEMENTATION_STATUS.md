@@ -17,6 +17,7 @@ composition roots, execution path and state owners.
 | Area | Implemented behavior | Contract |
 | --- | --- | --- |
 | Native shell | Compose Chat/Companion, [Lab](architecture/LAB.md), Planner, Channels, Skills, Tools and Settings; typed surface navigation; persisted language/appearance | [Interaction](INTERACTION_DESIGN.md) |
+| Permission setup | Skippable, installation-local first-launch guide only for missing basic grants; enabled-tool rows, real grant refresh, concise disclosures and optional OEM background instructions; no separate manual entry | [Interaction](INTERACTION_DESIGN.md) |
 | Interactive execution | Application-owned local/channel queue, local priority, cooperative pause, execution leases and explicit interruption | [Channels](architecture/CHANNELS.md) |
 | Agent | BYOK Chat Completions/Responses, typed Tool loop, progressive disclosure, on-demand Skills and serial scoped Subagents | [Technical](architecture/TECHNICAL.md), [Tool discovery](architecture/TOOL_DESIGN.md) |
 | Prompts and responses | Centralized fixed instruction resources, live persona/context assembly, direct Chat content and concise Companion speech; capability-scoped card Tool | [Prompt architecture](architecture/PROMPT_ARCHITECTURE.md), [Tool discovery](architecture/TOOL_DESIGN.md) |
@@ -28,8 +29,8 @@ composition roots, execution path and state owners.
 | Workspace and attachments | Versioned file operations, dated uploads, 30/60-day cleanup eligibility, immutable history and owner-bound attachment delivery | [Workspace](architecture/AGENT_TOOLS.md#native-workspace-files), [Channels](architecture/CHANNELS.md) |
 | Explicit channel delivery | Deferred text/file delivery with parameter-local destinations, durable claims, per-part acknowledgments and Unknown replay fences | [Channels](architecture/CHANNELS.md#explicit-text-delivery) |
 | Providers and extensions | Native Amap, selected MCP/custom REST, five signed extension APKs (WorkBuddy desktop connector awaits real-account interoperability verification) and separately authorized AgentLink | [Tools](architecture/AGENT_TOOLS.md), [Extensions](architecture/EXTENSIONS.md) |
-| Task visibility | Read-only aggregation of owned executions, exact Stop actions, provider checks and bounded local request telemetry | [Ownership](architecture/APP_ARCHITECTURE.md) |
-| Release tooling | Versioned signed ABI/universal host APKs, universal extensions, checksums and in-place Android updates | [Development](DEVELOPMENT.md) |
+| Task visibility | Read-only aggregation of owned executions, exact Stop actions, optional default-on Chat task avatar, provider checks and bounded local request telemetry | [Ownership](architecture/APP_ARCHITECTURE.md) |
+| Release tooling | Versioned signed ABI/universal host APKs, universal extensions, checksums, installed-version/manual update settings and in-place Android updates | [Development](DEVELOPMENT.md) |
 
 ## Verification boundaries
 

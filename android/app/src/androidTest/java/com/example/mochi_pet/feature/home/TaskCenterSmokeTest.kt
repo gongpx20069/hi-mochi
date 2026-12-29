@@ -18,6 +18,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class TaskCenterSmokeTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @org.junit.Before fun skipOptionalSetup() = compose.skipPermissionSetupIfShown()
 
     @Test fun taskCenterAndDiagnosticsAreReachableWithoutStartingAProbe() {
         val app = compose.activity.application as MochiApplication

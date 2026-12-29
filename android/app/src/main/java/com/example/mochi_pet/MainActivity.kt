@@ -177,6 +177,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        (application as MochiApplication).chatTaskOverlay.setAppVisible(true)
         appVisibility.trySend(true)
         ContextCompat.registerReceiver(
             this,
@@ -188,6 +189,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         (application as MochiApplication).cameraRuntime.stopped()
+        if (!isChangingConfigurations) (application as MochiApplication).chatTaskOverlay.setAppVisible(false)
         if (!isChangingConfigurations) appVisibility.trySend(false)
         unregisterReceiver(wakeTriggerReceiver)
         super.onStop()

@@ -184,6 +184,30 @@ version contains only status. Notification entry opens the conversation history.
 Companion retains its wake notification style and actions. No result notification
 keeps an Agent service alive, and no new independent task-center category is added.
 
+Chat optionally shows a draggable **Background task overlay / 后台任务悬浮窗**
+while a locally submitted Chat task runs outside Mochi. The preference defaults
+on for new and upgraded installations; Android's separate display-over-other-apps
+grant is still required. Missing/revoked permission or an unavailable window
+falls back to the existing notification without stopping or resubmitting work.
+Tap the avatar to return to Chat history; long-press hides it for that task only.
+Ordinary app switching is allowed. Hide it while Mochi is visible, the screen is
+locked/off, or App Control owns its control overlay. A completed task briefly
+shows a generic ready hint then an avatar badge; failed/interrupted/cancelled
+tasks must not show success. Badges are process-local and cleared on return or
+explicit hide, never reconstructed from old history after restart. Terminal
+task avatars are still, with no continuous breathing animation. No reply
+content is shown over another app. The overlay adds no execution queue, wake
+capture, or foreground service and does not guarantee survival of OEM battery
+management or process termination.
+
+Settings ends with **About and updates (installed version)**. Manual update
+checking distinguishes latest, available, unavailable, and a pending Chinese
+download mirror; network failures must not claim the installed version is latest
+or that the mirror is still syncing. A late automatic check must not replace or
+reopen a manually controlled update dialog.
+It reuses the existing verified ABI download selection and explicit update dialog,
+without downloading or installing automatically.
+
 Chat also has a persistent mute control beside the mode selector, away from
 the composer. It stops current reply playback and suppresses subsequent Chat
 replies, without muting Companion,
@@ -376,7 +400,7 @@ contract are defined in [Memory design](architecture/MEMORY_DESIGN.md#17-daily-j
   never silently selects a replacement.
 - Legacy single-provider configuration and encrypted keys migrate in place.
 - Settings is always discoverable from the primary app shell.
-  Its five groups start collapsed; opening one closes the previous group.
+  Its six groups start collapsed; opening one closes the previous group.
   Explicit Settings destinations expand their relevant group.
 - On Android 17 and newer, Settings offers an explicit local-network permission
   action for locally hosted AI endpoints. Public cloud connections do not
@@ -386,7 +410,26 @@ contract are defined in [Memory design](architecture/MEMORY_DESIGN.md#17-daily-j
   WebDAV and Home Assistant extensions own their separate LAN settings/grants.
 - API keys are never displayed again after saving.
 - Settings groups are ordered: Share/import, AI connections, Speech/wake,
-  Conversation/persona, Display/language.
+  Conversation/persona, Display/language, About and updates (installed version).
+- Conversation/persona places the default-on Background task overlay preference
+  immediately below Daily journal, separately from Android's overlay permission.
+- On first eligible launch (also after upgrade when basic grants are missing), offer a skippable
+  permission guide once per installation. Basic permissions cover notifications,
+  microphone, task overlay, location and camera; an expandable More capabilities
+  card covers music-player notification access, App Control accessibility, exact
+  reminders and optional background guidance; these rows collapse together.
+  The basic overlay row is explicitly named Overlay permission / 悬浮窗.
+  Tool-specific rows follow the actual enabled tools.
+  Each row has a short purpose and an explicit authorization button. Never request
+  all permissions automatically, enable voice capture or treat a Tool switch as a
+  system grant. Completion/skip persists locally; actual grants are always checked.
+  When all applicable basic grants are present, do not show the guide, including
+  for existing users who have not seen it. Missing optional capability grants and
+  OEM background settings never trigger it. There is no dedicated manual guide
+  entry in Settings; later authorization uses the existing feature entry or Android
+  app settings.
+  Background/autostart guidance is optional and device-specific, not a keepalive
+  guarantee. Workspace file Tools need no new blanket storage permission.
 - Display/language offers Dark (default for new and existing users), Light,
   and Follow system appearance. Selection persists locally and updates native
   screens without interrupting voice, tasks, drafts or standby timing. The

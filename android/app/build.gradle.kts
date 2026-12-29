@@ -124,7 +124,11 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             // Robolectric's API 37 shared-memory setup accesses JDK file-descriptor internals.
-            all { it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED") }
+            all {
+                it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED")
+                it.maxHeapSize = "2g"
+                it.forkEvery = 40
+            }
         }
     }
 

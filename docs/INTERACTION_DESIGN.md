@@ -493,7 +493,9 @@ shared history before optional speech. Chat mute, listening or dictation suppres
 App Control speech on either surface without queuing a later replay.
 
 App Control uses a draggable accessibility overlay, not a general overlay
-permission. The Companion face and localized stage stay visible between tools,
+permission. It shares the rounded capsule, avatar/status ring, border, palette,
+and shadow with the Chat task overlay, but retains its own controls and rules.
+The Companion face and localized stage stay visible between tools,
 including during model thinking. Keep the warning against switching apps visible.
 Tap to pause/resume or end control and return. Pausing invalidates old controls.
 Manual handoff expands the controls and asks the user to finish in the current
@@ -507,8 +509,20 @@ history and speech behavior. When Android blocks a launch,
 offer a private return notification if permitted and hold the report until
 Mochi resumes. Do not read a result aloud in the external app.
 
+The Chat task overlay uses Android's separate display-over-other-apps permission.
+It briefly shows a status capsule, then a compact avatar; a completed reply
+briefly shows **Reply ready / 回复已就绪**, then a completion badge. Other terminal
+outcomes show **Task not completed / 任务未完成**, never a success badge.
+Tap returns to Chat history without sending again; long-press hides this task's
+overlay without cancelling it. Drag to either edge. It never takes input focus,
+shows reply contents, warns against app switching, or exposes App Control buttons.
+It hides on lock/screen-off, while Mochi is visible, and while App Control owns
+its overlay. Return clears terminal badges. Denied/revoked permission or failed
+window attachment leaves execution and notification behavior unchanged.
+An overlay is not a foreground Activity or a guarantee against OEM termination.
+
 When enabled, an idle Focus presentation enters low-power standby after 30
-seconds by default. Settings places this low-priority option last and offers
+seconds by default. Settings places this option last within Display/language and offers
 30-second, 1-minute, 2-minute, 5-minute, and 10-minute delays. Standby never
 starts while voice recognition, the Agent pipeline, or Agent Browser is active.
 It replaces every Home presentation with the same pure-black display: a
@@ -924,7 +938,8 @@ draft and safe error; Cancel or leaving Mochi cancels the pending check.
 Existing complete profiles require no startup network verification. Import opens
 Share/import; existing Settings editors retain their ordinary Save behavior.
 The Settings groups are ordered **Share/import**, **AI connections**,
-**Speech/wake**, **Conversation/persona**, **Display/language**, with visible
+**Speech/wake**, **Conversation/persona**, **Display/language**, **About and updates**,
+with visible
 section headings and descriptions. All start collapsed; only one group can be
 expanded at a time, and collapsed contents are not composed. Share/import
 precedes every other group. Direct destinations such as speech repair, AI repair,
@@ -937,6 +952,54 @@ connections do not receive the ready color. Speech has a separate **Recommended*
 badge; the built-in Android default is named explicitly and retains a neutral
 surface. Loading does not advertise a selection, and storage failure shows an
 error rather than a successful/default connection.
+
+**About and updates (version)** is the last group; the real installed version
+appears in the heading's parentheses, using the same layout as AI connections.
+Inside, show the current version, Copy version and Check for updates. Disable
+repeat checks while checking. Show distinct latest, new version, network/check
+failure and download-mirror-pending states. View update opens the existing update
+dialog, retaining the ABI-aware download and release-page fallback.
+Mirror HTTP/network failures use the check-failure message, not mirror-pending.
+Starting a manual check, opening an update or dismissing it takes priority over
+any pending automatic check for the current surface lifetime.
+
+**Background task overlay / 后台任务悬浮窗** sits immediately below Daily journal
+inside Conversation/persona. It defaults on, including on upgrade. Its card
+uses the same themed card background, rounded shape and heading style as Daily
+journal, with a short hint: **后台显示任务头像，点击返回，长按隐藏。** The preference
+is separate from Android authorization: when enabled without permission, show
+an explicit display-over-other-apps settings button and explain notification
+fallback. Recheck permission on return; never interpret opening Settings as a
+grant. Saving failure preserves the previous setting and shows an error.
+Completed, failed and cancelled task avatars stop breathing; the homepage avatar
+keeps its existing animation.
+
+**Permissions and background / 权限与后台运行** opens once on first eligible launch
+for new or upgraded installations with missing applicable basic grants. If all basic
+grants are present, do not show it, even when optional capability grants are missing.
+There is no dedicated manual entry in Settings; later authorization stays in the
+existing feature entry or Android app settings. Use a scrollable dialog with one-line
+purposes, individual Enable buttons or compact Allowed badges, Done and Skip for now.
+Basic rows use one rounded card and cover notifications, microphone, explicitly
+named Overlay permission / 悬浮窗, location and camera. More capabilities is a
+matching rounded card with a full-width chevron header; it starts collapsed and
+contains player control, cross-app actions, exact reminders and background guidance.
+All of these rows, including background operation, expand and collapse together;
+only enabled-tool dependencies appear. Player/accessibility actions first show a
+short disclosure about the system permission and model-visible data.
+Only explicit taps launch one system permission/settings screen at a time. Refresh
+grants on resume and on Activity Result, including denial; opening Settings is not
+authorization. Use app settings after repeated runtime denial. On older Android,
+notifications use system settings and exact-alarm access is already available.
+Skip/dismiss/done records completion without granting anything. Startup guidance
+blocks automatic companion capture and competing voice/location permission prompts.
+Voice entry waits while initial settings/tool eligibility is unknown. If no guide
+is needed, process the pending entry once; if the guide is shown, discard that
+entry and entries received during the guide, without replaying them on dismissal.
+The optional background row opens brief OEM instructions and app settings; never
+claim a detected OEM grant or uninterrupted execution. File Tools remain default-on
+without all-files access; local-network and extension grants stay in their existing
+feature setup, not this first-launch dialog.
 
 **Display/language** places Appearance before App language and Fullscreen standby.
 Appearance is a vertical, whole-row radio group: Dark, Light, Follow system.

@@ -227,6 +227,32 @@ class MochiHomeViewModelTest {
         assertEquals(2, voice.listenCount)
     }
 
+    @Test fun `overlay save failure preserves enabled preference and serializes repeated clicks`() = kotlinx.coroutines.runBlocking {
+        val base = com.example.mochi_pet.core.settings.DataStoreAgentSettingsRepository(
+            com.example.mochi_pet.core.settings.SpeechPreferencesDataStore())
+        val saving = CompletableDeferred<Unit>()
+        var attempts = 0
+        val settings = object : com.example.mochi_pet.core.settings.AgentSettingsRepository by base {
+            override suspend fun setTaskOverlayEnabled(enabled: Boolean): com.example.mochi_pet.core.settings.AgentSettings {
+                attempts++
+                saving.await()
+                throw java.io.IOException("Synthetic write failure")
+            }
+        }
+        val model = MochiHomeViewModel(plannerStore = PlannerStoreFake(), agentSettingsRepository = settings,
+            ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined)
+        model.updateConversationDraft("Keep my draft")
+        model.setTaskOverlayEnabled(false)
+        model.setTaskOverlayEnabled(false)
+        assertEquals(1, attempts)
+        assertTrue(model.agentSettingsState.value.isSavingTaskOverlay)
+        saving.complete(Unit)
+        assertFalse(model.agentSettingsState.value.isSavingTaskOverlay)
+        assertTrue(model.agentSettingsState.value.settings.taskOverlayEnabled)
+        assertEquals("Could not save background task overlay settings.", model.agentSettingsState.value.feedback)
+        assertEquals("Keep my draft", model.conversationState.value.draft)
+    }
+
     @Test fun `appearance saves serialize clicks and restore previous choice on storage failure`() = kotlinx.coroutines.runBlocking {
         val base = com.example.mochi_pet.core.settings.DataStoreAgentSettingsRepository(
             com.example.mochi_pet.core.settings.SpeechPreferencesDataStore())

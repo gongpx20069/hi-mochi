@@ -257,13 +257,16 @@ internal fun FullscreenToggleButton(
 }
 
 @Composable
-internal fun CompanionCharacter(stage: ChatPipelineStage, modifier: Modifier) {
-    val transition = rememberInfiniteTransition(label = "companion-breath")
-    val breath by transition.animateFloat(
-        initialValue = .985f, targetValue = 1.018f,
-        animationSpec = infiniteRepeatable(tween(2100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "companion-breath-scale",
-    )
+internal fun CompanionCharacter(stage: ChatPipelineStage, modifier: Modifier, breathing: Boolean = true) {
+    val breath = if (breathing) {
+        val transition = rememberInfiniteTransition(label = "companion-breath")
+        val scale by transition.animateFloat(
+            initialValue = .985f, targetValue = 1.018f,
+            animationSpec = infiniteRepeatable(tween(2100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "companion-breath-scale",
+        )
+        scale
+    } else 1f
     val openness by animateFloatAsState(
         when (stage) {
             ChatPipelineStage.LISTENING -> 1.15f
