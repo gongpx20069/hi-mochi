@@ -199,6 +199,7 @@ class ConversationRuntime(
             store.admit(query, ConversationSource(messageId = UUID.randomUUID().toString()), imageId, fileId)
         }
         localInputs[task.id] = LocalInput(surface, followUp, reportVersions, presentCard, focusMode)
+        if (surface == MochiSurface.Conversation) app.chatTaskOverlay.track(task.id)
         enqueue(task)
         return task.id
     }

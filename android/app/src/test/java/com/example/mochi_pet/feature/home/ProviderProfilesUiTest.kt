@@ -84,6 +84,26 @@ class ProviderProfilesUiTest {
     private val first = profile("first", "First")
     private val second = profile("second", "Second")
 
+    @Test fun `about is last with the installed version and overlay follows the journal inside conversation`() {
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        render(agent = mutableStateOf(AgentSettingsUiState(isLoading = false)))
+        compose.onNodeWithTag("task-overlay-switch").assertDoesNotExist()
+        compose.onNodeWithTag("settings-parts").performScrollToIndex(SettingsPart.entries.lastIndex)
+        val display = compose.onNodeWithTag("settings-part-Display and language").getUnclippedBoundsInRoot()
+        val about = compose.onNodeWithTag("settings-part-About and updates").getUnclippedBoundsInRoot()
+        assertTrue(about.top > display.top)
+        compose.onNodeWithText("关于与更新（${com.example.mochi_pet.BuildConfig.VERSION_NAME}）").assertIsDisplayed()
+        openPart("About and updates")
+        compose.onNodeWithText("检查更新").performScrollTo().assertIsDisplayed()
+        openPart("Conversation and persona")
+        compose.onNodeWithText("检查更新").assertDoesNotExist()
+        compose.onNodeWithTag("settings-parts").performScrollToNode(hasText("每日小记"))
+        val journal = compose.onNodeWithText("每日小记").getUnclippedBoundsInRoot()
+        val overlay = compose.onNodeWithText("后台任务悬浮窗").getUnclippedBoundsInRoot()
+        assertTrue(overlay.top > journal.top)
+        compose.onNodeWithTag("task-overlay-switch").performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun `display group applies appearance without collapsing or hiding language and standby`() {
         Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
         val agent = mutableStateOf(AgentSettingsUiState(isLoading = false))
@@ -676,6 +696,9 @@ class ProviderProfilesUiTest {
                         providerShareState = ProviderShareUiState(), toolsState = ToolsUiState(),
                         agentSettingsState = agent.value, personaState = PersonaUiState(),
                         onSetAppearance = appearance,
+                        aboutSettings = {
+                            AppUpdateSettings({ com.example.mochi_pet.core.update.AppUpdateCheck.Current }, {})
+                        },
                         wakeState = wake.value, wakeFeedback = null, onSelectWakeKeyword = selectKeyword,
                         onEnableWake = {}, onDisableWake = {}, onProviderAction = {}, onSpeechAction = {},
                         onCreateProviderShareLink = share, onReceiveProviderShareLink = {},

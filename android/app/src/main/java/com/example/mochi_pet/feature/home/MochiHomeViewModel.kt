@@ -194,6 +194,7 @@ data class AgentSettingsUiState(
     val isLoading: Boolean = true,
     val isSavingChatMute: Boolean = false,
     val isSavingAppearance: Boolean = false,
+    val isSavingTaskOverlay: Boolean = false,
     val feedback: String? = null,
 )
 
@@ -2472,6 +2473,23 @@ class MochiHomeViewModel(
                 }
             } finally {
                 mutableAgentSettingsState.update { it.copy(isSavingAppearance = false) }
+            }
+        }
+    }
+
+    fun setTaskOverlayEnabled(enabled: Boolean) {
+        val state = mutableAgentSettingsState.value
+        if (state.isLoading || state.isSavingTaskOverlay || state.settings.taskOverlayEnabled == enabled) return
+        val repository = agentSettingsRepository ?: return
+        mutableAgentSettingsState.update { it.copy(isSavingTaskOverlay = true, feedback = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                repository.setTaskOverlayEnabled(enabled)
+                mutableAgentSettingsState.update { it.copy(settings = it.settings.copy(taskOverlayEnabled = enabled)) }
+            } catch (_: IOException) {
+                mutableAgentSettingsState.update { it.copy(feedback = "Could not save background task overlay settings.") }
+            } finally {
+                mutableAgentSettingsState.update { it.copy(isSavingTaskOverlay = false) }
             }
         }
     }

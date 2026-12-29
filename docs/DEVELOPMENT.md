@@ -171,6 +171,15 @@ separate acceptance work. The workflow and its emulator setup are in
 
 For a narrow iteration, run the smallest affected Gradle test or compile task
 before returning to the full gates.
+Chat overlay/update regressions use `:app:testDebugUnitTest --tests
+"*ChatTaskOverlay*Test" --tests "*AppMaintenanceSettingsTest" --tests "*AppUpdate*Test"
+--tests "*AgentSettingsRepositoryTest" --tests "*ProviderProfilesUiTest" --tests
+"*MochiHomeViewModelTest" --tests "*AppControl*Test" --tests "*AppUiPrivacyTest"`.
+The overlay host fixtures exercise permission, preference, lock, visibility,
+attachment-failure and App Control exclusivity gates on API 29/35 with a recording
+WindowManager. Compose fixtures cover settings placement, localized actions and
+update-result states. These do not establish real overlay grants, touch routing,
+drag bounds, or improved survival on Huawei/HarmonyOS; those require device checks.
 Companion HTML card regressions use `:app:testDebugUnitTest --tests
 "*CardHtmlTest" --tests "*CardPresentationTest" --tests "*CardWebViewTest"`.
 `HtmlCardSmokeTest` runs in the isolated API 29/35 suite and verifies real

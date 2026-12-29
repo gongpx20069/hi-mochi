@@ -20,6 +20,13 @@ data class AppUpdate(
     val apkUrl: String?,
 )
 
+sealed interface AppUpdateCheck {
+    data class Available(val update: AppUpdate) : AppUpdateCheck
+    data object Current : AppUpdateCheck
+    data object Unavailable : AppUpdateCheck
+    data object MirrorPending : AppUpdateCheck
+}
+
 enum class ExtensionApk { MIJIA, TERMUX, WEBDAV, HOMEASSISTANT, WORKBUDDY, AGENTLINK }
 
 data class ApkDownload(val url: String, val prerelease: Boolean)
@@ -30,26 +37,30 @@ class AppUpdateClient(
     private val client = client.newBuilder()
         .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .callTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .build()
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun check(supportedAbis: List<String>, systemLocale: Locale): AppUpdate? = withContext(Dispatchers.IO) {
+    suspend fun check(supportedAbis: List<String>, systemLocale: Locale): AppUpdate? =
+        (checkResult(supportedAbis, systemLocale) as? AppUpdateCheck.Available)?.update
+
+    suspend fun checkResult(supportedAbis: List<String>, systemLocale: Locale): AppUpdateCheck = withContext(Dispatchers.IO) {
         val release = try {
             json.decodeFromString<GitHubRelease>(fetch(LATEST_RELEASE_API))
         } catch (_: IOException) {
-            return@withContext null
+            return@withContext AppUpdateCheck.Unavailable
         } catch (_: SerializationException) {
-            return@withContext null
+            return@withContext AppUpdateCheck.Unavailable
         }
         if (release.draft || release.prerelease) {
-            return@withContext null
+            return@withContext AppUpdateCheck.Unavailable
         }
         val latest = SemanticVersion.parse(release.tagName)
-            ?: return@withContext null
+            ?: return@withContext AppUpdateCheck.Unavailable
         val current = SemanticVersion.parse(BuildConfig.VERSION_NAME)
-            ?: return@withContext null
+            ?: return@withContext AppUpdateCheck.Unavailable
         if (latest <= current) {
-            return@withContext null
+            return@withContext AppUpdateCheck.Current
         }
         val apk = (supportedAbis + "universal").firstNotNullOfOrNull { abi ->
             release.publishedAsset(UPDATE_RELEASE_REPOSITORY, "Mochi-v$latest-$abi.apk")
@@ -60,15 +71,16 @@ class AppUpdateClient(
             val mirrorAsset = apk ?: release.publishedAsset(
                 UPDATE_RELEASE_REPOSITORY,
                 "Mochi-v$latest-SHA256SUMS.txt",
-            ) ?: return@withContext null
-            if (!mirrorAvailable("$cnbRoot/${mirrorAsset.name}", mirrorAsset.size)) return@withContext null
+            ) ?: return@withContext AppUpdateCheck.MirrorPending
+            if (!mirrorAvailable("$cnbRoot/${mirrorAsset.name}", mirrorAsset.size)) return@withContext AppUpdateCheck.MirrorPending
         }
-        AppUpdate(
+        AppUpdateCheck.Available(AppUpdate(
             version = latest.toString(),
-            releaseUrl = if (useCnb) "$CNB_RELEASE_PAGE_ROOT/${release.tagName}" else release.htmlUrl,
+            releaseUrl = if (useCnb) "$CNB_RELEASE_PAGE_ROOT/${release.tagName}"
+                else "https://github.com/$UPDATE_RELEASE_REPOSITORY/releases/tag/${release.tagName}",
             notes = release.body.trim().take(MAX_NOTES_CHARS),
             apkUrl = apk?.let { if (useCnb) "$cnbRoot/${it.name}" else it.browserDownloadUrl },
-        )
+        ))
     }
 
     suspend fun extensionDownload(extension: ExtensionApk): ApkDownload = withContext(Dispatchers.IO) {

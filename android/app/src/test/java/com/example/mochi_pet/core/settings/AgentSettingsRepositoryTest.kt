@@ -4,12 +4,29 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class AgentSettingsRepositoryTest {
+    @Test fun `overlay defaults enabled on fresh and upgraded stores and persists independently`() = runBlocking {
+        val store = TestPreferencesDataStore()
+        val repository = DataStoreAgentSettingsRepository(store)
+        assertEquals(true, repository.load().taskOverlayEnabled)
+        repository.setCompanionMode(false)
+        assertEquals(true, DataStoreAgentSettingsRepository(store).settings.first().taskOverlayEnabled)
+        repository.setTaskOverlayEnabled(false)
+        repository.setAppearance(AppAppearance.LIGHT)
+        val restored = DataStoreAgentSettingsRepository(store).settings.first()
+        assertEquals(false, restored.taskOverlayEnabled)
+        assertEquals(false, restored.companionMode)
+        assertEquals(AppAppearance.LIGHT, restored.appearance)
+        repository.setTaskOverlayEnabled(true)
+        assertEquals(true, DataStoreAgentSettingsRepository(store).load().taskOverlayEnabled)
+    }
+
     @Test fun `appearance defaults dark and persists independently of mode and standby`() = runBlocking {
         val store = TestPreferencesDataStore()
         val repository = DataStoreAgentSettingsRepository(store)

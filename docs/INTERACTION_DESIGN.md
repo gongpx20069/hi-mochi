@@ -493,7 +493,9 @@ shared history before optional speech. Chat mute, listening or dictation suppres
 App Control speech on either surface without queuing a later replay.
 
 App Control uses a draggable accessibility overlay, not a general overlay
-permission. The Companion face and localized stage stay visible between tools,
+permission. It shares the rounded capsule, avatar/status ring, border, palette,
+and shadow with the Chat task overlay, but retains its own controls and rules.
+The Companion face and localized stage stay visible between tools,
 including during model thinking. Keep the warning against switching apps visible.
 Tap to pause/resume or end control and return. Pausing invalidates old controls.
 Manual handoff expands the controls and asks the user to finish in the current
@@ -506,6 +508,18 @@ Returning only restores the existing page; replies use the normal conversation
 history and speech behavior. When Android blocks a launch,
 offer a private return notification if permitted and hold the report until
 Mochi resumes. Do not read a result aloud in the external app.
+
+The Chat task overlay uses Android's separate display-over-other-apps permission.
+It briefly shows a status capsule, then a compact avatar; a completed reply
+briefly shows **Reply ready / 回复已就绪**, then a completion badge. Other terminal
+outcomes show **Task not completed / 任务未完成**, never a success badge.
+Tap returns to Chat history without sending again; long-press hides this task's
+overlay without cancelling it. Drag to either edge. It never takes input focus,
+shows reply contents, warns against app switching, or exposes App Control buttons.
+It hides on lock/screen-off, while Mochi is visible, and while App Control owns
+its overlay. Return clears terminal badges. Denied/revoked permission or failed
+window attachment leaves execution and notification behavior unchanged.
+An overlay is not a foreground Activity or a guarantee against OEM termination.
 
 When enabled, an idle Focus presentation enters low-power standby after 30
 seconds by default. Settings places this low-priority option last and offers
@@ -924,7 +938,8 @@ draft and safe error; Cancel or leaving Mochi cancels the pending check.
 Existing complete profiles require no startup network verification. Import opens
 Share/import; existing Settings editors retain their ordinary Save behavior.
 The Settings groups are ordered **Share/import**, **AI connections**,
-**Speech/wake**, **Conversation/persona**, **Display/language**, with visible
+**Speech/wake**, **Conversation/persona**, **Display/language**, **About and updates**,
+with visible
 section headings and descriptions. All start collapsed; only one group can be
 expanded at a time, and collapsed contents are not composed. Share/import
 precedes every other group. Direct destinations such as speech repair, AI repair,
@@ -937,6 +952,20 @@ connections do not receive the ready color. Speech has a separate **Recommended*
 badge; the built-in Android default is named explicitly and retains a neutral
 surface. Loading does not advertise a selection, and storage failure shows an
 error rather than a successful/default connection.
+
+**About and updates (version)** is the last group; the real installed version
+appears in the heading's parentheses, using the same layout as AI connections.
+Inside, show the current version, Copy version and Check for updates. Disable
+repeat checks while checking. Show distinct latest, new version, network/check
+failure and download-mirror-pending states. View update opens the existing update
+dialog, retaining the ABI-aware download and release-page fallback.
+
+**Background task overlay / 后台任务悬浮窗** sits immediately below Daily journal
+inside Conversation/persona. It defaults on, including on upgrade. The preference
+is separate from Android authorization: when enabled without permission, show
+an explicit display-over-other-apps settings button and explain notification
+fallback. Recheck permission on return; never interpret opening Settings as a
+grant. Saving failure preserves the previous setting and shows an error.
 
 **Display/language** places Appearance before App language and Fullscreen standby.
 Appearance is a vertical, whole-row radio group: Dark, Light, Follow system.

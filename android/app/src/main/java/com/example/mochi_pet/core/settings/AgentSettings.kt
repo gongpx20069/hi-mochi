@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 enum class AppAppearance {
     DARK, LIGHT, SYSTEM;
@@ -26,10 +28,14 @@ data class AgentSettings(
     val chatMuted: Boolean = false,
     val companionMode: Boolean = true,
     val appearance: AppAppearance = AppAppearance.DARK,
+    val taskOverlayEnabled: Boolean = true,
 )
 
 interface AgentSettingsRepository {
+    val settings: Flow<AgentSettings>
     suspend fun load(): AgentSettings
+
+    suspend fun setTaskOverlayEnabled(enabled: Boolean): AgentSettings
 
     suspend fun setChatMuted(muted: Boolean): AgentSettings
 
@@ -48,9 +54,9 @@ interface AgentSettingsRepository {
 class DataStoreAgentSettingsRepository(
     private val dataStore: DataStore<Preferences>,
 ) : AgentSettingsRepository {
-    override suspend fun load(): AgentSettings {
-        val preferences = dataStore.data.first()
-        return AgentSettings(
+    override val settings: Flow<AgentSettings> = dataStore.data.map { preferences ->
+        AgentSettings(
+            taskOverlayEnabled = preferences[TASK_OVERLAY_ENABLED] ?: true,
             companionMode = preferences[COMPANION_MODE] ?: true,
             appearance = preferences[APPEARANCE]?.let { value ->
                 AppAppearance.entries.firstOrNull { it.name == value }
@@ -71,6 +77,13 @@ class DataStoreAgentSettingsRepository(
                     ?.takeIf(ALLOWED_FOCUS_STANDBY_DELAYS_SECONDS::contains)
                     ?: DEFAULT_FOCUS_STANDBY_DELAY_SECONDS,
         )
+    }
+
+    override suspend fun load(): AgentSettings = settings.first()
+
+    override suspend fun setTaskOverlayEnabled(enabled: Boolean): AgentSettings {
+        dataStore.edit { it[TASK_OVERLAY_ENABLED] = enabled }
+        return load()
     }
 
     override suspend fun setRecentConversationTurns(
@@ -122,6 +135,7 @@ class DataStoreAgentSettingsRepository(
     }
 
     private companion object {
+        val TASK_OVERLAY_ENABLED = booleanPreferencesKey("display.task_overlay_enabled")
         val COMPANION_MODE = booleanPreferencesKey("display.companion_mode")
         val APPEARANCE = stringPreferencesKey("display.appearance")
         val CHAT_MUTED = booleanPreferencesKey("speech.chat_muted")

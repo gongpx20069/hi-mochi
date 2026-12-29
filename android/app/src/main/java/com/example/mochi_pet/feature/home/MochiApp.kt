@@ -752,6 +752,16 @@ private fun MochiAppContent(
                 viewModel::setRecentConversationTurns,
             onSetFocusStandby = viewModel::setFocusStandby,
             onSetAppearance = viewModel::setAppearance,
+            onSetTaskOverlayEnabled = viewModel::setTaskOverlayEnabled,
+            aboutSettings = {
+                AppUpdateSettings(
+                    check = {
+                        application.appUpdateClient.checkResult(android.os.Build.SUPPORTED_ABIS.toList(),
+                            Resources.getSystem().configuration.locales[0])
+                    },
+                    onUpdate = { availableUpdate = it },
+                )
+            },
             onSavePersona = viewModel::savePersona,
             onSearchSkills = viewModel::searchSkills,
             onLoadPopularSkills = viewModel::loadPopularSkills,
@@ -1114,6 +1124,8 @@ private fun SurfaceContent(
     onSetRecentConversationTurns: (Int) -> Unit,
     onSetFocusStandby: (Boolean, Int) -> Unit,
     onSetAppearance: (com.example.mochi_pet.core.settings.AppAppearance) -> Unit,
+    onSetTaskOverlayEnabled: (Boolean) -> Unit,
+    aboutSettings: @Composable () -> Unit,
     onSavePersona: (String, String, String) -> Unit,
     onSearchSkills: (String) -> Unit,
     onLoadPopularSkills: () -> Unit,
@@ -1256,6 +1268,8 @@ private fun SurfaceContent(
                     onSetRecentConversationTurns,
                 onSetFocusStandby = onSetFocusStandby,
                 onSetAppearance = onSetAppearance,
+                onSetTaskOverlayEnabled = onSetTaskOverlayEnabled,
+                aboutSettings = aboutSettings,
                 onSavePersona = onSavePersona,
             )
             MochiSurface.Skills -> SkillsSurface(

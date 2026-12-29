@@ -70,6 +70,7 @@ internal enum class SettingsPart(val title: String, val description: String) {
     SPEECH("Speech and wake", "Configure recognition, reply voices, and hands-free wake."),
     CONVERSATION("Conversation and persona", "Control conversation context and Mochi's personality."),
     DISPLAY("Display and language", "Choose the appearance, app language, and fullscreen standby behavior."),
+    ABOUT("About and updates", "View the installed version and check for updates."),
 }
 
 private val modelScopeModels = mapOf(

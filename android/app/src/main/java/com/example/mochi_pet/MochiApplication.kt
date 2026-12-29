@@ -484,6 +484,11 @@ class MochiApplication : Application() {
 
     val agentTaskRuntime = com.example.mochi_pet.core.tasks.AgentTaskRuntime()
     val executionHost by lazy { com.example.mochi_pet.platform.execution.AndroidExecutionHost(this) }
+    internal val chatTaskOverlay by lazy {
+        com.example.mochi_pet.platform.execution.ChatTaskOverlayController(
+            this, conversationRuntime.tasks, agentSettingsRepository.settings, conversationRuntime.progress,
+        )
+    }
 
     val locationPermissionGate: LocationPermissionGate by lazy {
         LocationPermissionGate {

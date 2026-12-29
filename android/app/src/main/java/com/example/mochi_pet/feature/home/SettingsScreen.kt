@@ -136,6 +136,8 @@ internal fun ProviderSettingsSurface(
     requestedPart: SettingsPart? = null,
     onPartFocused: () -> Unit = {},
     onSetAppearance: (com.example.mochi_pet.core.settings.AppAppearance) -> Unit = {},
+    onSetTaskOverlayEnabled: (Boolean) -> Unit = {},
+    aboutSettings: @Composable () -> Unit = {},
 ) {
     val settingsListState = rememberLazyListState()
     var expandedPart by rememberSaveable { mutableStateOf<SettingsPart?>(null) }
@@ -442,6 +444,9 @@ internal fun ProviderSettingsSurface(
         }
         val conversationSection: LazyListScope.() -> Unit = {
             item(key = "daily-journal") { journalSettings() }
+            item(key = "background-task-overlay") {
+                TaskOverlaySettings(agentSettingsState, onSetTaskOverlayEnabled)
+            }
             item {
                 Text(
                     text = "Conversation context",
@@ -551,6 +556,7 @@ internal fun ProviderSettingsSurface(
                         connectionName = when (part) {
                             SettingsPart.AI -> state.profiles.active?.preset?.title.takeIf { aiLoaded }
                             SettingsPart.SPEECH -> speechState.summary.provider.connectionTitle.takeIf { speechLoaded }
+                            SettingsPart.ABOUT -> com.example.mochi_pet.BuildConfig.VERSION_NAME
                             else -> null
                         },
                         isConfigured = when (part) {
@@ -582,6 +588,7 @@ internal fun ProviderSettingsSurface(
                         appLanguageSection()
                         focusStandbySection()
                     }
+                    SettingsPart.ABOUT -> item { aboutSettings() }
                 }
             }
         }

@@ -98,6 +98,7 @@ The task center observes these owners rather than executing their work.
 | `AgentTaskRuntime` | Bounded process-local run observations and exact foreground coroutine ownership |
 | `ExecutionSessions` / `AndroidExecutionHost` | Exact conversation-Job execution leases, foreground-start acknowledgement, progress and terminal notification identity; no second queue |
 | `MochiForegroundService` | Shared microphone/data-sync foreground lifecycle, mode-specific notification, bounded CPU wake protection and exact-run Stop |
+| `ChatTaskOverlayController` / `ChatTaskOverlayState` | Process-local Chat admission IDs, read-only task/progress observation, permission/visibility gates and dismissible avatar; no execution ownership |
 | `TaskCenterViewModel` | Read-only source aggregation, explicit source-specific actions and cancellable configuration reports |
 | `AgentBrowserRuntime` | per-turn WebView, mode, snapshots, handoff and serialized cleanup/deletion |
 | `FollowUpManager` | up to ten encrypted watches, serialized checks and deduplicated handoff to the conversation queue |
@@ -295,6 +296,13 @@ imports in Composable source files; it does not prove all ownership rules.
   Journal content is not inserted into conversation memory. Scheduled chat
   copies carry nullable `source_run_id` for evidence deduplication.
 - DataStore owns non-relational preferences.
+  Agent settings expose a shared observation flow; `display.task_overlay_enabled`
+  defaults to true when absent, independently of Android's overlay grant.
+  Chat overlay admission IDs and hidden/seen badges remain process-local rather
+  than persisting a second task state. `MainActivity` supplies visibility and
+  `ConversationRuntime` supplies admitted Chat IDs, task receipts and progress.
+  The shared capsule/window UI retains accessibility-overlay target avoidance
+  for App Control and uses a separate non-focusable application window for Chat.
 - The Tool catalog stores REST connections and endpoint definitions alongside
   existing settings; an absent REST field decodes as empty. Tokens use
   the existing Keystore cipher; summaries exclude plaintext credentials.
