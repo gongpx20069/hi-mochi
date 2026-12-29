@@ -1,5 +1,24 @@
 # Native Android Wake Word
 
+## Headset assistant
+
+The selected Headset extension launches a signed, foreground `HeadsetTurnActivity`
+on an unlocked phone. It does not install a media session or listen for sound.
+While selected, the host yields its legacy media shortcuts. A scoped
+`AndroidVoiceRuntime` plays the bundled acknowledgement, listens once and
+releases transient focus and communication routing while the shared local
+queue runs. The persisted `headset:` message ID keeps Home from replaying
+that result, including after queue recovery. No automatic update briefing,
+App Control or follow-up listening. Headset removal, focus interruption
+during audio or leaving the activity ends local audio, not submitted work.
+
+The host checks the media route on API 33+ and requires an unambiguous
+connected headset on older systems. Bluetooth input uses communication device
+selection on API 31+ or legacy SCO. Cloud capture rejects non-headset input;
+system recognizer routing and music resumption depend on Android and the player.
+Test real wired, USB-C and Bluetooth devices with music, silence, calls,
+unplugging during speech and disconnecting during Agent work.
+
 ## 1. Runtime
 
 The wake-word pipeline runs entirely in native Android:

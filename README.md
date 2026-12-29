@@ -123,6 +123,7 @@ Chat, voice, planner and browser work in the base app. Add only what you need.
 
 | Integration | What it adds | Get it |
 | --- | --- | --- |
+| Headset (preview) | On an unlocked phone, use the native assistant gesture for one question and answer. Set up in Settings → Speech → Headset assistant. Changes the phone's default assistant. | Matching `Mochi-Headset-Extension` APK when included in [Releases](https://github.com/gongpx20069/hi-mochi/releases) |
 | Mi Home | Use Smart Home to control selected devices, run scenes and view camera event images—not live video | [Mijia extension](https://github.com/gongpx20069/hi-mochi/releases) |
 | AgentLink | Send coding tasks to authorized desktop workspaces and continue shared chats | [Android app and desktop Bridge](https://github.com/gongpx20069/android-agent-link) |
 | WorkBuddy (preview) | Run tasks on your computer, continue conversations and save results to your phone | [WorkBuddy extension](https://github.com/gongpx20069/hi-mochi/releases) · [Setup guide](https://gongpx20069.github.io/hi-mochi/wiki/capabilities/#workbuddy-extension) |

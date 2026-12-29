@@ -18,6 +18,15 @@ Arbitrary third-party extension discovery is not supported.
 
 ## 2. Module and package layout
 
+The optional `:extensions:headset` (`com.example.mochi_pet.extension.headset`)
+is a system assistant, not a model-facing Tool. It has no launcher, microphone,
+network permission or Tool schema. Setup and the host turn activity use explicit
+components and the shared signature permission. The extension handles system
+assistant sessions on Android 12+ and the protected Assist activity on earlier
+versions to preserve the system recognizer. The Bluetooth command entry is
+restricted to privileged Bluetooth callers. No assist context is requested.
+See [voice routing](VOICE_RUNTIME.md#headset-assistant).
+
 ```text
 android/
 ├── app/
@@ -28,6 +37,7 @@ android/
     ├── termux/
     ├── webdav/
     ├── homeassistant/
+    ├── headset/
     └── workbuddy/
 ```
 

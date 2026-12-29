@@ -2453,7 +2453,7 @@ private class BriefingVoiceFake : VoiceRuntime {
     }
 }
 
-private class VoiceRuntimeFake(
+internal class VoiceRuntimeFake(
     transcript: String,
     private val speechResult: SpeechPlaybackResult = SpeechPlaybackResult.COMPLETED,
     private val autoCompleteSpeech: Boolean = true,

@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">Mochi Headset</string>
+    <string name="headset">Headset</string>
+    <string name="assistant">Default assistant</string>
+    <string name="test">Test</string>
+    <string name="back">Back</string>
+    <string name="bluetooth">Bluetooth settings</string>
+    <string name="choose">Choose Mochi Headset</string>
+    <string name="done">Done</string>
+    <string name="privacy">Changing the assistant affects the whole phone. Other assistant shortcuts can also start one turn with a headset connected. Unlock first.</string>
+    <string name="connect">Connect a headset with a microphone</string>
+    <string name="supported">Bluetooth · USB-C · 3.5 mm</string>
+    <string name="wireless">Bluetooth connected</string>
+    <string name="wired">Wired headset connected</string>
+    <string name="bluetooth_hint">In your earbud app, assign an unused gesture to Voice assistant. Keep your music and noise controls.</string>
+    <string name="wired_hint">Hold the center button on the inline remote, or use the dedicated assistant button.</string>
+    <string name="assistant_unset">Not selected</string>
+    <string name="change">Change</string>
+    <string name="try_gesture">Try the assistant gesture now. No recording on this page.</string>
+    <string name="success">Assistant signal received. Close setup and try again to talk.</string>
+    <string name="setup_required">Install matching Mochi apps and select Mochi Headset as the default assistant.</string>
+    <string name="unlock">Unlock your phone and try again.</string>
+    <string name="settings_failed">Open Bluetooth or default assistant settings on your phone.</string>
+</resources>

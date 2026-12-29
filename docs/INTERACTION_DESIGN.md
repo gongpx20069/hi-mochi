@@ -1570,6 +1570,14 @@ future-dated todos are not carried into Today.
 
 ## 7. Unified extension experience
 
+**Headset** is an input extension, not a Tool. Only a matching signed install
+adds Settings > Speech > Headset assistant. Connect a headset, choose Mochi
+Headset in Android's default assistant settings and test while setup is open
+(no recording). Hold a wired remote's center button or use the earbud's native
+assistant gesture. Configure the physical shortcut in the vendor app, not by
+remapping track changes. Exit setup to talk. Other system assistant shortcuts
+may also invoke Mochi. Choose another default assistant to turn it off.
+
 **Implementation status:** the shared shell, Termux/Mi Home setup, Mochi-owned
 integration cards, and explicit enablement are implemented. AgentLink's external
 native pages and full real-device/usability acceptance remain outstanding.

@@ -1,0 +1,13 @@
+<resources>
+    <string name="headset_title">耳机助手</string>
+    <string name="headset_unavailable">请安装配套的 Mochi 耳机扩展。</string>
+    <string name="headset_permission">请允许使用麦克风后再试。</string>
+    <string name="headset_unlock">请先解锁手机再试。</string>
+    <string name="headset_provider">请先在 Mochi 中连接 AI 服务。</string>
+    <string name="headset_failed">语音交互中断，请打开 Mochi 检查后重试。</string>
+    <string name="headset_route">请选择带麦克风的耳机后再试。</string>
+    <string name="headset_listening">正在听…</string>
+    <string name="headset_thinking">正在思考…</string>
+    <string name="headset_speaking">正在回答…</string>
+    <string name="headset_end">结束语音</string>
+</resources>

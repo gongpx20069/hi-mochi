@@ -50,6 +50,7 @@
         <package android:name="com.example.mochi_pet.extension.webdav" />
         <package android:name="com.example.mochi_pet.extension.homeassistant" />
         <package android:name="com.example.mochi_pet.extension.workbuddy" />
+        <package android:name="com.example.mochi_pet.extension.headset" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
@@ -76,6 +77,13 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
+        <activity
+            android:name=".platform.voice.HeadsetTurnActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.headset"
+            android:permission="com.example.mochi_pet.permission.BIND_EXTENSION" />
         <activity
             android:name=".MainActivity"
             android:configChanges="uiMode|locale|layoutDirection|screenLayout"

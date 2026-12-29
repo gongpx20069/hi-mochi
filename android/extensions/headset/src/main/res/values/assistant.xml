@@ -1,0 +1,5 @@
+<resources>
+    <!-- Before Android 12 a voice interaction service also replaces the system recognizer. -->
+    <bool name="legacy_assist">true</bool>
+    <bool name="system_session">false</bool>
+</resources>

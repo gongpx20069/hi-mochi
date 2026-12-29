@@ -144,6 +144,12 @@ five file Tools share a separate File Management settings group.
 
 ### 3.2 Voice interaction
 
+The optional signed Headset extension handles the native assistant gesture on
+an unlocked phone. One invocation plays the Companion acknowledgement, listens
+once and speaks at most one answer. Silence ends the turn. Never rebind music
+or noise controls, start continuous listening or replay a result after headset
+loss. Switching the system assistant is explicit and affects the whole device.
+
 1. In Companion, wake with the selected phrase (`Hi Mochi` or `老莫老莫`),
    or use an explicit media-button trigger.
    A confirmed wake phrase normally receives a one-syllable acknowledgement.

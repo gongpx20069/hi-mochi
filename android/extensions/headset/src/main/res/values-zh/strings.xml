@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">Mochi 耳机助手</string>
+    <string name="headset">连接耳机</string>
+    <string name="assistant">默认助理</string>
+    <string name="test">测试手势</string>
+    <string name="back">返回</string>
+    <string name="bluetooth">打开蓝牙设置</string>
+    <string name="choose">选择 Mochi 耳机助手</string>
+    <string name="done">完成</string>
+    <string name="privacy">默认助理对整部手机生效。连接耳机后，其他系统助理快捷方式也能发起单轮对话。请先解锁手机。</string>
+    <string name="connect">请连接带麦克风的耳机</string>
+    <string name="supported">蓝牙 · USB-C · 3.5 毫米</string>
+    <string name="wireless">蓝牙耳机已连接</string>
+    <string name="wired">有线耳机已连接</string>
+    <string name="bluetooth_hint">在耳机配套应用中，将空闲手势设为「语音助手」，保留切歌和降噪操作。</string>
+    <string name="wired_hint">长按线控中键，或按耳机的专用语音助手键。</string>
+    <string name="assistant_unset">未选择</string>
+    <string name="change">更改</string>
+    <string name="try_gesture">现在试试唤醒手势，此页不会录音。</string>
+    <string name="success">已收到助理信号。退出设置，再唤醒一次就能说话。</string>
+    <string name="setup_required">请安装配套的 Mochi 主程序和耳机扩展，并选择 Mochi 耳机助手为默认助理。</string>
+    <string name="unlock">请先解锁手机再试。</string>
+    <string name="settings_failed">请手动打开手机的蓝牙或默认助理设置。</string>
+</resources>

@@ -1,0 +1,13 @@
+<resources>
+    <string name="headset_title">Headset assistant</string>
+    <string name="headset_unavailable">Install the matching Mochi Headset extension.</string>
+    <string name="headset_permission">Allow microphone access to talk.</string>
+    <string name="headset_unlock">Unlock your phone and try again.</string>
+    <string name="headset_provider">Connect an AI service in Mochi first.</string>
+    <string name="headset_failed">Voice turn interrupted. Check Mochi and try again.</string>
+    <string name="headset_route">Select a headset with a microphone and try again.</string>
+    <string name="headset_listening">Listening…</string>
+    <string name="headset_thinking">Thinking…</string>
+    <string name="headset_speaking">Speaking…</string>
+    <string name="headset_end">End voice</string>
+</resources>

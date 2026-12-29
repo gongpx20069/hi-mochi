@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
@@ -20,10 +21,12 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.os.PowerManager
+import android.provider.Settings
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
+import com.example.mochi_extension.HeadsetContract
 import com.example.mochi_pet.MainActivity
 import com.example.mochi_pet.MochiApplication
 import com.example.mochi_pet.R
@@ -63,6 +66,11 @@ class MochiForegroundService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var engine: SherpaWakeEngine? = null
     private var mediaSession: MediaSession? = null
+    private val assistantObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean) {
+            if (enabled) ensureMediaSession()
+        }
+    }
     private var enabled = false
     private var capturePaused = false
     private var lastTriggerAtMillis = 0L
@@ -114,6 +122,8 @@ class MochiForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        val assistantSetting = if (Build.VERSION.SDK_INT >= 31) "voice_interaction_service" else "assistant"
+        contentResolver.registerContentObserver(Settings.Secure.getUriFor(assistantSetting), false, assistantObserver)
         ContextCompat.registerReceiver(
             this,
             languageChangedReceiver,
@@ -240,6 +250,7 @@ class MochiForegroundService : Service() {
         commandVersion.incrementAndGet()
         mainHandler.removeCallbacks(resumeAfterDetection)
         unregisterReceiver(languageChangedReceiver)
+        contentResolver.unregisterContentObserver(assistantObserver)
         engine?.close()
         engine = null
         mediaSession?.release()
@@ -550,6 +561,11 @@ class MochiForegroundService : Service() {
         )
 
     private fun ensureMediaSession() {
+        if (HeadsetContract.selected(this)) {
+            mediaSession?.release()
+            mediaSession = null
+            return
+        }
         if (mediaSession != null) {
             mediaSession?.isActive = true
             return

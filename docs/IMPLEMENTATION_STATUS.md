@@ -9,8 +9,10 @@ acceptance work is tracked in [issue #25](https://github.com/gongpx20069/hi-moch
 ## Application structure
 
 The Android build contains the `app`, `extension-api`, `extension-ui`, Mi Home,
-Termux, WebDAV and Home Assistant modules. The host's core, feature, platform
+Termux, WebDAV, WorkBuddy, Headset and Home Assistant modules. The host's core, feature, platform
 and UI code are packages inside `:app`, not separate modules.
+Headset assistant is an unlocked, one-turn preview. OEM assistant routing,
+microphones, disconnection and music focus need physical-device verification.
 See [App architecture](architecture/APP_ARCHITECTURE.md) for the source layout,
 composition roots, execution path and state owners.
 

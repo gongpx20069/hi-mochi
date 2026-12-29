@@ -18,6 +18,12 @@ Make everyday use dependable before adding more integrations.
 - Keep Android permission and battery-setting guidance actionable without
   promising exemption from OEM background restrictions.
 
+## Headset assistant follow-ups
+
+Consider screen-off operation only after verifying microphone authorization,
+private routing and locked-device safeguards. Do not infer physical gestures
+from track controls or claim them to simulate custom bindings.
+
 ## Ready-to-use scenario templates
 
 Build on existing Scheduled Agents and Skills rather than another executor.

@@ -188,7 +188,7 @@ class ConversationRuntime(
     suspend fun submitLocal(query: String, surface: MochiSurface, followUp: Boolean,
         imageId: String? = null, fileId: String? = null,
         reportVersions: Set<UpdateVersion>? = null,
-        focusMode: Boolean = false,
+        focusMode: Boolean = false, headset: Boolean = false,
         presentCard: (suspend (com.example.mochi_pet.core.presentation.CardPresentation) -> Boolean)? = null): String {
         ready.await()
         if (imageId != null) check(app.providerSettingsRepository.loadRuntimeConfig().imageInputEnabled) {
@@ -196,7 +196,8 @@ class ConversationRuntime(
         }
         val task = app.chatImages.retain(imageId) {
             if (fileId != null) app.chatFiles.describe(fileId)
-            store.admit(query, ConversationSource(messageId = UUID.randomUUID().toString()), imageId, fileId)
+            val messageId = (if (headset) "headset:" else "") + UUID.randomUUID()
+            store.admit(query, ConversationSource(messageId = messageId), imageId, fileId)
         }
         localInputs[task.id] = LocalInput(surface, followUp, reportVersions, presentCard, focusMode)
         if (surface == MochiSurface.Conversation) app.chatTaskOverlay.track(task.id)
@@ -365,6 +366,8 @@ class ConversationRuntime(
         }
         val owner = currentCoroutineContext().job
         val foreground = task.source.local && !task.source.replyEvent
+        // Keep reply ownership across queue recovery: a lost headset turn must never play on the phone.
+        val headset = foreground && task.source.messageId.startsWith("headset:")
         val control = AppControlTurn(owner)
         var result: AppControlReport? = null
         var failure = R.string.app_control_cancelled
@@ -441,7 +444,7 @@ class ConversationRuntime(
                 event.expiresAt > System.currentTimeMillis() && app.followUps.observer.enabled(event.source))
             val query = if (event == null) listOfNotNull(task.query, app.chatFiles.inputMetadata(id)).joinToString("\n")
             else event.prompt(original, task.createdAt, canContinue)
-            val allReports = if (foreground) app.agentLinkResults.state.value.pendingReport(
+            val allReports = if (foreground && !headset) app.agentLinkResults.state.value.pendingReport(
                 app.followUpReports.value, input.reportVersions,
             ) else null
             if (input.reportVersions != null && allReports == null) {
@@ -456,7 +459,7 @@ class ConversationRuntime(
             val reply = withContext(turnContext) {
                 app.createAgentRunner(
                     sink = UiDirectiveSink {
-                        if (task.source.local && !control.used) mutableEvents.emit(ConversationRuntimeEvent.Navigation(it))
+                        if (task.source.local && !control.used && !headset) mutableEvents.emit(ConversationRuntimeEvent.Navigation(it))
                     },
                     observer = AgentPipelineObserver { stage, detail ->
                         control.progress(stage)
@@ -464,7 +467,7 @@ class ConversationRuntime(
                         lease?.progress(step)
                         mutableProgress.value = ConversationProgress(id, stage, detail, localWaitReason)
                     },
-                    onWeatherLoaded = { if (task.source.local) mutableEvents.tryEmit(ConversationRuntimeEvent.Weather(it)) },
+                    onWeatherLoaded = { if (task.source.local && !headset) mutableEvents.tryEmit(ConversationRuntimeEvent.Weather(it)) },
                     includeBrowser = canContinue,
                     includeBrowserInteractions = canContinue && event?.rule == null,
                     extensionScope = if (event == null) ExtensionToolScope.FOREGROUND_MAIN else ExtensionToolScope.SCHEDULED,
@@ -481,7 +484,7 @@ class ConversationRuntime(
                     taskTitle = if (event != null) "Follow-up" else if (task.source.local) "Conversation" else task.source.connectionName,
                     taskOwner = owner,
                     cameraTaskId = task.id,
-                    includeAppControl = foreground,
+                    includeAppControl = foreground && !headset,
                     localInteraction = foreground,
                 ).run(AgentRunRequest(
                     provider = provider, query = query,
@@ -528,8 +531,9 @@ class ConversationRuntime(
                 result = AppControlReport(input.surface, input.focusMode, reply.reply, input.followUp, pendingReport)
                 lease?.complete(app.getString(R.string.app_control_return_report))
             } else lease?.complete(notificationPreview(reply.reply))
-            if (foreground && !control.used) mutableEvents.emit(ConversationRuntimeEvent.Completed(id, reply, input.followUp, pendingReport))
-            else if (!task.source.local) scope.launch { outbox.deliver(id) }
+            if (foreground && !control.used && !headset) {
+                mutableEvents.emit(ConversationRuntimeEvent.Completed(id, reply, input.followUp, pendingReport))
+            } else if (!task.source.local) scope.launch { outbox.deliver(id) }
         } catch (error: CancellationException) {
             failure = if (control.interrupted) R.string.app_control_interrupted else R.string.app_control_cancelled
             withContext(NonCancellable) { store.updateStatus(id, ConversationTaskStatus.CANCELLED) }

@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import com.example.mochi_extension.HeadsetContract
+import com.example.mochi_pet.R
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -44,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -183,6 +186,11 @@ internal fun ProviderSettingsSurface(
     var receivedProviderLink by remember { mutableStateOf("") }
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
+    var headsetInstalled by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(context) {
+        headsetInstalled = HeadsetContract.trusted(context)
+        onPauseOrDispose { }
+    }
     var appLanguage by remember(configuration) { mutableStateOf(AppLanguage.current()) }
 
     Column(
@@ -581,7 +589,25 @@ internal fun ProviderSettingsSurface(
                         item { ProviderConnectionsSection(state, onProviderAction) }
                         if (Build.VERSION.SDK_INT >= 37) item { LocalNetworkPermissionSettings() }
                     }
-                    SettingsPart.SPEECH -> { speechSection(); wakeSection() }
+                    SettingsPart.SPEECH -> {
+                        speechSection()
+                        wakeSection()
+                        if (headsetInstalled) item {
+                            OutlinedButton(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    val setup = Intent().setComponent(HeadsetContract.setup)
+                                        .putExtra("languageTag", configuration.locales[0].toLanguageTag())
+                                    try {
+                                        context.startActivity(setup)
+                                    } catch (_: android.content.ActivityNotFoundException) {
+                                        headsetInstalled = false
+                                        android.widget.Toast.makeText(context, R.string.headset_unavailable, android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                            ) { Text(stringResource(R.string.headset_title)) }
+                        }
+                    }
                     SettingsPart.CONVERSATION -> { conversationSection(); personaSection() }
                     SettingsPart.DISPLAY -> {
                         item { AppearanceSettings(agentSettingsState, onSetAppearance) }

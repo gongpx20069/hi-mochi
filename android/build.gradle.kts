@@ -147,6 +147,9 @@ tasks.register("verifyNative") {
         ":extensions:workbuddy:lintDebug",
         ":extensions:workbuddy:testDebugUnitTest",
         ":extensions:workbuddy:assembleDebug",
+        ":extensions:headset:lintDebug",
+        ":extensions:headset:testDebugUnitTest",
+        ":extensions:headset:assembleDebug",
     )
 }
 
@@ -179,5 +182,7 @@ tasks.register("verifyRelease") {
         ":extensions:workbuddy:lintRelease",
         ":extensions:workbuddy:testDebugUnitTest",
         ":extensions:workbuddy:assembleRelease",
+        ":extensions:headset:lintRelease",
+        ":extensions:headset:assembleRelease",
     )
 }

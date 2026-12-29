@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.mochi_extension.HeadsetContract
 import com.example.mochi_pet.feature.home.MochiHomeViewModel
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
@@ -214,7 +215,7 @@ class MainActivity : AppCompatActivity() {
     ): Boolean {
         if (
             event.repeatCount == 0 &&
-            keyCode in WAKE_MEDIA_KEYS
+            keyCode in WAKE_MEDIA_KEYS && !HeadsetContract.selected(this)
         ) {
             voiceTriggers.trySend(VoiceInputTrigger.DIRECT)
             return true

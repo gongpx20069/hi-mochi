@@ -56,6 +56,7 @@ class AndroidVoiceRuntime internal constructor(
     private val synthesizer: SpeechSynthesizer = CloudSpeechSynthesizer(),
     private val pcmPlayer: PcmSpeechPlayer = AndroidPcmSpeechPlayer(),
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val headset: Boolean = false,
 ) : VoiceRuntime, AutoCloseable {
     private val applicationContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -97,7 +98,7 @@ class AndroidVoiceRuntime internal constructor(
     override val state: StateFlow<VoiceRuntimeState> = mutableState.asStateFlow()
 
     init {
-        scope.launch {
+        if (!headset) scope.launch {
             try {
                 val detector = BriefingKeywordDetector(applicationContext)
                 mainHandler.post {
@@ -112,6 +113,7 @@ class AndroidVoiceRuntime internal constructor(
             }
         }
         mainHandler.post {
+            if (closed) return@post
             textToSpeech = TextToSpeech(applicationContext) { status ->
                 val languageStatus = if (status == TextToSpeech.SUCCESS) {
                     textToSpeech?.setLanguage(
@@ -158,6 +160,7 @@ class AndroidVoiceRuntime internal constructor(
         manualEndpoint: Boolean = false,
     ) {
         mainHandler.post {
+            if (closed) return@post
             textToSpeech?.stop()
             finishSpeech(invokeCompletion = false)
             if (
@@ -267,6 +270,7 @@ class AndroidVoiceRuntime internal constructor(
             else speechText(text, AppLanguage.localizedContext(applicationContext).getString(R.string.markdown_code_speech_cue))
         ).trim().take(MAX_TRANSCRIPT_CHARS)
         mainHandler.post {
+            if (closed) return@post
             val simultaneousBriefing = purpose == SpeechPurpose.WAKE_BRIEFING && briefing != null
             if (simultaneousBriefing && briefing?.interrupted != false) return@post
             textToSpeech?.stop()
@@ -281,7 +285,7 @@ class AndroidVoiceRuntime internal constructor(
             speechCompletionCallback = onCompleted
             dispatch(VoiceRuntimeEvent.SpeakingStarted)
             if (
-                !simultaneousBriefing && !audioFocus.requestSpeechFocus {
+                !simultaneousBriefing && !audioFocus.requestSpeechFocus(pauseMusic = headset) {
                     mainHandler.post {
                         if (utteranceId == activeUtteranceId) {
                             textToSpeech?.stop()
@@ -424,6 +428,10 @@ class AndroidVoiceRuntime internal constructor(
                 return
             }
         }
+        if (headset && tts.setAudioAttributes(speechPlaybackAudioAttributes()) == TextToSpeech.ERROR) {
+            failSpeech(SynthesisFailure.PLAYBACK.message)
+            return
+        }
         val result = tts.speak(
             text.take(TextToSpeech.getMaxSpeechInputLength()),
             TextToSpeech.QUEUE_FLUSH,
@@ -467,7 +475,11 @@ class AndroidVoiceRuntime internal constructor(
         }
 
     override fun close() {
-        mainHandler.post {
+        if (headset && Looper.myLooper() == mainHandler.looper) closeOnMain() else mainHandler.post { closeOnMain() }
+    }
+
+    private fun closeOnMain() {
+        if (!closed) {
             closed = true
             interactionVersion += 1
             finalTranscriptCallback = null
@@ -560,6 +572,7 @@ class AndroidVoiceRuntime internal constructor(
         prepareBriefingCapture()
         val capture = RecordedSpeechCapture(
             context = applicationContext,
+            headsetOnly = headset,
             endOnSilence = !manualEndpoint,
             echoCancellation = briefing != null,
             noSpeechTimeoutSeconds = if (briefing != null) 10f else 8f,
@@ -620,6 +633,7 @@ class AndroidVoiceRuntime internal constructor(
         iflytekLiveSession = session
         capture = RecordedSpeechCapture(
             context = applicationContext,
+            headsetOnly = headset,
             endOnSilence = !manualEndpoint,
             onAudioSamples = { samples, count ->
                 session.acceptPcm(samples, count)

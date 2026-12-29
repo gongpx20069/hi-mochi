@@ -10,6 +10,7 @@ import android.media.audiofx.AcousticEchoCanceler
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.example.mochi_extension.HeadsetContract
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig
 import com.k2fsa.sherpa.onnx.TenVadModelConfig
 import com.k2fsa.sherpa.onnx.Vad
@@ -34,6 +35,7 @@ internal class RecordedSpeechCapture(
     private val onReady: (Boolean) -> Unit = {},
     private val onSpeechStarted: () -> Unit = {},
     private val endOnSilence: Boolean = true,
+    private val headsetOnly: Boolean = false,
 ) : AutoCloseable {
     private val recording = AtomicBoolean(false)
     private val endpointRequested = AtomicBoolean(false)
@@ -67,7 +69,7 @@ internal class RecordedSpeechCapture(
             return
         }
         val recorder = AudioRecord(
-            if (echoCancellation) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            if (echoCancellation || headsetOnly) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION,
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
@@ -216,6 +218,10 @@ internal class RecordedSpeechCapture(
                         }
                         if (count == 0) {
                             continue
+                        }
+                        if (headsetOnly && recorder.routedDevice?.let { HeadsetContract.isHeadset(it.type) } != true) {
+                            failure = "Headset microphone is unavailable"
+                            break
                         }
                         if (!ready) {
                             ready = true

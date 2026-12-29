@@ -1,5 +1,6 @@
 package com.example.mochi_pet.platform.wake
 
+import com.example.mochi_extension.HeadsetContract
 import com.example.mochi_pet.platform.execution.MochiForegroundService
 
 import android.content.BroadcastReceiver
@@ -14,7 +15,7 @@ class MediaButtonReceiver : BroadcastReceiver() {
         context: Context,
         intent: Intent,
     ) {
-        if (intent.action != Intent.ACTION_MEDIA_BUTTON) {
+        if (intent.action != Intent.ACTION_MEDIA_BUTTON || HeadsetContract.selected(context)) {
             return
         }
         val event = IntentCompat.getParcelableExtra(

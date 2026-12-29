@@ -1,0 +1,8 @@
+<!-- Android 12+ requires a non-null attribute but manages recognition independently.
+     Earlier releases use LegacyAssistActivity instead of registering this service. -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="com.example.mochi_headset.HeadsetSessionService"
+    android:recognitionService=""
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="false"
+    android:supportsLocalInteraction="false" />
