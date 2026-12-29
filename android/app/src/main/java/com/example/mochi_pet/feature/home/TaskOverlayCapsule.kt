@@ -66,7 +66,8 @@ internal fun TaskOverlayCapsule(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    CompanionCharacter(stage, Modifier.size(44.dp))
+                    CompanionCharacter(stage, Modifier.size(44.dp),
+                        breathing = tone == TaskOverlayTone.RUNNING || tone == TaskOverlayTone.PAUSED)
                     if (tone == TaskOverlayTone.RUNNING) {
                         CircularProgressIndicator(Modifier.size(46.dp), color = accent, strokeWidth = 1.5.dp)
                     } else {

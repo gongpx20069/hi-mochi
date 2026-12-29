@@ -26,8 +26,11 @@ import com.example.mochi_pet.core.tools.BUILT_IN_TOOLS
 import com.example.mochi_pet.core.tools.BuiltInToolSummary
 import com.example.mochi_pet.core.tools.MediaProviderSummary
 import com.example.mochi_pet.core.tools.ToolCatalogSummary
+import com.example.mochi_pet.core.voice.VoiceInputTrigger
 import com.example.mochi_ui.MochiTheme
 import java.util.Locale
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,6 +52,35 @@ class PermissionSetupTest {
     @get:Rule val compose = createComposeRule()
     private val locale = Locale.getDefault()
     @After fun restoreLocale() { Locale.setDefault(locale) }
+
+    @Test fun `cold start voice waits for settings then runs exactly once when no guide is needed`() {
+        val events = Channel<VoiceInputTrigger>(Channel.BUFFERED)
+        val triggers = events.receiveAsFlow()
+        val setup = mutableStateOf<Boolean?>(null)
+        val received = mutableListOf<VoiceInputTrigger>()
+        events.trySend(VoiceInputTrigger.DIRECT)
+        compose.setContent { PermissionAwareVoiceTriggers(triggers, setup.value, received::add) }
+        compose.runOnIdle { assertTrue(received.isEmpty()); setup.value = false }
+        compose.runOnIdle { assertEquals(listOf(VoiceInputTrigger.DIRECT), received) }
+        compose.runOnIdle { assertEquals(1, received.size) }
+        events.close()
+    }
+
+    @Test fun `a guide drops pending voice and closing it never starts recording`() {
+        val events = Channel<VoiceInputTrigger>(Channel.BUFFERED)
+        val triggers = events.receiveAsFlow()
+        val setup = mutableStateOf<Boolean?>(null)
+        val received = mutableListOf<VoiceInputTrigger>()
+        events.trySend(VoiceInputTrigger.WAKE_WORD)
+        compose.setContent { PermissionAwareVoiceTriggers(triggers, setup.value, received::add) }
+        compose.runOnIdle { assertTrue(received.isEmpty()); setup.value = true }
+        compose.runOnIdle { events.trySend(VoiceInputTrigger.DIRECT) }
+        compose.runOnIdle { assertTrue(received.isEmpty()); setup.value = false }
+        compose.runOnIdle { assertTrue(received.isEmpty()) }
+        compose.runOnIdle { events.trySend(VoiceInputTrigger.DIRECT) }
+        compose.runOnIdle { assertEquals(listOf(VoiceInputTrigger.DIRECT), received) }
+        events.close()
+    }
 
     @Test fun `existing users with basic grants are not prompted for optional capabilities`() {
         assertFalse(shouldOfferPermissionSetup(AgentSettings(), SetupPermission.entries) { it.basic })

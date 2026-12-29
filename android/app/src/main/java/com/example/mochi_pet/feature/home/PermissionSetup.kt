@@ -30,9 +30,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,8 +55,27 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.mochi_pet.core.settings.AgentSettings
 import com.example.mochi_pet.core.tools.ToolCatalogSummary
+import com.example.mochi_pet.core.voice.VoiceInputTrigger
 import com.example.mochi_pet.platform.media.appAssistanceGranted
 import com.example.mochi_pet.platform.media.mediaNotificationAccessGranted
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+
+@Composable
+internal fun PermissionAwareVoiceTriggers(
+    triggers: Flow<VoiceInputTrigger>,
+    setupVisible: Boolean?,
+    onTrigger: (VoiceInputTrigger) -> Unit,
+) {
+    val currentSetup by rememberUpdatedState(setupVisible)
+    val currentTrigger by rememberUpdatedState(onTrigger)
+    LaunchedEffect(triggers) {
+        triggers.collect { trigger ->
+            if (!snapshotFlow { currentSetup }.filterNotNull().first()) currentTrigger(trigger)
+        }
+    }
+}
 
 internal enum class SetupPermission(val title: String, val hint: String, val runtime: String? = null, val basic: Boolean = true) {
     NOTIFICATIONS("Notifications", "Receive replies and reminders."),

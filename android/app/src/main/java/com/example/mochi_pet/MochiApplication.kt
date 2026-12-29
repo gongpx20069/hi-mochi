@@ -486,7 +486,7 @@ class MochiApplication : Application() {
     val executionHost by lazy { com.example.mochi_pet.platform.execution.AndroidExecutionHost(this) }
     internal val chatTaskOverlay by lazy {
         com.example.mochi_pet.platform.execution.ChatTaskOverlayController(
-            this, conversationRuntime.tasks, agentSettingsRepository.settings, conversationRuntime.progress,
+            this, conversationTasks::observeSummary, agentSettingsRepository.settings, conversationRuntime.progress,
         )
     }
 

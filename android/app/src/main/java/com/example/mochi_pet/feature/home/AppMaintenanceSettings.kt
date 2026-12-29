@@ -35,6 +35,21 @@ import com.example.mochi_pet.core.update.AppUpdateCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+internal class AppUpdatePresentation {
+    var update by mutableStateOf<AppUpdate?>(null)
+        private set
+    private var manualInteraction = false
+
+    suspend fun checkAutomatically(check: suspend () -> AppUpdate?) {
+        val result = check()
+        if (!manualInteraction) update = result
+    }
+
+    fun beginManualCheck() { manualInteraction = true }
+    fun show(value: AppUpdate) { manualInteraction = true; update = value }
+    fun dismiss() { manualInteraction = true; update = null }
+}
+
 @Composable
 internal fun TaskOverlaySettings(state: AgentSettingsUiState, onEnabled: (Boolean) -> Unit) {
     val context = LocalContext.current

@@ -191,6 +191,24 @@ class AppUpdateTest {
     }
 
     @Test
+    fun `mirror transport and HTTP failures are unavailable rather than pending`() = runBlocking {
+        val release = release(listOf(asset("Mochi-v9.0.0-universal.apk")))
+        for (status in listOf(403, 429, 500, 503)) {
+            assertEquals(AppUpdateCheck.Unavailable,
+                clientFor(release, mirrorStatus = status).checkResult(emptyList(), Locale.CHINESE))
+        }
+        for ((status, size) in listOf(404 to 0L, 200 to 1023L)) {
+            assertEquals(AppUpdateCheck.MirrorPending,
+                clientFor(release, mirrorStatus = status, mirrorSize = size).checkResult(emptyList(), Locale.CHINESE))
+        }
+        val client = clientFor(release) { url ->
+            if (url.startsWith(CNB_RELEASE_ROOT)) throw IOException("Synthetic mirror timeout")
+        }
+        assertEquals(AppUpdateCheck.Unavailable, client.checkResult(emptyList(), Locale.CHINESE))
+        assertNull(client.check(emptyList(), Locale.CHINESE))
+    }
+
+    @Test
     fun `Chinese release page fallback requires a published mirrored checksum manifest`() = runBlocking {
         assertNull(clientFor(release(emptyList())).check(listOf("x86"), Locale.CHINESE))
         val update = checkNotNull(clientFor(

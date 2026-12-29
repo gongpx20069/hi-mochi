@@ -23,6 +23,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -42,6 +43,7 @@ import java.io.File
 import java.util.Locale
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -64,6 +66,46 @@ class CompanionFaceTest {
     private val stopped = mutableListOf<String>()
 
     @After fun restoreLocale() { Locale.setDefault(originalLocale) }
+
+    @Test fun `terminal overlay avatars remain still across animation frames`() {
+        val tone = mutableStateOf(TaskOverlayTone.RUNNING)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            MochiTheme {
+                TaskOverlayCapsule(
+                    stage = if (tone.value == TaskOverlayTone.RUNNING) ChatPipelineStage.THINKING else ChatPipelineStage.IDLE,
+                    tone = tone.value, title = null, subtitle = null, onClick = {},
+                    onDrag = { _, _ -> }, onDragEnd = {}, clickLabel = "Synthetic task",
+                )
+            }
+        }
+        fun frame(): Bitmap {
+            val node = compose.onNodeWithContentDescription("Synthetic task").fetchSemanticsNode()
+            val view = requireNotNull(node.root as? ViewRootForTest).view
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            compose.runOnUiThread { view.draw(android.graphics.Canvas(bitmap)) }
+            return bitmap
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        val running = frame()
+        compose.mainClock.advanceTimeBy(1_000)
+        val moving = frame()
+        assertFalse(running.sameAs(moving))
+        running.recycle()
+        moving.recycle()
+        for (terminal in listOf(TaskOverlayTone.COMPLETE, TaskOverlayTone.FAILED)) {
+            compose.runOnUiThread { tone.value = terminal }
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(1_000)
+            val first = frame()
+            compose.mainClock.advanceTimeBy(1_000)
+            val later = frame()
+            assertTrue("$terminal avatar must be still", first.sameAs(later))
+            first.recycle()
+            later.recycle()
+        }
+    }
 
     @Test fun `light appearance preserves companion geometry and every pipeline stage`() {
         dark.value = false

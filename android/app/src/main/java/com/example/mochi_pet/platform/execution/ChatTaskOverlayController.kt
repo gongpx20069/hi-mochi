@@ -38,16 +38,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 
 internal class ChatTaskOverlayController(
     private val app: Context,
-    tasks: Flow<List<ConversationTaskSummary>>,
+    private val observeTask: (String) -> Flow<ConversationTaskSummary?>,
     preferences: Flow<AgentSettings>,
     progress: Flow<ConversationProgress?>,
 ) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val state = ChatTaskOverlayState()
+    private val tasks = MutableStateFlow<Map<String, ConversationTaskSummary>>(emptyMap())
     private val revision = MutableStateFlow(0L)
     private var visible = true
     private var controlVisible = false
@@ -81,7 +85,8 @@ internal class ChatTaskOverlayController(
                 Triple(currentTasks, currentSettings, currentProgress)
             }.collect { (currentTasks, currentSettings, currentProgress) ->
                 settings = currentSettings
-                selected = state.select(currentTasks, visible)
+                selected = state.select(currentTasks.values.toList(), visible)
+                tasks.value = tasks.value.filterKeys(state::isTracked)
                 stage = currentProgress?.takeIf { it.taskId == selected?.id }?.stage?.toUiStage()
                     ?: ChatPipelineStage.THINKING
                 render()
@@ -89,7 +94,23 @@ internal class ChatTaskOverlayController(
         }
     }
 
-    fun track(id: String) = scope.launch { state.track(id); invalidate() }
+    fun track(id: String) = scope.launch {
+        if (!state.track(id)) return@launch
+        observeTask(id).onEach { task ->
+            if (task == null) {
+                state.forget(id)
+                tasks.value -= id
+            } else {
+                tasks.value += id to task
+            }
+            invalidate()
+        }.takeWhile { it != null && it.status in ChatTaskOverlayState.unfinished }
+            .catch {
+                state.forget(id)
+                tasks.value -= id
+                invalidate()
+            }.collect()
+    }
     fun setAppVisible(value: Boolean) {
         visible = value
         if (value) blockedId = null

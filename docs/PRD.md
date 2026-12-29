@@ -194,14 +194,17 @@ Ordinary app switching is allowed. Hide it while Mochi is visible, the screen is
 locked/off, or App Control owns its control overlay. A completed task briefly
 shows a generic ready hint then an avatar badge; failed/interrupted/cancelled
 tasks must not show success. Badges are process-local and cleared on return or
-explicit hide, never reconstructed from old history after restart. No reply
+explicit hide, never reconstructed from old history after restart. Terminal
+task avatars are still, with no continuous breathing animation. No reply
 content is shown over another app. The overlay adds no execution queue, wake
 capture, or foreground service and does not guarantee survival of OEM battery
 management or process termination.
 
 Settings ends with **About and updates (installed version)**. Manual update
 checking distinguishes latest, available, unavailable, and a pending Chinese
-download mirror; network failures must not claim the installed version is latest.
+download mirror; network failures must not claim the installed version is latest
+or that the mirror is still syncing. A late automatic check must not replace or
+reopen a manually controlled update dialog.
 It reuses the existing verified ABI download selection and explicit update dialog,
 without downloading or installing automatically.
 

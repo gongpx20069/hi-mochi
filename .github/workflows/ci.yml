@@ -49,7 +49,7 @@ jobs:
       - name: Verify native project
         run: |
           chmod +x gradlew
-          python3 ../.github/scripts/run_gradle.py verifyNative verifyRelease --no-daemon --stacktrace
+          python3 ../.github/scripts/run_gradle.py verifyNative verifyRelease --no-daemon --stacktrace --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx6G -Dfile.encoding=UTF-8'
 
       - name: Upload failed native test reports
         if: failure()

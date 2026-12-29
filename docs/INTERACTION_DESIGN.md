@@ -959,6 +959,9 @@ Inside, show the current version, Copy version and Check for updates. Disable
 repeat checks while checking. Show distinct latest, new version, network/check
 failure and download-mirror-pending states. View update opens the existing update
 dialog, retaining the ABI-aware download and release-page fallback.
+Mirror HTTP/network failures use the check-failure message, not mirror-pending.
+Starting a manual check, opening an update or dismissing it takes priority over
+any pending automatic check for the current surface lifetime.
 
 **Background task overlay / 后台任务悬浮窗** sits immediately below Daily journal
 inside Conversation/persona. It defaults on, including on upgrade. Its card
@@ -968,6 +971,8 @@ is separate from Android authorization: when enabled without permission, show
 an explicit display-over-other-apps settings button and explain notification
 fallback. Recheck permission on return; never interpret opening Settings as a
 grant. Saving failure preserves the previous setting and shows an error.
+Completed, failed and cancelled task avatars stop breathing; the homepage avatar
+keeps its existing animation.
 
 **Permissions and background / 权限与后台运行** opens once on first eligible launch
 for new or upgraded installations with missing applicable basic grants. If all basic
@@ -988,6 +993,9 @@ authorization. Use app settings after repeated runtime denial. On older Android,
 notifications use system settings and exact-alarm access is already available.
 Skip/dismiss/done records completion without granting anything. Startup guidance
 blocks automatic companion capture and competing voice/location permission prompts.
+Voice entry waits while initial settings/tool eligibility is unknown. If no guide
+is needed, process the pending entry once; if the guide is shown, discard that
+entry and entries received during the guide, without replaying them on dismissal.
 The optional background row opens brief OEM instructions and app settings; never
 claim a detected OEM grant or uninterrupted execution. File Tools remain default-on
 without all-files access; local-network and extension grants stay in their existing

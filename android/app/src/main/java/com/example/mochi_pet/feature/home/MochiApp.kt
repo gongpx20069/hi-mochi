@@ -307,9 +307,7 @@ fun MochiApp(
         )
     }
 
-    LaunchedEffect(voiceTriggers) {
-        voiceTriggers.collect(startVoice)
-    }
+    PermissionAwareVoiceTriggers(voiceTriggers, showPermissionSetup, startVoice)
     LaunchedEffect(oauthCallbacks) {
         oauthCallbacks.collect(viewModel::completeNotionAuthorization)
     }
@@ -427,7 +425,8 @@ private fun MochiAppContent(
     val coroutineScope = rememberCoroutineScope()
     val view = LocalView.current
     val activity = context as? Activity
-    var availableUpdate by remember { mutableStateOf<AppUpdate?>(null) }
+    val updatePresentation = remember { AppUpdatePresentation() }
+    val availableUpdate = updatePresentation.update
     val homePresentation = surface.isHomePresentation()
     val taskCenterState by taskCenter.state.collectAsStateWithLifecycle()
     val companionVisible = !permissionSetupActive && providerReady && homePresentation && !taskCenterState.visible && assistanceRequest == null &&
@@ -510,10 +509,12 @@ private fun MochiAppContent(
         }
     }
     LaunchedEffect(Unit) {
-        availableUpdate = application.appUpdateClient.check(
-            android.os.Build.SUPPORTED_ABIS.toList(),
-            systemLocale = Resources.getSystem().configuration.locales[0],
-        )
+        updatePresentation.checkAutomatically {
+            application.appUpdateClient.check(
+                android.os.Build.SUPPORTED_ABIS.toList(),
+                systemLocale = Resources.getSystem().configuration.locales[0],
+            )
+        }
     }
     LaunchedEffect(providerShareState.shareLink) {
         val shareLink = providerShareState.shareLink ?: return@LaunchedEffect
@@ -780,10 +781,11 @@ private fun MochiAppContent(
             aboutSettings = {
                 AppUpdateSettings(
                     check = {
+                        updatePresentation.beginManualCheck()
                         application.appUpdateClient.checkResult(android.os.Build.SUPPORTED_ABIS.toList(),
                             Resources.getSystem().configuration.locales[0])
                     },
-                    onUpdate = { availableUpdate = it },
+                    onUpdate = updatePresentation::show,
                 )
             },
             onSavePersona = viewModel::savePersona,
@@ -1032,10 +1034,10 @@ private fun MochiAppContent(
     availableUpdate?.takeUnless { permissionSetupActive }?.let { update ->
         AppUpdateDialog(
             update = update,
-            onDismiss = { availableUpdate = null },
+            onDismiss = updatePresentation::dismiss,
             onOpen = { url ->
                 openExternalPage(context, url)
-                availableUpdate = null
+                updatePresentation.dismiss()
             },
         )
     }

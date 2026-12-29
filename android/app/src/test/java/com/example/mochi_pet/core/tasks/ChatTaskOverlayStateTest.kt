@@ -5,6 +5,8 @@ import com.example.mochi_pet.core.channels.ConversationTaskStatus
 import com.example.mochi_pet.core.channels.ConversationTaskSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatTaskOverlayStateTest {
@@ -46,8 +48,21 @@ class ChatTaskOverlayStateTest {
             state.track(task.id)
             assertEquals(status, state.select(listOf(task), false)?.status)
             state.select(listOf(task), true)
+            assertFalse(state.isTracked(task.id))
             assertNull(state.select(listOf(task), false))
         }
+    }
+
+    @Test fun `hiding a terminal badge releases its tracking and hidden state`() {
+        val state = ChatTaskOverlayState()
+        val ready = task("chat").copy(status = ConversationTaskStatus.COMPLETED)
+        assertTrue(state.track(ready.id))
+        assertFalse(state.track(ready.id))
+        state.hide(ready.id)
+        assertNull(state.select(listOf(ready), false))
+        assertFalse(state.isTracked(ready.id))
+        state.track(ready.id)
+        assertEquals(ready, state.select(listOf(ready), false))
     }
 
     private fun task(id: String) = ConversationTaskSummary(

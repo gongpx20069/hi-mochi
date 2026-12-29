@@ -72,7 +72,7 @@ class AppUpdateClient(
                 UPDATE_RELEASE_REPOSITORY,
                 "Mochi-v$latest-SHA256SUMS.txt",
             ) ?: return@withContext AppUpdateCheck.MirrorPending
-            if (!mirrorAvailable("$cnbRoot/${mirrorAsset.name}", mirrorAsset.size)) return@withContext AppUpdateCheck.MirrorPending
+            mirrorFailure("$cnbRoot/${mirrorAsset.name}", mirrorAsset.size)?.let { return@withContext it }
         }
         AppUpdateCheck.Available(AppUpdate(
             version = latest.toString(),
@@ -113,7 +113,7 @@ class AppUpdateClient(
         ApkDownload(url, release.prerelease)
     }
 
-    private fun mirrorAvailable(url: String, expectedSize: Long): Boolean {
+    private fun mirrorFailure(url: String, expectedSize: Long): AppUpdateCheck? {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", "Mochi-Android/${BuildConfig.VERSION_NAME}")
@@ -121,10 +121,15 @@ class AppUpdateClient(
             .build()
         return try {
             client.newCall(request).execute().use { response ->
-                response.code == 200 && response.header("Content-Length")?.toLongOrNull() == expectedSize
+                when (response.code) {
+                    200 -> if (response.header("Content-Length")?.toLongOrNull() == expectedSize) null
+                        else AppUpdateCheck.MirrorPending
+                    404 -> AppUpdateCheck.MirrorPending
+                    else -> AppUpdateCheck.Unavailable
+                }
             }
         } catch (_: IOException) {
-            false
+            AppUpdateCheck.Unavailable
         }
     }
 

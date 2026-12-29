@@ -140,6 +140,9 @@ Failed native verification retains JVM test XML and HTML reports for seven
 days, including underlying coroutine exceptions that the console summary omits.
 Native CI also prints Gradle exception stacks so packaging failures retain their
 underlying cause rather than only the worker exception summary.
+Native CI and signed-release builds cap Gradle at two workers and use a 6 GiB
+Gradle heap to bound simultaneous ABI/universal APK compression. These workflow
+limits do not change the Android application's heap or local build defaults.
 Foreground-service JVM fixtures shadow only `MochiApplication.onCreate` so they
 retain real host/wake dependencies without starting unrelated process-wide
 WorkManager jobs. Each fixture still destroys its service and cancels owned runs.
@@ -186,8 +189,13 @@ Chat overlay/update regressions use `:app:testDebugUnitTest --tests
 "*MochiHomeViewModelTest" --tests "*AppControl*Test" --tests "*AppUiPrivacyTest"`.
 The overlay host fixtures exercise permission, preference, lock, visibility,
 attachment-failure and App Control exclusivity gates on API 29/35 with a recording
-WindowManager. Compose fixtures cover settings placement, localized actions and
-update-result states. These do not establish real overlay grants, touch routing,
+WindowManager. Real Room fixtures cover local success/cancellation disappearing
+from attention queries while per-ID overlay observations retain the terminal
+badge, release subscriptions and clear it on foreground return. Compose fixtures
+cover settings placement, localized actions, terminal animation shutdown and
+delayed permission eligibility without lost or replayed voice entry. Update
+fixtures distinguish mirror failures and fence late automatic results after
+manual interaction. These do not establish real overlay grants, touch routing,
 drag bounds, or improved survival on Huawei/HarmonyOS; those require device checks.
 Companion HTML card regressions use `:app:testDebugUnitTest --tests
 "*CardHtmlTest" --tests "*CardPresentationTest" --tests "*CardWebViewTest"`.

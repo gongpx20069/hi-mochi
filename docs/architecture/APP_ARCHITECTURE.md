@@ -300,7 +300,11 @@ imports in Composable source files; it does not prove all ownership rules.
   defaults to true when absent, independently of Android's overlay grant.
   Chat overlay admission IDs and hidden/seen badges remain process-local rather
   than persisting a second task state. `MainActivity` supplies visibility and
-  `ConversationRuntime` supplies admitted Chat IDs, task receipts and progress.
+  `ConversationRuntime` supplies admitted Chat IDs and progress. The overlay
+  observes each admitted ID through Room's `observeSummary`, not the filtered
+  task-center list, which omits successful/cancelled local receipts. Each
+  subscription ends on terminal status or deletion; only the process-local
+  terminal badge remains until foreground return or explicit hide.
   The shared capsule/window UI retains accessibility-overlay target avoidance
   for App Control and uses a separate non-focusable application window for Chat.
 - The Tool catalog stores REST connections and endpoint definitions alongside

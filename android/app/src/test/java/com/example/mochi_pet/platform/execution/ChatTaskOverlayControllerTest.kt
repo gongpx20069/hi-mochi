@@ -9,12 +9,20 @@ import android.os.PowerManager
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.mochi_pet.core.database.MochiDatabase
+import com.example.mochi_pet.core.database.entity.ConversationTaskEntity
 import com.example.mochi_pet.core.channels.ConversationDeliveryStatus
 import com.example.mochi_pet.core.channels.ConversationTaskStatus
 import com.example.mochi_pet.core.channels.ConversationTaskSummary
 import com.example.mochi_pet.core.settings.AgentSettings
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -131,8 +139,57 @@ class ChatTaskOverlayControllerTest {
         }
     }
 
-    private fun controller() = ChatTaskOverlayController(context, tasks, settings, MutableStateFlow(null))
+    @Test fun `Room terminal receipts retain badges release subscriptions and never return after foreground`() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(app, MochiDatabase::class.java).build()
+        try {
+            val dao = database.conversationTaskDao()
+            for (status in listOf(ConversationTaskStatus.COMPLETED, ConversationTaskStatus.CANCELLED)) {
+                val entity = ConversationTaskEntity(
+                    id = status.name, dedupeKey = null, connectionId = null, connectionName = "",
+                    platform = "local", accountId = "", connectionRevision = 0, conversationId = "",
+                    senderId = "", messageId = "", replyCiphertext = null, replyIv = null,
+                    query = "Synthetic task", createdAt = 1, updatedAt = 1, status = "RUNNING",
+                    reply = null, error = null, delivery = "NONE", deliveryError = null, step = "",
+                )
+                dao.insert(entity)
+                var observed: ConversationTaskStatus? = null
+                var finished = false
+                ChatTaskOverlayController(context, { id ->
+                    dao.observeSummary(id).onEach { observed = it?.status }.onCompletion { finished = true }
+                }, settings, MutableStateFlow(null)).use { overlay ->
+                    overlay.track(entity.id)
+                    overlay.setAppVisible(false)
+                    await { windows.views.size == 1 }
+                    dao.update(entity.copy(status = status.name, updatedAt = 2))
+                    assertTrue(dao.observeTasks().first().none { it.id == entity.id })
+                    await { finished }
+                    assertEquals(status, observed)
+                    assertEquals(1, windows.views.size)
+                    overlay.setAppVisible(true)
+                    idle()
+                    assertEquals(0, windows.views.size)
+                    overlay.setAppVisible(false)
+                    idle()
+                    assertEquals(0, windows.views.size)
+                }
+            }
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun controller() = ChatTaskOverlayController(context,
+        { id -> tasks.map { list -> list.find { it.id == id } } }, settings, MutableStateFlow(null))
     private fun idle() = ShadowLooper.idleMainLooper()
+    private fun await(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10)
+        while (System.nanoTime() < deadline) {
+            idle()
+            if (condition()) return
+            Thread.sleep(10)
+        }
+        assertTrue("Timed out waiting for Room observation", condition())
+    }
 
     private class RecordingWindows(delegate: WindowManager) : WindowManager by delegate {
         val views = mutableListOf<View>()
