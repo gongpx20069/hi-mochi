@@ -3,10 +3,15 @@ package com.example.mochi_pet.feature.home
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -20,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -38,30 +44,38 @@ internal fun TaskOverlaySettings(state: AgentSettingsUiState, onEnabled: (Boolea
         allowed = Settings.canDrawOverlays(context)
         onPauseOrDispose { }
     }
-    PlannerCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Background task overlay", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            Switch(checked = state.settings.taskOverlayEnabled, onCheckedChange = onEnabled,
-                enabled = !state.isLoading && !state.isSavingTaskOverlay,
-                modifier = Modifier.testTag("task-overlay-switch"))
-        }
-        Text("Show Mochi while a chat task runs in another app. Tap to return; hold to hide without stopping the task.",
-            style = MaterialTheme.typography.bodySmall)
-        if (state.settings.taskOverlayEnabled && !allowed) {
-            Text("Allow display over other apps to show the overlay. Tasks and notifications still work without it.",
-                style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = {
-                error = false
-                try {
-                    context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri()))
-                } catch (_: android.content.ActivityNotFoundException) {
-                    error = true
-                } catch (_: SecurityException) {
-                    error = true
+    Card(
+        modifier = Modifier.testTag("task-overlay-settings"),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Background task overlay", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Show a task avatar in the background. Tap to return; hold to hide.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            }) { Text("Allow display over other apps") }
+                Switch(checked = state.settings.taskOverlayEnabled, onCheckedChange = onEnabled,
+                    enabled = !state.isLoading && !state.isSavingTaskOverlay,
+                    modifier = Modifier.testTag("task-overlay-switch"))
+            }
+            if (state.settings.taskOverlayEnabled && !allowed) {
+                Text("Without overlay permission, use task notifications.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = {
+                    error = false
+                    try {
+                        context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri()))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        error = true
+                    } catch (_: SecurityException) {
+                        error = true
+                    }
+                }) { Text("Allow display over other apps") }
+            }
+            if (error) Text("Open Android settings to allow display over other apps.", color = MaterialTheme.colorScheme.error)
         }
-        if (error) Text("Open Android settings to allow display over other apps.", color = MaterialTheme.colorScheme.error)
     }
 }
 

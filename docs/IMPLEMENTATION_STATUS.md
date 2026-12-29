@@ -17,6 +17,7 @@ composition roots, execution path and state owners.
 | Area | Implemented behavior | Contract |
 | --- | --- | --- |
 | Native shell | Compose Chat/Companion, [Lab](architecture/LAB.md), Planner, Channels, Skills, Tools and Settings; typed surface navigation; persisted language/appearance | [Interaction](INTERACTION_DESIGN.md) |
+| Permission setup | Skippable, installation-local first-launch guide only for missing basic grants; enabled-tool rows, real grant refresh, concise disclosures and optional OEM background instructions; no separate manual entry | [Interaction](INTERACTION_DESIGN.md) |
 | Interactive execution | Application-owned local/channel queue, local priority, cooperative pause, execution leases and explicit interruption | [Channels](architecture/CHANNELS.md) |
 | Agent | BYOK Chat Completions/Responses, typed Tool loop, progressive disclosure, on-demand Skills and serial scoped Subagents | [Technical](architecture/TECHNICAL.md), [Tool discovery](architecture/TOOL_DESIGN.md) |
 | Prompts and responses | Centralized fixed instruction resources, live persona/context assembly, direct Chat content and concise Companion speech; capability-scoped card Tool | [Prompt architecture](architecture/PROMPT_ARCHITECTURE.md), [Tool discovery](architecture/TOOL_DESIGN.md) |

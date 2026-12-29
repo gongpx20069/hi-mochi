@@ -73,6 +73,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ProviderProfilesSmokeTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @org.junit.Before fun skipOptionalSetup() = compose.skipPermissionSetupIfShown()
     private var originalOrientation: Int? = null
     private var syntheticConnectionId: String? = null
 

@@ -11,6 +11,19 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class AgentSettingsRepositoryTest {
+    @Test fun `permission setup completion survives upgrade recreation and unrelated settings changes`() = runBlocking {
+        val store = TestPreferencesDataStore()
+        val repository = DataStoreAgentSettingsRepository(store)
+        repository.setCompanionMode(false)
+        assertEquals(false, repository.load().permissionSetupCompleted)
+        repository.completePermissionSetup()
+        repository.setTaskOverlayEnabled(false)
+        val restored = DataStoreAgentSettingsRepository(store).load()
+        assertEquals(true, restored.permissionSetupCompleted)
+        assertEquals(false, restored.companionMode)
+        assertEquals(false, restored.taskOverlayEnabled)
+    }
+
     @Test fun `overlay defaults enabled on fresh and upgraded stores and persists independently`() = runBlocking {
         val store = TestPreferencesDataStore()
         val repository = DataStoreAgentSettingsRepository(store)

@@ -121,6 +121,20 @@ fun MochiApp(
     val context = LocalContext.current
     val application = context.applicationContext as MochiApplication
     val coroutineScope = rememberCoroutineScope()
+    val setupSettings by viewModel.agentSettingsState.collectAsStateWithLifecycle()
+    val setupTools by viewModel.toolsState.collectAsStateWithLifecycle()
+    var showPermissionSetup by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val permissions = remember(setupSettings.settings, setupTools.catalog) {
+        setupPermissions(setupSettings.settings, setupTools.catalog)
+    }
+    LaunchedEffect(setupSettings.isLoading, setupTools.isLoading, setupSettings.settings.permissionSetupCompleted, permissions) {
+        if (showPermissionSetup == null && !setupSettings.isLoading && !setupTools.isLoading) {
+            showPermissionSetup = shouldOfferPermissionSetup(setupSettings.settings, permissions) {
+                setupPermissionGranted(context, it)
+            }
+        }
+    }
+    val permissionSetupBlocked by rememberUpdatedState(showPermissionSetup != false)
     val conversationState by viewModel.conversationState.collectAsStateWithLifecycle()
     LaunchedEffect(conversationRequests) {
         conversationRequests.collect {
@@ -210,7 +224,9 @@ fun MochiApp(
     }
     val startVoice = { trigger: VoiceInputTrigger ->
         val provider = viewModel.providerSettingsState.value
-        if (provider.isLoading || provider.loadFailed || !provider.summary.isReady) {
+        if (permissionSetupBlocked) {
+            Unit
+        } else if (provider.isLoading || provider.loadFailed || !provider.summary.isReady) {
             viewModel.startVoiceInput()
         } else if (
             ContextCompat.checkSelfPermission(
@@ -300,8 +316,8 @@ fun MochiApp(
     LaunchedEffect(providerShareCallbacks) {
         providerShareCallbacks.collect(viewModel::stageProviderImport)
     }
-    LaunchedEffect(locationPermissionRequest) {
-        if (locationPermissionRequest) {
+    LaunchedEffect(locationPermissionRequest, permissionSetupBlocked) {
+        if (locationPermissionRequest && !permissionSetupBlocked) {
             locationPermissionLauncher.launch(
                 arrayOf(
                     Manifest.permission.ACCESS_COARSE_LOCATION,
@@ -312,6 +328,7 @@ fun MochiApp(
     }
 
     MochiAppContent(
+        permissionSetupActive = permissionSetupBlocked,
         viewModel = viewModel,
         appVisibility = appVisibility,
         journal = journal,
@@ -325,10 +342,17 @@ fun MochiApp(
         onEnableWake = enableWake,
         launchAgentLink = launchAgentLink,
     )
+    if (showPermissionSetup == true) {
+        PermissionSetupDialog(permissions, onDismiss = {
+            showPermissionSetup = false
+            viewModel.completePermissionSetup()
+        })
+    }
 }
 
 @Composable
 private fun MochiAppContent(
+    permissionSetupActive: Boolean,
     appVisibility: Flow<Boolean>,
     viewModel: MochiHomeViewModel,
     journal: com.example.mochi_pet.feature.journal.JournalViewModel,
@@ -406,11 +430,11 @@ private fun MochiAppContent(
     var availableUpdate by remember { mutableStateOf<AppUpdate?>(null) }
     val homePresentation = surface.isHomePresentation()
     val taskCenterState by taskCenter.state.collectAsStateWithLifecycle()
-    val companionVisible = providerReady && homePresentation && !taskCenterState.visible && assistanceRequest == null &&
+    val companionVisible = !permissionSetupActive && providerReady && homePresentation && !taskCenterState.visible && assistanceRequest == null &&
         !browserBlocksCompanionCapture(browserState) && !showBrowserManager && availableUpdate == null &&
         providerShareState.pendingImportLink == null && cameraRequest?.automatic != false
     val quickEntryAllowed by rememberUpdatedState(
-        !taskCenterState.visible && assistanceRequest == null && !browserState.active &&
+        !permissionSetupActive && !taskCenterState.visible && assistanceRequest == null && !browserState.active &&
             !showBrowserManager && availableUpdate == null && providerShareState.pendingImportLink == null,
     )
     LaunchedEffect(appVisibility) {
@@ -1005,7 +1029,7 @@ private fun MochiAppContent(
         }
     }
 
-    availableUpdate?.let { update ->
+    availableUpdate?.takeUnless { permissionSetupActive }?.let { update ->
         AppUpdateDialog(
             update = update,
             onDismiss = { availableUpdate = null },

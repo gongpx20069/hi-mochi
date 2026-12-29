@@ -2477,6 +2477,18 @@ class MochiHomeViewModel(
         }
     }
 
+    fun completePermissionSetup() {
+        val repository = agentSettingsRepository ?: return
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                repository.completePermissionSetup()
+                mutableAgentSettingsState.update { it.copy(settings = it.settings.copy(permissionSetupCompleted = true)) }
+            } catch (_: IOException) {
+                mutableAgentSettingsState.update { it.copy(feedback = "Could not save permission setup.") }
+            }
+        }
+    }
+
     fun setTaskOverlayEnabled(enabled: Boolean) {
         val state = mutableAgentSettingsState.value
         if (state.isLoading || state.isSavingTaskOverlay || state.settings.taskOverlayEnabled == enabled) return

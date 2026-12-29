@@ -1,15 +1,24 @@
 package com.example.mochi_pet.feature.home
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.provider.Settings
+import android.view.View
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -24,6 +33,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.example.mochi_pet.BuildConfig
+import com.example.mochi_pet.core.journal.JournalSettings
+import com.example.mochi_pet.feature.journal.JournalSettingsCard
 import com.example.mochi_pet.core.update.AppUpdate
 import com.example.mochi_pet.core.update.AppUpdateCheck
 import com.example.mochi_ui.MochiTheme
@@ -37,14 +48,50 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSettings
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "w320dp-h640dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AppMaintenanceSettingsTest {
     @get:Rule val compose = createComposeRule()
     private val locale = Locale.getDefault()
     @After fun restoreLocale() { Locale.setDefault(locale) }
+
+    @Test fun `overlay and journal render the same card background in dark and light themes`() {
+        Locale.setDefault(Locale.ENGLISH)
+        ShadowSettings.setCanDrawOverlays(true)
+        val dark = mutableStateOf(true)
+        var expected = Color.Unspecified
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            MochiTheme(darkTheme = dark.value) {
+                expected = MaterialTheme.colorScheme.surfaceContainer
+                Column {
+                    Box(Modifier.testTag("journal-settings")) {
+                        JournalSettingsCard(JournalSettings(), false, null, onEnabled = {})
+                    }
+                    TaskOverlaySettings(AgentSettingsUiState(isLoading = false)) {}
+                }
+            }
+        }
+        for (night in listOf(true, false)) {
+            compose.runOnIdle { dark.value = night }
+            lateinit var bitmap: Bitmap
+            compose.runOnIdle {
+                bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                view.draw(Canvas(bitmap))
+            }
+            for (tag in listOf("journal-settings", "task-overlay-settings")) {
+                val bounds = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+                assertEquals(expected.toArgb(), bitmap.getPixel(bounds.left.toInt() + 8, bounds.center.y.toInt()))
+            }
+            bitmap.recycle()
+            compose.onNodeWithText("Show a task avatar in the background. Tap to return; hold to hide.").assertIsDisplayed()
+        }
+    }
 
     @Test fun `manual update results are distinct and repeated checks are disabled while pending`() {
         Locale.setDefault(Locale.ENGLISH)
@@ -91,6 +138,8 @@ class AppMaintenanceSettingsTest {
             MochiTheme { TaskOverlaySettings(AgentSettingsUiState(isLoading = false)) { enabled = it } }
         }
         compose.onNodeWithText("后台任务悬浮窗").assertIsDisplayed()
+        compose.onNodeWithText("后台显示任务头像，点击返回，长按隐藏。").assertIsDisplayed()
+        compose.onNodeWithText("未授权时使用任务通知。").assertIsDisplayed()
         compose.onNodeWithTag("task-overlay-switch").assertIsOn().performClick()
         assertEquals(false, enabled)
         compose.onNodeWithText("允许显示在其他应用上层").performClick()

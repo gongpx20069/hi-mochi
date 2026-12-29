@@ -29,6 +29,7 @@ data class AgentSettings(
     val companionMode: Boolean = true,
     val appearance: AppAppearance = AppAppearance.DARK,
     val taskOverlayEnabled: Boolean = true,
+    val permissionSetupCompleted: Boolean = false,
 )
 
 interface AgentSettingsRepository {
@@ -36,6 +37,8 @@ interface AgentSettingsRepository {
     suspend fun load(): AgentSettings
 
     suspend fun setTaskOverlayEnabled(enabled: Boolean): AgentSettings
+
+    suspend fun completePermissionSetup(): AgentSettings
 
     suspend fun setChatMuted(muted: Boolean): AgentSettings
 
@@ -56,6 +59,7 @@ class DataStoreAgentSettingsRepository(
 ) : AgentSettingsRepository {
     override val settings: Flow<AgentSettings> = dataStore.data.map { preferences ->
         AgentSettings(
+            permissionSetupCompleted = preferences[PERMISSION_SETUP_COMPLETED] ?: false,
             taskOverlayEnabled = preferences[TASK_OVERLAY_ENABLED] ?: true,
             companionMode = preferences[COMPANION_MODE] ?: true,
             appearance = preferences[APPEARANCE]?.let { value ->
@@ -80,6 +84,11 @@ class DataStoreAgentSettingsRepository(
     }
 
     override suspend fun load(): AgentSettings = settings.first()
+
+    override suspend fun completePermissionSetup(): AgentSettings {
+        dataStore.edit { it[PERMISSION_SETUP_COMPLETED] = true }
+        return load()
+    }
 
     override suspend fun setTaskOverlayEnabled(enabled: Boolean): AgentSettings {
         dataStore.edit { it[TASK_OVERLAY_ENABLED] = enabled }
@@ -135,6 +144,7 @@ class DataStoreAgentSettingsRepository(
     }
 
     private companion object {
+        val PERMISSION_SETUP_COMPLETED = booleanPreferencesKey("setup.permissions_completed")
         val TASK_OVERLAY_ENABLED = booleanPreferencesKey("display.task_overlay_enabled")
         val COMPANION_MODE = booleanPreferencesKey("display.companion_mode")
         val APPEARANCE = stringPreferencesKey("display.appearance")

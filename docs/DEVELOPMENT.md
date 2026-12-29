@@ -107,6 +107,15 @@ That Linux-only task is skipped on Windows; CI must pass it before delivery.
 
 CI also runs `:app:connectedDebugAndroidTest` on fresh x86_64 Google APIs
 emulators for API 29 (Android 10) and API 35 (Android 15).
+Root-screen smoke fixtures explicitly skip the optional permission guide before
+navigating. Permission-guide JVM fixtures cover enabled-tool filtering, runtime
+grant/denial, basic-only startup eligibility, old/new notification flows and special-access settings return.
+For device acceptance, update with `adb install -r` without clearing data, open
+the first-launch guide when basic grants are missing, and leave actual grants to
+the user. Existing users with all basic grants should see no automatic guide;
+do not revoke their grants or clear their setup state to force a preview.
+The installer cannot host
+Mochi's own permission guide.
 AVDs use 2 GiB RAM and a 256 MiB application heap. RAM size and AVD
 `vm.heapSize` alone do not override the system image's separate ART growth
 limit. Before installing Mochi, `configure-smoke-heap.sh` verifies an emulator

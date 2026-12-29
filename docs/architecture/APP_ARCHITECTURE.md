@@ -417,6 +417,12 @@ imports in Composable source files; it does not prove all ownership rules.
   inherit it. The Home ViewModel validates current Companion state on Main
   before applying a card. Final reply delivery never stages or replays cards.
 - DataStore owns Focus standby enablement and its validated idle-delay choice.
+- Agent settings DataStore also owns the installation-local permission-guide
+  completion bit (default false on new and upgraded stores). Home ViewModel writes
+  it on explicit completion/skip; it is not an authorization cache. The home UI
+  reads live Android grants and enabled Tool summaries, serializes Activity Result
+  requests and refreshes on resume. No permission guide action executes a Tool,
+  enables wake capture, or changes provider credentials.
   The default is enabled after 30 seconds; no Room migration is involved.
   The same Agent settings store owns Chat-only mute (default off). Its UI
   applies immediately; a persistence failure is explicit and retains the

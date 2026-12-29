@@ -961,11 +961,37 @@ failure and download-mirror-pending states. View update opens the existing updat
 dialog, retaining the ABI-aware download and release-page fallback.
 
 **Background task overlay / 后台任务悬浮窗** sits immediately below Daily journal
-inside Conversation/persona. It defaults on, including on upgrade. The preference
+inside Conversation/persona. It defaults on, including on upgrade. Its card
+uses the same themed card background, rounded shape and heading style as Daily
+journal, with a short hint: **后台显示任务头像，点击返回，长按隐藏。** The preference
 is separate from Android authorization: when enabled without permission, show
 an explicit display-over-other-apps settings button and explain notification
 fallback. Recheck permission on return; never interpret opening Settings as a
 grant. Saving failure preserves the previous setting and shows an error.
+
+**Permissions and background / 权限与后台运行** opens once on first eligible launch
+for new or upgraded installations with missing applicable basic grants. If all basic
+grants are present, do not show it, even when optional capability grants are missing.
+There is no dedicated manual entry in Settings; later authorization stays in the
+existing feature entry or Android app settings. Use a scrollable dialog with one-line
+purposes, individual Enable buttons or compact Allowed badges, Done and Skip for now.
+Basic rows use one rounded card and cover notifications, microphone, explicitly
+named Overlay permission / 悬浮窗, location and camera. More capabilities is a
+matching rounded card with a full-width chevron header; it starts collapsed and
+contains player control, cross-app actions, exact reminders and background guidance.
+All of these rows, including background operation, expand and collapse together;
+only enabled-tool dependencies appear. Player/accessibility actions first show a
+short disclosure about the system permission and model-visible data.
+Only explicit taps launch one system permission/settings screen at a time. Refresh
+grants on resume and on Activity Result, including denial; opening Settings is not
+authorization. Use app settings after repeated runtime denial. On older Android,
+notifications use system settings and exact-alarm access is already available.
+Skip/dismiss/done records completion without granting anything. Startup guidance
+blocks automatic companion capture and competing voice/location permission prompts.
+The optional background row opens brief OEM instructions and app settings; never
+claim a detected OEM grant or uninterrupted execution. File Tools remain default-on
+without all-files access; local-network and extension grants stay in their existing
+feature setup, not this first-launch dialog.
 
 **Display/language** places Appearance before App language and Fullscreen standby.
 Appearance is a vertical, whole-row radio group: Dark, Light, Follow system.
