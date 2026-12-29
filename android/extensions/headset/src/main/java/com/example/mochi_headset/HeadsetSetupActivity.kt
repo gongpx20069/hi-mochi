@@ -1,12 +1,10 @@
 package com.example.mochi_headset
 
-import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -71,13 +69,6 @@ class HeadsetSetupActivity : ComponentActivity() {
 
     private fun settings(action: String) {
         try {
-            if (action == Settings.ACTION_VOICE_INPUT_SETTINGS && !selected && Build.VERSION.SDK_INT >= 29) {
-                val roles = getSystemService(RoleManager::class.java)
-                if (roles.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
-                    startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
-                    return
-                }
-            }
             startActivity(Intent(action))
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, R.string.settings_failed, Toast.LENGTH_LONG).show()

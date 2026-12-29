@@ -2,6 +2,12 @@
 
 ## Headset assistant
 
+Setup opens Android's voice input settings to choose the default digital
+assistant. An available assistant role is not necessarily requestable by apps,
+so setup does not use `RoleManager.createRequestRoleIntent`. Selection stays
+inside system settings; returning or cancelling re-reads the active assistant
+instead of assuming the selection changed.
+
 The selected Headset extension launches a signed, foreground `HeadsetTurnActivity`
 on an unlocked phone. It does not install a media session or listen for sound.
 While selected, the host yields its legacy media shortcuts. A scoped
