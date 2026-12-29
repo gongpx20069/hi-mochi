@@ -522,7 +522,7 @@ window attachment leaves execution and notification behavior unchanged.
 An overlay is not a foreground Activity or a guarantee against OEM termination.
 
 When enabled, an idle Focus presentation enters low-power standby after 30
-seconds by default. Settings places this low-priority option last and offers
+seconds by default. Settings places this option last within Display/language and offers
 30-second, 1-minute, 2-minute, 5-minute, and 10-minute delays. Standby never
 starts while voice recognition, the Agent pipeline, or Agent Browser is active.
 It replaces every Home presentation with the same pure-black display: a
