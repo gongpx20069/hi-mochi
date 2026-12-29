@@ -1,0 +1,72 @@
+package com.example.mochi_headset
+
+import android.app.Application
+import android.content.Context
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import androidx.test.core.app.ApplicationProvider
+import com.google.common.collect.ImmutableList
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.AudioDeviceInfoBuilder
+import org.robolectric.util.ReflectionHelpers
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33], application = Application::class)
+class HeadsetAudioRouteTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private val playback = device(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, 1, "12:34:56:78:9A:BC")
+
+    @Test fun `zero address SCO connects and releases instead of rejecting the headset`() = runTest {
+        val microphone = device(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 2, "00:00:00:00:00:00")
+        configure(microphone)
+        HeadsetAudioRoute(context) {}.use { route ->
+            assertTrue(route.acquireInput())
+            assertSame(microphone, audio.communicationDevice)
+            route.releaseInput()
+            assertNull(audio.communicationDevice)
+            assertTrue(route.canPlay())
+        }
+    }
+
+    @Test fun `known different headset and ambiguous placeholder routes cannot open input`() = runTest {
+        configure(device(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 2, "12:34:56:78:9A:BD"))
+        HeadsetAudioRoute(context) {}.use { assertFalse(it.acquireInput()) }
+        assertNull(audio.communicationDevice)
+        configure(
+            device(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 2, "00:00:00:00:00:00"),
+            device(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 3, ""),
+        )
+        HeadsetAudioRoute(context) {}.use { assertFalse(it.acquireInput()) }
+        assertNull(audio.communicationDevice)
+    }
+
+    @Test fun `Bluetooth addresses compare without case sensitivity`() = runTest {
+        val microphone = device(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 2, "12:34:56:78:9a:bc")
+        configure(microphone)
+        HeadsetAudioRoute(context) {}.use { assertTrue(it.acquireInput()) }
+        assertNull(audio.communicationDevice)
+    }
+
+    private fun configure(vararg microphones: AudioDeviceInfo) {
+        shadowOf(audio).setAudioDevicesForAttributes(headsetPlaybackAttributes(), ImmutableList.of(playback))
+        shadowOf(audio).setAvailableCommunicationDevices(microphones.toList())
+    }
+
+    private fun device(type: Int, id: Int, address: String): AudioDeviceInfo {
+        val device = AudioDeviceInfoBuilder.newBuilder().setType(type).build()
+        val port = ReflectionHelpers.getField<Any>(device, "mPort")
+        ReflectionHelpers.setField(port, "mAddress", address)
+        ReflectionHelpers.setField(ReflectionHelpers.getField<Any>(port, "mHandle"), "mId", id)
+        return device
+    }
+}

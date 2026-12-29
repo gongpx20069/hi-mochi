@@ -13,7 +13,7 @@ object HeadsetContract {
     const val HOST = "com.example.mochi_pet"
     const val PACKAGE = "$HOST.extension.headset"
     val setup = ComponentName(PACKAGE, "com.example.mochi_headset.HeadsetSetupActivity")
-    val turn = ComponentName(HOST, "$HOST.platform.voice.HeadsetTurnActivity")
+    val turn = ComponentName(PACKAGE, "com.example.mochi_headset.HeadsetTurnActivity")
     private val assistant = ComponentName(PACKAGE, "com.example.mochi_headset.HeadsetAssistant")
 
     fun trusted(context: Context): Boolean =

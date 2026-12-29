@@ -1,5 +1,7 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="com.example.mochi_pet.permission.BIND_EXTENSION" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <queries>
         <package android:name="com.example.mochi_pet" />
     </queries>
@@ -15,6 +17,17 @@
             android:name=".HeadsetSetupActivity"
             android:exported="true"
             android:permission="com.example.mochi_pet.permission.BIND_EXTENSION" />
+        <activity
+            android:name=".HeadsetTurnActivity"
+            android:configChanges="orientation|screenSize|screenLayout"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:taskAffinity="${applicationId}.turn"
+            android:theme="@style/Theme.HeadsetTurn"
+            tools:targetApi="27" />
         <service
             android:name=".HeadsetAssistant"
             android:enabled="@bool/system_session"

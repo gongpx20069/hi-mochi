@@ -1574,28 +1574,39 @@ future-dated todos are not carried into Today.
 always appears under Tools > Extensions, including before installation; it
 does not live under Settings > Speech or Wake word. The card offers the matching
 release APK when absent, rejects untrusted installs, and shows whether Android
-has selected it as the default assistant. **Setup and how to use** opens the
+has selected it as the default assistant. **Headset settings** uses the shared
+settings-row treatment rather than a separate full-width outlined button and opens the
 signed extension guide; returning refreshes the status without a fake enable
 switch or automatically changing the system assistant.
 
-The guide explicitly distinguishes the headset's system-assistant gesture
-from saying a wake phrase. Connect a headset, open Android's default assistant
-settings, choose Mochi Headset, and return. For Bluetooth, configure an unused
-gesture as **Voice assistant** in the official earbud app; no universal
-double-tap or long-press is promised. For wired headsets, follow their documented
-assistant shortcut, not an ordinary play/pause click. Do not remap music or
-noise controls. The test waits for a real assistant signal and confirms it
-without recording or sending a message; skipping it is labeled **Exit and test
-later**, not success.
+The guide uses the shared three-step shell: headset, default assistant, gesture
+test. Only the current step's instructions appear; completed prerequisites are
+compact summaries. Help is collapsed by default. Select Mochi Headset in Android
+settings, then configure an available earbud gesture as **Voice assistant**;
+no universal double-tap or long-press is promised. Wired headsets use their
+documented assistant shortcut. The test waits for a real assistant signal and
+confirms it without recording or sending a message; **Test later** exits without
+claiming success. Default-assistant scope is explained before selection and
+remains available in Help. The host never intercepts ordinary music keys.
+Before gesture testing, Xiaomi/Redmi/POCO setup exposes **Lock screen > Set up**
+for the earphone extension's **Display on lock screen** permission. If the
+shared host lacks microphone permission, a separate **Microphone > Allow**
+entry targets Mochi instead. Both are ordinary settings rows, not long guides
+or switches that pretend to grant system permissions.
 
-To talk, exit setup, keep the phone unlocked, trigger the same gesture again,
+To talk, exit setup, trigger the same gesture again,
 and wait for the acknowledgement or Listening screen before speaking. One
 answer ends the turn; another question needs another trigger. Troubleshooting
 explains that vendor-only assistants and headsets without a system-assistant
-gesture may not work. A phone shortcut configured to open the default digital
-assistant is an alternative with a headset connected; changing the default
-assistant does not configure those shortcuts. Choose another default assistant
-to turn the extension entry off.
+gesture may not work. Choose another default assistant to turn the extension
+entry off. Initial microphone permission requires an unlocked phone. Later
+invocations show an extension-owned, screenshot-protected bottom voice panel
+over a transparent wallpaper background, not a full-screen Mochi page. Its
+light frosted background uses system blur when available, an opaque fallback
+otherwise, and explicit dark text/controls for contrast. It shows
+a small face, current voice status and a close button. It may wake the display
+without dismissing keyguard; no conversation text or history appears there.
+Leaving the window ends local audio and unbinds the shared host speech session.
 
 **Implementation status:** the shared shell, Termux/Mi Home setup, Mochi-owned
 integration cards, and explicit enablement are implemented. AgentLink's external

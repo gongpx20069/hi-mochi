@@ -10,25 +10,57 @@ so setup does not use `RoleManager.createRequestRoleIntent`. Selection stays
 inside system settings; returning or cancelling re-reads the active assistant
 instead of assuming the selection changed.
 
-The setup guide explains the headset-specific assistant gesture, waits for a
-real signal without recording, and distinguishes test success from a live
-conversation. Users exit setup and trigger again to talk; Bluetooth gestures
-must be configured in the earbud app and are not inferred from connection or
+Setup uses the shared settings row and step shell, with short current-step
+instructions and collapsed help. It waits for a real signal without recording
+and distinguishes test success from a live conversation. Users exit setup and
+trigger again to talk; headset gestures are not inferred from connection or
 default-assistant selection.
 
-The selected Headset extension launches a signed, foreground `HeadsetTurnActivity`
-on an unlocked phone. It does not install a media session or listen for sound.
-While selected, the host yields its legacy media shortcuts. A scoped
-`AndroidVoiceRuntime` plays the bundled acknowledgement, listens once and
-releases transient focus and communication routing while the shared local
-queue runs. The persisted `headset:` message ID keeps Home from replaying
+The selected Headset extension owns `HeadsetTurnActivity`, the audio route,
+single-turn interaction and their resources. The host has no headset Activity.
+The extension's foreground window can appear over keyguard and wake the display
+without unlocking the phone. A compact bottom panel sits over the wallpaper,
+with a small Mochi face, voice status and an accessible close button; no opaque
+full-screen page or conversation text is shown.
+The floating window has a light rounded backdrop and explicit high-contrast
+dark text. API 31+ background blur is limited to the panel's bounds and follows
+the system blur-availability listener; older devices or disabled blur use an
+opaque light fallback. It never blurs text or the whole lockscreen.
+The activity declares lockscreen visibility and wake behavior in its manifest
+so Android knows them before scheduling its first resume. Orientation and screen
+size changes update the Compose window without recreating the in-flight turn.
+Initial host microphone permission must be granted while unlocked. On Xiaomi,
+Redmi and POCO, setup also offers the extension's lockscreen-display permission
+editor, falling back to its app details if the OEM editor is unavailable.
+This entry never grants permissions or assumes that opening settings granted
+them. The microphone entry targets the host, which owns capture.
+The window uses
+`FLAG_SECURE` and shows only voice status, never transcript or reply text.
+It does not install a media session, play silent keep-alive audio or listen for sound.
+While selected, the host yields its legacy media shortcuts.
+A scoped host `AndroidVoiceRuntime` supplies recognition and synthesis through
+the signature-protected, caller-UID-validated `VoiceSessionService`. The
+foreground extension binds only for the current turn, including
+`BIND_INCLUDE_CAPABILITIES` on API 30+ for while-in-use microphone access.
+The voice bridge is neither a started nor a foreground service. There is no copied speech engine,
+provider credentials, VAD model or Agent in the extension. The AIDL contract
+accepts ordered prepare/acknowledge/listen/reply/speak operations and bounded
+plain text (32,768 characters), never credentials or arbitrary model messages.
+Client death, unbinding or closing disposes shared audio and the input lease;
+already submitted Agent work continues. The extension releases communication
+routing before requesting Agent work. The persisted `headset:` message ID keeps Home from replaying
 that result, including after queue recovery. No automatic update briefing,
 App Control or follow-up listening. Headset removal, focus interruption
 during audio or leaving the activity ends local audio, not submitted work.
 
-The host checks the media route on API 33+ and requires an unambiguous
+The extension checks the media route on API 33+ and requires an unambiguous
 connected headset on older systems. Bluetooth input uses communication device
-selection on API 31+ or legacy SCO. Cloud capture rejects non-headset input;
+selection on API 31+ or legacy SCO. An all-zero Bluetooth address from the
+audio HAL is treated as unknown, like an empty address, not as a different
+headset. Selection still requires one unambiguous compatible communication
+endpoint; a known nonmatching device or multiple candidates are rejected.
+Input-route failures report a microphone connection failure, not missing hardware.
+Cloud capture rejects non-headset input;
 system recognizer routing and music resumption depend on Android and the player.
 Test real wired, USB-C and Bluetooth devices with music, silence, calls,
 unplugging during speech and disconnecting during Agent work.

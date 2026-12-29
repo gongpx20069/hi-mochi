@@ -76,6 +76,12 @@ tasks.register("verifyArchitecture") {
         val sourceRoot = file("app/src/main/java")
 
         fileTree(sourceRoot) {
+            include("**/HeadsetTurn*.kt", "**/HeadsetAudioRoute.kt")
+        }.files.forEach { file ->
+            violations += "${file.relativeTo(rootDir)}: headset runtime belongs in the optional extension"
+        }
+
+        fileTree(sourceRoot) {
             include("**/core/**/*.kt")
         }.files.forEach { file ->
             file.readLines().forEachIndexed { index, line ->

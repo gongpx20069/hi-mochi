@@ -5,8 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.widget.Toast
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,8 +57,12 @@ internal fun HeadsetExtensionCard(disabled: Boolean, onInstall: () -> Unit) {
             }),
         )
         CapabilitySummary(stringResource(R.string.headset_description))
-        OutlinedButton(
-            modifier = Modifier.fillMaxWidth().testTag("headset-extension-action"),
+        ToolSettingsRow(
+            title = if (trusted) stringResource(R.string.headset_setup)
+                else if (installation == HeadsetInstallation.MISSING) "Install extension" else "Get trusted extension",
+            detail = stringResource(R.string.headset_setup_detail),
+            icon = ToolGlyph.SETTINGS,
+            tag = "headset-extension-action",
             enabled = !disabled,
             onClick = {
                 if (!trusted) {
@@ -77,9 +79,6 @@ internal fun HeadsetExtensionCard(disabled: Boolean, onInstall: () -> Unit) {
                     }
                 }
             },
-        ) {
-            if (trusted) Text(stringResource(R.string.headset_setup))
-            else Text(if (installation == HeadsetInstallation.MISSING) "Install extension" else "Get trusted extension")
-        }
+        )
     }
 }

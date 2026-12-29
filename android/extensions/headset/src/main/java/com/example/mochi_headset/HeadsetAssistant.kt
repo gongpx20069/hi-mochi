@@ -1,7 +1,6 @@
 package com.example.mochi_headset
 
 import android.app.Activity
-import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -53,12 +52,12 @@ internal object GestureTest {
 
 private fun dispatchAssistant(context: Context, launch: (Intent) -> Unit) {
     fun message(id: Int) = Toast.makeText(context, id, Toast.LENGTH_SHORT).show()
-    if (!HeadsetContract.trusted(context) || !HeadsetContract.selected(context)) {
+    if (!HeadsetContract.trusted(context)) {
         message(R.string.setup_required)
         return
     }
-    if (context.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
-        message(R.string.unlock)
+    if (!HeadsetContract.selected(context)) {
+        message(R.string.assistant_hint)
         return
     }
     if (HeadsetContract.outputs(context.getSystemService(AudioManager::class.java)).isEmpty()) {

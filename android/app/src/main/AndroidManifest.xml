@@ -77,12 +77,9 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
-        <activity
-            android:name=".platform.voice.HeadsetTurnActivity"
+        <service
+            android:name=".platform.voice.VoiceSessionService"
             android:exported="true"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTask"
-            android:taskAffinity="${applicationId}.headset"
             android:permission="com.example.mochi_pet.permission.BIND_EXTENSION" />
         <activity
             android:name=".MainActivity"

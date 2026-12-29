@@ -22,8 +22,11 @@ Arbitrary third-party extension discovery is not supported.
 
 The optional `:extensions:headset` (`com.example.mochi_pet.extension.headset`)
 is a system assistant, not a model-facing Tool. It has no launcher, microphone,
-network permission or Tool schema. Setup and the host turn activity use explicit
-components and the shared signature permission. The extension handles system
+network permission or Tool schema. It owns headset routing, the private bottom
+voice panel, setup and the one-turn interaction. Its private turn Activity is
+not exported. Setup and the host's shared voice service use explicit components
+and the shared signature permission; each voice request also validates the
+calling UID's allowlisted package and signing identity. The extension handles system
 assistant sessions on Android 12+ and the protected Assist activity on earlier
 versions to preserve the system recognizer. The Bluetooth command entry is
 restricted to privileged Bluetooth callers. No assist context is requested.
@@ -53,7 +56,7 @@ android/
 | `:extensions:webdav` | `com.example.mochi_pet.extension.webdav` / `com.example.mochi_webdav` | HTTPS WebDAV, encrypted connection, scoped file operations, private binary staging and native file pickers |
 | `:extensions:homeassistant` | `com.example.mochi_pet.extension.homeassistant` / `com.example.mochi_ha` | HA MCP client, local OAuth/PKCE, encrypted multi-instance connections and explicitly selected remote tools |
 | `:extensions:workbuddy` | `com.example.mochi_pet.extension.workbuddy` / `com.example.mochi_workbuddy` | Official-page sign-in and user-selected desktop conversations |
-| `:extensions:headset` | `com.example.mochi_pet.extension.headset` / `com.example.mochi_headset` | Default-assistant setup, gesture testing, and signed one-turn voice handoff; no Tool schema |
+| `:extensions:headset` | `com.example.mochi_pet.extension.headset` / `com.example.mochi_headset` | Assistant setup, permissions, gestures, headset routing and private voice panel; bound access to shared host speech/Agent services, no Tool schema |
 
 All Mochi applications use `minSdk 26`, the same release version, and the same
 signing key. Each extension is one universal APK, bundling its dependencies'

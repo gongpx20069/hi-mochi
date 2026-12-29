@@ -1,4 +1,4 @@
-package com.example.mochi_pet.platform.voice
+package com.example.mochi_headset
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -6,8 +6,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
+import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.Build
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.example.mochi_extension.HeadsetContract
 import kotlinx.coroutines.delay
@@ -44,15 +46,20 @@ internal class HeadsetAudioRoute(
 
     private fun currentOutput(): AudioDeviceInfo? {
         val outputs = if (Build.VERSION.SDK_INT >= 33) {
-            audio.getAudioDevicesForAttributes(speechPlaybackAudioAttributes())
+            audio.getAudioDevicesForAttributes(headsetPlaybackAttributes())
         } else {
             HeadsetContract.outputs(audio).filterNot { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
         }
         return outputs.singleOrNull()?.takeIf { HeadsetContract.isHeadset(it.type) }
     }
 
-    override fun canPlay(): Boolean = output != null && currentOutput()?.id == output.id &&
-        audio.mode == AudioManager.MODE_NORMAL
+    override fun canPlay(): Boolean {
+        val current = currentOutput()
+        val available = output != null && current?.id == output.id && audio.mode == AudioManager.MODE_NORMAL
+        if (!available) Log.w("MochiHeadset",
+            "Playback route unavailable: originalType=${output?.type}, currentType=${current?.type}, mode=${audio.mode}")
+        return available
+    }
 
     @Suppress("DEPRECATION")
     override suspend fun acquireInput(): Boolean {
@@ -64,11 +71,21 @@ internal class HeadsetAudioRoute(
             return inputId != null
         }
         if (Build.VERSION.SDK_INT >= 31) {
-            val target = audio.availableCommunicationDevices.singleOrNull {
+            val devices = audio.availableCommunicationDevices
+            val target = devices.singleOrNull {
                 (it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET) &&
-                    (it.id == playback.id || it.address.isBlank() || playback.address.isBlank() || it.address == playback.address)
-            } ?: return false
-            if (!audio.setCommunicationDevice(target)) return false
+                    (it.id == playback.id || it.address.isUnknownBluetoothAddress() ||
+                        playback.address.isUnknownBluetoothAddress() || it.address.equals(playback.address, ignoreCase = true))
+            }
+            if (target == null) {
+                Log.w("MochiHeadset", "No unambiguous headset communication route")
+                return false
+            }
+
+            if (!audio.setCommunicationDevice(target)) {
+                Log.w("MochiHeadset", "Communication route rejected")
+                return false
+            }
             requested = true
             inputId = target.id
         } else {
@@ -82,7 +99,7 @@ internal class HeadsetAudioRoute(
                 delay(80)
             }
             true
-        } ?: false
+        } ?: false.also { Log.w("MochiHeadset", "Communication route timed out") }
     }
 
     @Suppress("DEPRECATION")
@@ -99,3 +116,11 @@ internal class HeadsetAudioRoute(
         releaseInput()
     }
 }
+
+// Some Android audio HALs expose the SCO endpoint with an all-zero placeholder.
+private fun String.isUnknownBluetoothAddress(): Boolean = isBlank() || this == "00:00:00:00:00:00"
+
+internal fun headsetPlaybackAttributes(): AudioAttributes = AudioAttributes.Builder()
+    .setUsage(AudioAttributes.USAGE_MEDIA)
+    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+    .build()

@@ -23,11 +23,12 @@ android/
     ├── termux/
     ├── webdav/
     ├── homeassistant/
+    ├── headset/
     └── workbuddy/
 ```
 
-`settings.gradle.kts` includes eight Gradle modules: the host, two shared
-libraries, and five extension applications. The host's `core`, `feature`,
+`settings.gradle.kts` includes nine Gradle modules: the host, two shared
+libraries, and six extension applications. The host's `core`, `feature`,
 `platform`, and `ui` directories are packages inside `:app`, not independent
 Gradle modules. `core` includes domain contracts, Agent execution, repositories,
 Room, and provider clients; it is not an Android-free module.
@@ -89,6 +90,8 @@ The task center observes these owners rather than executing their work.
 | `AgentLinkResultMonitor` / `AgentLinkResultRepository` | exact submitted-operation receipts, encrypted durability, separate viewed/announced revisions |
 | `AndroidMochiExtensionClient` | trusted package discovery, signature/version validation, binding, and cancellation |
 | `ExtensionAgentTool` | bounded extension schema registration and Tool result translation |
+| Headset extension process | Default-assistant entry, permission guide, private bottom voice panel, headset routing and one-turn interaction |
+| `VoiceSessionService` / `ExtensionVoiceSession` | Signature- and caller-validated, foreground-bound access to existing host speech and Agent capabilities; ordered bounded IPC, input lease and audio cleanup, no headset UI or persistent service |
 | Mi Home extension process | Xiaomi QR session, cloud requests, MIoT mapping, device selection, and ephemeral images |
 | Termux extension process | Setup, command dispatch, task IDs and result callbacks; the bundled supervisor executes inside Termux |
 | WebDAV extension process | Encrypted scoped connection, HTTPS/DNS policy, conditional file operations, private staging and native SAF import/export |

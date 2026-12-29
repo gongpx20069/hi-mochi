@@ -11,8 +11,18 @@ acceptance work is tracked in [issue #25](https://github.com/gongpx20069/hi-moch
 The Android build contains the `app`, `extension-api`, `extension-ui`, Mi Home,
 Termux, WebDAV, WorkBuddy, Headset and Home Assistant modules. The host's core, feature, platform
 and UI code are packages inside `:app`, not separate modules.
-Headset assistant is an unlocked, one-turn preview. OEM assistant routing,
-microphones, disconnection and music focus need physical-device verification.
+Headset assistant is a one-turn preview with compact step-based setup and a
+extension-owned bottom voice panel and headset routing; the host supplies
+shared speech/Agent capabilities through a signature-protected bound service.
+Setup includes Xiaomi lockscreen-display and missing host microphone entries.
+An Enco Free4 assistant gesture reached the host on a Redmi K40 / Android 13
+both unlocked and over keyguard. The device exposes an all-zero SCO address;
+the route accepts that placeholder only with an unambiguous input endpoint.
+The device also requires MIUI's explicit lockscreen-display grant; the user
+confirmed extension-owned lockscreen conversation and readable frosted styling
+after granting it and selecting the assistant; device logs include completed
+recognition and synthesis. Disconnection and music focus still need
+physical-device verification on the supported headset types.
 See [App architecture](architecture/APP_ARCHITECTURE.md) for the source layout,
 composition roots, execution path and state owners.
 
