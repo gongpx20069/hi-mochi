@@ -45,6 +45,8 @@ import com.example.mochi_pet.core.browser.agentBrowserTools
 import com.example.mochi_pet.core.browser.BrowserSite
 import com.example.mochi_pet.core.browser.BrowserWebsite
 import com.example.mochi_pet.core.browser.groupBrowserWebsites
+import com.example.mochi_pet.core.browser.AssistanceMode
+import com.example.mochi_pet.core.browser.UserAssistanceCoordinator
 import com.example.mochi_pet.core.browser.UserAssistanceRequest
 import com.example.mochi_pet.core.browser.UserAssistanceAnswer
 import com.example.mochi_pet.core.browser.BrowserCredentialVault
@@ -381,6 +383,8 @@ fun dayRange(
         end = date.plusDays(1).atStartOfDay(zoneId).toInstant(),
     )
 
+internal enum class AssistanceAudio { IDLE, PROMPT, LISTENING }
+
 class MochiHomeViewModel(
     private val plannerStore: PlannerStore,
     private val agentScheduleStore: AgentScheduleStore? = null,
@@ -423,6 +427,7 @@ class MochiHomeViewModel(
     private val termuxRuntime: com.example.mochi_pet.core.extensions.TermuxRuntimeState =
         com.example.mochi_pet.core.extensions.TermuxRuntimeState(),
     private val agentBrowserRuntime: AgentBrowserRuntime? = null,
+    private val assistanceCoordinator: UserAssistanceCoordinator? = agentBrowserRuntime?.assistance,
     private val browserCredentialVault: BrowserCredentialVault? = null,
     private val weatherRepository: WeatherRepository? = null,
     private val locationPermissionGate: LocationPermissionGate? = null,
@@ -524,9 +529,17 @@ class MochiHomeViewModel(
         mutableCameraSnapshot.asStateFlow()
     val browserState: StateFlow<AgentBrowserUiState> =
         agentBrowserRuntime?.state ?: unavailableBrowserState.asStateFlow()
-    val assistanceRequest = agentBrowserRuntime?.assistance?.request
+    val assistanceRequest = assistanceCoordinator?.request
         ?: MutableStateFlow<UserAssistanceRequest?>(null).asStateFlow()
+    private var companionVisible = false
+    private var visibleAssistanceId: String? = null
+    private var assistanceMicGranted = false
     private var spokenAssistanceId: String? = null
+    private var answeredAssistanceId: String? = null
+    private var enteredBrowserId: String? = null
+    private var assistanceVersion = 0L
+    private val mutableAssistanceAudio = MutableStateFlow(AssistanceAudio.IDLE)
+    internal val assistanceAudio = mutableAssistanceAudio.asStateFlow()
     private val mutableAssistanceFeedback = MutableStateFlow<String?>(null)
     val assistanceFeedback = mutableAssistanceFeedback.asStateFlow()
     private val mutableBrowserManagementFeedback = MutableStateFlow<String?>(null)
@@ -569,6 +582,13 @@ class MochiHomeViewModel(
         locationPermissionGate?.request
             ?: unavailableLocationPermissionRequest.asStateFlow()
     init {
+        if (assistanceCoordinator != null) viewModelScope.launch(mainDispatcher) {
+            assistanceRequest.collect { request ->
+                visibleAssistanceId?.takeIf { it != request?.id }?.let(::hideAssistance)
+                if (request == null) mutableAssistanceFeedback.value = null
+                updateWakeCapture()
+            }
+        }
         observeSharedConversation()
         agentSettingsRepository?.let { repository ->
             viewModelScope.launch(ioDispatcher) {
@@ -749,31 +769,124 @@ class MochiHomeViewModel(
         agentBrowserRuntime?.releaseUiHost(host)
     }
 
-    fun speakAssistance(id: String) {
-        if (mutableSurface.value == MochiSurface.Conversation &&
+    internal fun enterAssistanceBrowser(id: String) {
+        if (enteredBrowserId != id && agentBrowserRuntime?.assistance?.enterBrowser(id) == true) {
+            enteredBrowserId = id
+        }
+    }
+
+    internal fun showAssistance(id: String, micGranted: Boolean) {
+        val request = assistanceRequest.value?.takeIf { it.id == id && answeredAssistanceId != id } ?: return
+        visibleAssistanceId?.takeIf { it != id }?.let(::hideAssistance)
+        visibleAssistanceId = id
+        assistanceMicGranted = micGranted
+        updateWakeCapture()
+        if (request.mode == AssistanceMode.EXTERNAL || spokenAssistanceId == id) return
+        if (request.mode == AssistanceMode.SCREEN &&
             mutableAgentSettingsState.value.let { it.isLoading || it.settings.chatMuted }) return
-        val request = assistanceRequest.value?.takeIf { it.id == id } ?: return
-        if (spokenAssistanceId == id) return
+        if (request.mode == AssistanceMode.COMPANION && !request.browser && !companionVisible) return
+        promptAssistance(request)
+    }
+
+    private fun promptAssistance(request: UserAssistanceRequest) {
+        val id = request.id
+        if (assistanceAudio.value != AssistanceAudio.IDLE || voiceRuntime == null) return
         spokenAssistanceId = id
-        mutableAssistanceFeedback.value = null
-        val voice = voiceRuntime ?: return
-        val playbackVersion = ++replyPlaybackVersion
-        voice.speak(request.message) { result ->
-            if (playbackVersion == replyPlaybackVersion &&
-                assistanceRequest.value?.id == id && result != SpeechPlaybackResult.COMPLETED) {
-                mutableAssistanceFeedback.value = "Could not speak the request. Please read it below."
+        startAssistanceAudio(id, AssistanceAudio.PROMPT) { voice, version ->
+            voice.speak(request.message) { result ->
+                if (!ownsAssistanceAudio(id, version) || assistanceAudio.value != AssistanceAudio.PROMPT) return@speak
+                if (result != SpeechPlaybackResult.COMPLETED) {
+                    mutableAssistanceFeedback.value = "Could not speak the request. Please read it below."
+                    finishAssistanceAudio()
+                } else if (request.mode == AssistanceMode.COMPANION && !request.browser &&
+                    companionVisible && assistanceMicGranted) {
+                    listenForAssistance(id, voice, version, null)
+                } else finishAssistanceAudio()
             }
         }
     }
 
-    fun answerAssistance(id: String, answer: UserAssistanceAnswer) {
-        if (assistanceRequest.value?.id != id) return
-        voiceRuntime?.stopSpeaking()
-        agentBrowserRuntime?.assistance?.respond(id, answer)
+    internal fun toggleAssistanceVoice(id: String, onDraft: (String) -> Unit) {
+        val request = assistanceRequest.value ?: return
+        if (request.id != id || request.browser || request.mode == AssistanceMode.EXTERNAL ||
+            visibleAssistanceId != id || !assistanceMicGranted) return
+        if (assistanceAudio.value == AssistanceAudio.LISTENING) {
+            stopAssistanceAudio()
+            return
+        }
+        if (request.mode == AssistanceMode.COMPANION) {
+            if (companionVisible) promptAssistance(request)
+            return
+        }
+        stopAssistanceAudio()
+        startAssistanceAudio(id, AssistanceAudio.LISTENING) { voice, version ->
+            listenForAssistance(id, voice, version, onDraft)
+        }
     }
 
-    fun stopAssistanceSpeech(id: String) {
-        if (assistanceRequest.value?.id == id) voiceRuntime?.stopSpeaking()
+    private fun startAssistanceAudio(id: String, phase: AssistanceAudio, begin: (VoiceRuntime, Long) -> Unit) {
+        val voice = voiceRuntime ?: return
+        val version = ++assistanceVersion
+        mutableAssistanceFeedback.value = null
+        mutableAssistanceAudio.value = phase
+        updateWakeCapture()
+        val start = { if (ownsAssistanceAudio(id, version)) begin(voice, version) }
+        wakeRuntime?.pause(start) ?: start()
+    }
+
+    private fun ownsAssistanceAudio(id: String, version: Long) =
+        version == assistanceVersion && visibleAssistanceId == id && answeredAssistanceId != id &&
+            assistanceRequest.value?.id == id
+
+    private fun listenForAssistance(id: String, voice: VoiceRuntime, version: Long, onDraft: ((String) -> Unit)?) {
+        mutableAssistanceAudio.value = AssistanceAudio.LISTENING
+        fun finish(text: String?) {
+            if (!ownsAssistanceAudio(id, version)) return
+            when {
+                text.isNullOrBlank() -> finishAssistanceAudio()
+                text.length > 2_000 -> {
+                    mutableAssistanceFeedback.value = "Your answer can have up to 2,000 characters."
+                    finishAssistanceAudio()
+                }
+                onDraft != null -> {
+                    finishAssistanceAudio()
+                    onDraft(text)
+                }
+                else -> answerAssistance(id, UserAssistanceAnswer("completed", text))
+            }
+        }
+        voice.startListening(onFinalTranscript = ::finish, onNoResult = { finish(null) })
+    }
+
+    private fun finishAssistanceAudio() {
+        assistanceVersion++
+        mutableAssistanceAudio.value = AssistanceAudio.IDLE
+        updateWakeCapture()
+    }
+
+    private fun stopAssistanceAudio() {
+        val phase = assistanceAudio.value
+        if (phase == AssistanceAudio.IDLE) return
+        assistanceVersion++
+        if (phase == AssistanceAudio.LISTENING) voiceRuntime?.stopListening() else voiceRuntime?.stopSpeaking()
+        mutableAssistanceAudio.value = AssistanceAudio.IDLE
+        updateWakeCapture()
+    }
+
+    fun answerAssistance(id: String, answer: UserAssistanceAnswer) {
+        if (assistanceRequest.value?.id != id || answeredAssistanceId == id) return
+        answeredAssistanceId = id
+        hideAssistance(id)
+        assistanceCoordinator?.respond(id, answer)
+    }
+
+    internal fun hideAssistance(id: String) {
+        if (visibleAssistanceId != id) return
+        visibleAssistanceId = null
+        assistanceMicGranted = false
+        stopAssistanceAudio()
+        mutableAssistanceFeedback.value = null
+        updateWakeCapture()
     }
 
     suspend fun canClearBrowserData() = agentBrowserRuntime?.canClearSiteData() == true
@@ -991,12 +1104,24 @@ class MochiHomeViewModel(
 
     fun setCompanionVisible(visible: Boolean, endVoiceSession: Boolean = true) {
         val allowed = visible && providerAvailable
-        wakeRuntime?.setCaptureAllowed(allowed)
+        companionVisible = allowed
+        updateWakeCapture()
+        assistanceRequest.value?.takeIf { !it.browser && it.mode == AssistanceMode.COMPANION &&
+            it.id == visibleAssistanceId }?.let {
+            if (allowed) showAssistance(it.id, assistanceMicGranted) else stopAssistanceAudio()
+        }
         if (!allowed && endVoiceSession) {
             endedVoiceInteractionVersion = interactionVersion
             releaseLocalInput()
             if (voiceInteraction && pipelineState.value.stage == ChatPipelineStage.LISTENING) stopVoiceInput()
         }
+    }
+
+    private fun updateWakeCapture() {
+        val request = assistanceRequest.value
+        wakeRuntime?.setCaptureAllowed(companionVisible && assistanceAudio.value == AssistanceAudio.IDLE &&
+            (request == null || (request.mode == AssistanceMode.COMPANION && !request.browser &&
+                visibleAssistanceId == request.id && spokenAssistanceId == request.id && assistanceMicGranted)))
     }
 
     fun updateConversationDraft(text: String) {
@@ -1030,6 +1155,7 @@ class MochiHomeViewModel(
     fun onAppVisibilityChanged(visible: Boolean, allowQuickEntry: Boolean = true) {
         if (!visible) {
             setCompanionVisible(false)
+            visibleAssistanceId?.let(::hideAssistance)
             appWasAway = true
             return
         }
@@ -1048,6 +1174,7 @@ class MochiHomeViewModel(
     }
 
     fun startDictation() {
+        if (assistanceRequest.value != null) return
         val lab = mutableSurface.value == MochiSurface.Lab && mutableConversationState.value.labDraft != null
         if ((!lab && mutableSurface.value != MochiSurface.Conversation) ||
             (mutableConversationState.value.isSending && !mutableConversationState.value.queueEnabled) ||
@@ -1737,6 +1864,7 @@ class MochiHomeViewModel(
     }
 
     fun cancelConversation() {
+        visibleAssistanceId?.let(::hideAssistance)
         cancelDictation()
         stopVoicePreview()
         cancelAgentInteraction()
@@ -1747,6 +1875,11 @@ class MochiHomeViewModel(
     }
 
     fun startVoiceInput(acknowledgeWake: Boolean = false) {
+        assistanceRequest.value?.let { request ->
+            if (request.mode == AssistanceMode.COMPANION && !request.browser && companionVisible &&
+                visibleAssistanceId == request.id && assistanceMicGranted) promptAssistance(request)
+            return
+        }
         if (!providerAvailable) {
             mutableWakeFeedback.value = "Connect an AI service on the Mochi page first."
             return
@@ -2363,6 +2496,7 @@ class MochiHomeViewModel(
             it.copy(settings = it.settings.copy(chatMuted = muted), isSavingChatMute = true)
         }
         if (muted && mutableSurface.value == MochiSurface.Conversation) {
+            if (assistanceAudio.value == AssistanceAudio.PROMPT) stopAssistanceAudio()
             replyPlaybackVersion++
             voiceRuntime?.stopSpeaking()
             if (pipelineState.value.stage == ChatPipelineStage.SPEAKING) {
@@ -3975,6 +4109,8 @@ class MochiHomeViewModel(
         }
 
     override fun onCleared() {
+        companionVisible = false
+        visibleAssistanceId?.let(::hideAssistance)
         releaseLocalInput()
         cancelDictation()
         wakeRuntime?.setCaptureAllowed(false)

@@ -143,13 +143,14 @@ internal suspend fun executeHeadsetTurn(context: Context, status: (Int) -> Unit,
     try {
         HeadsetAudioRoute(context, routeLost).use { route ->
             if (!route.canPlay()) R.string.turn_route else VoiceSessionClient(context, route.options).use { voice ->
-                runHeadsetTurn(voice, route, status)
+                runHeadsetTurn(voice, route, context.getString(R.string.turn_browser), status)
             }
         }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: VoiceSessionFailure) {
         when (failure.status) {
+            Contract.ENDED -> null
             Contract.MICROPHONE_PERMISSION -> R.string.turn_permission
             Contract.PROVIDER_REQUIRED -> R.string.turn_provider
             Contract.TIMED_OUT -> R.string.turn_timeout
@@ -189,20 +190,31 @@ internal fun HeadsetVoicePanel(status: Int, onClose: () -> Unit) {
     }
 }
 
-internal suspend fun runHeadsetTurn(voice: VoiceSession, route: HeadsetRoute, status: (Int) -> Unit): Int? {
+internal suspend fun runHeadsetTurn(voice: VoiceSession, route: HeadsetRoute, browserCue: String = "", status: (Int) -> Unit): Int? {
     if (!route.canPlay()) return R.string.turn_route
     voice.request(Contract.PREPARE, "")
-    val query = try {
-        if (!route.acquireInput()) return R.string.turn_microphone
-        voice.request(Contract.ACKNOWLEDGE, "")
-        status(R.string.turn_listening)
-        withTimeoutOrNull(90_000) { voice.request(Contract.LISTEN, "") } ?: return R.string.turn_failed
-    } finally {
-        route.releaseInput()
+    var reply: String
+    while (true) {
+        val browser = voice.status() == Contract.BROWSER
+        val question = voice.status() == Contract.QUESTION
+        if (browser || question) {
+            if (!route.canPlay()) return R.string.turn_route
+            status(R.string.turn_speaking)
+            voice.request(Contract.PROMPT, if (browser) browserCue else "")
+        }
+        val query = if (browser) "" else try {
+            if (!route.acquireInput()) return R.string.turn_microphone
+            if (!question) voice.request(Contract.ACKNOWLEDGE, "")
+            status(R.string.turn_listening)
+            withTimeoutOrNull(90_000) { voice.request(Contract.LISTEN, "") } ?: return R.string.turn_failed
+        } finally {
+            route.releaseInput()
+        }
+        if (!browser && query.isBlank() && voice.status() != Contract.REPORT_READY) return null
+        status(R.string.turn_thinking)
+        reply = voice.request(if (question || browser) Contract.CONTINUE else Contract.REPLY, query)
+        if (voice.status() == Contract.OK) break
     }
-    if (query.isBlank()) return null
-    status(R.string.turn_thinking)
-    val reply = voice.request(Contract.REPLY, query)
     if (reply.isBlank()) return R.string.turn_failed
     if (!route.canPlay()) return R.string.turn_route
     status(R.string.turn_speaking)

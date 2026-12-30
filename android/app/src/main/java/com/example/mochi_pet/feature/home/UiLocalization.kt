@@ -671,6 +671,8 @@ private val ZH_UI_TEXT = mapOf(
     "No saved accounts for this page." to "当前网页没有已保存的账号。",
     "This assistance request expired." to "此次协助请求已失效。",
     "A quick question" to "确认一下",
+    "Ask again" to "再问一次",
+    "Your answer can have up to 2,000 characters." to "回答最多可包含 2,000 个字符。",
     "Write another answer" to "填写其他回答",
     "Enter credentials only in the website. Mochi cannot read or control the page while you are here." to
         "请仅在网站内输入登录信息。接管期间，Mochi 不会读取或操作网页。",

@@ -1,8 +1,10 @@
 package com.example.mochi_pet
 
 import androidx.room.withTransaction
+import com.example.mochi_pet.core.agent.PendingUpdate
 import com.example.mochi_pet.core.agent.UpdateVersion
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 
 import android.Manifest
@@ -61,6 +63,7 @@ import com.example.mochi_pet.platform.browser.scheduleReplyChecks
 import com.example.mochi_pet.platform.browser.reconcileReplyChecks
 import com.example.mochi_pet.platform.browser.runReplyCheck
 import com.example.mochi_pet.platform.followup.FollowUps
+import com.example.mochi_pet.platform.followup.AssistanceTimeoutReports
 import com.example.mochi_pet.platform.browser.BrowserFollowUpObserver
 import com.example.mochi_pet.platform.followup.FollowUpSources
 import com.example.mochi_pet.platform.browser.forgetSite
@@ -392,14 +395,32 @@ class MochiApplication : Application() {
 
     internal val workBuddyUpdates get() = toolCatalogRepository.workBuddyUpdates
 
-    val followUpReports by lazy {
-        kotlinx.coroutines.flow.combine(database.conversationTaskDao().pendingFollowUps(), workBuddyUpdates.current) { local, buddy ->
-            local + listOfNotNull(buddy?.takeIf { it.result.isNotBlank() })
+    private val reportDataStore by lazy {
+        PreferenceDataStoreFactory.create(scope = applicationScope) {
+            File(noBackupFilesDir, "agentlink_results.preferences_pb")
+        }
+    }
+
+    private val assistanceTimeoutReports by lazy {
+        AssistanceTimeoutReports(reportDataStore, AndroidKeystoreApiKeyCipher("mochi_assistance_reports_v1"))
+    }
+
+    suspend fun recordAssistanceTimeout(taskId: String, query: String, question: String, browser: Boolean) {
+        assistanceTimeoutReports.record(taskId, query, question, browser)
+    }
+
+    val followUpReports: StateFlow<List<PendingUpdate>> by lazy {
+        kotlinx.coroutines.flow.combine(
+            database.conversationTaskDao().pendingFollowUps(), workBuddyUpdates.current, assistanceTimeoutReports.pending,
+        ) { local, buddy, timeouts ->
+            local + listOfNotNull(buddy?.takeIf { it.result.isNotBlank() }) + timeouts
         }.stateIn(applicationScope, SharingStarted.Eagerly, emptyList())
     }
 
     suspend fun acknowledgeReports(versions: List<UpdateVersion>, viewed: Boolean) {
-        val (buddy, others) = versions.partition { it.key.startsWith("workbuddy:") }
+        val (timeouts, remaining) = versions.partition { it.key.startsWith(AssistanceTimeoutReports.PREFIX) }
+        if (timeouts.isNotEmpty()) assistanceTimeoutReports.acknowledge(timeouts)
+        val (buddy, others) = remaining.partition { it.key.startsWith("workbuddy:") }
         if (buddy.isNotEmpty()) workBuddyUpdates.acknowledge(buddy)
         val (local, remote) = others.partition { it.key.startsWith("follow_up:") }
         if (local.isNotEmpty()) database.withTransaction {
@@ -412,9 +433,7 @@ class MochiApplication : Application() {
 
     val agentLinkResults by lazy {
         DataStoreAgentLinkResults(
-            PreferenceDataStoreFactory.create(scope = applicationScope) {
-                File(noBackupFilesDir, "agentlink_results.preferences_pb")
-            },
+            reportDataStore,
             AndroidKeystoreApiKeyCipher("mochi_agentlink_results_v1"),
         )
     }

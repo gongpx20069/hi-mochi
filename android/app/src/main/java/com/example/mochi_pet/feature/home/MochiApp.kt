@@ -85,6 +85,7 @@ import com.example.mochi_pet.core.tools.ManualMcpServerInput
 import com.example.mochi_pet.core.agentlink.AgentLinkActivityRequest
 import com.example.mochi_pet.core.agentlink.AgentLinkAuthorizationResult
 import com.example.mochi_pet.core.agentlink.AgentLinkUiAction
+import com.example.mochi_pet.core.browser.AssistanceMode
 import com.example.mochi_pet.core.voice.VoiceInputTrigger
 import com.example.mochi_pet.core.voice.VoiceRuntimeState
 import com.example.mochi_pet.core.wake.WakeCaptureStatus
@@ -228,6 +229,8 @@ fun MochiApp(
         val provider = viewModel.providerSettingsState.value
         if (permissionSetupBlocked) {
             Unit
+        } else if (viewModel.assistanceRequest.value != null) {
+            viewModel.startVoiceInput(acknowledgeWake = trigger == VoiceInputTrigger.WAKE_WORD)
         } else if (provider.isLoading || provider.loadFailed || !provider.summary.isReady) {
             viewModel.startVoiceInput()
         } else if (
@@ -348,6 +351,7 @@ fun MochiApp(
             viewModel.completePermissionSetup()
         })
     }
+    BrowserExperience(viewModel)
 }
 
 @Composable
@@ -431,7 +435,9 @@ private fun MochiAppContent(
     val availableUpdate = updatePresentation.update
     val homePresentation = surface.isHomePresentation()
     val taskCenterState by taskCenter.state.collectAsStateWithLifecycle()
-    val companionVisible = !permissionSetupActive && providerReady && homePresentation && !taskCenterState.visible && assistanceRequest == null &&
+    val companionQuestion = assistanceRequest?.let { it.mode == AssistanceMode.COMPANION && !it.browser } == true
+    val companionVisible = !permissionSetupActive && providerReady && homePresentation && !taskCenterState.visible &&
+        (assistanceRequest == null || companionQuestion) &&
         !browserBlocksCompanionCapture(browserState) && !showBrowserManager && availableUpdate == null &&
         providerShareState.pendingImportLink == null && cameraRequest?.automatic != false
     val quickEntryAllowed by rememberUpdatedState(
@@ -449,7 +455,8 @@ private fun MochiAppContent(
         val startJob = coroutineScope.launch {
             if (companionVisible) {
                 delay(1_000)
-                if (wakeRuntime.shouldBeEnabled &&
+                if (wakeRuntime.shouldBeEnabled && (viewModel.assistanceRequest.value == null ||
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) &&
                     wakeRuntime.state.value.status in setOf(WakeCaptureStatus.DISABLED, WakeCaptureStatus.ERROR)
                 ) onEnableWake()
             }
@@ -1071,7 +1078,6 @@ private fun MochiAppContent(
         )
     }
     if (showBrowserManager) WebsiteManager(viewModel, onClose = { showBrowserManager = false })
-    BrowserExperience(viewModel)
     addTodoRequest?.let { request ->
         AddTodoDialog(
             scheduledDate = request.scheduledDate,

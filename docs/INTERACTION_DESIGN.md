@@ -1485,10 +1485,12 @@ on Agent-run cancellation, timeout, or failure, not observation-window expiry.
 
 Moving Mochi to the background does not itself pause Browser Tools. Ordinary
 actions need no approval. Main can explicitly request user assistance: its
-generated explanation is displayed and spoken once while resumed. Questions
+generated explanation follows the originating mode. Chat and Companion questions
 use a secure bottom sheet with immediate choices; a text field appears only for
 free-text questions or after choosing to write another answer. Dismiss cancels
-the question, never submits an answer.
+the question, never submits an answer. Chat dictation fills a draft for explicit
+Send. Companion speaks a short question and listens once alongside up to four
+buttons. Headset puts suggestions in speech rather than listing choices.
 Browser handoff presents the existing page as a secure full-screen browser,
 not a help alert: compact origin header, paused-state label and two-line request,
 with the full explanation/privacy information in a details sheet. The rounded
@@ -1500,9 +1502,11 @@ Back navigates website history; at its beginning it opens the menu, which has
 The ordinary Home WebView
 is not mounted simultaneously and does not accept touch. While waiting, no
 Agent page reads/actions run; completion is verified with a fresh read.
-A private generic notification opens Mochi when notifications are enabled;
-no automatic Activity launch or process-death resumption is promised. The
-ten-minute wait ends explicitly on answer, cancellation or timeout.
+A private notification opens the pending handoff after unlock when enabled;
+no automatic Activity launch or process-death resumption is promised. Chat
+waits ten minutes, Companion and headset three. Re-waking repeats the question
+without extending it. First visible browser takeover gives ten minutes to finish.
+Timeout queues a short pending update, not a resumable operation.
 Selecting any card opens a rendered Markdown preview; market skills can switch
 between Preview and Edit after installation. The reader hides YAML frontmatter
 and renders headings, paragraphs, ordered/unordered lists, quotes, fenced code,

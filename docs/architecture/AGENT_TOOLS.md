@@ -318,8 +318,9 @@ original deadline. See [web follow-ups](AGENT_BROWSER.md#web-follow-ups).
 chooses a suitable presentation without user mode settings or manual overrides.
 Main-only `request_user_assistance(kind, message, options)` is a separate
 runtime control Tool, not a Browser switch or a scheduled/Subagent capability.
-It suspends the current call for a typed answer, cancellation or ten-minute
-timeout. Browser handoff requires an existing page and blocks all Browser
+It waits for a choice or free-form answer, cancellation or expiry (ten minutes
+in Chat, three in Companion or external voice). Voice-only schemas omit options.
+Expiry queues a report and releases the local task. Browser handoff requires an existing page and blocks all Browser
 actions/reads until the answer; re-read afterward. Blank/unreadable pages are not
 proof of failed login: verify the requested destination in the same session,
 without resubmitting login or clearing data. Valid sessions are reused

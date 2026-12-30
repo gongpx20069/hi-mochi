@@ -38,6 +38,7 @@ import com.example.mochi_pet.core.browser.resolveBrowserMode
 import com.example.mochi_pet.core.browser.BrowserSettings
 import com.example.mochi_pet.core.browser.browserWebsiteDomain
 import com.example.mochi_pet.core.browser.UserAssistanceCoordinator
+import com.example.mochi_pet.core.browser.AssistanceMode
 import com.example.mochi_pet.core.browser.UserAssistanceAnswer
 import com.example.mochi_pet.core.web.PublicWebUrlPolicy
 import com.example.mochi_pet.core.web.WebAccessDeniedException
@@ -1089,7 +1090,10 @@ class AgentBrowserRuntime(
         mutableState.value = mutableState.value.copy(mode = mode)
     }
 
-    suspend fun requestAssistance(message: String, browser: Boolean, options: List<String>): UserAssistanceAnswer {
+    suspend fun requestAssistance(
+        message: String, browser: Boolean, options: List<String>,
+        mode: AssistanceMode = AssistanceMode.SCREEN, taskId: String? = null,
+    ): UserAssistanceAnswer {
         currentTurn()?.acquire()
         check(turnActive) { "No active Agent interaction." }
         check(assistance.request.value == null) { "A user assistance request is already pending." }
@@ -1114,7 +1118,7 @@ class AgentBrowserRuntime(
             refAttributeName = newRefAttributeName()
         }
         val answer = try {
-            assistance.ask(message, browser, origin, options)
+            assistance.ask(message, browser, origin, options, mode, taskId)
         } finally {
             withContext(NonCancellable + Dispatchers.Main.immediate) {
                 mutableState.value = mutableState.value.copy(userControl = false)

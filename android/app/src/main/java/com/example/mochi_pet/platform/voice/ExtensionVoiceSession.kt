@@ -1,10 +1,18 @@
 package com.example.mochi_pet.platform.voice
 
 import com.example.mochi_extension.VoiceSessionContract as Contract
+import com.example.mochi_pet.core.browser.AssistanceMode
+import com.example.mochi_pet.core.browser.UserAssistanceAnswer
+import com.example.mochi_pet.core.browser.UserAssistanceCoordinator
+import com.example.mochi_pet.core.browser.UserAssistanceRequest
 import com.example.mochi_pet.core.voice.SpeechPlaybackResult
 import com.example.mochi_pet.core.voice.SpeechPurpose
 import com.example.mochi_pet.core.voice.VoiceRuntime
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.selects.select
 import kotlin.coroutines.resume
 
 internal data class VoiceSessionResult(val status: Int = Contract.OK, val text: String = "")
@@ -16,10 +24,46 @@ internal class ExtensionVoiceSession(
     private val submit: suspend (String) -> String,
     private val reply: suspend (String) -> String?,
     private val dispose: () -> Unit,
+    private val assistance: UserAssistanceCoordinator? = null,
+    private val reportsReady: () -> Boolean = { false },
+    private val onSpoken: suspend () -> Unit = {},
+    private val expired: suspend (String) -> Boolean = { false },
 ) : AutoCloseable {
     private var expected = Contract.PREPARE
     private var reservation: AutoCloseable? = null
     private var closed = false
+    private var question: UserAssistanceRequest? = null
+    private var reportOnly = false
+
+    private fun prompt(request: UserAssistanceRequest): VoiceSessionResult {
+        question = request
+        expected = Contract.PROMPT
+        return VoiceSessionResult(if (request.browser) Contract.BROWSER else Contract.QUESTION,
+            if (request.browser) "" else request.message)
+    }
+
+    private suspend fun next(id: String, previous: String? = null): VoiceSessionResult = coroutineScope {
+        val answer = async { reply(id) }
+        val request = assistance?.let { coordinator ->
+            async { coordinator.request.first {
+                it != null && it.taskId == id && it.mode == AssistanceMode.EXTERNAL && it.id != previous
+            } }
+        }
+        try {
+            select {
+                answer.onAwait { text ->
+                    if (!text.isNullOrBlank()) {
+                        expected = Contract.SPEAK
+                        VoiceSessionResult(text = text.take(Contract.MAX_TEXT_CHARS))
+                    } else VoiceSessionResult(if (expired(id)) Contract.ENDED else Contract.FAILED)
+                }
+                request?.onAwait { prompt(checkNotNull(it)) }
+            }
+        } finally {
+            answer.cancel()
+            request?.cancel()
+        }
+    }
 
     suspend fun request(operation: Int, text: String): VoiceSessionResult {
         if (closed || operation != expected || text.length > Contract.MAX_TEXT_CHARS) {
@@ -27,14 +71,70 @@ internal class ExtensionVoiceSession(
         }
         // Consume each operation before suspending so a late callback cannot replay it.
         expected = -1
+        val current = question
         val result = when (operation) {
             Contract.PREPARE -> {
                 val status = prepare()
-                if (status == Contract.OK) reservation = reserve()
+                if (status == Contract.OK) {
+                    assistance?.request?.value?.takeIf { it.mode == AssistanceMode.EXTERNAL && it.taskId != null }
+                        ?.let { return prompt(it) }
+                    reservation = reserve()
+                    expected = Contract.ACKNOWLEDGE
+                }
                 VoiceSessionResult(status)
             }
-            Contract.ACKNOWLEDGE -> play("嗯？", SpeechPurpose.WAKE_ACKNOWLEDGEMENT)
-            Contract.LISTEN -> suspendCancellableCoroutine { continuation ->
+            Contract.ACKNOWLEDGE -> {
+                expected = Contract.LISTEN
+                play("嗯？", SpeechPurpose.WAKE_ACKNOWLEDGEMENT)
+            }
+            Contract.PROMPT -> {
+                if (current == null || assistance?.request?.value?.id != current.id) return VoiceSessionResult(Contract.ENDED)
+                expected = if (current.browser) Contract.CONTINUE else Contract.LISTEN
+                play(if (current.browser) text else current.message, SpeechPurpose.REPLY)
+            }
+            Contract.LISTEN -> {
+                if (current != null && assistance?.request?.value?.id != current.id) return VoiceSessionResult(Contract.ENDED)
+                expected = if (current == null) Contract.REPLY else Contract.CONTINUE
+                val transcript = listen(current)
+                if (current == null && transcript.status == Contract.OK && transcript.text.isBlank() && reportsReady()) {
+                    reportOnly = true
+                    VoiceSessionResult(Contract.REPORT_READY)
+                } else transcript
+            }
+            Contract.REPLY -> {
+                if (text.isBlank() != reportOnly) return VoiceSessionResult(Contract.FAILED)
+                val id = try {
+                    submit(text)
+                } finally {
+                    reservation?.close()
+                    reservation = null
+                }
+                next(id)
+            }
+            Contract.CONTINUE -> {
+                val id = current?.taskId ?: return VoiceSessionResult(Contract.FAILED)
+                if (!current.browser && text.isNotBlank()) {
+                    assistance?.respond(current.id, UserAssistanceAnswer("completed", text))
+                }
+                question = null
+                next(id, current.id)
+            }
+            Contract.SPEAK -> play(text, SpeechPurpose.REPLY).also {
+                if (it.status == Contract.OK) onSpoken()
+            }
+            else -> VoiceSessionResult(Contract.FAILED)
+        }
+        if (closed || result.status == Contract.FAILED) expected = -1
+        return result
+    }
+
+    private suspend fun listen(current: UserAssistanceRequest?): VoiceSessionResult = coroutineScope {
+        val changed = if (current == null) null else async {
+            checkNotNull(assistance).request.first { it?.id != current.id }
+        }
+        val input = async {
+            suspendCancellableCoroutine<VoiceSessionResult> { continuation ->
+                continuation.invokeOnCancellation { voice.stopListening() }
                 voice.startListening(
                     { if (continuation.isActive) continuation.resume(VoiceSessionResult(text = it.take(Contract.MAX_TEXT_CHARS))) },
                     {
@@ -44,23 +144,16 @@ internal class ExtensionVoiceSession(
                     },
                 )
             }
-            Contract.REPLY -> {
-                if (text.isBlank()) return VoiceSessionResult(Contract.FAILED)
-                val id = try {
-                    submit(text)
-                } finally {
-                    reservation?.close()
-                    reservation = null
-                }
-                reply(id)?.takeIf { it.isNotBlank() }?.let {
-                    VoiceSessionResult(text = it.take(Contract.MAX_TEXT_CHARS))
-                } ?: VoiceSessionResult(Contract.FAILED)
-            }
-            Contract.SPEAK -> play(text, SpeechPurpose.REPLY)
-            else -> VoiceSessionResult(Contract.FAILED)
         }
-        if (!closed && result.status == Contract.OK) expected = operation + 1
-        return result
+        try {
+            select {
+                input.onAwait { it }
+                changed?.onAwait { VoiceSessionResult() }
+            }
+        } finally {
+            changed?.cancel()
+            input.cancel()
+        }
     }
 
     private suspend fun play(text: String, purpose: SpeechPurpose): VoiceSessionResult =

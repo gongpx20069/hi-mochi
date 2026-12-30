@@ -601,7 +601,10 @@ a permission status, and an unconfirmed return is an explicit Tool error.
 - Existing website login is reused without repeated prompts. When real login,
   verification or clarification is necessary, Main may suspend on
   `request_user_assistance` with its own natural-language explanation.
-  The user completes/cancels in native UI. Website passwords are handled only
+  Chat accepts choices, typing or a dictated draft for ten minutes. Companion
+  and headset ask naturally and listen once, with a three-minute window.
+  Another wake repeats the pending question; timeout queues a brief report
+  and ends the task. Website passwords and codes are handled only
   by the website or native account editor, never chat/model context.
   A fresh read verifies reported completion.
 - **Tools > Agent Browser > Websites and logins** manages shared local sessions,

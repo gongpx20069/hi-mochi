@@ -69,12 +69,13 @@ not an earphone-specific mode, and skips optional briefing work for external
 single-turn sessions.
 Connection/configuration waits are limited to 10 seconds, preparation and
 acknowledgement to 15 seconds, recognition to 90 seconds, Agent reply waiting
-to 10 minutes, and reply playback to 3 minutes. Local expiry reports failure,
+to 15 minutes including browser takeover, and reply playback to 3 minutes. Local expiry reports failure,
 closes the panel and unbinds; lifecycle cancellation remains cancellation.
 Already submitted Agent work is not cancelled when its local voice waiter exits.
 Voice commands and callbacks are one-way Binder calls so a nonresponsive host
 does not synchronously block the extension's UI thread. The AIDL contract
-accepts ordered prepare/acknowledge/listen/reply/speak operations and bounded
+accepts ordered prepare/acknowledge/listen/reply/speak operations, prompt and
+continuation within a turn, and bounded
 plain text (32,768 characters), never credentials or arbitrary model messages.
 Client death, unbinding or closing disposes shared audio and the input lease;
 already submitted Agent work continues. The extension releases communication
@@ -82,7 +83,8 @@ routing before requesting Agent work. The persisted `EXTERNAL_SINGLE_TURN`
 conversation policy gives reply ownership to the client and excludes host UI,
 App Control and pending-report briefing, including after queue recovery.
 Message IDs are opaque; the schema migration alone recognizes old `headset:`
-receipts. No automatic update briefing,
+receipts. A live session may include timed-out assistance reports and
+acknowledges admitted versions only after playback. No general update briefing,
 App Control or follow-up listening. Headset removal, audio-focus interruption during audio, dismissal of the native
 assistant window or leaving the Activity ends local audio, not submitted work.
 
@@ -464,7 +466,10 @@ User-assistance prompts reuse `VoiceRuntime.speak` with the Agent-generated
 message once per pending request while the Activity is resumed. Pausing the
 Activity or answering stops that prompt; synthesis failure leaves visible text
 and an error. It is not a final reply and must not close the pending Browser
-turn or start follow-up STT. Initial assistance answers use native choices/text;
+turn. Chat dictation fills an editable draft. Companion starts one recognition
+after the prompt; silence releases capture, and a fresh wake repeats the same
+question without resetting its deadline. External voice owns its own prompt
+and capture sequence. Nonblank speech returns directly to the model;
 website credentials are entered only inside the handed-over WebView.
 Only installed offline
 voices are used for Android output; missing selected voices fail visibly. Local

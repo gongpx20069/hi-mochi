@@ -36,6 +36,48 @@ class HeadsetTurnTest {
         }
     }
 
+    @Test fun `browser handoff speaks only the phone cue and never opens the microphone`() = runTest {
+        val voice = object : VoiceSession {
+            var result = Contract.OK
+            override fun status() = result
+            override suspend fun request(operation: Int, text: String): String {
+                calls += operation
+                assertFalse(recording)
+                result = if (operation == Contract.PREPARE) Contract.BROWSER else Contract.OK
+                if (operation == Contract.PROMPT) assertEquals("Open phone", text)
+                return if (operation == Contract.CONTINUE) "Done" else ""
+            }
+        }
+        assertNull(runHeadsetTurn(voice, route, "Open phone") {})
+        assertEquals(listOf(Contract.PREPARE, Contract.PROMPT, Contract.CONTINUE, Contract.SPEAK), calls)
+    }
+
+    @Test fun `a question listens once and continues the original task without another wake cue`() = runTest {
+        val voice = object : VoiceSession {
+            var result = Contract.OK
+            override fun status() = result
+            override suspend fun request(operation: Int, text: String): String {
+                calls += operation
+                result = if (operation == Contract.REPLY) Contract.QUESTION else Contract.OK
+                return when (operation) {
+                    Contract.LISTEN -> {
+                        assertTrue(recording)
+                        if (Contract.PROMPT in calls) "something else" else "weather"
+                    }
+                    Contract.CONTINUE -> {
+                        assertFalse(recording)
+                        assertEquals("something else", text)
+                        "Sunny"
+                    }
+                    else -> ""
+                }
+            }
+        }
+        assertNull(runHeadsetTurn(voice, route) {})
+        assertEquals(listOf(Contract.PREPARE, Contract.ACKNOWLEDGE, Contract.LISTEN, Contract.REPLY,
+            Contract.PROMPT, Contract.LISTEN, Contract.CONTINUE, Contract.SPEAK), calls)
+    }
+
     @Test fun `one turn prepares input before cue and releases it before agent work`() = runTest {
         assertNull(runHeadsetTurn(voice(), route) {})
         assertEquals(listOf(Contract.PREPARE, Contract.ACKNOWLEDGE, Contract.LISTEN, Contract.REPLY, Contract.SPEAK), calls)

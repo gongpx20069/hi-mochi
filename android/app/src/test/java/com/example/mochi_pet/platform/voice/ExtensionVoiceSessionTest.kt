@@ -1,6 +1,8 @@
 package com.example.mochi_pet.platform.voice
 
 import com.example.mochi_extension.VoiceSessionContract as Contract
+import com.example.mochi_pet.core.browser.AssistanceMode
+import com.example.mochi_pet.core.browser.UserAssistanceCoordinator
 import com.example.mochi_pet.core.voice.SpeechPlaybackResult
 import com.example.mochi_pet.core.voice.SpeechPurpose
 import com.example.mochi_pet.feature.home.VoiceRuntimeFake
@@ -16,6 +18,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExtensionVoiceSessionTest {
+    @Test fun `new wake resumes the same question without submitting and passes unrelated speech through`() = runTest {
+        val coordinator = UserAssistanceCoordinator()
+        val answer = async(start = CoroutineStart.UNDISPATCHED) {
+            coordinator.ask("Which city?", false, null, emptyList(), AssistanceMode.EXTERNAL, "original")
+        }
+        fun wake() = ExtensionVoiceSession(VoiceRuntimeFake("change the music"), prepare = { Contract.OK },
+            reserve = { error("no new input") }, submit = { error("no new task") },
+            reply = { assertEquals("original", it); answer.await().answer }, dispose = {}, assistance = coordinator)
+        wake().use { assertEquals(Contract.QUESTION, it.request(Contract.PREPARE, "").status) }
+        wake().use {
+            assertEquals("Which city?", it.request(Contract.PREPARE, "").text)
+            assertEquals(Contract.OK, it.request(Contract.PROMPT, "").status)
+            val heard = it.request(Contract.LISTEN, "").text
+            assertEquals("change the music", it.request(Contract.CONTINUE, heard).text)
+        }
+    }
+
     private var reserved = false
     private var disposed = 0
     private var submitted = 0

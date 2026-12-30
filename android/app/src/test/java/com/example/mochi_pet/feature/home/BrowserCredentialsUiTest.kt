@@ -103,6 +103,35 @@ class BrowserCredentialsUiTest {
         assertEquals("Tomorrow", answer)
     }
 
+    @Test fun `voice fills an editable answer without sending it`() {
+        var sent: String? = null
+        compose.setContent {
+            MochiTheme {
+                AssistanceQuestionSheet("Pick a day.", listOf("Today"), null, {}, { sent = it },
+                    onVoice = { draft -> draft("Friday") })
+            }
+        }
+        compose.onNodeWithTag("assistance-voice").performClick()
+        compose.onNodeWithTag("assistance-answer").assertTextContains("Friday").performTextReplacement("Monday")
+        assertNull(sent)
+        compose.onNodeWithTag("assistance-send").performClick()
+        assertEquals("Monday", sent)
+    }
+
+    @Test fun `companion keeps choices available while listening without a composer`() {
+        var sent: String? = null
+        compose.setContent {
+            MochiTheme {
+                AssistanceQuestionSheet("When?", listOf("Today", "Tomorrow"), null, {}, { sent = it },
+                    companion = true, audio = AssistanceAudio.LISTENING, onVoice = {})
+            }
+        }
+        compose.onNodeWithTag("assistance-answer").assertDoesNotExist()
+        compose.onNodeWithText(localizeUiText("Write another answer")).assertDoesNotExist()
+        compose.onNodeWithText(localizeUiText("Tomorrow")).performClick()
+        assertEquals("Tomorrow", sent)
+    }
+
     @Test fun `question offers a custom answer without submitting blanks and supports cancellation`() {
         var answer: String? = null
         var cancelled = false

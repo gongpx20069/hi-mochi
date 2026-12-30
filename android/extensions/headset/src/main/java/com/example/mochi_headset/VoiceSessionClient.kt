@@ -21,6 +21,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 internal fun interface VoiceSession {
+    fun status(): Int = Contract.OK
     suspend fun request(operation: Int, text: String): String
 }
 
@@ -32,6 +33,8 @@ internal class VoiceSessionClient(private val context: Context, private val opti
     private var service: IMochiVoiceService? = null
     @Volatile private var pending: CancellableContinuation<String>? = null
     private var closed = false
+    @Volatile private var resultStatus = Contract.OK
+    override fun status() = resultStatus
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (closed) return
@@ -67,8 +70,8 @@ internal class VoiceSessionClient(private val context: Context, private val opti
 
         return exchange(when (operation) {
             Contract.LISTEN -> 90_000L
-            Contract.REPLY -> 600_000L
-            Contract.SPEAK -> 180_000L
+            Contract.REPLY, Contract.CONTINUE -> 900_000L
+            Contract.SPEAK, Contract.PROMPT -> 180_000L
             else -> 15_000L
         }) { remote.request(owner, operation, text, it) }
     }
@@ -81,7 +84,9 @@ internal class VoiceSessionClient(private val context: Context, private val opti
                     send(object : IMochiVoiceCallback.Stub() {
                         override fun onResult(status: Int, text: String) {
                             if (!continuation.isActive) return
-                            if (status == Contract.OK && text.length <= Contract.MAX_TEXT_CHARS) continuation.resume(text)
+                            resultStatus = status
+                            if (status in setOf(Contract.OK, Contract.QUESTION, Contract.BROWSER, Contract.REPORT_READY)
+                                && text.length <= Contract.MAX_TEXT_CHARS) continuation.resume(text)
                             else continuation.resumeWithException(VoiceSessionFailure(status))
                         }
                     })
