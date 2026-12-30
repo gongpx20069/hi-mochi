@@ -63,7 +63,7 @@ internal class AndroidPcmSpeechPlayer(
                 throw SpeechSynthesisException(SynthesisFailure.PLAYBACK)
             }
             val played = withTimeoutOrNull(
-                audio.size * 1_000L / (speech.sampleRate * speech.frameBytes) + 5_000,
+                speech.length * 1_000L / (speech.sampleRate * speech.frameBytes) + 5_000,
             ) {
                 guard = outputDeviceId?.let { PlaybackRouteGuard(track, it) { check(track.setVolume(0f) == AudioTrack.SUCCESS) } }
                 track.play()
@@ -79,22 +79,23 @@ internal class AndroidPcmSpeechPlayer(
                     it.confirm()
                     it.unmute { check(track.setVolume(1f) == AudioTrack.SUCCESS) }
                 }
-                var offset = 0
+                var offset = speech.offset
+                val end = speech.offset + speech.length
                 android.util.Log.i("MochiSpeech", "playback_started restricted=${outputDeviceId != null}")
-                while (offset < audio.size) {
+                while (offset < end) {
                     currentCoroutineContext().ensureActive()
                     guard?.checkRoute()
                     val written = track.write(
                         audio,
                         offset,
-                        minOf(8_192, audio.size - offset),
+                        minOf(8_192, end - offset),
                         AudioTrack.WRITE_NON_BLOCKING,
                     )
                     if (written < 0) throw SpeechSynthesisException(SynthesisFailure.PLAYBACK)
                     offset += written
                     if (written == 0) delay(10)
                 }
-                while (track.playbackHeadPosition.toLong() < audio.size / speech.frameBytes.toLong() + primingFrames) {
+                while (track.playbackHeadPosition.toLong() < speech.length / speech.frameBytes.toLong() + primingFrames) {
                     guard?.checkRoute()
                     delay(10)
                 }

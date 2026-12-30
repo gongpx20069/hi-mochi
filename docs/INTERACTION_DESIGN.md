@@ -1573,11 +1573,11 @@ future-dated todos are not carried into Today.
 **Headset assistant** is an input extension, not a model-facing Tool. Its card
 always appears under Tools > Extensions, including before installation; it
 does not live under Settings > Speech or Wake word. The card offers the matching
-release APK when absent, rejects untrusted installs, and shows whether Android
-has selected it as the default assistant. **Headset settings** uses the shared
-settings-row treatment rather than a separate full-width outlined button and opens the
-signed extension guide; returning refreshes the status without a fake enable
-switch or automatically changing the system assistant.
+release APK when absent and rejects untrusted installs. It shows only generic
+installation/trust status and an **Install extension** or **Open extension**
+action. Opening uses the existing localized extension Activity launcher.
+Default-assistant status, headset settings and all permission/gesture guidance
+live inside the extension, without a fake Tool enable switch.
 
 The guide is a compact readiness dashboard using the shared theme and cards,
 not a multi-step wizard. Headset, default assistant, host microphone and applicable

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Build
+import android.os.Binder
 import android.os.IBinder
 import android.os.RemoteException
 import com.example.mochi_extension.IMochiVoiceCallback
@@ -13,6 +14,7 @@ import com.example.mochi_extension.VoiceSessionOptions
 import com.example.mochi_extension.VoiceSessionContract as Contract
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
@@ -24,7 +26,8 @@ internal fun interface VoiceSession {
 
 internal class VoiceSessionFailure(val status: Int = Contract.FAILED) : Exception()
 
-internal class VoiceSessionClient(private val context: Context, private val options: VoiceSessionOptions) : VoiceSession, AutoCloseable {
+internal class VoiceSessionClient(private val context: Context, private val options: VoiceSessionOptions? = null) : VoiceSession, AutoCloseable {
+    private val owner = Binder()
     private val connected = CompletableDeferred<IMochiVoiceService>()
     private var service: IMochiVoiceService? = null
     @Volatile private var pending: CancellableContinuation<String>? = null
@@ -39,11 +42,12 @@ internal class VoiceSessionClient(private val context: Context, private val opti
         override fun onNullBinding(name: ComponentName) = disconnected()
         override fun onBindingDied(name: ComponentName) = disconnected()
     }
-    private val bound = context.bindService(
-        Intent().setComponent(Contract.service),
-        connection,
-        Context.BIND_AUTO_CREATE or if (Build.VERSION.SDK_INT >= 30) Context.BIND_INCLUDE_CAPABILITIES else 0,
-    )
+    private val bound = try {
+        context.bindService(
+            Intent().setComponent(Contract.service), connection,
+            Context.BIND_AUTO_CREATE or if (Build.VERSION.SDK_INT >= 30) Context.BIND_INCLUDE_CAPABILITIES else 0,
+        )
+    } catch (_: SecurityException) { false }
 
     init {
         if (!bound) connected.completeExceptionally(VoiceSessionFailure())
@@ -52,16 +56,21 @@ internal class VoiceSessionClient(private val context: Context, private val opti
     override suspend fun request(operation: Int, text: String): String {
         check(!closed && pending?.isActive != true)
         val remote = withTimeoutOrNull(10_000) { connected.await() } ?: throw VoiceSessionFailure(Contract.TIMED_OUT)
+        if (operation == Contract.PREPARE && Build.VERSION.SDK_INT < 31) {
+            exchange(10_000) { remote.request(owner, Contract.ENTRY_CHANGED, "", it) }
+        }
         if (operation == Contract.PREPARE) exchange(10_000) {
-            remote.configure(VoiceSessionOptions.VERSION, options.outputDeviceId, options.cueOutputDeviceId ?: 0, options.inputDeviceTypes.toIntArray(),
+            val options = checkNotNull(options)
+            remote.configure(owner, VoiceSessionOptions.VERSION, options.outputDeviceId, options.cueOutputDeviceId ?: 0, options.inputDeviceTypes.toIntArray(),
                 options.pauseOtherAudio, it)
         }
+
         return exchange(when (operation) {
             Contract.LISTEN -> 90_000L
             Contract.REPLY -> 600_000L
             Contract.SPEAK -> 180_000L
             else -> 15_000L
-        }) { remote.request(operation, text, it) }
+        }) { remote.request(owner, operation, text, it) }
     }
 
     private suspend fun exchange(timeoutMillis: Long, send: (IMochiVoiceCallback) -> Unit): String =
@@ -93,9 +102,19 @@ internal class VoiceSessionClient(private val context: Context, private val opti
         closed = true
         pending?.cancel()
         connected.cancel()
-        try { service?.close() } catch (_: RemoteException) { } finally {
+        try { service?.close(owner) } catch (_: RemoteException) { } finally {
             service = null
             if (bound) context.unbindService(connection)
         }
+    }
+}
+
+internal suspend fun refreshHostVoiceEntry(context: Context) {
+    try {
+        VoiceSessionClient(context).use { it.request(Contract.ENTRY_CHANGED, "") }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: VoiceSessionFailure) {
+        android.util.Log.w("MochiHeadset", "Host voice entry update unavailable")
     }
 }

@@ -35,13 +35,17 @@ versions to preserve the system recognizer. The Bluetooth command entry is
 restricted to privileged Bluetooth callers. No assist context is requested.
 See [voice routing](VOICE_RUNTIME.md#headset-assistant).
 Voice clients configure a versioned, typed audio policy before preparation
-(voice policy version 2). The extension chooses the reply output endpoint,
+(voice policy version 3). The extension chooses the reply output endpoint,
 optional cue output endpoint, allowed input types and focus
 behavior; the host validates that configuration and enforces it at capture and
 playback. The host persists generic external-session reply ownership and
 capabilities, not earphone message-ID conventions. Matching host/extension
 versions are required; an unconfigured or unsupported voice client fails
 without starting capture.
+Configuration claims an opaque client Binder token. Requests, close,
+callback failures and Binder death release only that owner's session; a busy
+or stale client cannot close another turn. Entry registration is a separate
+authenticated operation on the same bridge and never prepares speech.
 
 ```text
 android/
@@ -102,9 +106,10 @@ The external browser handles downloading; Android owns installation confirmation
 silently installs packages or requests broad package installation access.
 
 Headset has a persistent card in the same Extensions list, not in Speech
-settings. Package presence, matching signatures, and Android's active assistant
-determine its status on entry and resume. Its setup Activity is opened explicitly
-with the host locale; it has no Binder Tool discovery, Tool enable switch, or
+settings. The card exposes only installation/trust status and an install/open
+action. It reuses the release downloader and common localized configuration
+Activity launcher; default-assistant status and all setup guidance belong to
+the extension. It has no Binder Tool discovery, Tool enable switch, or
 model-visible placeholder Tools.
 
 The extension manifest has no `MAIN/LAUNCHER` activity. Its label and icon are

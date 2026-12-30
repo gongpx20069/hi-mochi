@@ -4,7 +4,10 @@ import android.media.AudioFormat
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-internal data class WaveSpeech(val audio: ByteArray, val sampleRate: Int, val channels: Int, val encoding: Int, val frameBytes: Int)
+internal data class WaveSpeech(
+    val audio: ByteArray, val sampleRate: Int, val channels: Int, val encoding: Int, val frameBytes: Int,
+    val offset: Int = 0, val length: Int = audio.size - offset,
+)
 
 internal fun decodeWaveSpeech(bytes: ByteArray): WaveSpeech {
     fun invalid(): Nothing = throw SpeechSynthesisException(SynthesisFailure.PLAYBACK)
@@ -16,7 +19,8 @@ internal fun decodeWaveSpeech(bytes: ByteArray): WaveSpeech {
     var channels = 0
     var bits = 0
     var encoding = 0
-    var data: ByteArray? = null
+    var dataOffset = -1
+    var dataLength = 0
     while (offset <= bytes.size - 8) {
         val size = buffer.getInt(offset + 4)
         if (size < 0 || size > bytes.size - offset - 8) invalid()
@@ -34,13 +38,12 @@ internal fun decodeWaveSpeech(bytes: ByteArray): WaveSpeech {
                     else -> invalid()
                 }
             }
-            "data" -> data = bytes.copyOfRange(offset + 8, offset + 8 + size)
+            "data" -> { dataOffset = offset + 8; dataLength = size }
         }
         offset += 8 + size + size % 2
     }
     if (sampleRate !in 8_000..192_000 || channels !in 1..2 || encoding == 0) invalid()
     val frameBytes = bits / 8 * channels
-    val audio = data ?: invalid()
-    if (audio.isEmpty() || audio.size % frameBytes != 0) invalid()
-    return WaveSpeech(audio, sampleRate, channels, encoding, frameBytes)
+    if (dataOffset < 0 || dataLength == 0 || dataLength % frameBytes != 0) invalid()
+    return WaveSpeech(bytes, sampleRate, channels, encoding, frameBytes, dataOffset, dataLength)
 }

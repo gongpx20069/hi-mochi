@@ -2,6 +2,8 @@ package com.example.mochi_headset
 
 import android.Manifest
 import android.app.AppOpsManager
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.media.AudioDeviceInfo
@@ -41,8 +43,21 @@ import org.robolectric.shadows.ShadowBuild
 @Config(sdk = [33], qualifiers = "w360dp-h800dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HeadsetSetupActivityTest {
+    init {
+        shadowOf(ApplicationProvider.getApplicationContext<Application>())
+            .declareComponentUnbindable(com.example.mochi_extension.VoiceSessionContract.service)
+    }
     @get:Rule val compose = createAndroidComposeRule<HeadsetSetupActivity>()
     private fun text(id: Int) = compose.activity.getString(id)
+
+    @Test fun `setup accepts the shared launcher language instead of the device language`() {
+        compose.runOnUiThread {
+            compose.activity.intent.putExtra(com.example.mochi_extension.MochiExtensionProtocol.EXTRA_UI_LANGUAGE_TAG, "zh-CN")
+        }
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("耳机助手").assertIsDisplayed()
+        assertEquals("zh-CN", compose.activity.getSharedPreferences("headset", 0).getString("languageTag", null))
+    }
 
     @Test
     @Config(qualifiers = "zh-rCN-w320dp-h640dp")

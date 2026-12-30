@@ -13,20 +13,30 @@ import android.service.voice.VoiceInteractionSession
 import android.service.voice.VoiceInteractionSessionService
 import android.widget.Toast
 import com.example.mochi_extension.HeadsetContract
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 class HeadsetAssistant : VoiceInteractionService() {
+    private var entryUpdate: Job? = null
     override fun onReady() {
         super.onReady()
         setDisabledShowContext(VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT)
         active = this
+        entryUpdate?.cancel()
+        entryUpdate = CoroutineScope(Dispatchers.Main.immediate).launch { refreshHostVoiceEntry(this@HeadsetAssistant) }
     }
 
     override fun onShutdown() {
+        entryUpdate?.cancel()
+        entryUpdate = null
         if (active === this) active = null
         super.onShutdown()
     }
 
     override fun onDestroy() {
+        entryUpdate?.cancel()
         if (active === this) active = null
         super.onDestroy()
     }

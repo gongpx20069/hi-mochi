@@ -1,11 +1,3 @@
 <resources>
     <string name="headset_title">耳机助手</string>
-    <string name="headset_description">用耳机手势发起语音对话。</string>
-    <string name="headset_not_installed">可选扩展 · 未安装</string>
-    <string name="headset_untrusted">已安装的扩展未通过信任验证</string>
-    <string name="headset_setup_required">已安装 · 待选择默认助理</string>
-    <string name="headset_selected">已设为系统默认助理</string>
-    <string name="headset_setup">耳机设置</string>
-    <string name="headset_setup_detail">默认助理与手势测试</string>
-    <string name="headset_unavailable">请安装配套的 Mochi 耳机扩展。</string>
 </resources>

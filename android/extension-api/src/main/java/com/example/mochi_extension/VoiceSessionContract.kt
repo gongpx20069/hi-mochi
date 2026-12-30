@@ -9,6 +9,7 @@ object VoiceSessionContract {
     const val LISTEN = 2
     const val REPLY = 3
     const val SPEAK = 4
+    const val ENTRY_CHANGED = 5
     const val OK = 0
     const val FAILED = 1
     const val MICROPHONE_PERMISSION = 2

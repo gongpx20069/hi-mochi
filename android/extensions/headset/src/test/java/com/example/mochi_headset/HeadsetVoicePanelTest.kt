@@ -1,6 +1,8 @@
 package com.example.mochi_headset
 
 import androidx.activity.compose.setContent
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalDensity
@@ -18,6 +20,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -25,6 +28,10 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [33], qualifiers = "zh-rCN-w360dp-h800dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HeadsetVoicePanelTest {
+    init {
+        shadowOf(ApplicationProvider.getApplicationContext<Application>())
+            .declareComponentUnbindable(com.example.mochi_extension.VoiceSessionContract.service)
+    }
     @get:Rule val compose = createAndroidComposeRule<HeadsetSetupActivity>()
 
     @Test fun `large text panel stays compact at the bottom with an accessible close action`() {

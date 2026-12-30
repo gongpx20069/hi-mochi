@@ -1,11 +1,3 @@
 <resources>
     <string name="headset_title">Headset assistant</string>
-    <string name="headset_description">Start a voice conversation with your headset.</string>
-    <string name="headset_not_installed">Optional extension · not installed</string>
-    <string name="headset_untrusted">Installed package could not be trusted</string>
-    <string name="headset_setup_required">Installed · choose the default assistant</string>
-    <string name="headset_selected">Selected as the default assistant</string>
-    <string name="headset_setup">Headset settings</string>
-    <string name="headset_setup_detail">Default assistant and gesture test</string>
-    <string name="headset_unavailable">Install the matching Mochi Headset extension.</string>
 </resources>

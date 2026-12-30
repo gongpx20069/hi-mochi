@@ -23,6 +23,7 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import com.example.mochi_extension.HeadsetContract
+import com.example.mochi_extension.MochiExtensionProtocol
 import com.example.mochi_ui.MochiTheme
 import com.example.mochi_ui.extensionUiContext
 import kotlinx.coroutines.Job
@@ -36,6 +37,7 @@ class HeadsetSetupActivity : ComponentActivity() {
     private var state by mutableStateOf(HeadsetSetupState())
     private var testState by mutableStateOf(GestureTestState.IDLE)
     private var timeout: Job? = null
+    private var entryUpdate: Job? = null
     private var deviceId: Int? = null
     private val test: () -> Unit = {
         if (testState == GestureTestState.WAITING) {
@@ -74,9 +76,13 @@ class HeadsetSetupActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        entryUpdate?.cancel()
+        entryUpdate = lifecycleScope.launch { refreshHostVoiceEntry(this@HeadsetSetupActivity) }
     }
 
     override fun onStop() {
+        entryUpdate?.cancel()
+        entryUpdate = null
         if (GestureTest.onGesture === test) GestureTest.onGesture = null
         if (testState == GestureTestState.WAITING) cancelTest()
         audio.unregisterAudioDeviceCallback(devices)
@@ -129,7 +135,7 @@ class HeadsetSetupActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val localized = extensionUiContext(intent.getStringExtra("languageTag"))
+        val localized = extensionUiContext(intent.getStringExtra(MochiExtensionProtocol.EXTRA_UI_LANGUAGE_TAG))
         getSharedPreferences("headset", MODE_PRIVATE).edit {
             putString("languageTag", localized.resources.configuration.locales[0].toLanguageTag())
         }

@@ -14,7 +14,8 @@ object HeadsetContract {
     const val PACKAGE = "$HOST.extension.headset"
     val setup = ComponentName(PACKAGE, "com.example.mochi_headset.HeadsetSetupActivity")
     val turn = ComponentName(PACKAGE, "com.example.mochi_headset.HeadsetTurnActivity")
-    private val assistant = ComponentName(PACKAGE, "com.example.mochi_headset.HeadsetAssistant")
+    val assistant = ComponentName(PACKAGE, if (Build.VERSION.SDK_INT >= 31)
+        "com.example.mochi_headset.HeadsetAssistant" else "com.example.mochi_headset.LegacyAssistActivity")
 
     fun trusted(context: Context): Boolean =
         context.packageManager.checkSignatures(HOST, PACKAGE) == PackageManager.SIGNATURE_MATCH
@@ -22,7 +23,7 @@ object HeadsetContract {
     fun selected(context: Context): Boolean {
         if (Build.VERSION.SDK_INT >= 31) return VoiceInteractionService.isActiveService(context, assistant)
         val current = Settings.Secure.getString(context.contentResolver, "assistant") ?: return false
-        return ComponentName.unflattenFromString(current) == ComponentName(PACKAGE, "com.example.mochi_headset.LegacyAssistActivity")
+        return ComponentName.unflattenFromString(current) == assistant
     }
 
     fun isBluetooth(type: Int) = type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||

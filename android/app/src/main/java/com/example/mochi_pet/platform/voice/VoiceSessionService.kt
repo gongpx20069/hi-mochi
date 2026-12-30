@@ -37,45 +37,59 @@ class VoiceSessionService : Service() {
     private var operation: Job? = null
     private var bound = false
     private var options: VoiceSessionOptions? = null
+    private var owner: IBinder? = null
+    private var ownerDeath: IBinder.DeathRecipient? = null
     private val endpoint = object : IMochiVoiceService.Stub() {
-        override fun configure(version: Int, outputDeviceId: Int, cueOutputDeviceId: Int, inputDeviceTypes: IntArray,
+        override fun configure(client: IBinder, version: Int, outputDeviceId: Int, cueOutputDeviceId: Int, inputDeviceTypes: IntArray,
             pauseOtherAudio: Boolean, callback: IMochiVoiceCallback) {
             authorize()
             scope.launch {
-                if (!bound || session != null || operation?.isActive == true) {
-                    deliver(callback, VoiceSessionResult(Contract.BUSY))
+                if (!bound || owner != null) {
+                    deliver(client, callback, VoiceSessionResult(Contract.BUSY))
                     return@launch
                 }
                 options = if (version == VoiceSessionOptions.VERSION) runCatching {
                     VoiceSessionOptions(outputDeviceId, inputDeviceTypes.toList(), pauseOtherAudio,
                         cueOutputDeviceId.takeUnless { it == 0 })
                 }.getOrNull() else null
-                deliver(callback, VoiceSessionResult(if (options == null) Contract.FAILED else Contract.OK))
+                if (options != null) {
+                    owner = client
+                    val death = IBinder.DeathRecipient { scope.launch { release(client) } }
+                    ownerDeath = death
+                    try {
+                        client.linkToDeath(death, 0)
+                    } catch (_: RemoteException) {
+                        release(client)
+                        return@launch
+                    }
+                }
+                deliver(client, callback, VoiceSessionResult(if (options == null) Contract.FAILED else Contract.OK))
             }
         }
-        override fun request(operation: Int, text: String, callback: IMochiVoiceCallback) {
+        override fun request(client: IBinder, operation: Int, text: String, callback: IMochiVoiceCallback) {
             authorize()
             scope.launch {
                 if (!bound) return@launch
-                if (this@VoiceSessionService.operation?.isActive == true) {
-                    deliver(callback, VoiceSessionResult(Contract.BUSY))
+                if (operation == Contract.ENTRY_CHANGED) {
+                    (application as MochiApplication).wakeRuntime.observeExternalAssistant(HeadsetContract.assistant)
+                    deliver(client, callback, VoiceSessionResult(Contract.OK))
+                    return@launch
+                }
+                if (owner != client || this@VoiceSessionService.operation?.isActive == true) {
+                    deliver(client, callback, VoiceSessionResult(Contract.BUSY))
                     return@launch
                 }
                 val job = scope.launch(start = CoroutineStart.LAZY) {
-                    val death = IBinder.DeathRecipient { scope.launch { release() } }
                     try {
-                        callback.asBinder().linkToDeath(death, 0)
                         if (session == null && operation == Contract.PREPARE && options != null) session = createSession(checkNotNull(options))
                         val result = session?.request(operation, text) ?: VoiceSessionResult(Contract.FAILED)
-                        deliver(callback, result)
-                        if (result.status != Contract.OK) release()
+                        deliver(client, callback, result)
+                        if (result.status != Contract.OK) release(client)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        deliver(callback, VoiceSessionResult(Contract.FAILED))
-                        release()
-                    } finally {
-                        try { callback.asBinder().unlinkToDeath(death, 0) } catch (_: NoSuchElementException) { }
+                        deliver(client, callback, VoiceSessionResult(Contract.FAILED))
+                        release(client)
                     }
                 }
                 this@VoiceSessionService.operation = job
@@ -83,9 +97,9 @@ class VoiceSessionService : Service() {
             }
         }
 
-        override fun close() {
+        override fun close(client: IBinder) {
             authorize()
-            scope.launch { release() }
+            scope.launch { release(client) }
         }
     }
 
@@ -113,7 +127,13 @@ class VoiceSessionService : Service() {
         super.onDestroy()
     }
 
-    private fun release() {
+    private fun release(client: IBinder? = owner) {
+        if (client != owner) return
+        ownerDeath?.let { death ->
+            try { client?.unlinkToDeath(death, 0) } catch (_: NoSuchElementException) { }
+        }
+        ownerDeath = null
+        owner = null
         operation?.cancel()
         operation = null
         session?.close()
@@ -121,11 +141,11 @@ class VoiceSessionService : Service() {
         options = null
     }
 
-    private fun deliver(callback: IMochiVoiceCallback, result: VoiceSessionResult) {
+    private fun deliver(client: IBinder, callback: IMochiVoiceCallback, result: VoiceSessionResult) {
         try {
             callback.onResult(result.status, result.text)
         } catch (_: RemoteException) {
-            release()
+            release(client)
         }
     }
 

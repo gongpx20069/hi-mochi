@@ -78,6 +78,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MochiHomeViewModelTest {
+    @Test fun `returning from headset setup leaves the tool catalog untouched`() {
+        val model = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(),
+            ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+        )
+        val before = model.toolsState.value
+        model.completeExtensionSetup(com.example.mochi_extension.HeadsetContract.PACKAGE, true)
+        assertEquals(before, model.toolsState.value)
+    }
+
     @Test fun `app reports restore companion focus and deliver replies without duplicating saved history`() {
         val voice = VoiceRuntimeFake("")
         val model = MochiHomeViewModel(

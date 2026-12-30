@@ -2973,6 +2973,11 @@ class MochiHomeViewModel(
         downloadExtension(ExtensionApk.HEADSET)
     }
 
+    fun openHeadsetExtension() {
+        val target = com.example.mochi_extension.HeadsetContract.setup
+        mutableToolsState.update { it.copy(extensionActivityTarget = ExtensionActivityTarget(target.packageName, target.className)) }
+    }
+
     private fun downloadExtension(extension: ExtensionApk) {
         cancelExtensionDownload()
         val version = extensionDownloadVersion
@@ -3144,6 +3149,7 @@ class MochiHomeViewModel(
     }
 
     fun completeExtensionSetup(packageName: String?, accepted: Boolean) {
+        if (packageName == com.example.mochi_extension.HeadsetContract.PACKAGE) return
         val kind = ExtensionSetupKind.fromPackage(packageName)
         updateTools {
             requireRepository().loadSummary().also { catalog ->

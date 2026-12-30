@@ -124,6 +124,7 @@ class MochiApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (com.example.mochi_pet.platform.wake.hasExternalVoiceEntry(this)) wakeRuntimeDelegate.value
         conversationRuntime.start()
         applicationScope.launch {
             runReplyCheck { reconcileReplyChecks(followUps) }
@@ -563,9 +564,12 @@ class MochiApplication : Application() {
         )
     }
 
-    val wakeRuntime: AndroidWakeRuntime by lazy {
+    private val wakeRuntimeDelegate = lazy {
         AndroidWakeRuntime(this)
     }
+    val wakeRuntime: AndroidWakeRuntime by wakeRuntimeDelegate
+    val acceptsMediaKeys: Boolean
+        get() = !wakeRuntimeDelegate.isInitialized() || wakeRuntime.acceptsMediaKeys
 
     suspend fun executeAgentSchedule(
         id: String,

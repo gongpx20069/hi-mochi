@@ -184,6 +184,7 @@ internal fun ToolsSurface(
     onSetToolEnabled: (String, String, Boolean) -> Unit,
     onOpenJournalSettings: () -> Unit = {},
     onInstallHeadset: () -> Unit = {},
+    onOpenHeadset: () -> Unit = {},
 ) {
     var showAddServer by remember { mutableStateOf(false) }
     var showAddTool by remember { mutableStateOf(false) }
@@ -570,6 +571,7 @@ internal fun ToolsSurface(
                 HeadsetExtensionCard(
                     disabled = state.isLoading || state.isDownloadingApk,
                     onInstall = onInstallHeadset,
+                    onOpen = onOpenHeadset,
                 )
             }
             item {

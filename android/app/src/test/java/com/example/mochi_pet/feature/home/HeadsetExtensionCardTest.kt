@@ -38,35 +38,37 @@ class HeadsetExtensionCardTest {
 
     @Test fun `uninstalled headset remains discoverable and offers installation`() {
         var installs = 0
-        compose.setContent { MochiTheme { HeadsetExtensionCard(false) { installs++ } } }
+        compose.setContent { MochiTheme { HeadsetExtensionCard(false, { installs++ }, { error("Not installed") }) } }
         compose.onNodeWithText(compose.activity.getString(R.string.headset_title)).assertIsDisplayed()
-        compose.onNodeWithText(compose.activity.getString(R.string.headset_not_installed)).assertIsDisplayed()
+        compose.onNodeWithText("Optional extension · not installed").assertIsDisplayed()
         compose.onNodeWithTag("headset-extension-action").performClick()
         assertEquals(1, installs)
         assertEquals(null, shadowOf(compose.activity).nextStartedActivity)
     }
 
-    @Test fun `trusted extension opens its localized guide and refreshes assistant selection on return`() {
+    @Test fun `trusted extension delegates opening and does not expose assistant settings on return`() {
         install("host")
         val activity = compose.activity
-        compose.setContent { MochiTheme { HeadsetExtensionCard(false) { error("Unexpected download") } } }
-        compose.onNodeWithText(activity.getString(R.string.headset_setup_required)).assertIsDisplayed()
+        var opens = 0
+        compose.setContent { MochiTheme { HeadsetExtensionCard(false, { error("Unexpected download") }, { opens++ }) } }
+        compose.onNodeWithText("Open extension").assertIsDisplayed()
         compose.onNodeWithTag("headset-extension-action").performClick()
-        val intent = shadowOf(activity).nextStartedActivity
-        assertEquals(HeadsetContract.setup, intent.component)
-        assertEquals(activity.resources.configuration.locales[0].toLanguageTag(), intent.getStringExtra("languageTag"))
+        assertEquals(1, opens)
+        assertEquals(null, shadowOf(activity).nextStartedActivity)
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         Settings.Secure.putString(activity.contentResolver, "voice_interaction_service",
             "${HeadsetContract.PACKAGE}/com.example.mochi_headset.HeadsetAssistant")
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        compose.onNodeWithText(activity.getString(R.string.headset_selected)).assertIsDisplayed()
+        compose.onNodeWithText("Open extension").assertIsDisplayed()
+        compose.onNodeWithText("Selected as the default assistant").assertDoesNotExist()
+        compose.onNodeWithText("Default assistant and gesture test").assertDoesNotExist()
     }
 
     @Test fun `untrusted extension never opens setup`() {
         install("other")
         var installs = 0
-        compose.setContent { MochiTheme { HeadsetExtensionCard(false) { installs++ } } }
-        compose.onNodeWithText(compose.activity.getString(R.string.headset_untrusted)).assertIsDisplayed()
+        compose.setContent { MochiTheme { HeadsetExtensionCard(false, { installs++ }, { error("Untrusted") }) } }
+        compose.onNodeWithText("Installed package could not be trusted").assertIsDisplayed()
         compose.onNodeWithTag("headset-extension-action").performClick()
         assertEquals(1, installs)
         assertEquals(null, shadowOf(compose.activity).nextStartedActivity)

@@ -14,7 +14,8 @@ class WaveSpeechTest {
         assertEquals(2, decoded.channels)
         assertEquals(4, decoded.frameBytes)
         assertEquals(AudioFormat.ENCODING_PCM_16BIT, decoded.encoding)
-        assertArrayEquals(byteArrayOf(1, 2, 3, 4), decoded.audio)
+        assertSame(wave, decoded.audio)
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), decoded.audio.copyOfRange(decoded.offset, decoded.offset + decoded.length))
     }
 
     @Test fun `truncated unknown and malformed system audio cannot reach playback`() {
@@ -23,6 +24,19 @@ class WaveSpeechTest {
         for (bytes in listOf(byteArrayOf(), wave().copyOf(30), badLength, badEncoding)) {
             assertThrows(SpeechSynthesisException::class.java) { decodeWaveSpeech(bytes) }
         }
+    }
+
+    @Test fun `sample range excludes the WAV header and trailing metadata without copying`() {
+        val original = wave()
+        val bytes = ByteBuffer.allocate(original.size + 12).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put(original).put("JUNK".toByteArray()).putInt(4).putInt(123)
+            putInt(4, capacity() - 8)
+        }.array()
+        val decoded = decodeWaveSpeech(bytes)
+        assertSame(bytes, decoded.audio)
+        assertEquals(44, decoded.offset)
+        assertEquals(4, decoded.length)
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), bytes.copyOfRange(decoded.offset, decoded.offset + decoded.length))
     }
 
     private fun wave(): ByteArray = ByteBuffer.allocate(48).order(ByteOrder.LITTLE_ENDIAN).apply {

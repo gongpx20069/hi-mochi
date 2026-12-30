@@ -111,15 +111,27 @@ Reconnect cannot revive that playback. System TTS synthesizes to a private
 temporary WAV and uses the same checked player instead of engine-owned output;
 files are removed on completion/cancellation. Native PCM formats preserve the
 engine's sample rate and channel count; unsupported formats fail explicitly.
+WAV decoding retains the original bounded buffer with a validated sample
+offset and length; playback does not copy the complete sample payload again.
 This applies to the acknowledgement and to cloud/system replies. It does not
 claim zero hardware leakage during an OEM's routing transition.
 Cloud capture rejects input outside the extension-supplied device types;
 system recognizer routing and music resumption depend on Android and the player.
 Test real wired, USB-C and Bluetooth devices with music, silence, calls,
 unplugging during speech and disconnecting during Agent work.
-Default-assistant observation is registered only while the trusted extension
-is installed. Package changes refresh that registration and restore legacy
-media-key handling after removal.
+The extension's setup/native-assistant lifecycle briefly binds the existing
+voice bridge to register its input entry, without constructing a speech runtime.
+Before Android 12, assistant turns also register through their existing voice
+connection because that entry has no native assistant-service ready callback.
+`AndroidWakeRuntime` owns the cached media-key control state and remembers only
+the registered component in its existing preferences. Only a registered,
+trusted installed entry gets assistant-setting and package-change observation.
+Removal clears that registration and restores legacy media keys. Process
+restart revalidates a saved registration before media-key dispatch. A host with
+no registration performs no assistant/package queries or package observation;
+cold media-key handling does not initialize `AndroidWakeRuntime`. Activity, receiver and
+media-session paths read the cached state rather than querying default-assistant
+settings for each key. There is no always-on extension discovery service.
 
 ## 1. Runtime
 

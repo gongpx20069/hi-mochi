@@ -1,6 +1,7 @@
 package com.example.mochi_headset
 
 import android.app.KeyguardManager
+import android.app.Application
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
@@ -31,6 +32,8 @@ class HeadsetAssistantTest {
     @Before
     @Suppress("DEPRECATION")
     fun setUp() {
+        shadowOf(ApplicationProvider.getApplicationContext<Application>())
+            .declareComponentUnbindable(com.example.mochi_extension.VoiceSessionContract.service)
         for (name in listOf(HeadsetContract.HOST, HeadsetContract.PACKAGE)) {
             shadowOf(context.packageManager).installPackage(PackageInfo().apply {
                 packageName = name

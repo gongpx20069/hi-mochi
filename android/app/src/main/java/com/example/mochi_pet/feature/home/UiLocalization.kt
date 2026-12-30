@@ -1731,6 +1731,7 @@ private val ZH_UI_TEXT = mapOf(
     "Lights, switches, climate and air devices, curtains, sensors, televisions, camera event images, scales, and scenes." to
         "支持灯、开关、温控与空气设备、窗帘、传感器、电视、摄像头事件图片、体脂秤和场景。",
     "Get trusted extension" to "获取可信扩展",
+    "Open extension" to "打开扩展",
     "Install extension" to "安装扩展",
     "Reconnect Mi Home" to "重新连接米家",
     "Connect Mi Home" to "连接米家",
