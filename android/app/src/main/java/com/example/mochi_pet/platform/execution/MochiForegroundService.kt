@@ -66,6 +66,13 @@ class MochiForegroundService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var engine: SherpaWakeEngine? = null
     private var mediaSession: MediaSession? = null
+    private var observingAssistant = false
+    private val extensionPackages = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            updateAssistantObservation()
+            if (enabled) ensureMediaSession()
+        }
+    }
     private val assistantObserver = object : ContentObserver(mainHandler) {
         override fun onChange(selfChange: Boolean) {
             if (enabled) ensureMediaSession()
@@ -122,8 +129,14 @@ class MochiForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        val assistantSetting = if (Build.VERSION.SDK_INT >= 31) "voice_interaction_service" else "assistant"
-        contentResolver.registerContentObserver(Settings.Secure.getUriFor(assistantSetting), false, assistantObserver)
+        updateAssistantObservation()
+        ContextCompat.registerReceiver(this, extensionPackages, IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+            addDataSchemeSpecificPart(HeadsetContract.PACKAGE, android.os.PatternMatcher.PATTERN_LITERAL)
+        }, ContextCompat.RECEIVER_NOT_EXPORTED)
         ContextCompat.registerReceiver(
             this,
             languageChangedReceiver,
@@ -250,7 +263,8 @@ class MochiForegroundService : Service() {
         commandVersion.incrementAndGet()
         mainHandler.removeCallbacks(resumeAfterDetection)
         unregisterReceiver(languageChangedReceiver)
-        contentResolver.unregisterContentObserver(assistantObserver)
+        unregisterReceiver(extensionPackages)
+        if (observingAssistant) contentResolver.unregisterContentObserver(assistantObserver)
         engine?.close()
         engine = null
         mediaSession?.release()
@@ -560,8 +574,18 @@ class MochiForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+    private fun updateAssistantObservation() {
+        val installed = HeadsetContract.trusted(this)
+        if (installed == observingAssistant) return
+        if (installed) {
+            val setting = if (Build.VERSION.SDK_INT >= 31) "voice_interaction_service" else "assistant"
+            contentResolver.registerContentObserver(Settings.Secure.getUriFor(setting), false, assistantObserver)
+        } else contentResolver.unregisterContentObserver(assistantObserver)
+        observingAssistant = installed
+    }
+
     private fun ensureMediaSession() {
-        if (HeadsetContract.selected(this)) {
+        if (observingAssistant && HeadsetContract.selected(this)) {
             mediaSession?.release()
             mediaSession = null
             return

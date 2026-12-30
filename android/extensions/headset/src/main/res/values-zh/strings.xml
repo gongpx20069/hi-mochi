@@ -49,6 +49,7 @@
     <string name="turn_permission">请允许 Mochi 使用麦克风。</string>
     <string name="turn_provider">请在 Mochi 中连接 AI 服务。</string>
     <string name="turn_failed">语音已中断，请重试。</string>
+    <string name="turn_timeout">等待超时，请重试。</string>
     <string name="turn_route">请重新连接耳机。</string>
     <string name="turn_microphone">耳机麦克风未接通，请重连。</string>
     <string name="turn_listening">正在听…</string>

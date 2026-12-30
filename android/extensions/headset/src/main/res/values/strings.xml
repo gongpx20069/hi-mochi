@@ -50,6 +50,7 @@
     <string name="turn_permission">Allow microphone access for Mochi.</string>
     <string name="turn_provider">Connect an AI service in Mochi.</string>
     <string name="turn_failed">Voice interrupted. Try again.</string>
+    <string name="turn_timeout">Voice timed out. Try again.</string>
     <string name="turn_route">Reconnect your headset.</string>
     <string name="turn_microphone">Headset microphone unavailable. Reconnect.</string>
     <string name="turn_listening">Listening…</string>

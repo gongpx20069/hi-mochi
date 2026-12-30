@@ -66,6 +66,22 @@ class HeadsetAssistantTest {
         }
     }
 
+    @Test fun `unlocked Bluetooth command requests the existing assistant session without opening an activity`() {
+        shadowOf(context.getSystemService(KeyguardManager::class.java)).apply {
+            setIsDeviceLocked(false)
+            setKeyguardLocked(false)
+        }
+        val service = Robolectric.buildService(HeadsetAssistant::class.java).create()
+        try {
+            service.get().onReady()
+            Robolectric.buildActivity(BluetoothCommandActivity::class.java).use { controller ->
+                val activity = controller.create().get()
+                assertNull(shadowOf(activity).nextStartedActivity)
+                assertEquals(true, requireNotNull(shadowOf(service.get()).lastSessionBundle).getBoolean(HeadsetAssistant.HEADSET_GESTURE))
+            }
+        } finally { service.destroy() }
+    }
+
     @Test fun `locked entry still requires the selected assistant and a headset`() {
         Settings.Secure.putString(context.contentResolver, "voice_interaction_service", "")
         Robolectric.buildActivity(BluetoothCommandActivity::class.java).use { controller ->

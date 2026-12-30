@@ -24,6 +24,18 @@ enum class ConversationTaskStatus {
 
 enum class ConversationDeliveryStatus { NONE, PENDING, SENDING, SENT, FAILED, UNKNOWN, REPORT_PENDING }
 
+enum class ReplyOwner { HOST, CLIENT }
+
+enum class ConversationPolicy(
+    val replyOwner: ReplyOwner,
+    val allowHostUi: Boolean,
+    val allowAppControl: Boolean,
+    val includePendingReports: Boolean,
+) {
+    HOST(ReplyOwner.HOST, true, true, true),
+    EXTERNAL_SINGLE_TURN(ReplyOwner.CLIENT, false, false, false),
+}
+
 data class ConversationSource(
     val connectionId: String? = null,
     val connectionName: String = "",
@@ -34,6 +46,7 @@ data class ConversationSource(
     val senderId: String = "",
     val messageId: String = "",
     val replyContext: String = "",
+    val policy: ConversationPolicy = ConversationPolicy.HOST,
 ) {
     val local get() = connectionId == null
     val replyEvent get() = local && messageId.startsWith("follow-up:")
@@ -181,6 +194,7 @@ class RoomConversationTaskStore(
                 query = query, createdAt = now, updatedAt = now,
                 status = ConversationTaskStatus.QUEUED.name, reply = null, error = null,
                 delivery = ConversationDeliveryStatus.NONE.name, deliveryError = null, step = "",
+                interactionPolicy = source.policy.name,
             )
             dao.insert(task)
             if (!source.replyEvent) {
@@ -367,6 +381,7 @@ class RoomConversationTaskStore(
     private fun ConversationTaskEntity.sourceMetadata() = ConversationSource(
         connectionId, connectionName, platform, accountId, connectionRevision,
         conversationId, senderId, messageId,
+        policy = ConversationPolicy.valueOf(interactionPolicy),
     )
 
     private fun ConversationTaskEntity.memory(role: String, text: String, time: Long, source: ConversationSource) =

@@ -101,7 +101,7 @@ The task center observes these owners rather than executing their work.
 | `AgentTaskRuntime` | Bounded process-local run observations and exact foreground coroutine ownership |
 | `ExecutionSessions` / `AndroidExecutionHost` | Exact conversation-Job execution leases, foreground-start acknowledgement, progress and terminal notification identity; no second queue |
 | `MochiForegroundService` | Shared microphone/data-sync foreground lifecycle, mode-specific notification, bounded CPU wake protection and exact-run Stop |
-| `ChatTaskOverlayController` / `ChatTaskOverlayState` | Process-local Chat admission IDs, read-only task/progress observation, permission/visibility gates and dismissible avatar; no execution ownership |
+| `ChatTaskOverlayController` / `ChatTaskOverlayState` | Process-local Chat admission IDs and transient voice presentation, read-only task/progress observation, shared permission/visibility gates and dismissible avatar; no execution ownership |
 | `TaskCenterViewModel` | Read-only source aggregation, explicit source-specific actions and cancellable configuration reports |
 | `AgentBrowserRuntime` | per-turn WebView, mode, snapshots, handoff and serialized cleanup/deletion |
 | `FollowUpManager` | up to ten encrypted watches, serialized checks and deduplicated handoff to the conversation queue |
@@ -213,7 +213,13 @@ imports in Composable source files; it does not prove all ownership rules.
 
 ## 5. Persistence
 
-- `MochiDatabase` uses Room schema 15. Message rows contain nullable image/file
+- `MochiDatabase` uses Room schema 16. Conversation receipts persist a typed
+  interaction policy: host-owned interaction or an external single turn with
+  client-owned replies and no host navigation, App Control or pending-report
+  briefing. Execution restores that policy from storage, never from message-ID
+  syntax. Migration 15-to-16 maps only legacy local `headset:` receipts to the
+  external policy; ordinary and channel receipts keep host policy.
+  Message rows contain nullable image/file
   references and immutable source/task metadata. The database includes
   `attachment_deliveries` with unique source/route/version and attachment
   indexes, and `message_deliveries` with unique source/connection/revision/content

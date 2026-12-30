@@ -24,13 +24,23 @@ The optional `:extensions:headset` (`com.example.mochi_pet.extension.headset`)
 is a system assistant, not a model-facing Tool. It has no launcher, microphone,
 network permission or Tool schema. It owns headset routing, the private bottom
 voice panel, setup and the one-turn interaction. Its private turn Activity is
-not exported. Setup and the host's shared voice service use explicit components
+not exported. On Android 12+ unlocked turns keep the assistant session UI
+disabled and reuse the host's existing Chat task bubble, including its timing,
+queue selection, gestures and authorization gates. Locked turns retain the
+bottom Activity panel. Setup and the host's shared voice service use explicit components
 and the shared signature permission; each voice request also validates the
 calling UID's allowlisted package and signing identity. The extension handles system
 assistant sessions on Android 12+ and the protected Assist activity on earlier
 versions to preserve the system recognizer. The Bluetooth command entry is
 restricted to privileged Bluetooth callers. No assist context is requested.
 See [voice routing](VOICE_RUNTIME.md#headset-assistant).
+Voice clients configure a versioned, typed audio policy before preparation.
+The extension chooses the output endpoint, allowed input types and focus
+behavior; the host validates that configuration and enforces it at capture and
+playback. The host persists generic external-session reply ownership and
+capabilities, not earphone message-ID conventions. Matching host/extension
+versions are required; an unconfigured or unsupported voice client fails
+without starting capture.
 
 ```text
 android/

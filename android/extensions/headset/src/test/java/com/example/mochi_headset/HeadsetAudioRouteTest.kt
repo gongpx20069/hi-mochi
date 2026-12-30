@@ -4,10 +4,12 @@ import android.app.Application
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.collect.ImmutableList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -48,6 +50,26 @@ class HeadsetAudioRouteTest {
         )
         HeadsetAudioRoute(context) {}.use { assertFalse(it.acquireInput()) }
         assertNull(audio.communicationDevice)
+    }
+
+    @Test fun `waiting and pre-reply routing rejects disconnected and still-connected inactive outputs`() {
+        for (type in listOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)) {
+            val output = device(type, 1, "")
+            val manager = shadowOf(audio)
+            manager.addOutputDevice(output, true)
+            manager.setAudioDevicesForAttributes(headsetPlaybackAttributes(), ImmutableList.of(output))
+            var lost = 0
+            HeadsetAudioRoute(context) { lost++ }.use { route ->
+                assertTrue(route.canPlay())
+                manager.setAudioDevicesForAttributes(headsetPlaybackAttributes(),
+                    ImmutableList.of(device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, 3, "")))
+                assertFalse(route.canPlay())
+                manager.setAudioDevicesForAttributes(headsetPlaybackAttributes(), ImmutableList.of(output))
+                manager.removeOutputDevice(output, true)
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(1, lost)
+            }
+        }
     }
 
     @Test fun `Bluetooth addresses compare without case sensitivity`() = runTest {

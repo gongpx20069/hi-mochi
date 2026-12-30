@@ -52,6 +52,20 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class ConversationTasksTest {
+    @Test fun `external policy survives queue recovery without inferring it from message identifiers`() = runBlocking {
+        val external = store.admit("External request", ConversationSource(messageId = "opaque",
+            policy = ConversationPolicy.EXTERNAL_SINGLE_TURN))
+        val ordinary = store.admit("Host request", ConversationSource(messageId = "headset:not-a-policy"))
+        store.recoverInterrupted()
+        val recovered = RoomConversationTaskStore(database, cipher, clock).get(external.id)!!
+        assertEquals(ConversationTaskStatus.QUEUED, recovered.status)
+        assertEquals(ReplyOwner.CLIENT, recovered.source.policy.replyOwner)
+        assertFalse(recovered.source.policy.allowAppControl)
+        assertFalse(recovered.source.policy.allowHostUi)
+        assertFalse(recovered.source.policy.includePendingReports)
+        assertEquals(ConversationPolicy.HOST, store.get(ordinary.id)!!.source.policy)
+    }
+
     @Test fun `app control stop reports survive in history without promoting unsuccessful turns`() = runBlocking {
         for (status in listOf(ConversationTaskStatus.CANCELLED, ConversationTaskStatus.FAILED, ConversationTaskStatus.INTERRUPTED)) {
             val task = store.admit("Open app", ConversationSource())

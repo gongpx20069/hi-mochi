@@ -1,0 +1,102 @@
+package com.example.mochi_headset
+
+import android.app.Application
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.ServiceConnection
+import android.media.AudioDeviceInfo
+import androidx.test.core.app.ApplicationProvider
+import com.example.mochi_extension.IMochiVoiceCallback
+import com.example.mochi_extension.IMochiVoiceService
+import com.example.mochi_extension.VoiceSessionOptions
+import com.example.mochi_extension.VoiceSessionContract as Contract
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33], application = Application::class)
+class VoiceSessionClientTest {
+    private val options = VoiceSessionOptions(1, listOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO), true)
+
+    @Test fun `a successful bind without a connection callback times out and ignores late connection`() = runTest {
+        val context = Binding()
+        val remote = Remote()
+        val result = async {
+            VoiceSessionClient(context, options).use { client ->
+                try { client.request(Contract.PREPARE, ""); -1 } catch (failure: VoiceSessionFailure) { failure.status }
+            }
+        }
+        advanceUntilIdle()
+        assertEquals(Contract.TIMED_OUT, result.await())
+        assertEquals(1, context.unbound)
+        context.connection.onServiceConnected(Contract.service, remote)
+        assertEquals(0, remote.requests)
+    }
+
+    @Test fun `stalled preparation reply and speech end locally and ignore late results`() = runTest {
+        for (operation in listOf(Contract.PREPARE, Contract.REPLY, Contract.SPEAK)) {
+            val context = Binding()
+            val remote = Remote()
+            val result = async {
+                VoiceSessionClient(context, options).use { client ->
+                    try { client.request(operation, "fixture"); -1 } catch (failure: VoiceSessionFailure) { failure.status }
+                }
+            }
+            runCurrent()
+            context.connection.onServiceConnected(Contract.service, remote)
+            advanceUntilIdle()
+            assertEquals(Contract.TIMED_OUT, result.await())
+            assertEquals(1, context.unbound)
+            assertEquals(1, remote.closed)
+            remote.pending!!.onResult(Contract.OK, "late")
+            assertEquals(1, remote.requests)
+        }
+    }
+
+    @Test fun `normal lifecycle cancellation is not reported as a timeout`() = runTest {
+        val context = Binding()
+        var failure: Int? = null
+        val result = async {
+            VoiceSessionClient(context, options).use { client ->
+                try { client.request(Contract.PREPARE, "") } catch (error: VoiceSessionFailure) { failure = error.status }
+            }
+        }
+        runCurrent()
+        result.cancel()
+        try { result.await() } catch (_: CancellationException) { }
+        assertNull(failure)
+        assertEquals(1, context.unbound)
+    }
+
+    private class Binding : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+        lateinit var connection: ServiceConnection
+        var unbound = 0
+        override fun bindService(intent: Intent, connection: ServiceConnection, flags: Int): Boolean {
+            this.connection = connection
+            return true
+        }
+        override fun unbindService(connection: ServiceConnection) { unbound++ }
+    }
+
+    private class Remote : IMochiVoiceService.Stub() {
+        var requests = 0
+        var closed = 0
+        var pending: IMochiVoiceCallback? = null
+        override fun configure(version: Int, outputDeviceId: Int, inputDeviceTypes: IntArray,
+            pauseOtherAudio: Boolean, callback: IMochiVoiceCallback) { callback.onResult(Contract.OK, "") }
+        override fun request(operation: Int, text: String, callback: IMochiVoiceCallback) {
+            requests++
+            pending = callback
+        }
+        override fun close() { closed++ }
+    }
+}

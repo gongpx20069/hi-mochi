@@ -12,6 +12,7 @@ import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.example.mochi_extension.HeadsetContract
+import com.example.mochi_extension.VoiceSessionOptions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -29,6 +30,16 @@ internal class HeadsetAudioRoute(
     private val output = currentOutput()
     private var requested = false
     private var inputId: Int? = null
+    val options: VoiceSessionOptions get() {
+        val device = checkNotNull(output)
+        val inputs = if (HeadsetContract.isBluetooth(device.type)) {
+            buildList {
+                add(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+                if (Build.VERSION.SDK_INT >= 31) add(AudioDeviceInfo.TYPE_BLE_HEADSET)
+            }
+        } else listOf(device.type)
+        return VoiceSessionOptions(device.id, inputs, pauseOtherAudio = true)
+    }
     private val devices = object : AudioDeviceCallback() {
         override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) {
             if (removedDevices.any { it.id == output?.id || it.id == inputId }) lost()

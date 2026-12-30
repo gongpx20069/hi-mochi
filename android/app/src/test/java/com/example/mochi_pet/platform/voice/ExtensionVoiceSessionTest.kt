@@ -5,6 +5,8 @@ import com.example.mochi_pet.core.voice.SpeechPlaybackResult
 import com.example.mochi_pet.core.voice.SpeechPurpose
 import com.example.mochi_pet.feature.home.VoiceRuntimeFake
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -67,5 +69,23 @@ class ExtensionVoiceSessionTest {
         assertFalse(reserved)
         session.close()
         assertEquals(1, disposed)
+    }
+
+    @Test fun `closing a local wait cannot cancel independently submitted agent work`() = runTest {
+        val result = CompletableDeferred<String>()
+        val agent = async { result.await() }
+        val voice = VoiceRuntimeFake("weather")
+        val session = ExtensionVoiceSession(voice, prepare = { Contract.OK },
+            reserve = { AutoCloseable {} }, submit = { "task" }, reply = { agent.await() }, dispose = {})
+        session.request(Contract.PREPARE, "")
+        session.request(Contract.ACKNOWLEDGE, "")
+        session.request(Contract.LISTEN, "")
+        val wait = launch(start = CoroutineStart.UNDISPATCHED) { session.request(Contract.REPLY, "weather") }
+        wait.cancelAndJoin()
+        session.close()
+        assertTrue(agent.isActive)
+        result.complete("Finished")
+        assertEquals("Finished", agent.await())
+        assertEquals(listOf(SpeechPurpose.WAKE_ACKNOWLEDGEMENT), voice.speechPurposes)
     }
 }

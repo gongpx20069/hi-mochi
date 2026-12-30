@@ -5,6 +5,13 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.content.pm.Signature
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import com.example.mochi_extension.HeadsetContract
 import androidx.test.core.app.ApplicationProvider
 import com.example.mochi_pet.MochiApplication
 import com.example.mochi_pet.R
@@ -44,6 +51,33 @@ class MochiForegroundServiceTest {
     @Before fun grantManifestSignaturePermission() {
         val app = ApplicationProvider.getApplicationContext<MochiApplication>()
         shadowOf(app).grantPermissions("${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `assistant observation exists only while the trusted input extension is installed`() {
+        val app = ApplicationProvider.getApplicationContext<MochiApplication>()
+        val settings = shadowOf(app.contentResolver)
+        val uri = Settings.Secure.getUriFor(if (Build.VERSION.SDK_INT >= 31) "voice_interaction_service" else "assistant")
+        val packages = shadowOf(app.packageManager)
+        val service = Robolectric.buildService(MochiForegroundService::class.java).create()
+        try {
+            assertTrue(settings.getContentObservers(uri).isEmpty())
+            for (name in listOf(HeadsetContract.HOST, HeadsetContract.PACKAGE)) {
+                packages.installPackage(PackageInfo().apply {
+                    packageName = name
+                    applicationInfo = ApplicationInfo().apply { packageName = name }
+                    signatures = arrayOf(Signature("fixture".toByteArray()))
+                })
+            }
+            app.sendBroadcast(Intent(Intent.ACTION_PACKAGE_ADDED, Uri.parse("package:${HeadsetContract.PACKAGE}")))
+            ShadowLooper.idleMainLooper()
+            assertEquals(1, settings.getContentObservers(uri).size)
+            packages.removePackage(HeadsetContract.PACKAGE)
+            app.sendBroadcast(Intent(Intent.ACTION_PACKAGE_REMOVED, Uri.parse("package:${HeadsetContract.PACKAGE}")))
+            ShadowLooper.idleMainLooper()
+            assertTrue(settings.getContentObservers(uri).isEmpty())
+        } finally { service.destroy() }
     }
 
     @Test fun `chat uses data sync without microphone and leaves a private dismissible result`() {

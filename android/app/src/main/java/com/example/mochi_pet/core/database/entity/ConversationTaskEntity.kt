@@ -41,4 +41,5 @@ data class ConversationTaskEntity(
     val step: String,
     @ColumnInfo(defaultValue = "0") val deliveryPartsSent: Int = 0,
     @ColumnInfo(defaultValue = "0") val deliveryPartsTotal: Int = 0,
+    @ColumnInfo(defaultValue = "'HOST'") val interactionPolicy: String = "HOST",
 )

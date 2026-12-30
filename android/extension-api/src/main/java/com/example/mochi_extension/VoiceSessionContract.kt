@@ -14,5 +14,6 @@ object VoiceSessionContract {
     const val MICROPHONE_PERMISSION = 2
     const val PROVIDER_REQUIRED = 3
     const val BUSY = 4
+    const val TIMED_OUT = 5
     const val MAX_TEXT_CHARS = 32_768
 }

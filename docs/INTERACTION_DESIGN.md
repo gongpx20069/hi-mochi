@@ -1606,14 +1606,26 @@ and wait for the acknowledgement or Listening screen before speaking. One
 answer ends the turn; another question needs another trigger. Troubleshooting
 explains that vendor-only assistants and headsets without a system-assistant
 gesture may not work. Choose another default assistant to turn the extension
-entry off. Initial microphone permission requires an unlocked phone. Later
-invocations show an extension-owned, screenshot-protected bottom voice panel
-over a transparent wallpaper background, not a full-screen Mochi page. Its
+entry off. Initial microphone permission requires an unlocked phone. Lockscreen
+invocations show an extension-owned, screenshot-protected bottom voice panel,
+not a full-screen Mochi page. On Android 12+ while unlocked, the assistant session
+does not open an Activity or its own panel. It feeds listening and speaking
+states into the existing Chat task overlay; submitted requests use the same
+task queue and selection rules. The existing status labels, three-second
+running hint, compact avatar, drag/snap, return-to-chat, hide gesture, permission
+and preference gates are reused unchanged. The current app remains visible
+and interactive. Lockscreen and older Android entries retain the private
+Activity over wallpaper. Its
 light frosted background uses system blur when available, an opaque fallback
 otherwise, and explicit dark text/controls for contrast. It shows
 a small face, current voice status and a close button. It may wake the display
 without dismissing keyguard; no conversation text or history appears there.
-Leaving the window ends local audio and unbinds the shared host speech session.
+Dismissing the assistant window or leaving the lockscreen Activity ends local
+audio and unbinds the shared host speech session.
+Connection or operation expiry also closes the window with a short timeout
+message; it cannot leave the screen held on indefinitely. If the actual output
+cannot be confirmed or changes, speech stops rather than intentionally falling
+back to the phone. Closing a submitted turn stops its local audio, not its Agent task.
 
 **Implementation status:** the shared shell, Termux/Mi Home setup, Mochi-owned
 integration cards, and explicit enablement are implemented. AgentLink's external

@@ -116,24 +116,12 @@ class HeadsetTurnActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (isFinishing || turn != null) return
+        android.util.Log.i("MochiHeadset", "turn_started")
         turn = lifecycleScope.launch {
             try {
-                HeadsetAudioRoute(this@HeadsetTurnActivity) { end(R.string.turn_route) }.use { route ->
-                    VoiceSessionClient(this@HeadsetTurnActivity).use { voice ->
-                        val failure = runHeadsetTurn(voice, route) { status = it }
-                        end(failure)
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: VoiceSessionFailure) {
-                end(when (failure.status) {
-                    Contract.MICROPHONE_PERMISSION -> R.string.turn_permission
-                    Contract.PROVIDER_REQUIRED -> R.string.turn_provider
-                    else -> R.string.turn_failed
-                })
-            } catch (_: Exception) {
-                end(R.string.turn_failed)
+                end(executeHeadsetTurn(this@HeadsetTurnActivity, { status = it }) { end(R.string.turn_route) })
+            } finally {
+                if (!isFinishing) finish()
             }
         }
     }
@@ -150,6 +138,26 @@ class HeadsetTurnActivity : ComponentActivity() {
         super.onPause()
     }
 }
+
+internal suspend fun executeHeadsetTurn(context: Context, status: (Int) -> Unit, routeLost: () -> Unit): Int? =
+    try {
+        HeadsetAudioRoute(context, routeLost).use { route ->
+            if (!route.canPlay()) R.string.turn_route else VoiceSessionClient(context, route.options).use { voice ->
+                runHeadsetTurn(voice, route, status)
+            }
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: VoiceSessionFailure) {
+        when (failure.status) {
+            Contract.MICROPHONE_PERMISSION -> R.string.turn_permission
+            Contract.PROVIDER_REQUIRED -> R.string.turn_provider
+            Contract.TIMED_OUT -> R.string.turn_timeout
+            else -> R.string.turn_failed
+        }
+    } catch (_: Exception) {
+        R.string.turn_failed
+    }
 
 @Composable
 internal fun HeadsetVoicePanel(status: Int, onClose: () -> Unit) {

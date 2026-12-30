@@ -1,14 +1,24 @@
 package com.example.mochi_headset
 
 import android.app.Application
+import android.app.Instrumentation
 import android.app.KeyguardManager
 import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.Signature
 import android.content.res.Configuration
 import android.os.Build
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Looper
+import com.google.common.collect.ImmutableList
+import java.time.Duration
+import org.robolectric.shadows.AudioDeviceInfoBuilder
+import org.robolectric.util.ReflectionHelpers
 import android.provider.Settings
 import android.view.WindowManager
 import android.view.Gravity
@@ -25,10 +35,19 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowInstrumentation
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26, 33, 35], application = Application::class)
 class HeadsetTurnActivityTest {
+    @Implements(Instrumentation::class)
+    class NeverConnectingInstrumentation : ShadowInstrumentation() {
+        companion object { var bound = 0; var unbound = 0 }
+        override fun bindService(intent: Intent, connection: ServiceConnection, flags: Int): Boolean { bound++; return true }
+        override fun unbindService(connection: ServiceConnection) { unbound++ }
+    }
+
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Before
@@ -48,6 +67,29 @@ class HeadsetTurnActivityTest {
         Settings.Secure.putString(context.contentResolver, if (modern) "voice_interaction_service" else "assistant",
             "${HeadsetContract.PACKAGE}/com.example.mochi_headset.${if (modern) "HeadsetAssistant" else "LegacyAssistActivity"}")
         shadowOf(context.getSystemService(KeyguardManager::class.java)).setIsDeviceLocked(true)
+    }
+
+    @Test
+    @Config(sdk = [33], shadows = [NeverConnectingInstrumentation::class])
+    fun `connection timeout closes the keep-screen-on panel and releases its binding`() {
+        NeverConnectingInstrumentation.unbound = 0
+        NeverConnectingInstrumentation.bound = 0
+        val output = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP).build()
+        val port = ReflectionHelpers.getField<Any>(output, "mPort")
+        ReflectionHelpers.setField(ReflectionHelpers.getField<Any>(port, "mHandle"), "mId", 1)
+        Robolectric.buildActivity(HeadsetTurnActivity::class.java).use { controller ->
+            val activity = controller.create().get()
+            shadowOf(activity.getSystemService(AudioManager::class.java))
+                .setAudioDevicesForAttributes(headsetPlaybackAttributes(), ImmutableList.of(output))
+            controller.start().resume().visible()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, NeverConnectingInstrumentation.bound)
+            assertFalse(activity.isFinishing)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11))
+            assertTrue(activity.isFinishing)
+            assertEquals(1, NeverConnectingInstrumentation.unbound)
+        }
+
     }
 
     @Test

@@ -68,7 +68,7 @@ class MochiDatabaseMigrationTest {
             MochiDatabase::class.java,
             DATABASE_NAME,
         )
-            .addMigrations(MochiDatabase.MIGRATION_4_5, MochiDatabase.MIGRATION_5_6, MochiDatabase.MIGRATION_6_7, MochiDatabase.MIGRATION_7_8, MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11, MochiDatabase.MIGRATION_11_12, MochiDatabase.MIGRATION_12_13, MochiDatabase.MIGRATION_13_14, MochiDatabase.MIGRATION_14_15)
+            .addMigrations(MochiDatabase.MIGRATION_15_16, MochiDatabase.MIGRATION_4_5, MochiDatabase.MIGRATION_5_6, MochiDatabase.MIGRATION_6_7, MochiDatabase.MIGRATION_7_8, MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11, MochiDatabase.MIGRATION_11_12, MochiDatabase.MIGRATION_12_13, MochiDatabase.MIGRATION_13_14, MochiDatabase.MIGRATION_14_15)
             .allowMainThreadQueries()
             .build()
         try {
@@ -95,7 +95,7 @@ class MochiDatabaseMigrationTest {
 
     @Test
     fun `all released schemas migrate with planner records and indefinite schedules preserved`() {
-        for (version in 1..14) {
+        for (version in 1..15) {
             context.deleteDatabase(DATABASE_NAME)
             createDatabaseFromSchema(version).apply {
                 execSQL("""INSERT INTO calendar_events
@@ -110,7 +110,7 @@ class MochiDatabaseMigrationTest {
                 close()
             }
             val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
-                .addMigrations(MochiDatabase.MIGRATION_1_2, MochiDatabase.MIGRATION_2_3,
+                .addMigrations(MochiDatabase.MIGRATION_15_16, MochiDatabase.MIGRATION_1_2, MochiDatabase.MIGRATION_2_3,
                     MochiDatabase.MIGRATION_3_4, MochiDatabase.MIGRATION_4_5, MochiDatabase.MIGRATION_5_6, MochiDatabase.MIGRATION_6_7, MochiDatabase.MIGRATION_7_8, MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11, MochiDatabase.MIGRATION_11_12, MochiDatabase.MIGRATION_12_13, MochiDatabase.MIGRATION_13_14, MochiDatabase.MIGRATION_14_15)
                 .allowMainThreadQueries().build()
             try {
@@ -152,7 +152,7 @@ class MochiDatabaseMigrationTest {
             close()
         }
         val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
-            .addMigrations(MochiDatabase.MIGRATION_7_8, MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11, MochiDatabase.MIGRATION_11_12, MochiDatabase.MIGRATION_12_13, MochiDatabase.MIGRATION_13_14, MochiDatabase.MIGRATION_14_15).allowMainThreadQueries().build()
+            .addMigrations(MochiDatabase.MIGRATION_15_16, MochiDatabase.MIGRATION_7_8, MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11, MochiDatabase.MIGRATION_11_12, MochiDatabase.MIGRATION_12_13, MochiDatabase.MIGRATION_13_14, MochiDatabase.MIGRATION_14_15).allowMainThreadQueries().build()
         try {
             database.openHelper.writableDatabase.query("SELECT title,text,conversationCount,userScheduleCount,taskCount,generatedAt FROM daily_journals").use {
                 assertTrue(it.moveToFirst())
@@ -172,7 +172,7 @@ class MochiDatabaseMigrationTest {
             close()
         }
         val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
-            .addMigrations(MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11, MochiDatabase.MIGRATION_11_12, MochiDatabase.MIGRATION_12_13, MochiDatabase.MIGRATION_13_14, MochiDatabase.MIGRATION_14_15).allowMainThreadQueries().build()
+            .addMigrations(MochiDatabase.MIGRATION_15_16, MochiDatabase.MIGRATION_8_9, MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11, MochiDatabase.MIGRATION_11_12, MochiDatabase.MIGRATION_12_13, MochiDatabase.MIGRATION_13_14, MochiDatabase.MIGRATION_14_15).allowMainThreadQueries().build()
         try {
             val db = database.openHelper.writableDatabase
             db.query("""SELECT date FROM journal_search WHERE search_text MATCH '"杭州"'""").use {
@@ -199,7 +199,7 @@ class MochiDatabaseMigrationTest {
             close()
         }
         val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
-            .addMigrations(MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11, MochiDatabase.MIGRATION_11_12, MochiDatabase.MIGRATION_12_13, MochiDatabase.MIGRATION_13_14, MochiDatabase.MIGRATION_14_15).allowMainThreadQueries().build()
+            .addMigrations(MochiDatabase.MIGRATION_15_16, MochiDatabase.MIGRATION_9_10, MochiDatabase.MIGRATION_10_11, MochiDatabase.MIGRATION_11_12, MochiDatabase.MIGRATION_12_13, MochiDatabase.MIGRATION_13_14, MochiDatabase.MIGRATION_14_15).allowMainThreadQueries().build()
         try {
             val db = database.openHelper.writableDatabase
             db.query("""SELECT m.content,m.source_run_id,m.created_at_epoch_millis,m.task_id,m.source_provenance
@@ -237,7 +237,7 @@ class MochiDatabaseMigrationTest {
             close()
         }
         val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
-            .addMigrations(MochiDatabase.MIGRATION_10_11, MochiDatabase.MIGRATION_11_12, MochiDatabase.MIGRATION_12_13, MochiDatabase.MIGRATION_13_14, MochiDatabase.MIGRATION_14_15).allowMainThreadQueries().build()
+            .addMigrations(MochiDatabase.MIGRATION_15_16, MochiDatabase.MIGRATION_10_11, MochiDatabase.MIGRATION_11_12, MochiDatabase.MIGRATION_12_13, MochiDatabase.MIGRATION_13_14, MochiDatabase.MIGRATION_14_15).allowMainThreadQueries().build()
         try {
             database.openHelper.readableDatabase.query("""
                 SELECT id,delivery,replyCiphertext,replyIv,query,reply,deliveryPartsSent,deliveryPartsTotal
@@ -266,7 +266,7 @@ class MochiDatabaseMigrationTest {
             close()
         }
         val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
-            .addMigrations(MochiDatabase.MIGRATION_11_12, MochiDatabase.MIGRATION_12_13, MochiDatabase.MIGRATION_13_14, MochiDatabase.MIGRATION_14_15).allowMainThreadQueries().build()
+            .addMigrations(MochiDatabase.MIGRATION_15_16, MochiDatabase.MIGRATION_11_12, MochiDatabase.MIGRATION_12_13, MochiDatabase.MIGRATION_13_14, MochiDatabase.MIGRATION_14_15).allowMainThreadQueries().build()
         try {
             val db = database.openHelper.readableDatabase
             db.query("SELECT content,task_status,source_connection_id FROM agent_memories WHERE id='saved'").use {
@@ -294,7 +294,7 @@ class MochiDatabaseMigrationTest {
         }
         repeat(2) { iteration ->
             val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
-                .addMigrations(MochiDatabase.MIGRATION_13_14, MochiDatabase.MIGRATION_14_15).allowMainThreadQueries().build()
+                .addMigrations(MochiDatabase.MIGRATION_15_16, MochiDatabase.MIGRATION_13_14, MochiDatabase.MIGRATION_14_15).allowMainThreadQueries().build()
             try {
                 val db = database.openHelper.writableDatabase
                 db.query("SELECT content,image_id,file_id FROM agent_memories WHERE id='saved'").use {
@@ -304,6 +304,34 @@ class MochiDatabaseMigrationTest {
                     if (iteration == 0) assertTrue(it.isNull(2)) else assertEquals("saved-file", it.getString(2))
                 }
                 if (iteration == 0) db.execSQL("UPDATE agent_memories SET file_id='saved-file' WHERE id='saved'")
+            } finally { database.close() }
+        }
+    }
+
+    @Test
+    fun `external reply ownership migrates only local legacy receipts and survives reopen`() {
+        createDatabaseFromSchema(15).apply {
+            for ((id, connection) in listOf("external" to null, "channel" to "channel", "host" to null)) {
+                execSQL("""INSERT INTO conversation_tasks
+                    (id,connectionId,connectionName,platform,accountId,connectionRevision,conversationId,senderId,
+                    messageId,query,createdAt,updatedAt,status,delivery,step)
+                    VALUES (?,?,'','local','',0,'','',?,'Keep request',1,1,'QUEUED','NONE','')""",
+                    arrayOf(id, connection, if (id == "host") "ordinary" else "headset:legacy"))
+            }
+            close()
+        }
+        repeat(2) {
+            val database = Room.databaseBuilder(context, MochiDatabase::class.java, DATABASE_NAME)
+                .addMigrations(MochiDatabase.MIGRATION_15_16).allowMainThreadQueries().build()
+            try {
+                val db = database.openHelper.writableDatabase
+                db.query("SELECT id,interactionPolicy,query FROM conversation_tasks ORDER BY id").use { rows ->
+                    while (rows.moveToNext()) {
+                        assertEquals(if (rows.getString(0) == "external") "EXTERNAL_SINGLE_TURN" else "HOST", rows.getString(1))
+                        assertEquals("Keep request", rows.getString(2))
+                    }
+                }
+                db.execSQL("UPDATE conversation_tasks SET messageId='no-prefix'")
             } finally { database.close() }
         }
     }

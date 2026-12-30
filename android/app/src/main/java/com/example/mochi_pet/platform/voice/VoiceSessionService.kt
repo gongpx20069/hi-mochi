@@ -10,6 +10,7 @@ import android.os.RemoteException
 import com.example.mochi_extension.HeadsetContract
 import com.example.mochi_extension.IMochiVoiceCallback
 import com.example.mochi_extension.IMochiVoiceService
+import com.example.mochi_extension.VoiceSessionOptions
 import com.example.mochi_extension.VoiceSessionContract as Contract
 import com.example.mochi_pet.MochiApplication
 import com.example.mochi_pet.core.channels.ConversationTaskStatus
@@ -23,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -34,7 +36,22 @@ class VoiceSessionService : Service() {
     private var session: ExtensionVoiceSession? = null
     private var operation: Job? = null
     private var bound = false
+    private var options: VoiceSessionOptions? = null
     private val endpoint = object : IMochiVoiceService.Stub() {
+        override fun configure(version: Int, outputDeviceId: Int, inputDeviceTypes: IntArray,
+            pauseOtherAudio: Boolean, callback: IMochiVoiceCallback) {
+            authorize()
+            scope.launch {
+                if (!bound || session != null || operation?.isActive == true) {
+                    deliver(callback, VoiceSessionResult(Contract.BUSY))
+                    return@launch
+                }
+                options = if (version == VoiceSessionOptions.VERSION) runCatching {
+                    VoiceSessionOptions(outputDeviceId, inputDeviceTypes.toList(), pauseOtherAudio)
+                }.getOrNull() else null
+                deliver(callback, VoiceSessionResult(if (options == null) Contract.FAILED else Contract.OK))
+            }
+        }
         override fun request(operation: Int, text: String, callback: IMochiVoiceCallback) {
             authorize()
             scope.launch {
@@ -47,7 +64,7 @@ class VoiceSessionService : Service() {
                     val death = IBinder.DeathRecipient { scope.launch { release() } }
                     try {
                         callback.asBinder().linkToDeath(death, 0)
-                        if (session == null && operation == Contract.PREPARE) session = createSession()
+                        if (session == null && operation == Contract.PREPARE && options != null) session = createSession(checkNotNull(options))
                         val result = session?.request(operation, text) ?: VoiceSessionResult(Contract.FAILED)
                         deliver(callback, result)
                         if (result.status != Contract.OK) release()
@@ -100,6 +117,7 @@ class VoiceSessionService : Service() {
         operation = null
         session?.close()
         session = null
+        options = null
     }
 
     private fun deliver(callback: IMochiVoiceCallback, result: VoiceSessionResult) {
@@ -110,9 +128,14 @@ class VoiceSessionService : Service() {
         }
     }
 
-    private fun createSession(): ExtensionVoiceSession {
+    private fun createSession(options: VoiceSessionOptions): ExtensionVoiceSession {
         val app = application as MochiApplication
-        val voice = AndroidVoiceRuntime(app, app.speechSettingsRepository, headset = true)
+        val voice = AndroidVoiceRuntime(app, app.speechSettingsRepository, audioPolicy = VoiceAudioPolicy(
+            outputDeviceId = options.outputDeviceId, inputDeviceTypes = options.inputDeviceTypes.toSet(),
+            pauseOtherAudio = options.pauseOtherAudio, enableBriefing = false,
+        ))
+        val presentation = app.chatTaskOverlay.voiceSession()
+        val presentationJob = scope.launch { voice.state.collect(presentation::update) }
         val runtime = app.conversationRuntime
         return ExtensionVoiceSession(voice,
             prepare = {
@@ -133,7 +156,12 @@ class VoiceSessionService : Service() {
             },
             reserve = runtime::reserveLocalInput,
             submit = { query ->
-                withContext(Dispatchers.IO) { runtime.submitLocal(query, MochiSurface.Face, followUp = false, headset = true) }
+                val id = withContext(Dispatchers.IO) {
+                    runtime.submitLocal(query, MochiSurface.Face, followUp = false,
+                        policy = com.example.mochi_pet.core.channels.ConversationPolicy.EXTERNAL_SINGLE_TURN)
+                }
+                presentation.submitted(id)
+                id
             },
             reply = { id ->
                 val receipt = app.conversationTasks.observeSummary(id).first {
@@ -143,7 +171,11 @@ class VoiceSessionService : Service() {
                     withContext(Dispatchers.IO) { app.conversationTasks.get(id)?.reply }
                 } else null
             },
-            dispose = voice::close,
+            dispose = {
+                presentationJob.cancel()
+                presentation.close()
+                voice.close()
+            },
         )
     }
 }
