@@ -1579,20 +1579,27 @@ settings-row treatment rather than a separate full-width outlined button and ope
 signed extension guide; returning refreshes the status without a fake enable
 switch or automatically changing the system assistant.
 
-The guide uses the shared three-step shell: headset, default assistant, gesture
-test. Only the current step's instructions appear; completed prerequisites are
-compact summaries. Help is collapsed by default. Select Mochi Headset in Android
+The guide is a compact readiness dashboard using the shared theme and cards,
+not a multi-step wizard. Headset, default assistant, host microphone and applicable
+OEM lockscreen permission remain visible with explicit status, including after
+authorization. Permissions show **Allowed**, **Not allowed** or **Cannot check**;
+opening settings never implies a grant. Returning rechecks every prerequisite.
+One fixed primary action advances connection, assistant selection, microphone,
+denied lockscreen permission, then optional gesture testing. An unreadable OEM
+permission shows **Lock screen unverified**, not **Ready**, without blocking testing.
+Microphone settings target Mochi; Xiaomi/Redmi/POCO lockscreen settings target
+the earphone extension. Rows remain available to inspect or change grants.
+
+Copy stays short and Help is collapsed by default. Default-assistant scope is
+explained before selection and remains in Help. Select Mochi Headset in Android
 settings, then configure an available earbud gesture as **Voice assistant**;
 no universal double-tap or long-press is promised. Wired headsets use their
-documented assistant shortcut. The test waits for a real assistant signal and
-confirms it without recording or sending a message; **Test later** exits without
-claiming success. Default-assistant scope is explained before selection and
-remains available in Help. The host never intercepts ordinary music keys.
-Before gesture testing, Xiaomi/Redmi/POCO setup exposes **Lock screen > Set up**
-for the earphone extension's **Display on lock screen** permission. If the
-shared host lacks microphone permission, a separate **Microphone > Allow**
-entry targets Mochi instead. Both are ordinary settings rows, not long guides
-or switches that pretend to grant system permissions.
+documented assistant shortcut. **Test headset** explicitly starts a 20-second
+wait for a real assistant signal, without recording or sending a message.
+Waiting, received and timeout states have distinct short text and one action:
+cancel, exit or retry. Back cancels a test before leaving setup; leaving or
+changed prerequisites cancel a pending test. A signal outside an active test
+never counts as success. The host never intercepts ordinary music keys.
 
 To talk, exit setup, trigger the same gesture again,
 and wait for the acknowledgement or Listening screen before speaking. One

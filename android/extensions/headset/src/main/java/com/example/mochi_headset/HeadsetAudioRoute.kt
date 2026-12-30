@@ -44,14 +44,7 @@ internal class HeadsetAudioRoute(
             ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
-    private fun currentOutput(): AudioDeviceInfo? {
-        val outputs = if (Build.VERSION.SDK_INT >= 33) {
-            audio.getAudioDevicesForAttributes(headsetPlaybackAttributes())
-        } else {
-            HeadsetContract.outputs(audio).filterNot { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
-        }
-        return outputs.singleOrNull()?.takeIf { HeadsetContract.isHeadset(it.type) }
-    }
+    private fun currentOutput(): AudioDeviceInfo? = selectedHeadsetOutput(audio)
 
     override fun canPlay(): Boolean {
         val current = currentOutput()
@@ -124,3 +117,12 @@ internal fun headsetPlaybackAttributes(): AudioAttributes = AudioAttributes.Buil
     .setUsage(AudioAttributes.USAGE_MEDIA)
     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
     .build()
+
+internal fun selectedHeadsetOutput(audio: AudioManager): AudioDeviceInfo? {
+    val outputs = if (Build.VERSION.SDK_INT >= 33) {
+        audio.getAudioDevicesForAttributes(headsetPlaybackAttributes())
+    } else {
+        HeadsetContract.outputs(audio).filterNot { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+    }
+    return outputs.singleOrNull()?.takeIf { HeadsetContract.isHeadset(it.type) }
+}

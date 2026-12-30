@@ -24,7 +24,8 @@ Root READMEs remain user onboarding, not extension implementation manuals.
 | Surface | Code owner | Required treatment |
 | --- | --- | --- |
 | All integration cards and completion/enablement in Mochi | This repository | One card structure and common status/action language |
-| Termux, Mi Home, WebDAV, Home Assistant, WorkBuddy and Headset setup Activities | This repository | Same Mochi theme and setup shell; provider-specific content |
+| Termux, Mi Home, WebDAV, Home Assistant and WorkBuddy setup Activities | This repository | Same Mochi theme and setup shell; provider-specific content |
+| Headset setup Activity | This repository | Shared theme/cards, persistent readiness rows and one next-action footer |
 | AgentLink authorization/access-management handoff | Mochi adapter here; native page in [android-agent-link](https://github.com/gongpx20069/android-agent-link) | Same experience specification, coordinated implementation in the companion repository |
 | Android permission/install/settings screens, Termux terminal, Mi Home scanner, desktop Bridge | Platform or external application | Explain the destination and return path; do not imitate or silently operate another app's UI |
 
@@ -93,6 +94,14 @@ Setup pages use: Back/title, compact numbered progress, one current-step card,
 optional collapsed help, and the primary-action footer. Completed steps remain
 summarized, not repeated as active buttons. Future actions stay hidden until
 their prerequisites are satisfied.
+
+Headset is an input extension, not a provider wizard. Its readiness dashboard
+keeps headset, assistant, microphone and applicable lockscreen status visible
+after setup. Grant, denial and unknown must be explicit; returning from settings
+rechecks them. One primary action addresses the first missing prerequisite,
+then offers an optional gesture test. The test starts only on request and
+distinguishes waiting, success, timeout and cancellation without recording.
+Short status labels replace instructions; extra help stays collapsed.
 
 Mochi cards use the same order: icon/name, connection state, one-line capability,
 current next action, then expandable controls. Keep provider enablement,

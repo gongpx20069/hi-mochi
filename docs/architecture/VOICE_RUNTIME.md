@@ -10,11 +10,16 @@ so setup does not use `RoleManager.createRequestRoleIntent`. Selection stays
 inside system settings; returning or cancelling re-reads the active assistant
 instead of assuming the selection changed.
 
-Setup uses the shared settings row and step shell, with short current-step
-instructions and collapsed help. It waits for a real signal without recording
-and distinguishes test success from a live conversation. Users exit setup and
-trigger again to talk; headset gestures are not inferred from connection or
-default-assistant selection.
+Setup uses a short readiness dashboard with persistent status rows, collapsed
+help and one next action. Connection, selected assistant and host microphone
+are rechecked on resume; audio-device changes also refresh the state.
+Xiaomi/Redmi/POCO lockscreen status reads AppOps 10020 for the extension's own UID:
+allowed is granted, ignored/errored is denied, and unavailable or unexpected
+results remain unknown. Unknown never claims readiness or blocks gesture testing.
+The explicit gesture test waits up to 20 seconds for a real signal without
+recording. Cancellation, leaving setup or changed prerequisites clear a pending
+test. Success and timeout are distinct from a live conversation. Users exit setup
+and trigger again to talk; gestures are never inferred from connection or selection.
 
 The selected Headset extension owns `HeadsetTurnActivity`, the audio route,
 single-turn interaction and their resources. The host has no headset Activity.
