@@ -192,9 +192,9 @@ internal fun HeadsetVoicePanel(status: Int, onClose: () -> Unit) {
 internal suspend fun runHeadsetTurn(voice: VoiceSession, route: HeadsetRoute, status: (Int) -> Unit): Int? {
     if (!route.canPlay()) return R.string.turn_route
     voice.request(Contract.PREPARE, "")
-    voice.request(Contract.ACKNOWLEDGE, "")
     val query = try {
         if (!route.acquireInput()) return R.string.turn_microphone
+        voice.request(Contract.ACKNOWLEDGE, "")
         status(R.string.turn_listening)
         withTimeoutOrNull(90_000) { voice.request(Contract.LISTEN, "") } ?: return R.string.turn_failed
     } finally {

@@ -28,6 +28,7 @@ class HeadsetTurnTest {
     private fun voice(transcript: String = "weather", reply: () -> String = { "Sunny" }) = VoiceSession { operation, text ->
         calls += operation
         when (operation) {
+            Contract.ACKNOWLEDGE -> { assertTrue(recording); "" }
             Contract.LISTEN -> { assertTrue(recording); transcript }
             Contract.REPLY -> { assertFalse(recording); assertEquals(transcript, text); reply() }
             Contract.SPEAK -> { assertFalse(recording); assertEquals("Sunny", text); "" }
@@ -35,7 +36,7 @@ class HeadsetTurnTest {
         }
     }
 
-    @Test fun `one turn releases routing before agent work and speaks once`() = runTest {
+    @Test fun `one turn prepares input before cue and releases it before agent work`() = runTest {
         assertNull(runHeadsetTurn(voice(), route) {})
         assertEquals(listOf(Contract.PREPARE, Contract.ACKNOWLEDGE, Contract.LISTEN, Contract.REPLY, Contract.SPEAK), calls)
         assertFalse(recording)
@@ -49,21 +50,57 @@ class HeadsetTurnTest {
         assertFalse(Contract.SPEAK in calls)
     }
 
-    @Test fun `microphone connection failure never starts recognition`() = runTest {
+    @Test fun `microphone connection failure never plays cue or starts recognition`() = runTest {
         microphoneAvailable = false
         assertEquals(R.string.turn_microphone, runHeadsetTurn(voice(), route) {})
+        assertFalse(Contract.ACKNOWLEDGE in calls)
         assertFalse(Contract.LISTEN in calls)
         assertFalse(recording)
     }
 
-    @Test fun `cancellation during recognition releases communication routing`() = runTest {
+    @Test fun `cancellation during cue or recognition releases communication routing`() = runTest {
+        for (pending in listOf(Contract.ACKNOWLEDGE, Contract.LISTEN)) {
+            val session = VoiceSession { operation, _ ->
+                if (operation == pending) awaitCancellation()
+                ""
+            }
+            val job = launch(start = CoroutineStart.UNDISPATCHED) { runHeadsetTurn(session, route) {} }
+            assertTrue(recording)
+            job.cancelAndJoin()
+            assertFalse(recording)
+        }
+    }
+
+    @Test fun `failed cue releases communication routing without recognition`() = runTest {
         val session = VoiceSession { operation, _ ->
-            if (operation == Contract.LISTEN) awaitCancellation()
+            calls += operation
+            if (operation == Contract.ACKNOWLEDGE) {
+                assertTrue(recording)
+                throw VoiceSessionFailure(Contract.FAILED)
+            }
             ""
         }
-        val job = launch(start = CoroutineStart.UNDISPATCHED) { runHeadsetTurn(session, route) {} }
+        try {
+            runHeadsetTurn(session, route) {}
+            org.junit.Assert.fail("Expected cue failure")
+        } catch (failure: VoiceSessionFailure) {
+            assertEquals(Contract.FAILED, failure.status)
+        }
+        assertFalse(Contract.LISTEN in calls)
+        assertFalse(recording)
+    }
+
+    @Test fun `cancellation while connecting input releases routing without a cue`() = runTest {
+        val connecting = object : HeadsetRoute by route {
+            override suspend fun acquireInput(): Boolean {
+                recording = true
+                awaitCancellation()
+            }
+        }
+        val job = launch(start = CoroutineStart.UNDISPATCHED) { runHeadsetTurn(voice(), connecting) {} }
         assertTrue(recording)
         job.cancelAndJoin()
+        assertFalse(Contract.ACKNOWLEDGE in calls)
         assertFalse(recording)
     }
 }

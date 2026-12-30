@@ -29,6 +29,9 @@ confirmed extension-owned lockscreen conversation and readable frosted styling
 after granting it and selecting the assistant; device logs include completed
 recognition and synthesis. Disconnection and music focus still need
 physical-device verification on the supported headset types.
+The input-before-acknowledgement sequence and cancellation cleanup have JVM
+coverage. Cue playback through the prepared Bluetooth communication output
+and its handoff latency still require physical-device verification.
 See [App architecture](architecture/APP_ARCHITECTURE.md) for the source layout,
 composition roots, execution path and state owners.
 

@@ -1602,7 +1602,8 @@ changed prerequisites cancel a pending test. A signal outside an active test
 never counts as success. The host never intercepts ordinary music keys.
 
 To talk, exit setup, trigger the same gesture again,
-and wait for the acknowledgement or Listening screen before speaking. One
+and wait for the acknowledgement or Listening screen before speaking.
+The acknowledgement plays only after the headset microphone route is ready. One
 answer ends the turn; another question needs another trigger. Troubleshooting
 explains that vendor-only assistants and headsets without a system-assistant
 gesture may not work. Choose another default assistant to turn the extension

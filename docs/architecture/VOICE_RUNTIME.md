@@ -62,8 +62,8 @@ active extension assistant session or lockscreen Activity binds only for the cur
 `BIND_INCLUDE_CAPABILITIES` on API 30+ for while-in-use microphone access.
 The voice bridge is neither a started nor a foreground service. There is no copied speech engine,
 provider credentials, VAD model or Agent in the extension. The AIDL contract
-requires a versioned configuration before preparing speech: a concrete output
-device ID, bounded allowed input-device types and a music-focus policy selected
+requires a versioned configuration before preparing speech: a concrete reply output
+device ID, an optional cue output device ID, bounded allowed input-device types and a music-focus policy selected
 by the extension. The host voice runtime applies generic audio constraints,
 not an earphone-specific mode, and skips optional briefing work for external
 single-turn sessions.
@@ -92,7 +92,15 @@ selection on API 31+ or legacy SCO. An all-zero Bluetooth address from the
 audio HAL is treated as unknown, like an empty address, not as a different
 headset. Selection still requires one unambiguous compatible communication
 endpoint; a known nonmatching device or multiple candidates are rejected.
-Input-route failures report a microphone connection failure, not missing hardware.
+After host preparation, select the input and wait up to four seconds for the
+Bluetooth communication route before playing the bundled acknowledgement.
+Keep that route through the cue and recognition, releasing it on failure,
+cancellation or completion before Agent work. Input-route failures report a
+microphone connection failure without playing the cue or starting recognition.
+The cue uses the matched communication output with voice-communication audio
+attributes; replies retain the original media output. Wired/USB cues continue
+using their existing output. Recording and STT initialization still happen
+after the cue through the shared host runtime.
 Before sending speech samples, the actual host AudioTrack starts muted with a
 short silent priming buffer and must report the configured output device.
 Unknown or different routes fail closed. Routing callbacks immediately mute a

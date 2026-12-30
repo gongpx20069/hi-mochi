@@ -14,13 +14,16 @@ internal fun interface PcmSpeechPlayer {
     suspend fun playWave(file: File) { throw SpeechSynthesisException(SynthesisFailure.PLAYBACK) }
 }
 
-internal fun speechPlaybackAudioAttributes(): AudioAttributes =
+internal fun speechPlaybackAudioAttributes(communication: Boolean = false): AudioAttributes =
     AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setUsage(if (communication) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 
-internal class AndroidPcmSpeechPlayer(private val outputDeviceId: Int? = null) : PcmSpeechPlayer {
+internal class AndroidPcmSpeechPlayer(
+    private val outputDeviceId: Int? = null,
+    private val communication: Boolean = false,
+) : PcmSpeechPlayer {
     override suspend fun play(audio: ByteArray) =
         play(WaveSpeech(audio, SYNTHESIS_SAMPLE_RATE, 1, AudioFormat.ENCODING_PCM_16BIT, 2))
 
@@ -45,7 +48,7 @@ internal class AndroidPcmSpeechPlayer(private val outputDeviceId: Int? = null) :
         if (minimumBuffer <= 0) throw SpeechSynthesisException(SynthesisFailure.PLAYBACK)
         val track = try {
             AudioTrack.Builder()
-                .setAudioAttributes(speechPlaybackAudioAttributes())
+                .setAudioAttributes(speechPlaybackAudioAttributes(communication))
                 .setAudioFormat(format)
                 .setBufferSizeInBytes(maxOf(minimumBuffer, 8_192))
                 .setTransferMode(AudioTrack.MODE_STREAM)

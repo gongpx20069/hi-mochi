@@ -27,6 +27,23 @@ import org.robolectric.annotation.Config
 class VoiceSessionClientTest {
     private val options = VoiceSessionOptions(1, listOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO), true)
 
+    @Test fun `configuration sends independent cue and reply output devices`() = runTest {
+        val context = Binding()
+        val remote = Remote()
+        val configured = options.copy(cueOutputDeviceId = 2)
+        val result = async {
+            VoiceSessionClient(context, configured).use { it.request(Contract.PREPARE, "") }
+        }
+        runCurrent()
+        context.connection.onServiceConnected(Contract.service, remote)
+        runCurrent()
+        assertEquals(VoiceSessionOptions.VERSION, remote.version)
+        assertEquals(configured, remote.options)
+        remote.pending!!.onResult(Contract.OK, "")
+        assertEquals("", result.await())
+        assertEquals(1, context.unbound)
+    }
+
     @Test fun `a successful bind without a connection callback times out and ignores late connection`() = runTest {
         val context = Binding()
         val remote = Remote()
@@ -91,8 +108,15 @@ class VoiceSessionClientTest {
         var requests = 0
         var closed = 0
         var pending: IMochiVoiceCallback? = null
-        override fun configure(version: Int, outputDeviceId: Int, inputDeviceTypes: IntArray,
-            pauseOtherAudio: Boolean, callback: IMochiVoiceCallback) { callback.onResult(Contract.OK, "") }
+        var version: Int? = null
+        var options: VoiceSessionOptions? = null
+        override fun configure(version: Int, outputDeviceId: Int, cueOutputDeviceId: Int, inputDeviceTypes: IntArray,
+            pauseOtherAudio: Boolean, callback: IMochiVoiceCallback) {
+            this.version = version
+            options = VoiceSessionOptions(outputDeviceId, inputDeviceTypes.toList(), pauseOtherAudio,
+                cueOutputDeviceId.takeUnless { it == 0 })
+            callback.onResult(Contract.OK, "")
+        }
         override fun request(operation: Int, text: String, callback: IMochiVoiceCallback) {
             requests++
             pending = callback

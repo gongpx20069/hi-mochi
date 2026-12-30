@@ -53,7 +53,7 @@ internal class VoiceSessionClient(private val context: Context, private val opti
         check(!closed && pending?.isActive != true)
         val remote = withTimeoutOrNull(10_000) { connected.await() } ?: throw VoiceSessionFailure(Contract.TIMED_OUT)
         if (operation == Contract.PREPARE) exchange(10_000) {
-            remote.configure(VoiceSessionOptions.VERSION, options.outputDeviceId, options.inputDeviceTypes.toIntArray(),
+            remote.configure(VoiceSessionOptions.VERSION, options.outputDeviceId, options.cueOutputDeviceId ?: 0, options.inputDeviceTypes.toIntArray(),
                 options.pauseOtherAudio, it)
         }
         return exchange(when (operation) {

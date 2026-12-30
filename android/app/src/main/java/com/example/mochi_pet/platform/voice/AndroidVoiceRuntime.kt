@@ -58,7 +58,10 @@ class AndroidVoiceRuntime internal constructor(
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val audioPolicy: VoiceAudioPolicy = VoiceAudioPolicy(),
 ) : VoiceRuntime, AutoCloseable {
-    private val pcmPlayer = pcmPlayer ?: AndroidPcmSpeechPlayer(audioPolicy.outputDeviceId)
+    private val replyPlayer = pcmPlayer ?: AndroidPcmSpeechPlayer(audioPolicy.outputDeviceId)
+    private val cuePlayer = pcmPlayer ?: audioPolicy.cueOutputDeviceId?.let {
+        AndroidPcmSpeechPlayer(it, communication = true)
+    } ?: replyPlayer
     private val applicationContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -314,7 +317,7 @@ class AndroidVoiceRuntime internal constructor(
                         mainHandler.post {
                             if (utteranceId == activeUtteranceId) dispatch(VoiceRuntimeEvent.PlaybackStarted)
                         }
-                        pcmPlayer.play(audio)
+                        cuePlayer.play(audio)
                     } else {
                         val savedConfig = if (purpose == SpeechPurpose.PREVIEW) {
                             if (previewProfileId == null) speechSettingsRepository.loadRuntimeConfig()
@@ -351,7 +354,7 @@ class AndroidVoiceRuntime internal constructor(
                                     mainHandler.post {
                                         if (utteranceId == activeUtteranceId) dispatch(VoiceRuntimeEvent.PlaybackStarted)
                                     }
-                                    pcmPlayer.play(audio)
+                                    replyPlayer.play(audio)
                                 }
                             }
                         }
@@ -1128,7 +1131,7 @@ class AndroidVoiceRuntime internal constructor(
                                 mainHandler.post {
                                     if (utteranceId == activeUtteranceId) dispatch(VoiceRuntimeEvent.PlaybackStarted)
                                 }
-                                pcmPlayer.playWave(file)
+                                replyPlayer.playWave(file)
                                 true
                             } catch (cancelled: CancellationException) {
                                 throw cancelled

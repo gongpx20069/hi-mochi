@@ -38,7 +38,7 @@ class VoiceSessionService : Service() {
     private var bound = false
     private var options: VoiceSessionOptions? = null
     private val endpoint = object : IMochiVoiceService.Stub() {
-        override fun configure(version: Int, outputDeviceId: Int, inputDeviceTypes: IntArray,
+        override fun configure(version: Int, outputDeviceId: Int, cueOutputDeviceId: Int, inputDeviceTypes: IntArray,
             pauseOtherAudio: Boolean, callback: IMochiVoiceCallback) {
             authorize()
             scope.launch {
@@ -47,7 +47,8 @@ class VoiceSessionService : Service() {
                     return@launch
                 }
                 options = if (version == VoiceSessionOptions.VERSION) runCatching {
-                    VoiceSessionOptions(outputDeviceId, inputDeviceTypes.toList(), pauseOtherAudio)
+                    VoiceSessionOptions(outputDeviceId, inputDeviceTypes.toList(), pauseOtherAudio,
+                        cueOutputDeviceId.takeUnless { it == 0 })
                 }.getOrNull() else null
                 deliver(callback, VoiceSessionResult(if (options == null) Contract.FAILED else Contract.OK))
             }
@@ -133,6 +134,7 @@ class VoiceSessionService : Service() {
         val voice = AndroidVoiceRuntime(app, app.speechSettingsRepository, audioPolicy = VoiceAudioPolicy(
             outputDeviceId = options.outputDeviceId, inputDeviceTypes = options.inputDeviceTypes.toSet(),
             pauseOtherAudio = options.pauseOtherAudio, enableBriefing = false,
+            cueOutputDeviceId = options.cueOutputDeviceId,
         ))
         val presentation = app.chatTaskOverlay.voiceSession()
         val presentationJob = scope.launch { voice.state.collect(presentation::update) }

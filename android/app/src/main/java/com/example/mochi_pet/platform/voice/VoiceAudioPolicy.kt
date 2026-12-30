@@ -5,4 +5,5 @@ internal data class VoiceAudioPolicy(
     val inputDeviceTypes: Set<Int> = emptySet(),
     val pauseOtherAudio: Boolean = false,
     val enableBriefing: Boolean = true,
+    val cueOutputDeviceId: Int? = null,
 )

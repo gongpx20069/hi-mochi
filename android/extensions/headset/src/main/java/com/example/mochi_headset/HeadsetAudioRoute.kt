@@ -28,6 +28,18 @@ internal class HeadsetAudioRoute(
 ) : HeadsetRoute, AutoCloseable {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val output = currentOutput()
+    private val communicationOutput: AudioDeviceInfo? by lazy {
+        val playback = output ?: return@lazy null
+        if (!HeadsetContract.isBluetooth(playback.type)) return@lazy null
+        val devices = if (Build.VERSION.SDK_INT >= 31) audio.availableCommunicationDevices
+            else audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+        devices.singleOrNull {
+            (it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                (Build.VERSION.SDK_INT >= 31 && it.type == AudioDeviceInfo.TYPE_BLE_HEADSET)) &&
+                (Build.VERSION.SDK_INT < 28 || it.id == playback.id || it.address.isUnknownBluetoothAddress() ||
+                    playback.address.isUnknownBluetoothAddress() || it.address.equals(playback.address, ignoreCase = true))
+        }
+    }
     private var requested = false
     private var inputId: Int? = null
     val options: VoiceSessionOptions get() {
@@ -38,7 +50,7 @@ internal class HeadsetAudioRoute(
                 if (Build.VERSION.SDK_INT >= 31) add(AudioDeviceInfo.TYPE_BLE_HEADSET)
             }
         } else listOf(device.type)
-        return VoiceSessionOptions(device.id, inputs, pauseOtherAudio = true)
+        return VoiceSessionOptions(device.id, inputs, pauseOtherAudio = true, cueOutputDeviceId = communicationOutput?.id)
     }
     private val devices = object : AudioDeviceCallback() {
         override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) {
@@ -74,18 +86,12 @@ internal class HeadsetAudioRoute(
             inputId = audio.getDevices(AudioManager.GET_DEVICES_INPUTS).singleOrNull { it.type == type }?.id
             return inputId != null
         }
+        val target = communicationOutput
+        if (target == null) {
+            Log.w("MochiHeadset", "No unambiguous headset communication route")
+            return false
+        }
         if (Build.VERSION.SDK_INT >= 31) {
-            val devices = audio.availableCommunicationDevices
-            val target = devices.singleOrNull {
-                (it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET) &&
-                    (it.id == playback.id || it.address.isUnknownBluetoothAddress() ||
-                        playback.address.isUnknownBluetoothAddress() || it.address.equals(playback.address, ignoreCase = true))
-            }
-            if (target == null) {
-                Log.w("MochiHeadset", "No unambiguous headset communication route")
-                return false
-            }
-
             if (!audio.setCommunicationDevice(target)) {
                 Log.w("MochiHeadset", "Communication route rejected")
                 return false
@@ -96,6 +102,7 @@ internal class HeadsetAudioRoute(
             if (!audio.isBluetoothScoAvailableOffCall) return false
             audio.startBluetoothSco()
             requested = true
+            inputId = target.id
         }
         // Route changes are asynchronous; do not capture from the phone while SCO connects.
         return withTimeoutOrNull(4_000) {

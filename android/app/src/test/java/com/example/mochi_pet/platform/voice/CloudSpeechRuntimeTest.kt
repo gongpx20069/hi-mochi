@@ -341,6 +341,24 @@ class CloudSpeechRuntimeTest {
     }
 
     @Test
+    fun `communication cue leaves replies on the media player`() {
+        val played = mutableListOf<String>()
+        val results = mutableListOf<SpeechPlaybackResult>()
+        val voice = runtime(
+            player = PcmSpeechPlayer { played += "reply" },
+            policy = VoiceAudioPolicy(outputDeviceId = 1, cueOutputDeviceId = 2),
+        )
+        ReflectionHelpers.setField(voice, "cuePlayer", PcmSpeechPlayer { played += "cue" })
+        voice.speak("Yes?", SpeechPurpose.WAKE_ACKNOWLEDGEMENT) { results += it }
+        idle()
+        voice.speak("Reply") { results += it }
+        idle()
+        assertEquals(listOf("cue", "reply"), played)
+        assertEquals(List(2) { SpeechPlaybackResult.COMPLETED }, results)
+        assertEquals(AudioAttributes.USAGE_VOICE_COMMUNICATION, speechPlaybackAudioAttributes(communication = true).usage)
+    }
+
+    @Test
     fun `bundled cue playback failure is explicit without suggesting TTS setup`() {
         val results = mutableListOf<SpeechPlaybackResult>()
         val voice = runtime(player = PcmSpeechPlayer { throw SpeechSynthesisException(SynthesisFailure.PLAYBACK) })

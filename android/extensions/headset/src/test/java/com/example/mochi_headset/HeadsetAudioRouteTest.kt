@@ -32,10 +32,30 @@ class HeadsetAudioRouteTest {
         val microphone = device(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 2, "00:00:00:00:00:00")
         configure(microphone)
         HeadsetAudioRoute(context) {}.use { route ->
+            assertEquals(playback.id, route.options.outputDeviceId)
+            assertEquals(microphone.id, route.options.cueOutputDeviceId)
             assertTrue(route.acquireInput())
             assertSame(microphone, audio.communicationDevice)
             route.releaseInput()
             assertNull(audio.communicationDevice)
+            assertTrue(route.canPlay())
+        }
+    }
+
+    @Test
+    @Config(sdk = [26])
+    @Suppress("DEPRECATION")
+    fun `legacy Bluetooth selects SCO for cue without changing the reply output`() = runTest {
+        shadowOf(context as Application).grantPermissions("${context.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+        val communication = device(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 2, "12:34:56:78:9A:BC")
+        shadowOf(audio).setOutputDevices(listOf(playback, communication))
+        shadowOf(audio).setIsBluetoothScoAvailableOffCall(true)
+        audio.isBluetoothScoOn = true
+        HeadsetAudioRoute(context) {}.use { route ->
+            assertEquals(playback.id, route.options.outputDeviceId)
+            assertEquals(communication.id, route.options.cueOutputDeviceId)
+            assertTrue(route.acquireInput())
+            route.releaseInput()
             assertTrue(route.canPlay())
         }
     }
@@ -50,6 +70,18 @@ class HeadsetAudioRouteTest {
         )
         HeadsetAudioRoute(context) {}.use { assertFalse(it.acquireInput()) }
         assertNull(audio.communicationDevice)
+    }
+
+    @Test fun `wired input keeps cue and reply on the existing media output`() = runTest {
+        val wired = device(AudioDeviceInfo.TYPE_WIRED_HEADSET, 4, "")
+        shadowOf(audio).setAudioDevicesForAttributes(headsetPlaybackAttributes(), ImmutableList.of(wired))
+        shadowOf(audio).setInputDevices(listOf(wired))
+        HeadsetAudioRoute(context) {}.use { route ->
+            assertEquals(wired.id, route.options.outputDeviceId)
+            assertNull(route.options.cueOutputDeviceId)
+            assertTrue(route.acquireInput())
+            assertNull(audio.communicationDevice)
+        }
     }
 
     @Test fun `waiting and pre-reply routing rejects disconnected and still-connected inactive outputs`() {

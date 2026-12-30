@@ -34,8 +34,9 @@ assistant sessions on Android 12+ and the protected Assist activity on earlier
 versions to preserve the system recognizer. The Bluetooth command entry is
 restricted to privileged Bluetooth callers. No assist context is requested.
 See [voice routing](VOICE_RUNTIME.md#headset-assistant).
-Voice clients configure a versioned, typed audio policy before preparation.
-The extension chooses the output endpoint, allowed input types and focus
+Voice clients configure a versioned, typed audio policy before preparation
+(voice policy version 2). The extension chooses the reply output endpoint,
+optional cue output endpoint, allowed input types and focus
 behavior; the host validates that configuration and enforces it at capture and
 playback. The host persists generic external-session reply ownership and
 capabilities, not earphone message-ID conventions. Matching host/extension
