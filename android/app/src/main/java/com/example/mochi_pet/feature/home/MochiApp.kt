@@ -1,6 +1,8 @@
 package com.example.mochi_pet.feature.home
 
 import com.example.mochi_ui.mochiColor
+import com.example.mochi_pet.core.extensions.ExtensionActivityTarget
+import com.example.mochi_pet.core.update.ExtensionApk
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -819,9 +821,8 @@ private fun MochiAppContent(
             onManageBrowser = { showBrowserManager = true },
             onAgentLinkAction = viewModel::onAgentLinkAction,
             onAcknowledgeRemoteUpdates = viewModel::acknowledgeAllRemoteUpdates,
-            onInstallMijia = viewModel::installMijiaExtension,
-            onInstallHeadset = viewModel::installHeadsetExtension,
-            onOpenHeadset = viewModel::openHeadsetExtension,
+            onInstallExtension = viewModel::downloadExtension,
+            onOpenExtension = viewModel::openExtension,
             onConfigureMijia = viewModel::configureMijiaExtension,
             onDisconnectMijia = viewModel::disconnectMijia,
             onSetMijiaEnabled = viewModel::setMijiaEnabled,
@@ -1183,9 +1184,8 @@ private fun SurfaceContent(
     onManageBrowser: () -> Unit,
     onAgentLinkAction: (AgentLinkUiAction) -> Unit,
     onAcknowledgeRemoteUpdates: () -> Unit,
-    onInstallMijia: () -> Unit,
-    onInstallHeadset: () -> Unit,
-    onOpenHeadset: () -> Unit,
+    onInstallExtension: (ExtensionApk) -> Unit,
+    onOpenExtension: (ExtensionActivityTarget) -> Unit,
     onConfigureMijia: () -> Unit,
     onDisconnectMijia: () -> Unit,
     onSetMijiaEnabled: (Boolean) -> Unit,
@@ -1339,9 +1339,8 @@ private fun SurfaceContent(
                 onSetMediaAppPackages = onSetMediaAppPackages,
                 onManageBrowser = onManageBrowser,
                 onAgentLinkAction = onAgentLinkAction,
-                onInstallMijia = onInstallMijia,
-                onInstallHeadset = onInstallHeadset,
-                onOpenHeadset = onOpenHeadset,
+                onInstallExtension = onInstallExtension,
+                onOpenExtension = onOpenExtension,
                 onConfigureMijia = onConfigureMijia,
                 onDisconnectMijia = onDisconnectMijia,
                 onSetMijiaEnabled = onSetMijiaEnabled,

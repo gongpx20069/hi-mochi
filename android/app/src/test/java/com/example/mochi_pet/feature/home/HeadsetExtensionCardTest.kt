@@ -8,16 +8,20 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import com.example.mochi_extension.HeadsetContract
 import com.example.mochi_pet.R
 import com.example.mochi_pet.core.tools.ExtensionProviderSummary
+import com.example.mochi_pet.core.extensions.ExtensionActivityTarget
+import com.example.mochi_pet.core.update.ExtensionApk
 import com.example.mochi_ui.MochiTheme
 import java.util.Locale
 import org.junit.After
@@ -41,23 +45,25 @@ class HeadsetExtensionCardTest {
     @After fun restoreLocale() { Locale.setDefault(locale) }
 
     @Test fun `uninstalled headset remains discoverable and offers installation`() {
-        var installs = 0
-        compose.setContent { MochiTheme { HeadsetExtensionCard(false, { installs++ }, { error("Not installed") }) } }
+        val installs = mutableListOf<ExtensionApk>()
+        compose.setContent { MochiTheme { HeadsetExtensionCard(false, { installs += it }, { error("Not installed") }) } }
         compose.onNodeWithText(compose.activity.getString(R.string.headset_title)).assertIsDisplayed()
         compose.onNodeWithTag("headset-extension-action").assertTextContains("Optional extension · not installed")
+        compose.onAllNodesWithText("Optional extension · not installed", useUnmergedTree = true).assertCountEquals(1)
         compose.onNodeWithTag("headset-extension-action").performClick()
-        assertEquals(1, installs)
+        assertEquals(listOf(ExtensionApk.HEADSET), installs)
         assertEquals(null, shadowOf(compose.activity).nextStartedActivity)
     }
 
     @Test fun `trusted extension delegates opening and does not expose assistant settings on return`() {
         install("host")
         val activity = compose.activity
-        var opens = 0
-        compose.setContent { MochiTheme { HeadsetExtensionCard(false, { error("Unexpected download") }, { opens++ }) } }
+        val opens = mutableListOf<ExtensionActivityTarget>()
+        compose.setContent { MochiTheme { HeadsetExtensionCard(false, { error("Unexpected download") }, { opens += it }) } }
         compose.onNodeWithText("Open extension").assertIsDisplayed()
+        compose.onAllNodesWithText("Installed", useUnmergedTree = true).assertCountEquals(1)
         compose.onNodeWithTag("headset-extension-action").performClick()
-        assertEquals(1, opens)
+        assertEquals(listOf(ExtensionActivityTarget(HeadsetContract.setup.packageName, HeadsetContract.setup.className)), opens)
         assertEquals(null, shadowOf(activity).nextStartedActivity)
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         Settings.Secure.putString(activity.contentResolver, "voice_interaction_service",
@@ -94,6 +100,20 @@ class HeadsetExtensionCardTest {
         compose.onNodeWithTag("headset-extension-action").performClick()
         assertEquals(1, installs)
         assertEquals(null, shadowOf(compose.activity).nextStartedActivity)
+    }
+
+    @Test fun `a replaced signer is rechecked on click before any opening request`() {
+        install("host")
+        val installs = mutableListOf<ExtensionApk>()
+        compose.setContent {
+            MochiTheme { HeadsetExtensionCard(false, { installs += it }, { error("Untrusted package must not open") }) }
+        }
+        compose.onNodeWithText("Open extension").assertIsDisplayed()
+        install("other")
+        compose.onNodeWithTag("headset-extension-action").performClick()
+        assertEquals(listOf(ExtensionApk.HEADSET), installs)
+        compose.onNodeWithText("Open extension").assertDoesNotExist()
+        compose.onNodeWithTag("headset-extension-action").assertTextContains("Installed package could not be trusted")
     }
 
     @Suppress("DEPRECATION")

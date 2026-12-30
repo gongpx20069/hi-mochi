@@ -2965,20 +2965,11 @@ class MochiHomeViewModel(
         updateTools { requireRepository().setMediaAppPackages(packages) }
     }
 
-    fun installMijiaExtension() {
-        downloadExtension(ExtensionApk.MIJIA)
+    fun openExtension(target: ExtensionActivityTarget) {
+        mutableToolsState.update { it.copy(extensionActivityTarget = target) }
     }
 
-    fun installHeadsetExtension() {
-        downloadExtension(ExtensionApk.HEADSET)
-    }
-
-    fun openHeadsetExtension() {
-        val target = com.example.mochi_extension.HeadsetContract.setup
-        mutableToolsState.update { it.copy(extensionActivityTarget = ExtensionActivityTarget(target.packageName, target.className)) }
-    }
-
-    private fun downloadExtension(extension: ExtensionApk) {
+    fun downloadExtension(extension: ExtensionApk) {
         cancelExtensionDownload()
         val version = extensionDownloadVersion
         val source = mutableSurface.value
@@ -3036,9 +3027,7 @@ class MochiHomeViewModel(
                 if (pkg == null || activity == null) {
                     mutableToolsState.update { it.copy(feedback = "Termux extension is unavailable") }
                 } else {
-                    mutableToolsState.update {
-                        it.copy(extensionActivityTarget = ExtensionActivityTarget(pkg, activity))
-                    }
+                    openExtension(ExtensionActivityTarget(pkg, activity))
                 }
             }
             TermuxUiAction.CloseTasks -> showTermuxTasks.value = false
@@ -3061,7 +3050,7 @@ class MochiHomeViewModel(
                 val summary = mutableToolsState.value.catalog.workBuddy
                 val pkg = summary.configurationPackage ?: return
                 val activity = summary.configurationActivity ?: return
-                mutableToolsState.update { it.copy(extensionActivityTarget = ExtensionActivityTarget(pkg, activity)) }
+                openExtension(ExtensionActivityTarget(pkg, activity))
             }
             WorkBuddyAction.ENABLE -> pendingExtensionSetup.value = ExtensionSetupKind.WORKBUDDY
             WorkBuddyAction.DISABLE -> updateTools { requireRepository().setWorkBuddyEnabled(false) }
@@ -3078,10 +3067,9 @@ class MochiHomeViewModel(
                 val summary = mutableToolsState.value.catalog.homeAssistant
                 val pkg = summary.configurationPackage
                 val activity = summary.configurationActivity
-                mutableToolsState.update {
-                    if (pkg == null || activity == null) it.copy(feedback = "Home Assistant extension is unavailable")
-                    else it.copy(extensionActivityTarget = ExtensionActivityTarget(pkg, activity))
-                }
+                if (pkg == null || activity == null) {
+                    mutableToolsState.update { it.copy(feedback = "Home Assistant extension is unavailable") }
+                } else openExtension(ExtensionActivityTarget(pkg, activity))
             }
             else -> updateTools {
                 val repository = requireRepository()
@@ -3102,10 +3090,9 @@ class MochiHomeViewModel(
                 val summary = mutableToolsState.value.catalog.webdav
                 val pkg = summary.configurationPackage
                 val activity = summary.configurationActivity
-                mutableToolsState.update {
-                    if (pkg == null || activity == null) it.copy(feedback = "WebDAV extension is unavailable")
-                    else it.copy(extensionActivityTarget = ExtensionActivityTarget(pkg, activity))
-                }
+                if (pkg == null || activity == null) {
+                    mutableToolsState.update { it.copy(feedback = "WebDAV extension is unavailable") }
+                } else openExtension(ExtensionActivityTarget(pkg, activity))
             }
             else -> updateTools {
                 val repository = requireRepository()
@@ -3128,14 +3115,7 @@ class MochiHomeViewModel(
             }
             return
         }
-        mutableToolsState.update {
-            it.copy(
-                extensionActivityTarget = ExtensionActivityTarget(
-                    packageName = packageName,
-                    className = activity,
-                ),
-            )
-        }
+        openExtension(ExtensionActivityTarget(packageName, activity))
     }
 
     fun consumeExtensionActivityTarget() {

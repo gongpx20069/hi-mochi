@@ -45,6 +45,8 @@ import com.example.mochi_pet.core.tools.McpAuthMode
 import com.example.mochi_pet.core.tools.McpServerSummary
 import com.example.mochi_pet.core.tools.ExtensionProviderSummary
 import com.example.mochi_pet.core.agentlink.AgentLinkUiAction
+import com.example.mochi_pet.core.extensions.ExtensionActivityTarget
+import com.example.mochi_pet.core.update.ExtensionApk
 
 private val MOCHI_BUILT_IN_TOOL_NAMES = setOf(
     "deliver_message_to_channel",
@@ -168,7 +170,7 @@ internal fun ToolsSurface(
     onSetAppControlEnabled: (Boolean) -> Unit = {},
     onManageBrowser: () -> Unit,
     onAgentLinkAction: (AgentLinkUiAction) -> Unit,
-    onInstallMijia: () -> Unit,
+    onInstallExtension: (ExtensionApk) -> Unit,
     onConfigureMijia: () -> Unit,
     onDisconnectMijia: () -> Unit,
     onSetMijiaEnabled: (Boolean) -> Unit,
@@ -183,8 +185,7 @@ internal fun ToolsSurface(
     onSetServerEnabled: (String, Boolean) -> Unit,
     onSetToolEnabled: (String, String, Boolean) -> Unit,
     onOpenJournalSettings: () -> Unit = {},
-    onInstallHeadset: () -> Unit = {},
-    onOpenHeadset: () -> Unit = {},
+    onOpenExtension: (ExtensionActivityTarget) -> Unit = {},
 ) {
     var showAddServer by remember { mutableStateOf(false) }
     var showAddTool by remember { mutableStateOf(false) }
@@ -570,8 +571,8 @@ internal fun ToolsSurface(
             item {
                 HeadsetExtensionCard(
                     disabled = state.isLoading || state.isDownloadingApk,
-                    onInstall = onInstallHeadset,
-                    onOpen = onOpenHeadset,
+                    onInstall = onInstallExtension,
+                    onOpen = onOpenExtension,
                 )
             }
             item {
@@ -582,7 +583,7 @@ internal fun ToolsSurface(
                     onToggleTools = {
                         mijiaToolsExpanded = !mijiaToolsExpanded
                     },
-                    onInstall = onInstallMijia,
+                    onInstall = { onInstallExtension(ExtensionApk.MIJIA) },
                     onConfigure = onConfigureMijia,
                     onDisconnect = onDisconnectMijia,
                     onSetEnabled = onSetMijiaEnabled,
