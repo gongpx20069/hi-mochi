@@ -6,7 +6,10 @@ import android.content.pm.PackageInfo
 import android.content.pm.Signature
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -14,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import com.example.mochi_extension.HeadsetContract
 import com.example.mochi_pet.R
+import com.example.mochi_pet.core.tools.ExtensionProviderSummary
 import com.example.mochi_ui.MochiTheme
 import java.util.Locale
 import org.junit.After
@@ -40,7 +44,7 @@ class HeadsetExtensionCardTest {
         var installs = 0
         compose.setContent { MochiTheme { HeadsetExtensionCard(false, { installs++ }, { error("Not installed") }) } }
         compose.onNodeWithText(compose.activity.getString(R.string.headset_title)).assertIsDisplayed()
-        compose.onNodeWithText("Optional extension · not installed").assertIsDisplayed()
+        compose.onNodeWithTag("headset-extension-action").assertTextContains("Optional extension · not installed")
         compose.onNodeWithTag("headset-extension-action").performClick()
         assertEquals(1, installs)
         assertEquals(null, shadowOf(compose.activity).nextStartedActivity)
@@ -64,11 +68,29 @@ class HeadsetExtensionCardTest {
         compose.onNodeWithText("Default assistant and gesture test").assertDoesNotExist()
     }
 
+    @Test fun `headset opening uses the same full width status row as other extensions`() {
+        install("host")
+        compose.setContent {
+            MochiTheme {
+                Column {
+                    HeadsetExtensionCard(false, {}, {})
+                    TermuxProviderCard(ExtensionProviderSummary(installed = true, trusted = true), false) {}
+                }
+            }
+        }
+        val headset = compose.onNodeWithTag("headset-extension-action")
+        headset.assertTextContains("Open extension").assertTextContains("Installed")
+        val expected = compose.onNodeWithTag("termux-connection").getUnclippedBoundsInRoot()
+        val actual = headset.getUnclippedBoundsInRoot()
+        assertEquals((expected.right - expected.left).value, (actual.right - actual.left).value, 0.5f)
+        assertEquals((expected.bottom - expected.top).value, (actual.bottom - actual.top).value, 0.5f)
+    }
+
     @Test fun `untrusted extension never opens setup`() {
         install("other")
         var installs = 0
         compose.setContent { MochiTheme { HeadsetExtensionCard(false, { installs++ }, { error("Untrusted") }) } }
-        compose.onNodeWithText("Installed package could not be trusted").assertIsDisplayed()
+        compose.onNodeWithTag("headset-extension-action").assertTextContains("Installed package could not be trusted")
         compose.onNodeWithTag("headset-extension-action").performClick()
         assertEquals(1, installs)
         assertEquals(null, shadowOf(compose.activity).nextStartedActivity)

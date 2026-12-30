@@ -1575,7 +1575,8 @@ always appears under Tools > Extensions, including before installation; it
 does not live under Settings > Speech or Wake word. The card offers the matching
 release APK when absent and rejects untrusted installs. It shows only generic
 installation/trust status and an **Install extension** or **Open extension**
-action. Opening uses the existing localized extension Activity launcher.
+action, using the same full-width icon/status/chevron row as other extension
+entries, not a separate button. Opening uses the existing localized extension Activity launcher.
 Default-assistant status, headset settings and all permission/gesture guidance
 live inside the extension, without a fake Tool enable switch.
 

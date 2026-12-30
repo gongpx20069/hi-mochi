@@ -1,7 +1,6 @@
 package com.example.mochi_pet.feature.home
 
 import android.content.pm.PackageManager
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,15 +37,16 @@ internal fun HeadsetExtensionCard(disabled: Boolean, onInstall: () -> Unit, onOp
             stringResource(R.string.headset_title),
             localizeUiText(status),
         )
-        CapabilityAction(
-            modifier = Modifier.testTag("headset-extension-action"),
+        ToolSettingsRow(
+            title = if (trusted) "Open extension" else if (missing) "Install extension" else "Get trusted extension",
+            detail = status,
+            icon = ToolGlyph.WEBSITES,
+            tag = "headset-extension-action",
             enabled = !disabled,
             onClick = {
                 installation = signature()
                 if (installation == PackageManager.SIGNATURE_MATCH) onOpen() else onInstall()
             },
-        ) {
-            Text(localizeUiText(if (trusted) "Open extension" else if (missing) "Install extension" else "Get trusted extension"))
-        }
+        )
     }
 }
