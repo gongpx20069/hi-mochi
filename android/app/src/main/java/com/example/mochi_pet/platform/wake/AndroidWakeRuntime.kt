@@ -3,12 +3,20 @@ package com.example.mochi_pet.platform.wake
 import com.example.mochi_pet.platform.execution.MochiForegroundService
 
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Resources
 import android.app.KeyguardManager
 import android.os.PowerManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.database.ContentObserver
+import android.content.pm.PackageManager
+import android.provider.Settings
+import android.service.voice.VoiceInteractionService
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import com.example.mochi_pet.core.wake.WakeCaptureStatus
@@ -29,6 +37,21 @@ class AndroidWakeRuntime(
         WAKE_PREFERENCES_NAME,
         Context.MODE_PRIVATE,
     )
+    @Volatile var acceptsMediaKeys = true
+        private set
+    private var externalAssistant: ComponentName? = null
+    private var observingAssistant = false
+    private val assistantSetting = if (Build.VERSION.SDK_INT >= 31) "voice_interaction_service" else "assistant"
+    private val assistantObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) { externalAssistant?.let(::observeExternalAssistant) }
+    }
+    private val assistantPackage = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (!intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
+                externalAssistant?.let(::observeExternalAssistant)
+            }
+        }
+    }
     private val mutableState = MutableStateFlow(
         WakeRuntimeState(
             keyword = readWakeKeyword(applicationContext),
@@ -112,6 +135,43 @@ class AndroidWakeRuntime(
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         sendAction(MochiForegroundService.ACTION_QUERY_STATE)
+        preferences.getString(KEY_EXTERNAL_ASSISTANT, null)?.let(ComponentName::unflattenFromString)
+            ?.let(::observeExternalAssistant)
+    }
+
+    internal fun observeExternalAssistant(component: ComponentName) {
+        val installed = applicationContext.packageManager.checkSignatures(applicationContext.packageName, component.packageName) ==
+            PackageManager.SIGNATURE_MATCH
+        if (externalAssistant != component || !installed) stopAssistantObservation()
+        externalAssistant = component.takeIf { installed }
+        preferences.edit { putString(KEY_EXTERNAL_ASSISTANT, externalAssistant?.flattenToString()) }
+        if (installed && !observingAssistant) {
+            applicationContext.contentResolver.registerContentObserver(Settings.Secure.getUriFor(assistantSetting), false, assistantObserver)
+            ContextCompat.registerReceiver(applicationContext, assistantPackage, IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_REPLACED)
+                addDataScheme("package")
+                addDataSchemeSpecificPart(component.packageName, android.os.PatternMatcher.PATTERN_LITERAL)
+            }, ContextCompat.RECEIVER_NOT_EXPORTED)
+            observingAssistant = true
+        }
+        val selected = installed && if (Build.VERSION.SDK_INT >= 31) {
+            VoiceInteractionService.isActiveService(applicationContext, component)
+        } else {
+            Settings.Secure.getString(applicationContext.contentResolver, assistantSetting)
+                ?.let(ComponentName::unflattenFromString) == component
+        }
+        if (acceptsMediaKeys == selected) {
+            acceptsMediaKeys = !selected
+            if (state.value.enabled) sendAction(MochiForegroundService.ACTION_QUERY_STATE)
+        }
+    }
+
+    private fun stopAssistantObservation() {
+        if (!observingAssistant) return
+        applicationContext.contentResolver.unregisterContentObserver(assistantObserver)
+        applicationContext.unregisterReceiver(assistantPackage)
+        observingAssistant = false
     }
 
     override fun enable() {
@@ -180,6 +240,7 @@ class AndroidWakeRuntime(
     }
 
     override fun close() {
+        stopAssistantObservation()
         pauseCallbacks.clear()
         applicationContext.unregisterReceiver(receiver)
     }
@@ -219,7 +280,11 @@ class AndroidWakeRuntime(
 }
 
 private const val WAKE_PREFERENCES_NAME = "mochi_wake_preferences"
+private const val KEY_EXTERNAL_ASSISTANT = "external_assistant"
 private const val KEY_WAKE_KEYWORD = "keyword"
+
+internal fun hasExternalVoiceEntry(context: Context): Boolean =
+    context.getSharedPreferences(WAKE_PREFERENCES_NAME, Context.MODE_PRIVATE).contains(KEY_EXTERNAL_ASSISTANT)
 
 private fun readWakeKeywordOverride(context: Context): WakeKeyword? =
     context.getSharedPreferences(WAKE_PREFERENCES_NAME, Context.MODE_PRIVATE)

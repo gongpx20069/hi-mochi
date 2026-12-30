@@ -60,7 +60,8 @@ receipt alone does not cancel already accepted work or prevent its reply.
 
 ## Admission and shared history
 
-Room schema 15 stores indexed conversation tasks, encrypted reply routes,
+Room schema 16 stores indexed conversation tasks with persisted interaction
+policy/reply ownership, encrypted reply routes,
 confirmed/total reply-part counts, message image/file references and separate
 attachment/text-delivery receipts. History indexes support bounded role/date/channel
 queries. Admission

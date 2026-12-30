@@ -45,7 +45,7 @@ import com.example.mochi_pet.core.database.entity.ConversationTaskEntity
         com.example.mochi_pet.core.database.entity.AttachmentDeliveryEntity::class,
         com.example.mochi_pet.core.database.entity.MessageDeliveryEntity::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = true,
 )
 abstract class MochiDatabase : RoomDatabase() {
@@ -89,8 +89,17 @@ abstract class MochiDatabase : RoomDatabase() {
                     MIGRATION_12_13,
                     MIGRATION_13_14,
                     MIGRATION_14_15,
+                    MIGRATION_15_16,
                 )
                 .build()
+
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE conversation_tasks ADD COLUMN interactionPolicy TEXT NOT NULL DEFAULT 'HOST'")
+                db.execSQL("UPDATE conversation_tasks SET interactionPolicy='EXTERNAL_SINGLE_TURN' " +
+                    "WHERE connectionId IS NULL AND substr(messageId,1,8)='headset:'")
+            }
+        }
 
         val MIGRATION_14_15 = object : Migration(14, 15) {
             override fun migrate(db: SupportSQLiteDatabase) {

@@ -318,6 +318,8 @@ function New-MochiReleaseAssets {
         [Parameter(Mandatory)]
         [string] $WorkBuddySourceOutputDirectory,
         [Parameter(Mandatory)]
+        [string] $HeadsetSourceOutputDirectory,
+        [Parameter(Mandatory)]
         [string] $DestinationDirectory
     )
 
@@ -484,28 +486,29 @@ function New-MochiReleaseAssets {
             sha256 = (Get-FileHash -Algorithm SHA256 $haDestination).Hash.ToLowerInvariant()
         }
 
-        $workBuddyPath = Get-MochiReleaseApkOutputsSingle $WorkBuddySourceOutputDirectory
-        if ((Get-AndroidApkVersion $workBuddyPath) -ne $Version) {
-            throw 'WorkBuddy extension version does not match the release.'
-        }
-        Assert-AndroidApkSignature $workBuddyPath
-        Assert-AndroidApkIdentity `
-            -ApkPath $workBuddyPath `
-            -ExpectedApplicationId 'com.example.mochi_pet.extension.workbuddy' `
-            -ShouldHaveLauncher $false
-        $workBuddySigners = @(Get-AndroidApkSignerSha256 $workBuddyPath)
-        if (Compare-Object $baseSignerDigests $workBuddySigners) {
-            throw 'The WorkBuddy extension APK must use the base APK signer.'
-        }
-        $workBuddyName = "Mochi-WorkBuddy-Extension-$tag.apk"
-        $workBuddyDestination = Join-Path $DestinationDirectory $workBuddyName
-        Copy-Item $workBuddyPath $workBuddyDestination
-        $artifacts += [ordered]@{
-            kind = 'extension'
-            extension = 'workbuddy'
-            abi = 'universal'
-            file = $workBuddyName
-            sha256 = (Get-FileHash -Algorithm SHA256 $workBuddyDestination).Hash.ToLowerInvariant()
+        $outputs = [ordered]@{ WorkBuddy = $WorkBuddySourceOutputDirectory; Headset = $HeadsetSourceOutputDirectory }
+        foreach ($label in $outputs.Keys) {
+            $id = $label.ToLowerInvariant()
+            $path = Get-MochiReleaseApkOutputsSingle $outputs[$label]
+            if ((Get-AndroidApkVersion $path) -ne $Version) {
+                throw "$label extension version does not match the release."
+            }
+            Assert-AndroidApkSignature $path
+            Assert-AndroidApkIdentity -ApkPath $path `
+                -ExpectedApplicationId "com.example.mochi_pet.extension.$id" -ShouldHaveLauncher $false
+            if (Compare-Object $baseSignerDigests @(Get-AndroidApkSignerSha256 $path)) {
+                throw "The $label extension APK must use the base APK signer."
+            }
+            $name = "Mochi-$label-Extension-$tag.apk"
+            $destination = Join-Path $DestinationDirectory $name
+            Copy-Item $path $destination
+            $artifacts += [ordered]@{
+                kind = 'extension'
+                extension = $id
+                abi = 'universal'
+                file = $name
+                sha256 = (Get-FileHash -Algorithm SHA256 $destination).Hash.ToLowerInvariant()
+            }
         }
 
         $checksumName = "Mochi-$tag-SHA256SUMS.txt"

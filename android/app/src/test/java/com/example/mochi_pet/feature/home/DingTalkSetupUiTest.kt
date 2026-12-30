@@ -57,7 +57,7 @@ class DingTalkSetupUiTest {
                     onOpenTencentDocsTokenPage = {}, onConfigureTencentDocs = {}, onDisconnectTencentDocs = {},
                     onOpenAmapConsole = {}, onConfigureAmap = { _, _ -> }, onDisconnectAmap = {}, onSetAmapEnabled = {},
                     onSetAgentBrowserEnabled = {}, onSetMediaEnabled = {}, onManageBrowser = {}, onAgentLinkAction = {},
-                    onInstallMijia = {}, onConfigureMijia = {}, onDisconnectMijia = {},
+                    onInstallExtension = {}, onConfigureMijia = {}, onDisconnectMijia = {},
                     onSetMijiaEnabled = {}, onSetMijiaToolEnabled = { _, _ -> }, onTermuxAction = {}, onWebdavAction = {},
                     onHomeAssistantAction = {},
                     onWorkBuddyAction = {},

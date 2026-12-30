@@ -21,9 +21,9 @@ class AndroidAudioFocusCoordinator(
             onLost = onLost,
         )
 
-    fun requestSpeechFocus(onLost: () -> Unit): Boolean =
+    fun requestSpeechFocus(pauseMusic: Boolean = false, onLost: () -> Unit): Boolean =
         request(
-            gainType = AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
+            gainType = if (pauseMusic) AudioManager.AUDIOFOCUS_GAIN_TRANSIENT else AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
             attributes = speechPlaybackAudioAttributes(),
             onLost = onLost,
         )

@@ -95,7 +95,7 @@ class MediaToolsUiTest {
                     onDisconnectTencentDocs = {}, onOpenAmapConsole = {}, onConfigureAmap = { _, _ -> },
                     onDisconnectAmap = {}, onSetAmapEnabled = {}, onSetAgentBrowserEnabled = {},
                     onSetMediaEnabled = {}, onManageBrowser = {}, onAgentLinkAction = {},
-                    onInstallMijia = {}, onConfigureMijia = {}, onDisconnectMijia = {},
+                    onInstallExtension = {}, onConfigureMijia = {}, onDisconnectMijia = {},
                     onSetMijiaEnabled = {}, onSetMijiaToolEnabled = { _, _ -> },
                     onTermuxAction = {}, onWebdavAction = {}, onHomeAssistantAction = {}, onWorkBuddyAction = {}, onAddServer = {},
                     restActions = RestApiActions({}, { _, _, _ -> error("Not used") }),
@@ -115,7 +115,7 @@ class MediaToolsUiTest {
         }
         listOf("Mochi Built-ins", "File Management", "Agent Browser", "App Control", "Media Control", "Amap Maps",
             "Tencent Docs", "Feishu", "Notion", "Custom MCP", "Fixture REST",
-            "Mi Home", "Termux", "WebDAV Files", "AgentLink").forEach { check(it, titleStyle) }
+            "Headset assistant", "Mi Home", "Termux", "WebDAV Files", "AgentLink").forEach { check(it, titleStyle) }
         listOf(
             "Memory, schedules, follow-ups, camera, weather, navigation, sandbox, and channel messages · 2 tools",
             "Browse, search, read, write, and deliver files · 5 tools",
@@ -169,7 +169,7 @@ class MediaToolsUiTest {
                     onDisconnectTencentDocs = {}, onOpenAmapConsole = {}, onConfigureAmap = { _, _ -> },
                     onDisconnectAmap = {}, onSetAmapEnabled = {}, onSetAgentBrowserEnabled = {},
                     onSetMediaEnabled = {}, onManageBrowser = { managedBrowser = true }, onAgentLinkAction = {},
-                    onInstallMijia = {}, onConfigureMijia = {}, onDisconnectMijia = {},
+                    onInstallExtension = {}, onConfigureMijia = {}, onDisconnectMijia = {},
                     onSetMijiaEnabled = {}, onSetMijiaToolEnabled = { _, _ -> },
                     onTermuxAction = {}, onWebdavAction = {}, onHomeAssistantAction = {}, onWorkBuddyAction = {}, onAddServer = {},
                     restActions = RestApiActions({}, { _, _, _ -> error("Not used") }),

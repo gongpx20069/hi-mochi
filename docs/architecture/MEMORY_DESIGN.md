@@ -34,7 +34,7 @@ or automatic copying of journal paragraphs into conversation history.
 | `MochiAgentFactory` | Foreground-only registration before Skill readiness/discovery |
 | `JournalViewModel` / journal UI | Shared settings and disclosure; Planner and Settings controls |
 
-Room schema 15 stores `agent_memories`, `agent_memory_fts`,
+Room schema 16 stores `agent_memories`, `agent_memory_fts`,
 `conversation_tasks`, `daily_journals`, `journal_search`, and
 `journal_settings` alongside other application data. Indexed task summaries
 expose execution state and confirmed/total reply-part counts without decrypting

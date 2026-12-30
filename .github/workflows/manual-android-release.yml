@@ -103,6 +103,8 @@ jobs:
               android/extensions/homeassistant/build/outputs/apk/release `
             -WorkBuddySourceOutputDirectory `
               android/extensions/workbuddy/build/outputs/apk/release `
+            -HeadsetSourceOutputDirectory `
+              android/extensions/headset/build/outputs/apk/release `
             -DestinationDirectory "android/Mochi-$env:TAG"
 
       - name: Upload workflow artifact
@@ -146,6 +148,7 @@ jobs:
           - **`Mochi-WebDAV-Extension`**: optional scoped WebDAV file Tools for Nutstore, compatible clouds and NAS / 可选 WebDAV 文件扩展，适用于坚果云、兼容私有云及 NAS
           - **`Mochi-HomeAssistant-Extension`**: optional MCP client for existing HA servers / 可选 Home Assistant MCP 客户端扩展，连接已有 HA 服务端
           - **`Mochi-WorkBuddy-Extension`**: optional WorkBuddy integration / 可选 WorkBuddy 扩展
+          - **`Mochi-Headset-Extension`**: optional headset assistant / 可选耳机助手扩展
 
           All variants provide the same Mochi features.
           EOF

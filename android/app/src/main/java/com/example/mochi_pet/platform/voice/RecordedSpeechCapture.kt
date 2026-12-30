@@ -34,6 +34,7 @@ internal class RecordedSpeechCapture(
     private val onReady: (Boolean) -> Unit = {},
     private val onSpeechStarted: () -> Unit = {},
     private val endOnSilence: Boolean = true,
+    private val allowedInputTypes: Set<Int> = emptySet(),
 ) : AutoCloseable {
     private val recording = AtomicBoolean(false)
     private val endpointRequested = AtomicBoolean(false)
@@ -67,7 +68,7 @@ internal class RecordedSpeechCapture(
             return
         }
         val recorder = AudioRecord(
-            if (echoCancellation) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            if (echoCancellation || allowedInputTypes.isNotEmpty()) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION,
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
@@ -216,6 +217,10 @@ internal class RecordedSpeechCapture(
                         }
                         if (count == 0) {
                             continue
+                        }
+                        if (allowedInputTypes.isNotEmpty() && recorder.routedDevice?.type !in allowedInputTypes) {
+                            failure = "Requested microphone route is unavailable"
+                            break
                         }
                         if (!ready) {
                             ready = true

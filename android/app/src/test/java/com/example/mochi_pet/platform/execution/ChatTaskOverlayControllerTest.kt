@@ -17,6 +17,9 @@ import com.example.mochi_pet.core.channels.ConversationDeliveryStatus
 import com.example.mochi_pet.core.channels.ConversationTaskStatus
 import com.example.mochi_pet.core.channels.ConversationTaskSummary
 import com.example.mochi_pet.core.settings.AgentSettings
+import com.example.mochi_pet.core.voice.VoiceRuntimeState
+import com.example.mochi_pet.core.voice.SpeechPlaybackStage
+import com.example.mochi_pet.feature.home.ChatPipelineStage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -24,6 +27,8 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -33,6 +38,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowSettings
+import org.robolectric.util.ReflectionHelpers
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29, 35], application = Application::class)
@@ -57,6 +64,7 @@ class ChatTaskOverlayControllerTest {
 
     @Test fun `window follows visibility permissions preference lock and exclusive app control without changing tasks`() {
         controller().use { overlay ->
+            overlay.setAppVisible(true)
             overlay.track(task.id)
             idle()
             assertEquals(0, windows.views.size)
@@ -89,6 +97,66 @@ class ChatTaskOverlayControllerTest {
             assertEquals(listOf(task), tasks.value)
         }
         assertEquals(0, windows.views.size)
+    }
+
+    @Test fun `voice input task and playback reuse one bubble and its three second hint`() {
+        controller().use { overlay ->
+            val voice = overlay.voiceSession()
+            voice.update(VoiceRuntimeState(isListening = true))
+            idle()
+            val window = windows.views.single()
+            assertEquals(ChatPipelineStage.LISTENING, ReflectionHelpers.callInstanceMethod<ChatPipelineStage>(overlay, "getStage"))
+            assertTrue(ReflectionHelpers.callInstanceMethod<Boolean>(overlay, "getHint"))
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+            assertFalse(ReflectionHelpers.callInstanceMethod<Boolean>(overlay, "getHint"))
+            voice.update(VoiceRuntimeState())
+            voice.submitted(task.id)
+            idle()
+            assertSame(window, windows.views.single())
+            assertEquals(ChatPipelineStage.THINKING, ReflectionHelpers.callInstanceMethod<ChatPipelineStage>(overlay, "getStage"))
+            tasks.value = listOf(task.copy(status = ConversationTaskStatus.COMPLETED))
+            voice.update(VoiceRuntimeState(playbackStage = SpeechPlaybackStage.PLAYING))
+            idle()
+            assertSame(window, windows.views.single())
+            assertEquals(ChatPipelineStage.SPEAKING, ReflectionHelpers.callInstanceMethod<ChatPipelineStage>(overlay, "getStage"))
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+            assertFalse(ReflectionHelpers.callInstanceMethod<Boolean>(overlay, "getHint"))
+            voice.close()
+            idle()
+            assertEquals(ConversationTaskStatus.COMPLETED,
+                ReflectionHelpers.callInstanceMethod<ConversationTaskSummary>(overlay, "getSelected").status)
+            assertEquals(1, windows.views.size)
+        }
+    }
+
+    @Test fun `submitted voice task uses existing running versus queued selection and respects overlay gates`() {
+        controller().use { overlay ->
+            overlay.track(task.id)
+            overlay.setAppVisible(false)
+            idle()
+            val voice = overlay.voiceSession()
+            val queued = task.copy(id = "voice", status = ConversationTaskStatus.QUEUED, createdAt = 2)
+            tasks.value = listOf(task, queued)
+            voice.submitted(queued.id)
+            idle()
+            assertEquals(task.id, ReflectionHelpers.callInstanceMethod<ConversationTaskSummary>(overlay, "getSelected").id)
+            assertEquals(1, windows.views.size)
+            tasks.value = listOf(task.copy(status = ConversationTaskStatus.COMPLETED),
+                queued.copy(status = ConversationTaskStatus.RUNNING))
+            idle()
+            assertEquals(queued.id, ReflectionHelpers.callInstanceMethod<ConversationTaskSummary>(overlay, "getSelected").id)
+            shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
+            app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+            idle()
+            assertEquals(0, windows.views.size)
+            shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(false)
+            settings.value = AgentSettings(taskOverlayEnabled = false)
+            app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
+            idle()
+            assertEquals(0, windows.views.size)
+            voice.close()
+            assertEquals(ConversationTaskStatus.RUNNING, tasks.value.last().status)
+        }
     }
 
     @Test fun `failed window attachment is not retried per progress update and never cancels work`() {

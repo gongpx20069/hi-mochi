@@ -1,5 +1,138 @@
 # Native Android Wake Word
 
+## Headset assistant
+
+Tools > Extensions owns the Headset card and setup entry, including installation.
+It is separate from wake-word settings. Setup opens Android's voice input
+settings to choose the default digital assistant. An available assistant role
+is not necessarily requestable by apps,
+so setup does not use `RoleManager.createRequestRoleIntent`. Selection stays
+inside system settings; returning or cancelling re-reads the active assistant
+instead of assuming the selection changed.
+
+Setup uses a short readiness dashboard with persistent status rows, collapsed
+help and one next action. Connection, selected assistant and host microphone
+are rechecked on resume; audio-device changes also refresh the state.
+Xiaomi/Redmi/POCO lockscreen status reads AppOps 10020 for the extension's own UID:
+allowed is granted, ignored/errored is denied, and unavailable or unexpected
+results remain unknown. Unknown never claims readiness or blocks gesture testing.
+The explicit gesture test waits up to 20 seconds for a real signal without
+recording. Cancellation, leaving setup or changed prerequisites clear a pending
+test. Success and timeout are distinct from a live conversation. Users exit setup
+and trigger again to talk; gestures are never inferred from connection or selection.
+
+The selected Headset extension owns the native assistant session,
+`HeadsetTurnActivity`, the audio route, single-turn interaction and their resources.
+The host has no headset Activity. On Android 12+ while unlocked,
+`HeadsetVoiceSession` runs with its own UI disabled, keeping the current app
+visible and interactive. The shared host voice bridge publishes transient
+listening/speaking state and the admitted task ID to the existing
+`ChatTaskOverlayController`. There is no second bubble, window or task queue.
+The existing overlay owns selection, status labels, three-second running
+hint collapse, drag/snap, return/hide actions and permission/preference gates.
+Input presentation is transient, not a persisted or executable task; once
+submitted, the normal task receipt and queue determine presentation.
+Underlying task navigation does not cancel speech; session hiding/destruction
+does. Disposing the voice bridge removes transient input/playback state but
+does not cancel submitted work or remove its ordinary task completion badge.
+Lockscreen and pre-Android-12 entries retain the private Activity:
+The extension's foreground window can appear over keyguard and wake the display
+without unlocking the phone. A compact bottom panel sits over the wallpaper,
+with a small Mochi face, voice status and an accessible close button; no opaque
+full-screen page or conversation text is shown.
+The floating window has a light rounded backdrop and explicit high-contrast
+dark text. API 31+ background blur is limited to the panel's bounds and follows
+the system blur-availability listener; older devices or disabled blur use an
+opaque light fallback. It never blurs text or the whole lockscreen.
+The activity declares lockscreen visibility and wake behavior in its manifest
+so Android knows them before scheduling its first resume. Orientation and screen
+size changes update the Compose window without recreating the in-flight turn.
+Initial host microphone permission must be granted while unlocked. On Xiaomi,
+Redmi and POCO, setup also offers the extension's lockscreen-display permission
+editor, falling back to its app details if the OEM editor is unavailable.
+This entry never grants permissions or assumes that opening settings granted
+them. The microphone entry targets the host, which owns capture.
+The window uses
+`FLAG_SECURE` and shows only voice status, never transcript or reply text.
+It does not install a media session, play silent keep-alive audio or listen for sound.
+While selected, the host yields its legacy media shortcuts.
+A scoped host `AndroidVoiceRuntime` supplies recognition and synthesis through
+the signature-protected, caller-UID-validated `VoiceSessionService`. The
+active extension assistant session or lockscreen Activity binds only for the current turn, including
+`BIND_INCLUDE_CAPABILITIES` on API 30+ for while-in-use microphone access.
+The voice bridge is neither a started nor a foreground service. There is no copied speech engine,
+provider credentials, VAD model or Agent in the extension. The AIDL contract
+requires a versioned configuration before preparing speech: a concrete reply output
+device ID, an optional cue output device ID, bounded allowed input-device types and a music-focus policy selected
+by the extension. The host voice runtime applies generic audio constraints,
+not an earphone-specific mode, and skips optional briefing work for external
+single-turn sessions.
+Connection/configuration waits are limited to 10 seconds, preparation and
+acknowledgement to 15 seconds, recognition to 90 seconds, Agent reply waiting
+to 10 minutes, and reply playback to 3 minutes. Local expiry reports failure,
+closes the panel and unbinds; lifecycle cancellation remains cancellation.
+Already submitted Agent work is not cancelled when its local voice waiter exits.
+Voice commands and callbacks are one-way Binder calls so a nonresponsive host
+does not synchronously block the extension's UI thread. The AIDL contract
+accepts ordered prepare/acknowledge/listen/reply/speak operations and bounded
+plain text (32,768 characters), never credentials or arbitrary model messages.
+Client death, unbinding or closing disposes shared audio and the input lease;
+already submitted Agent work continues. The extension releases communication
+routing before requesting Agent work. The persisted `EXTERNAL_SINGLE_TURN`
+conversation policy gives reply ownership to the client and excludes host UI,
+App Control and pending-report briefing, including after queue recovery.
+Message IDs are opaque; the schema migration alone recognizes old `headset:`
+receipts. No automatic update briefing,
+App Control or follow-up listening. Headset removal, audio-focus interruption during audio, dismissal of the native
+assistant window or leaving the Activity ends local audio, not submitted work.
+
+The extension checks the media route on API 33+ and requires an unambiguous
+connected headset on older systems. Bluetooth input uses communication device
+selection on API 31+ or legacy SCO. An all-zero Bluetooth address from the
+audio HAL is treated as unknown, like an empty address, not as a different
+headset. Selection still requires one unambiguous compatible communication
+endpoint; a known nonmatching device or multiple candidates are rejected.
+After host preparation, select the input and wait up to ten seconds for the
+Bluetooth communication route before playing the bundled acknowledgement.
+Continue as soon as the route is ready; initial Bluetooth setup can exceed
+four seconds even when subsequent turns connect quickly.
+Keep that route through the cue and recognition, releasing it on failure,
+cancellation or completion before Agent work. Input-route failures report a
+microphone connection failure without playing the cue or starting recognition.
+The cue uses the matched communication output with voice-communication audio
+attributes; replies retain the original media output. Wired/USB cues continue
+using their existing output. Recording and STT initialization still happen
+after the cue through the shared host runtime.
+Before sending speech samples, the actual host AudioTrack starts muted with a
+short silent priming buffer and must report the configured output device.
+Unknown or different routes fail closed. Routing callbacks immediately mute a
+lost route, and write/drain checks stop playback even without a callback.
+Reconnect cannot revive that playback. System TTS synthesizes to a private
+temporary WAV and uses the same checked player instead of engine-owned output;
+files are removed on completion/cancellation. Native PCM formats preserve the
+engine's sample rate and channel count; unsupported formats fail explicitly.
+WAV decoding retains the original bounded buffer with a validated sample
+offset and length; playback does not copy the complete sample payload again.
+This applies to the acknowledgement and to cloud/system replies. It does not
+claim zero hardware leakage during an OEM's routing transition.
+Cloud capture rejects input outside the extension-supplied device types;
+system recognizer routing and music resumption depend on Android and the player.
+Test real wired, USB-C and Bluetooth devices with music, silence, calls,
+unplugging during speech and disconnecting during Agent work.
+The extension's setup/native-assistant lifecycle briefly binds the existing
+voice bridge to register its input entry, without constructing a speech runtime.
+Before Android 12, assistant turns also register through their existing voice
+connection because that entry has no native assistant-service ready callback.
+`AndroidWakeRuntime` owns the cached media-key control state and remembers only
+the registered component in its existing preferences. Only a registered,
+trusted installed entry gets assistant-setting and package-change observation.
+Removal clears that registration and restores legacy media keys. Process
+restart revalidates a saved registration before media-key dispatch. A host with
+no registration performs no assistant/package queries or package observation;
+cold media-key handling does not initialize `AndroidWakeRuntime`. Activity, receiver and
+media-session paths read the cached state rather than querying default-assistant
+settings for each key. There is no always-on extension discovery service.
+
 ## 1. Runtime
 
 The wake-word pipeline runs entirely in native Android:

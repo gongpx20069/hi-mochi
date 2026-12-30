@@ -78,6 +78,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MochiHomeViewModelTest {
+    @Test fun `returning from headset setup leaves the tool catalog untouched`() {
+        val model = MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(),
+            ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+        )
+        model.openExtension(com.example.mochi_pet.core.extensions.ExtensionActivityTarget(
+            com.example.mochi_extension.HeadsetContract.PACKAGE, "com.example.mochi_headset.HeadsetSetupActivity",
+        ))
+        model.consumeExtensionActivityTarget()
+        val before = model.toolsState.value
+        model.completeExtensionSetup(com.example.mochi_extension.HeadsetContract.PACKAGE, true)
+        assertEquals(before, model.toolsState.value)
+    }
+
     @Test fun `app reports restore companion focus and deliver replies without duplicating saved history`() {
         val voice = VoiceRuntimeFake("")
         val model = MochiHomeViewModel(
@@ -895,7 +909,7 @@ class MochiHomeViewModelTest {
                 ApkDownload("https://example.com/${it.name}.apk", it == ExtensionApk.AGENTLINK)
             },
         )
-        viewModel.installMijiaExtension()
+        viewModel.downloadExtension(ExtensionApk.MIJIA)
         assertEquals("https://example.com/MIJIA.apk", viewModel.toolsState.value.authorizationUrl)
         viewModel.onTermuxAction(TermuxUiAction.Install)
         assertEquals("https://example.com/TERMUX.apk", viewModel.toolsState.value.authorizationUrl)
@@ -905,12 +919,14 @@ class MochiHomeViewModelTest {
         assertEquals("https://example.com/HOMEASSISTANT.apk", viewModel.toolsState.value.authorizationUrl)
         viewModel.onWorkBuddyAction(WorkBuddyAction.INSTALL)
         assertEquals("https://example.com/WORKBUDDY.apk", viewModel.toolsState.value.authorizationUrl)
+        viewModel.downloadExtension(ExtensionApk.HEADSET)
+        assertEquals("https://example.com/HEADSET.apk", viewModel.toolsState.value.authorizationUrl)
         viewModel.onAgentLinkAction(AgentLinkUiAction.Install)
         assertEquals("https://example.com/AGENTLINK.apk", viewModel.toolsState.value.authorizationUrl)
         assertTrue(viewModel.toolsState.value.feedback.orEmpty().contains("pre-release"))
         assertEquals(ExtensionApk.entries.toList(), requested)
         fail = true
-        viewModel.installMijiaExtension()
+        viewModel.downloadExtension(ExtensionApk.MIJIA)
         assertEquals(null, viewModel.toolsState.value.authorizationUrl)
         assertFalse(viewModel.toolsState.value.isDownloadingApk)
         assertEquals("APK download is unavailable. Check your connection and try again.", viewModel.toolsState.value.feedback)
@@ -926,7 +942,7 @@ class MochiHomeViewModelTest {
             } },
         )
         viewModel.navigate(MochiNavigationIntent.ShowTools)
-        viewModel.installMijiaExtension()
+        viewModel.downloadExtension(ExtensionApk.MIJIA)
         viewModel.onTermuxAction(TermuxUiAction.Install)
         first.complete(ApkDownload("https://example.com/old.apk", false))
         assertEquals(null, viewModel.toolsState.value.authorizationUrl)
@@ -2453,7 +2469,7 @@ private class BriefingVoiceFake : VoiceRuntime {
     }
 }
 
-private class VoiceRuntimeFake(
+internal class VoiceRuntimeFake(
     transcript: String,
     private val speechResult: SpeechPlaybackResult = SpeechPlaybackResult.COMPLETED,
     private val autoCompleteSpeech: Boolean = true,

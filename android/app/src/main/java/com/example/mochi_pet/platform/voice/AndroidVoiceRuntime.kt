@@ -54,9 +54,14 @@ class AndroidVoiceRuntime internal constructor(
     context: Context,
     private val speechSettingsRepository: SpeechSettingsRepository,
     private val synthesizer: SpeechSynthesizer = CloudSpeechSynthesizer(),
-    private val pcmPlayer: PcmSpeechPlayer = AndroidPcmSpeechPlayer(),
+    pcmPlayer: PcmSpeechPlayer? = null,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val audioPolicy: VoiceAudioPolicy = VoiceAudioPolicy(),
 ) : VoiceRuntime, AutoCloseable {
+    private val replyPlayer = pcmPlayer ?: AndroidPcmSpeechPlayer(audioPolicy.outputDeviceId)
+    private val cuePlayer = pcmPlayer ?: audioPolicy.cueOutputDeviceId?.let {
+        AndroidPcmSpeechPlayer(it, communication = true)
+    } ?: replyPlayer
     private val applicationContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -71,6 +76,7 @@ class AndroidVoiceRuntime internal constructor(
     private var speechCompletionCallback: ((SpeechPlaybackResult) -> Unit)? = null
     private var synthesisJob: Job? = null
     private var activeUtteranceId: String? = null
+    private var systemSpeechFile: File? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private var textToSpeech: TextToSpeech? = null
     private var latestPartialTranscript = ""
@@ -97,7 +103,7 @@ class AndroidVoiceRuntime internal constructor(
     override val state: StateFlow<VoiceRuntimeState> = mutableState.asStateFlow()
 
     init {
-        scope.launch {
+        if (audioPolicy.enableBriefing) scope.launch {
             try {
                 val detector = BriefingKeywordDetector(applicationContext)
                 mainHandler.post {
@@ -112,6 +118,7 @@ class AndroidVoiceRuntime internal constructor(
             }
         }
         mainHandler.post {
+            if (closed) return@post
             textToSpeech = TextToSpeech(applicationContext) { status ->
                 val languageStatus = if (status == TextToSpeech.SUCCESS) {
                     textToSpeech?.setLanguage(
@@ -158,6 +165,7 @@ class AndroidVoiceRuntime internal constructor(
         manualEndpoint: Boolean = false,
     ) {
         mainHandler.post {
+            if (closed) return@post
             textToSpeech?.stop()
             finishSpeech(invokeCompletion = false)
             if (
@@ -267,6 +275,7 @@ class AndroidVoiceRuntime internal constructor(
             else speechText(text, AppLanguage.localizedContext(applicationContext).getString(R.string.markdown_code_speech_cue))
         ).trim().take(MAX_TRANSCRIPT_CHARS)
         mainHandler.post {
+            if (closed) return@post
             val simultaneousBriefing = purpose == SpeechPurpose.WAKE_BRIEFING && briefing != null
             if (simultaneousBriefing && briefing?.interrupted != false) return@post
             textToSpeech?.stop()
@@ -281,7 +290,7 @@ class AndroidVoiceRuntime internal constructor(
             speechCompletionCallback = onCompleted
             dispatch(VoiceRuntimeEvent.SpeakingStarted)
             if (
-                !simultaneousBriefing && !audioFocus.requestSpeechFocus {
+                !simultaneousBriefing && !audioFocus.requestSpeechFocus(pauseMusic = audioPolicy.pauseOtherAudio) {
                     mainHandler.post {
                         if (utteranceId == activeUtteranceId) {
                             textToSpeech?.stop()
@@ -308,7 +317,7 @@ class AndroidVoiceRuntime internal constructor(
                         mainHandler.post {
                             if (utteranceId == activeUtteranceId) dispatch(VoiceRuntimeEvent.PlaybackStarted)
                         }
-                        pcmPlayer.play(audio)
+                        cuePlayer.play(audio)
                     } else {
                         val savedConfig = if (purpose == SpeechPurpose.PREVIEW) {
                             if (previewProfileId == null) speechSettingsRepository.loadRuntimeConfig()
@@ -345,7 +354,7 @@ class AndroidVoiceRuntime internal constructor(
                                     mainHandler.post {
                                         if (utteranceId == activeUtteranceId) dispatch(VoiceRuntimeEvent.PlaybackStarted)
                                     }
-                                    pcmPlayer.play(audio)
+                                    replyPlayer.play(audio)
                                 }
                             }
                         }
@@ -424,7 +433,15 @@ class AndroidVoiceRuntime internal constructor(
                 return
             }
         }
-        val result = tts.speak(
+        val result = if (audioPolicy.outputDeviceId != null) {
+            try {
+                val file = File.createTempFile("voice-output-", ".wav", applicationContext.cacheDir)
+                systemSpeechFile = file
+                tts.synthesizeToFile(text.take(TextToSpeech.getMaxSpeechInputLength()), null, file, utteranceId)
+            } catch (_: IOException) {
+                TextToSpeech.ERROR
+            }
+        } else tts.speak(
             text.take(TextToSpeech.getMaxSpeechInputLength()),
             TextToSpeech.QUEUE_FLUSH,
             null,
@@ -467,7 +484,11 @@ class AndroidVoiceRuntime internal constructor(
         }
 
     override fun close() {
-        mainHandler.post {
+        if (Looper.myLooper() == mainHandler.looper) closeOnMain() else mainHandler.post { closeOnMain() }
+    }
+
+    private fun closeOnMain() {
+        if (!closed) {
             closed = true
             interactionVersion += 1
             finalTranscriptCallback = null
@@ -560,6 +581,7 @@ class AndroidVoiceRuntime internal constructor(
         prepareBriefingCapture()
         val capture = RecordedSpeechCapture(
             context = applicationContext,
+            allowedInputTypes = audioPolicy.inputDeviceTypes,
             endOnSilence = !manualEndpoint,
             echoCancellation = briefing != null,
             noSpeechTimeoutSeconds = if (briefing != null) 10f else 8f,
@@ -620,6 +642,7 @@ class AndroidVoiceRuntime internal constructor(
         iflytekLiveSession = session
         capture = RecordedSpeechCapture(
             context = applicationContext,
+            allowedInputTypes = audioPolicy.inputDeviceTypes,
             endOnSilence = !manualEndpoint,
             onAudioSamples = { samples, count ->
                 session.acceptPcm(samples, count)
@@ -931,6 +954,8 @@ class AndroidVoiceRuntime internal constructor(
         speechCompletionCallback = null
         synthesisJob?.cancel()
         synthesisJob = null
+        systemSpeechFile?.delete()
+        systemSpeechFile = null
         dispatch(VoiceRuntimeEvent.SpeakingStopped)
         if (!mutableState.value.isListening) audioFocus.abandon()
         if (invokeCompletion) {
@@ -1091,14 +1116,38 @@ class AndroidVoiceRuntime internal constructor(
             mainHandler.post {
                 if (utteranceId != null && utteranceId == activeUtteranceId) {
                     if (activeSpeechPurpose == SpeechPurpose.WAKE_BRIEFING) briefingText = briefing?.text.orEmpty()
-                    dispatch(VoiceRuntimeEvent.PlaybackStarted)
+                    if (systemSpeechFile == null) dispatch(VoiceRuntimeEvent.PlaybackStarted)
                 }
             }
         }
 
         override fun onDone(utteranceId: String?) {
             mainHandler.post {
-                if (utteranceId != null && utteranceId == activeUtteranceId) finishSpeech()
+                if (utteranceId != null && utteranceId == activeUtteranceId) {
+                    val file = systemSpeechFile
+                    if (file == null) finishSpeech() else {
+                        synthesisJob = scope.launch {
+                            val success = try {
+                                mainHandler.post {
+                                    if (utteranceId == activeUtteranceId) dispatch(VoiceRuntimeEvent.PlaybackStarted)
+                                }
+                                replyPlayer.playWave(file)
+                                true
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                false
+                            } finally {
+                                file.delete()
+                            }
+                            mainHandler.post {
+                                if (utteranceId == activeUtteranceId) {
+                                    if (success) finishSpeech() else failSpeech(SynthesisFailure.PLAYBACK.message)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 

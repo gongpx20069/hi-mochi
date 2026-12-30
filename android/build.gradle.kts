@@ -76,6 +76,12 @@ tasks.register("verifyArchitecture") {
         val sourceRoot = file("app/src/main/java")
 
         fileTree(sourceRoot) {
+            include("**/HeadsetTurn*.kt", "**/HeadsetAudioRoute.kt")
+        }.files.forEach { file ->
+            violations += "${file.relativeTo(rootDir)}: headset runtime belongs in the optional extension"
+        }
+
+        fileTree(sourceRoot) {
             include("**/core/**/*.kt")
         }.files.forEach { file ->
             file.readLines().forEachIndexed { index, line ->
@@ -147,6 +153,9 @@ tasks.register("verifyNative") {
         ":extensions:workbuddy:lintDebug",
         ":extensions:workbuddy:testDebugUnitTest",
         ":extensions:workbuddy:assembleDebug",
+        ":extensions:headset:lintDebug",
+        ":extensions:headset:testDebugUnitTest",
+        ":extensions:headset:assembleDebug",
     )
 }
 
@@ -179,5 +188,7 @@ tasks.register("verifyRelease") {
         ":extensions:workbuddy:lintRelease",
         ":extensions:workbuddy:testDebugUnitTest",
         ":extensions:workbuddy:assembleRelease",
+        ":extensions:headset:lintRelease",
+        ":extensions:headset:assembleRelease",
     )
 }

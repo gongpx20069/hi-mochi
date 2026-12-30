@@ -15,10 +15,13 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.example.mochi_pet.MainActivity
 import com.example.mochi_pet.core.channels.ConversationTaskStatus
+import com.example.mochi_pet.core.channels.ConversationDeliveryStatus
 import com.example.mochi_pet.core.channels.ConversationTaskSummary
 import com.example.mochi_pet.core.settings.AgentSettings
 import com.example.mochi_pet.core.settings.AppLanguage
 import com.example.mochi_pet.core.tasks.ChatTaskOverlayState
+import com.example.mochi_pet.core.voice.VoiceRuntimeState
+import com.example.mochi_pet.core.voice.SpeechPlaybackStage
 import com.example.mochi_pet.feature.home.ChatPipelineStage
 import com.example.mochi_pet.feature.home.TaskOverlayCapsule
 import com.example.mochi_pet.feature.home.TaskOverlayTone
@@ -42,6 +45,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 internal class ChatTaskOverlayController(
     private val app: Context,
@@ -53,7 +57,7 @@ internal class ChatTaskOverlayController(
     private val state = ChatTaskOverlayState()
     private val tasks = MutableStateFlow<Map<String, ConversationTaskSummary>>(emptyMap())
     private val revision = MutableStateFlow(0L)
-    private var visible = true
+    private var visible = false
     private var controlVisible = false
     private var blockedId: String? = null
     private var selected by mutableStateOf<ConversationTaskSummary?>(null)
@@ -63,6 +67,7 @@ internal class ChatTaskOverlayController(
     private var hint by mutableStateOf(true)
     private var hintJob: Job? = null
     private var hintKey: Pair<String, ConversationTaskStatus>? = null
+    private var voiceSession: VoiceSession? = null
     private val window = TaskOverlayWindow(app, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) {
         blockedId = selected?.id
         invalidate()
@@ -85,12 +90,75 @@ internal class ChatTaskOverlayController(
                 Triple(currentTasks, currentSettings, currentProgress)
             }.collect { (currentTasks, currentSettings, currentProgress) ->
                 settings = currentSettings
-                selected = state.select(currentTasks.values.toList(), visible)
+                val voice = voiceSession
+                val candidates = currentTasks.values.toList() + listOfNotNull(voice?.input(currentTasks))
+                val current = state.select(candidates, visible)
+                val voiceStage = voice?.stage?.takeIf { current?.id == voice.id }
+                selected = if (voiceStage != null) current?.copy(status = ConversationTaskStatus.RUNNING) else current
                 tasks.value = tasks.value.filterKeys(state::isTracked)
-                stage = currentProgress?.takeIf { it.taskId == selected?.id }?.stage?.toUiStage()
+                stage = voiceStage ?: currentProgress?.takeIf { it.taskId == selected?.id }?.stage?.toUiStage()
                     ?: ChatPipelineStage.THINKING
                 render()
             }
+        }
+    }
+
+    fun voiceSession(): VoiceSession {
+        voiceSession?.close()
+        return VoiceSession().also { voiceSession = it }
+    }
+
+    inner class VoiceSession internal constructor() : AutoCloseable {
+        private val inputId = UUID.randomUUID().toString()
+        private val createdAt = System.currentTimeMillis()
+        private var taskId: String? = null
+        private var pendingInput = false
+        private var closed = false
+        private var hidden = false
+        internal val id get() = if (pendingInput) inputId else taskId ?: inputId
+        internal var stage: ChatPipelineStage? = null
+            private set
+
+        init { state.track(inputId) }
+
+        fun update(value: VoiceRuntimeState) {
+            if (closed) return
+            stage = when {
+                value.isListening -> ChatPipelineStage.LISTENING
+                value.playbackStage != SpeechPlaybackStage.IDLE -> ChatPipelineStage.SPEAKING
+                else -> null
+            }
+            if (taskId == null && stage != null) pendingInput = true
+            invalidate()
+        }
+
+        fun submitted(id: String) {
+            if (closed) return
+            taskId = id
+            if (hidden) state.hide(id)
+            track(id)
+            invalidate()
+        }
+
+        internal fun input(currentTasks: Map<String, ConversationTaskSummary>): ConversationTaskSummary? {
+            if (taskId?.let { it in currentTasks } == true) {
+                pendingInput = false
+                state.forget(inputId)
+            }
+            return if (!pendingInput) null else ConversationTaskSummary(
+                inputId, null, "", createdAt, ConversationTaskStatus.RUNNING,
+                ConversationDeliveryStatus.NONE, null, "", 0, 0,
+            )
+        }
+
+        internal fun hide() { hidden = true }
+
+        override fun close() {
+            if (closed) return
+            closed = true
+            state.forget(inputId)
+            if (voiceSession === this) voiceSession = null
+            invalidate()
         }
     }
 
@@ -169,7 +237,11 @@ internal class ChatTaskOverlayController(
                     title = if (hint) localizeUiText(label, language) else null,
                     subtitle = if (hint) localizeUiText("Tap to return to chat", language) else null,
                     onClick = ::returnToChat,
-                    onHide = { state.hide(current.id); invalidate() },
+                    onHide = {
+                        state.hide(current.id)
+                        voiceSession?.takeIf { it.id == current.id }?.hide()
+                        invalidate()
+                    },
                     onDrag = window::drag,
                     onDragEnd = window::snap,
                     clickLabel = localizeUiText(label, language) + ". " + localizeUiText("Tap to return to chat", language),
@@ -196,6 +268,7 @@ internal class ChatTaskOverlayController(
     }
 
     override fun close() {
+        voiceSession?.close()
         app.unregisterReceiver(receiver)
         window.dismiss()
         scope.cancel()

@@ -1570,6 +1570,67 @@ future-dated todos are not carried into Today.
 
 ## 7. Unified extension experience
 
+**Headset assistant** is an input extension, not a model-facing Tool. Its card
+always appears under Tools > Extensions, including before installation; it
+does not live under Settings > Speech or Wake word. The card offers the matching
+release APK when absent and rejects untrusted installs. It shows only generic
+installation/trust status and an **Install extension** or **Open extension**
+action, using the same full-width icon/status/chevron row as other extension
+entries, not a separate button. Status appears once in that row, not again below
+the card title. Installation and opening reuse the shared download and Activity
+actions; opening uses the existing localized extension Activity launcher.
+Default-assistant status, headset settings and all permission/gesture guidance
+live inside the extension, without a fake Tool enable switch.
+
+The guide is a compact readiness dashboard using the shared theme and cards,
+not a multi-step wizard. Headset, default assistant, host microphone and applicable
+OEM lockscreen permission remain visible with explicit status, including after
+authorization. Permissions show **Allowed**, **Not allowed** or **Cannot check**;
+opening settings never implies a grant. Returning rechecks every prerequisite.
+One fixed primary action advances connection, assistant selection, microphone,
+denied lockscreen permission, then optional gesture testing. An unreadable OEM
+permission shows **Lock screen unverified**, not **Ready**, without blocking testing.
+Microphone settings target Mochi; Xiaomi/Redmi/POCO lockscreen settings target
+the earphone extension. Rows remain available to inspect or change grants.
+
+Copy stays short and Help is collapsed by default. Default-assistant scope is
+explained before selection and remains in Help. Select Mochi Headset in Android
+settings, then configure an available earbud gesture as **Voice assistant**;
+no universal double-tap or long-press is promised. Wired headsets use their
+documented assistant shortcut. **Test headset** explicitly starts a 20-second
+wait for a real assistant signal, without recording or sending a message.
+Waiting, received and timeout states have distinct short text and one action:
+cancel, exit or retry. Back cancels a test before leaving setup; leaving or
+changed prerequisites cancel a pending test. A signal outside an active test
+never counts as success. The host never intercepts ordinary music keys.
+
+To talk, exit setup, trigger the same gesture again,
+and wait for the acknowledgement or Listening screen before speaking.
+The acknowledgement plays only after the headset microphone route is ready. One
+answer ends the turn; another question needs another trigger. Troubleshooting
+explains that vendor-only assistants and headsets without a system-assistant
+gesture may not work. Choose another default assistant to turn the extension
+entry off. Initial microphone permission requires an unlocked phone. Lockscreen
+invocations show an extension-owned, screenshot-protected bottom voice panel,
+not a full-screen Mochi page. On Android 12+ while unlocked, the assistant session
+does not open an Activity or its own panel. It feeds listening and speaking
+states into the existing Chat task overlay; submitted requests use the same
+task queue and selection rules. The existing status labels, three-second
+running hint, compact avatar, drag/snap, return-to-chat, hide gesture, permission
+and preference gates are reused unchanged. The current app remains visible
+and interactive. Lockscreen and older Android entries retain the private
+Activity over wallpaper. Its
+light frosted background uses system blur when available, an opaque fallback
+otherwise, and explicit dark text/controls for contrast. It shows
+a small face, current voice status and a close button. It may wake the display
+without dismissing keyguard; no conversation text or history appears there.
+Dismissing the assistant window or leaving the lockscreen Activity ends local
+audio and unbinds the shared host speech session.
+Connection or operation expiry also closes the window with a short timeout
+message; it cannot leave the screen held on indefinitely. If the actual output
+cannot be confirmed or changes, speech stops rather than intentionally falling
+back to the phone. Closing a submitted turn stops its local audio, not its Agent task.
+
 **Implementation status:** the shared shell, Termux/Mi Home setup, Mochi-owned
 integration cards, and explicit enablement are implemented. AgentLink's external
 native pages and full real-device/usability acceptance remain outstanding.

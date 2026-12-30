@@ -214,7 +214,7 @@ class MainActivity : AppCompatActivity() {
     ): Boolean {
         if (
             event.repeatCount == 0 &&
-            keyCode in WAKE_MEDIA_KEYS
+            keyCode in WAKE_MEDIA_KEYS && (application as MochiApplication).acceptsMediaKeys
         ) {
             voiceTriggers.trySend(VoiceInputTrigger.DIRECT)
             return true

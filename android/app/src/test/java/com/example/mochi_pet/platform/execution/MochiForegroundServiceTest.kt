@@ -4,7 +4,20 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
+import android.content.ContentResolver
+import android.view.KeyEvent
 import android.content.pm.ServiceInfo
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.content.pm.Signature
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import com.example.mochi_extension.HeadsetContract
+import com.example.mochi_extension.IMochiVoiceService
+import com.example.mochi_extension.IMochiVoiceCallback
+import com.example.mochi_extension.VoiceSessionContract as VoiceContract
+import android.os.Binder
 import androidx.test.core.app.ApplicationProvider
 import com.example.mochi_pet.MochiApplication
 import com.example.mochi_pet.R
@@ -27,6 +40,12 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowApplication
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowBinder
+import com.example.mochi_pet.platform.voice.VoiceSessionService
+import org.robolectric.shadows.ShadowSettings
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
+import com.example.mochi_pet.platform.wake.MediaButtonReceiver
 
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -41,9 +60,110 @@ class MochiForegroundServiceTest {
         @Implementation fun onCreate() = Unit
     }
 
+    @Implements(Settings.Secure::class)
+    class CountAssistantQueries : ShadowSettings.ShadowSecure() {
+        companion object {
+            var queries = 0
+            @JvmStatic @Implementation(methodName = "getString")
+            fun countGetString(resolver: ContentResolver, name: String): String? {
+                if (name == "assistant" || name == "voice_interaction_service") queries++
+                return ReflectionHelpers.callStaticMethod(ShadowSettings.ShadowSecure::class.java, "getString",
+                    ClassParameter.from(ContentResolver::class.java, resolver), ClassParameter.from(String::class.java, name))
+            }
+        }
+    }
+
+    @Test
+    @Config(sdk = [29, 35], shadows = [ServiceApplication::class, CountAssistantQueries::class])
+    fun `without extension media keys keep their original path without assistant queries or package listeners`() {
+        CountAssistantQueries.queries = 0
+        val app = ApplicationProvider.getApplicationContext<MochiApplication>()
+        val service = Robolectric.buildService(MochiForegroundService::class.java).create()
+        try {
+            val application = shadowOf(app)
+            while (application.nextStartedService != null) { }
+            val receiver = MediaButtonReceiver()
+            repeat(3) {
+                receiver.onReceive(app, Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT,
+                    KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)))
+                assertEquals(MochiForegroundService.ACTION_MEDIA_TRIGGER, application.nextStartedService.action)
+            }
+            val activity = Robolectric.buildActivity(com.example.mochi_pet.MainActivity::class.java).get()
+            assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)))
+            assertEquals(0, CountAssistantQueries.queries)
+            assertFalse(ReflectionHelpers.getField<Lazy<*>>(app, "wakeRuntimeDelegate").isInitialized())
+            assertTrue(application.registeredReceivers.none { it.intentFilter.hasDataScheme("package") })
+            assertTrue(shadowOf(app.contentResolver).getContentObservers(Settings.Secure.getUriFor("voice_interaction_service")).isEmpty())
+            Settings.Secure.getString(app.contentResolver, if (Build.VERSION.SDK_INT >= 31) "voice_interaction_service" else "assistant")
+            assertEquals(1, CountAssistantQueries.queries)
+        } finally { service.destroy() }
+    }
+
     @Before fun grantManifestSignaturePermission() {
         val app = ApplicationProvider.getApplicationContext<MochiApplication>()
         shadowOf(app).grantPermissions("${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `assistant observation starts on extension registration and ends on removal`() {
+        val app = ApplicationProvider.getApplicationContext<MochiApplication>()
+        val settings = shadowOf(app.contentResolver)
+        val uri = Settings.Secure.getUriFor(if (Build.VERSION.SDK_INT >= 31) "voice_interaction_service" else "assistant")
+        val packages = shadowOf(app.packageManager)
+        val service = Robolectric.buildService(MochiForegroundService::class.java).create()
+        val wake = app.wakeRuntime
+        val bridge = Robolectric.buildService(VoiceSessionService::class.java).create()
+        try {
+            assertTrue(settings.getContentObservers(uri).isEmpty())
+            assertTrue(shadowOf(app).registeredReceivers.none { it.intentFilter.hasDataScheme("package") })
+            for (name in listOf(HeadsetContract.HOST, HeadsetContract.PACKAGE)) {
+                packages.installPackage(PackageInfo().apply {
+                    packageName = name
+                    applicationInfo = ApplicationInfo().apply { packageName = name }
+                    signatures = arrayOf(Signature("fixture".toByteArray()))
+                })
+            }
+            app.sendBroadcast(Intent(Intent.ACTION_PACKAGE_ADDED, Uri.parse("package:${HeadsetContract.PACKAGE}")))
+            ShadowLooper.idleMainLooper()
+            assertTrue(settings.getContentObservers(uri).isEmpty())
+            ShadowBinder.setCallingUid(12345)
+            packages.setPackagesForUid(12345, HeadsetContract.PACKAGE)
+            val remote = IMochiVoiceService.Stub.asInterface(bridge.get().onBind(Intent()))
+            val client = Binder()
+            remote.request(client, VoiceContract.ENTRY_CHANGED, "", object : IMochiVoiceCallback.Stub() {
+                override fun onResult(status: Int, text: String) { assertEquals(VoiceContract.OK, status) }
+            })
+            ShadowLooper.idleMainLooper()
+            assertEquals(null, ReflectionHelpers.getField<Any?>(bridge.get(), "session"))
+            remote.close(client)
+            ShadowLooper.idleMainLooper()
+            assertEquals(1, settings.getContentObservers(uri).size)
+            assertTrue(wake.acceptsMediaKeys)
+            Settings.Secure.putString(app.contentResolver, if (Build.VERSION.SDK_INT >= 31)
+                "voice_interaction_service" else "assistant", HeadsetContract.assistant.flattenToString())
+            ShadowLooper.idleMainLooper()
+            assertFalse(wake.acceptsMediaKeys)
+            assertFalse(app.acceptsMediaKeys)
+            assertFalse(ReflectionHelpers.callInstanceMethod<Boolean>(service.get(), "handleMediaKey",
+                ClassParameter.from(KeyEvent::class.java, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))))
+            ReflectionHelpers.callInstanceMethod<Unit>(service.get(), "handleVoiceTrigger",
+                ClassParameter.from(String::class.java, "media_session_play"))
+            assertEquals(null, ReflectionHelpers.getField<String?>(service.get(), "currentTriggerSource"))
+            com.example.mochi_pet.platform.wake.AndroidWakeRuntime(app).use { restored ->
+                assertFalse(restored.acceptsMediaKeys)
+                assertFalse(restored.state.value.enabled)
+            }
+            packages.removePackage(HeadsetContract.PACKAGE)
+            app.sendBroadcast(Intent(Intent.ACTION_PACKAGE_REMOVED, Uri.parse("package:${HeadsetContract.PACKAGE}")))
+            ShadowLooper.idleMainLooper()
+            assertTrue(settings.getContentObservers(uri).isEmpty())
+            assertTrue(shadowOf(app).registeredReceivers.none { it.intentFilter.hasDataScheme("package") })
+            assertTrue(wake.acceptsMediaKeys)
+            assertTrue(app.acceptsMediaKeys)
+            assertFalse(com.example.mochi_pet.platform.wake.hasExternalVoiceEntry(app))
+        } finally { bridge.destroy(); service.destroy(); wake.close() }
     }
 
     @Test fun `chat uses data sync without microphone and leaves a private dismissible result`() {

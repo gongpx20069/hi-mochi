@@ -76,6 +76,9 @@ New-MochiReleaseAssets `
     -WorkBuddySourceOutputDirectory (
         Join-Path $androidRoot 'extensions\workbuddy\build\outputs\apk\release'
     ) `
+    -HeadsetSourceOutputDirectory (
+        Join-Path $androidRoot 'extensions\headset\build\outputs\apk\release'
+    ) `
     -DestinationDirectory $releaseDirectory
 
 Write-Output "Version: $version"

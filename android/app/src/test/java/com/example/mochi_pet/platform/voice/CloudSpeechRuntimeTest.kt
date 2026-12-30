@@ -16,8 +16,10 @@ import com.example.mochi_pet.core.settings.SpeechSettingsSummary
 import com.example.mochi_pet.core.voice.SpeechPlaybackResult
 import com.example.mochi_pet.core.voice.SpeechPurpose
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -28,6 +30,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowTextToSpeech
+import org.robolectric.util.ReflectionHelpers
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -131,6 +135,62 @@ class CloudSpeechRuntimeTest {
         voice.speak("See [the guide](https://example.com) or https://example.org.")
         idle()
         assertEquals("See the guide or", tts.lastSpokenText)
+    }
+
+    @Test fun `restricted system synthesis never uses engine playback and releases its temporary audio`() {
+        val locale = AppLanguage.resolveContentLocale()
+        ShadowTextToSpeech.addLanguageAvailability(locale)
+        ShadowTextToSpeech.addVoice(Voice("offline", locale, 300, 300, false, emptySet()))
+        val files = mutableListOf<File>()
+        val results = mutableListOf<SpeechPlaybackResult>()
+        val voice = runtime(synthesisEnabled = false, policy = VoiceAudioPolicy(outputDeviceId = 1, enableBriefing = false),
+            player = object : PcmSpeechPlayer {
+                override suspend fun play(audio: ByteArray) = error("System audio must retain its WAV format")
+                override suspend fun playWave(file: File) { assertTrue(file.exists()); files += file }
+            })
+        val tts = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
+        tts.onInitListener.onInit(TextToSpeech.SUCCESS)
+        idle()
+        voice.speak("Restricted answer") { results += it }
+        idle()
+        ReflectionHelpers.getField<String?>(voice, "activeUtteranceId")?.let { tts.utteranceProgressListener.onDone(it) }
+        idle()
+        assertEquals("Restricted answer", tts.lastSynthesizeToFileText)
+        assertEquals(null, tts.lastSpokenText)
+        assertEquals(1, files.size)
+        assertEquals(false, files.single().exists())
+        assertEquals(listOf(SpeechPlaybackResult.COMPLETED), results)
+    }
+
+    @Test fun `closing before queued system playback starts deletes its synthesized audio`() {
+        val locale = AppLanguage.resolveContentLocale()
+        ShadowTextToSpeech.addLanguageAvailability(locale)
+        ShadowTextToSpeech.addVoice(Voice("offline", locale, 300, 300, false, emptySet()))
+        val dispatcher = StandardTestDispatcher()
+        val voice = runtime(
+            synthesisEnabled = false,
+            policy = VoiceAudioPolicy(outputDeviceId = 1, enableBriefing = false),
+            dispatcher = dispatcher,
+            player = object : PcmSpeechPlayer {
+                override suspend fun play(audio: ByteArray) = error("Playback must be cancelled")
+                override suspend fun playWave(file: File) = error("Playback must be cancelled")
+            },
+        )
+        val tts = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
+        tts.onInitListener.onInit(TextToSpeech.SUCCESS)
+        idle()
+        voice.speak("Cancelled answer")
+        idle()
+        dispatcher.scheduler.runCurrent()
+        idle()
+        val file = ReflectionHelpers.getField<File>(voice, "systemSpeechFile")
+        assertTrue(file.exists())
+        tts.utteranceProgressListener.onDone(ReflectionHelpers.getField(voice, "activeUtteranceId"))
+        idle()
+        voice.close()
+        idle()
+        dispatcher.scheduler.runCurrent()
+        assertEquals(false, file.exists())
     }
 
     @Test fun `remote briefing after recognition uses offline speech without cloud settings or capture`() {
@@ -281,6 +341,24 @@ class CloudSpeechRuntimeTest {
     }
 
     @Test
+    fun `communication cue leaves replies on the media player`() {
+        val played = mutableListOf<String>()
+        val results = mutableListOf<SpeechPlaybackResult>()
+        val voice = runtime(
+            player = PcmSpeechPlayer { played += "reply" },
+            policy = VoiceAudioPolicy(outputDeviceId = 1, cueOutputDeviceId = 2),
+        )
+        ReflectionHelpers.setField(voice, "cuePlayer", PcmSpeechPlayer { played += "cue" })
+        voice.speak("Yes?", SpeechPurpose.WAKE_ACKNOWLEDGEMENT) { results += it }
+        idle()
+        voice.speak("Reply") { results += it }
+        idle()
+        assertEquals(listOf("cue", "reply"), played)
+        assertEquals(List(2) { SpeechPlaybackResult.COMPLETED }, results)
+        assertEquals(AudioAttributes.USAGE_VOICE_COMMUNICATION, speechPlaybackAudioAttributes(communication = true).usage)
+    }
+
+    @Test
     fun `bundled cue playback failure is explicit without suggesting TTS setup`() {
         val results = mutableListOf<SpeechPlaybackResult>()
         val voice = runtime(player = PcmSpeechPlayer { throw SpeechSynthesisException(SynthesisFailure.PLAYBACK) })
@@ -359,6 +437,8 @@ class CloudSpeechRuntimeTest {
         player: PcmSpeechPlayer = PcmSpeechPlayer {},
         synthesisEnabled: Boolean = true,
         recognitionConfig: suspend () -> SpeechRuntimeConfig = { SpeechRuntimeConfig.IFlytek("test-app", "test-key", "test-secret") },
+        policy: VoiceAudioPolicy = VoiceAudioPolicy(),
+        dispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
     ): AndroidVoiceRuntime = AndroidVoiceRuntime(
         context = RuntimeEnvironment.getApplication(),
         speechSettingsRepository = object : SpeechSettingsRepository by com.example.mochi_pet.core.settings.DataStoreSpeechSettingsRepository(
@@ -380,7 +460,8 @@ class CloudSpeechRuntimeTest {
         },
         synthesizer = synthesizer,
         pcmPlayer = player,
-        ioDispatcher = Dispatchers.Unconfined,
+        ioDispatcher = dispatcher,
+        audioPolicy = policy,
     ).also {
         runtime = it
         idle()

@@ -2,7 +2,7 @@
 
 **Status: shared Mochi UI implemented in this repository; external AgentLink
 pages and the full device/usability acceptance matrix remain outstanding.**
-These guidelines cover every Mochi optional integration: Termux, Mi Home, WebDAV Files, Home Assistant, WorkBuddy,
+These guidelines cover every Mochi optional integration: Termux, Mi Home, WebDAV Files, Home Assistant, WorkBuddy, Headset,
 AgentLink, and future extensions. AgentLink is included in the user experience
 even though it uses an independent companion-app protocol, not `extension-api`.
 
@@ -25,6 +25,7 @@ Root READMEs remain user onboarding, not extension implementation manuals.
 | --- | --- | --- |
 | All integration cards and completion/enablement in Mochi | This repository | One card structure and common status/action language |
 | Termux, Mi Home, WebDAV, Home Assistant and WorkBuddy setup Activities | This repository | Same Mochi theme and setup shell; provider-specific content |
+| Headset setup Activity | This repository | Shared theme/cards, persistent readiness rows and one next-action footer |
 | AgentLink authorization/access-management handoff | Mochi adapter here; native page in [android-agent-link](https://github.com/gongpx20069/android-agent-link) | Same experience specification, coordinated implementation in the companion repository |
 | Android permission/install/settings screens, Termux terminal, Mi Home scanner, desktop Bridge | Platform or external application | Explain the destination and return path; do not imitate or silently operate another app's UI |
 
@@ -41,7 +42,7 @@ independent page background, button system, or typography.
 The current palette source is
 [`MochiTheme.kt`](../extension-ui/src/main/java/com/example/mochi_ui/MochiTheme.kt).
 The `:extension-ui` library supplies the theme, integration cards, headings,
-and scrolling setup shell to the host and all five extension APKs, using Compose
+and scrolling setup shell to the host and all six extension APKs, using Compose
 Material 3 rather than independent platform-View skins. Keep authorization and connection
 logic out of that library. AgentLink needs a coordinated equivalent in its own
 repository; it cannot import this repository's host application module.
@@ -93,6 +94,14 @@ Setup pages use: Back/title, compact numbered progress, one current-step card,
 optional collapsed help, and the primary-action footer. Completed steps remain
 summarized, not repeated as active buttons. Future actions stay hidden until
 their prerequisites are satisfied.
+
+Headset is an input extension, not a provider wizard. Its readiness dashboard
+keeps headset, assistant, microphone and applicable lockscreen status visible
+after setup. Grant, denial and unknown must be explicit; returning from settings
+rechecks them. One primary action addresses the first missing prerequisite,
+then offers an optional gesture test. The test starts only on request and
+distinguishes waiting, success, timeout and cancellation without recording.
+Short status labels replace instructions; extra help stays collapsed.
 
 Mochi cards use the same order: icon/name, connection state, one-line capability,
 current next action, then expandable controls. Keep provider enablement,

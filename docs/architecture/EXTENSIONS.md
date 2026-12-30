@@ -3,7 +3,8 @@
 ## 1. Scope
 
 Mochi extensions are separately installed Android APKs that provide optional
-typed Tools without increasing every base APK. They are not Agent Skills,
+capabilities without increasing every base APK. Most expose typed Tools;
+Headset assistant is an input extension. They are not Agent Skills,
 downloaded scripts, remote MCP servers, dynamic-feature splits, or dynamically
 loaded DEX/JAR files.
 
@@ -11,12 +12,40 @@ The extensions are **Mochi Mi Home Extension**, an optional unofficial
 connector for selected Mi Home devices, **Mochi Termux Extension**, an
 optional local shell connector, **Mochi WebDAV Files Extension**, a scoped
 remote-file connector, **Mochi Home Assistant Extension**, a client for an
-existing HA MCP Server, and **Mochi WorkBuddy Extension**, a PC assistant client.
+existing HA MCP Server, **Mochi WorkBuddy Extension**, a PC assistant client,
+and **Mochi Headset Extension**, a system-assistant input entry.
 The host accepts only explicit
 official package IDs signed by the same release certificate as Mochi.
 Arbitrary third-party extension discovery is not supported.
 
 ## 2. Module and package layout
+
+The optional `:extensions:headset` (`com.example.mochi_pet.extension.headset`)
+is a system assistant, not a model-facing Tool. It has no launcher, microphone,
+network permission or Tool schema. It owns headset routing, the private bottom
+voice panel, setup and the one-turn interaction. Its private turn Activity is
+not exported. On Android 12+ unlocked turns keep the assistant session UI
+disabled and reuse the host's existing Chat task bubble, including its timing,
+queue selection, gestures and authorization gates. Locked turns retain the
+bottom Activity panel. Setup and the host's shared voice service use explicit components
+and the shared signature permission; each voice request also validates the
+calling UID's allowlisted package and signing identity. The extension handles system
+assistant sessions on Android 12+ and the protected Assist activity on earlier
+versions to preserve the system recognizer. The Bluetooth command entry is
+restricted to privileged Bluetooth callers. No assist context is requested.
+See [voice routing](VOICE_RUNTIME.md#headset-assistant).
+Voice clients configure a versioned, typed audio policy before preparation
+(voice policy version 3). The extension chooses the reply output endpoint,
+optional cue output endpoint, allowed input types and focus
+behavior; the host validates that configuration and enforces it at capture and
+playback. The host persists generic external-session reply ownership and
+capabilities, not earphone message-ID conventions. Matching host/extension
+versions are required; an unconfigured or unsupported voice client fails
+without starting capture.
+Configuration claims an opaque client Binder token. Requests, close,
+callback failures and Binder death release only that owner's session; a busy
+or stale client cannot close another turn. Entry registration is a separate
+authenticated operation on the same bridge and never prepares speech.
 
 ```text
 android/
@@ -28,6 +57,7 @@ android/
     ├── termux/
     ├── webdav/
     ├── homeassistant/
+    ├── headset/
     └── workbuddy/
 ```
 
@@ -41,6 +71,7 @@ android/
 | `:extensions:webdav` | `com.example.mochi_pet.extension.webdav` / `com.example.mochi_webdav` | HTTPS WebDAV, encrypted connection, scoped file operations, private binary staging and native file pickers |
 | `:extensions:homeassistant` | `com.example.mochi_pet.extension.homeassistant` / `com.example.mochi_ha` | HA MCP client, local OAuth/PKCE, encrypted multi-instance connections and explicitly selected remote tools |
 | `:extensions:workbuddy` | `com.example.mochi_pet.extension.workbuddy` / `com.example.mochi_workbuddy` | Official-page sign-in and user-selected desktop conversations |
+| `:extensions:headset` | `com.example.mochi_pet.extension.headset` / `com.example.mochi_headset` | Assistant setup, permissions, gestures, headset routing and private voice panel; bound access to shared host speech/Agent services, no Tool schema |
 
 All Mochi applications use `minSdk 26`, the same release version, and the same
 signing key. Each extension is one universal APK, bundling its dependencies'
@@ -66,13 +97,20 @@ existing model-schema preparation/disclosure path still applies.
 
 The Tools surface contains a stable Mi Home card even when the package is
 absent. **Install extension** resolves the corresponding universal Mi Home,
-Termux, WebDAV, WorkBuddy or Home Assistant APK in Mochi's latest stable GitHub Release and opens that
+Termux, WebDAV, WorkBuddy, Headset or Home Assistant APK in Mochi's latest stable GitHub Release and opens that
 asset directly. It validates the exact package filename, repository/tag URL,
 uploaded state and nonzero size; it never substitutes another extension or the
 base app. Missing assets or lookup failures show retry feedback, not a Release
 page disguised as a download. Leaving the surface cancels pending navigation.
 The external browser handles downloading; Android owns installation confirmation. Mochi never
 silently installs packages or requests broad package installation access.
+
+Headset has a persistent card in the same Extensions list, not in Speech
+settings. The card exposes only installation/trust status and an install/open
+action. It reuses the release downloader and common localized configuration
+Activity launcher; default-assistant status and all setup guidance belong to
+the extension. It has no Binder Tool discovery, Tool enable switch, or
+model-visible placeholder Tools.
 
 The extension manifest has no `MAIN/LAUNCHER` activity. Its label and icon are
 visible only in the system installer and Android application settings.

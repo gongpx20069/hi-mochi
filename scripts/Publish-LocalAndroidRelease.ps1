@@ -29,6 +29,7 @@ $extensionLabels = @{
     webdav = 'WebDAV'
     homeassistant = 'HomeAssistant'
     workbuddy = 'WorkBuddy'
+    headset = 'Headset'
 }
 $artifacts = @($metadata.artifacts)
 $baseArtifacts = @($artifacts | Where-Object { $_.kind -eq 'base' })
@@ -175,6 +176,7 @@ Install **`Mochi-Termux-Extension`** only if you want optional local shell Tools
 Install **`Mochi-WebDAV-Extension`** only if you want scoped file Tools for Nutstore, compatible WebDAV clouds or NAS.
 Install **`Mochi-HomeAssistant-Extension`** only if you want to connect Mochi to an existing Home Assistant MCP Server.
 Install **`Mochi-WorkBuddy-Extension`** only if you want to connect Mochi to WorkBuddy.
+Install **`Mochi-Headset-Extension`** for one-turn voice requests using the system assistant gesture.
 Extensions have no launcher icon and must be signed by the same release key as Mochi.
 '@
 

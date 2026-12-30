@@ -191,6 +191,7 @@ class MochiForegroundService : Service() {
             ACTION_PAUSE -> pauseCapture()
             ACTION_RESUME -> resumeCapture()
             ACTION_QUERY_STATE -> {
+                if (enabled) ensureMediaSession()
                 publishState(
                     currentStatus,
                     triggerSource = currentTriggerSource,
@@ -339,6 +340,7 @@ class MochiForegroundService : Service() {
     }
 
     private fun handleVoiceTrigger(source: String) {
+        if (source.startsWith("media_session") && !(application as MochiApplication).acceptsMediaKeys) return
         if (source.startsWith("wake:") && !(application as MochiApplication).wakeRuntime.canCapture) return
         val now = SystemClock.elapsedRealtime()
         if (
@@ -550,6 +552,11 @@ class MochiForegroundService : Service() {
         )
 
     private fun ensureMediaSession() {
+        if (!(application as MochiApplication).acceptsMediaKeys) {
+            mediaSession?.release()
+            mediaSession = null
+            return
+        }
         if (mediaSession != null) {
             mediaSession?.isActive = true
             return
@@ -596,7 +603,8 @@ class MochiForegroundService : Service() {
         if (
             event.action != KeyEvent.ACTION_DOWN ||
             event.repeatCount != 0 ||
-            event.keyCode !in WAKE_MEDIA_KEYS
+            event.keyCode !in WAKE_MEDIA_KEYS ||
+            !(application as MochiApplication).acceptsMediaKeys
         ) {
             return false
         }

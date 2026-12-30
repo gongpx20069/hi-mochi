@@ -224,7 +224,7 @@ internal class IFlytekLiveSpeechSession(
     apiSecret: String,
     private val locale: Locale,
     private val onProviderEndpoint: () -> Unit,
-    client: OkHttpClient = defaultSpeechHttpClient(),
+    client: WebSocket.Factory = defaultSpeechHttpClient(),
     clock: Clock = Clock.systemUTC(),
 ) : AutoCloseable {
     private val result = CompletableDeferred<String>()
@@ -354,10 +354,10 @@ internal class IFlytekLiveSpeechSession(
             finished = true
             pendingAudio.reset()
         }
+        result.cancel()
         webSocket.cancel()
         opened.countDown()
         sender.shutdownNow()
-        result.cancel()
     }
 
     private fun enqueueAudioFrame(audio: ByteArray) {
@@ -376,12 +376,24 @@ internal class IFlytekLiveSpeechSession(
     ) {
         try {
             sender.execute {
-                if (
-                    !opened.await(
+                val connected = try {
+                    opened.await(
                         IFLYTEK_OPEN_TIMEOUT_SECONDS,
                         TimeUnit.SECONDS,
                     )
-                ) {
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    if (!result.isCompleted) {
+                        fail(
+                            SpeechTranscriptionException(
+                                "Speech upload interrupted",
+                                retryable = true,
+                            ),
+                        )
+                    }
+                    return@execute
+                }
+                if (!connected) {
                     fail(
                         SpeechTranscriptionException(
                             "Timed out connecting to iFlytek Speech",
@@ -432,8 +444,8 @@ internal class IFlytekLiveSpeechSession(
     }
 
     private fun fail(error: SpeechTranscriptionException) {
-        opened.countDown()
         result.completeExceptionally(error)
+        opened.countDown()
         webSocket.cancel()
     }
 }

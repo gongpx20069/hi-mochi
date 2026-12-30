@@ -581,7 +581,10 @@ internal fun ProviderSettingsSurface(
                         item { ProviderConnectionsSection(state, onProviderAction) }
                         if (Build.VERSION.SDK_INT >= 37) item { LocalNetworkPermissionSettings() }
                     }
-                    SettingsPart.SPEECH -> { speechSection(); wakeSection() }
+                    SettingsPart.SPEECH -> {
+                        speechSection()
+                        wakeSection()
+                    }
                     SettingsPart.CONVERSATION -> { conversationSection(); personaSection() }
                     SettingsPart.DISPLAY -> {
                         item { AppearanceSettings(agentSettingsState, onSetAppearance) }

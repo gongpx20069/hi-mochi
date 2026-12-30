@@ -118,6 +118,7 @@ PDF 和 Office 文件仅保存、不解析；钉钉暂不支持发送 HTML 和�
 
 | 集成 | 附加能力 | 获取 |
 | --- | --- | --- |
+| 耳机助手（预览） | 用耳机原生助理手势一问一答。在「工具 → 扩展」配置；首次授权需解锁，支持的设备也可锁屏使用。会更改手机的默认助理。 | [发布页](https://github.com/gongpx20069/hi-mochi/releases)中提供的同版本 `Mochi-Headset-Extension` APK |
 | 米家 | 通过「智能家居」技能控制选定设备、执行场景、查看摄像头事件图片（非直播） | [米家扩展](https://cnb.cool/hi-mochi/hi-mochi/-/releases/download/v1.0.34/Mochi-Mijia-Extension-v1.0.34.apk) |
 | AgentLink | 向已授权的电脑工作区发送编程任务，继续共享聊天 | [Android 应用与电脑端 Bridge](https://github.com/gongpx20069/android-agent-link) |
 | WorkBuddy（预览） | 让电脑上的 WorkBuddy 执行任务、继续对话，并将成果文件取回手机 | [下载扩展](https://cnb.cool/hi-mochi/hi-mochi/-/releases/download/v1.0.34/Mochi-WorkBuddy-Extension-v1.0.34.apk) · [配置指南](https://gongpx20069.github.io/hi-mochi/zh-CN/wiki/capabilities/#workbuddy-extension) |

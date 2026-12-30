@@ -9,8 +9,31 @@ acceptance work is tracked in [issue #25](https://github.com/gongpx20069/hi-moch
 ## Application structure
 
 The Android build contains the `app`, `extension-api`, `extension-ui`, Mi Home,
-Termux, WebDAV and Home Assistant modules. The host's core, feature, platform
+Termux, WebDAV, WorkBuddy, Headset and Home Assistant modules. The host's core, feature, platform
 and UI code are packages inside `:app`, not separate modules.
+Headset assistant is a one-turn preview with a compact readiness dashboard,
+extension-owned bottom voice panel and headset routing; the host supplies
+shared speech/Agent capabilities through a signature-protected bound service.
+Setup retains explicit grant/denial/unknown status for Xiaomi lockscreen-display
+and host microphone entries, refreshes on return, and offers an explicit
+20-second gesture test with cancellation, success and timeout states.
+JVM fixtures cover permission changes, next actions, unknown OEM status, gesture
+test lifecycle and Chinese 200% text; these do not establish OEM usability.
+The user tested the updated dashboard on Redmi K40; device logs confirm that
+host microphone and extension lockscreen grants are read as authorized.
+An Enco Free4 assistant gesture reached the host on a Redmi K40 / Android 13
+both unlocked and over keyguard. The device exposes an all-zero SCO address;
+the route accepts that placeholder only with an unambiguous input endpoint.
+The device also requires MIUI's explicit lockscreen-display grant; the user
+confirmed extension-owned lockscreen conversation and readable frosted styling
+after granting it and selecting the assistant; device logs include completed
+recognition and synthesis. Disconnection and music focus still need
+physical-device verification on the supported headset types.
+The input-before-acknowledgement sequence and cancellation cleanup have JVM
+coverage. Device logs confirm cue playback through the prepared SCO output
+before capture, followed by reply playback through the media output.
+Slow initial Bluetooth setup allows up to ten seconds, with delayed-success
+and timeout fixtures; cold-connect reliability still needs device acceptance.
 See [App architecture](architecture/APP_ARCHITECTURE.md) for the source layout,
 composition roots, execution path and state owners.
 

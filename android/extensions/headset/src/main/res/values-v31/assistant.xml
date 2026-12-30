@@ -1,0 +1,4 @@
+<resources>
+    <bool name="legacy_assist">false</bool>
+    <bool name="system_session">true</bool>
+</resources>
