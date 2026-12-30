@@ -105,7 +105,7 @@ internal class HeadsetAudioRoute(
             inputId = target.id
         }
         // Route changes are asynchronous; do not capture from the phone while SCO connects.
-        return withTimeoutOrNull(4_000) {
+        return withTimeoutOrNull(10_000) {
             while (if (Build.VERSION.SDK_INT >= 31) audio.communicationDevice?.id != inputId else !audio.isBluetoothScoOn) {
                 delay(80)
             }

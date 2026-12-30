@@ -30,8 +30,10 @@ after granting it and selecting the assistant; device logs include completed
 recognition and synthesis. Disconnection and music focus still need
 physical-device verification on the supported headset types.
 The input-before-acknowledgement sequence and cancellation cleanup have JVM
-coverage. Cue playback through the prepared Bluetooth communication output
-and its handoff latency still require physical-device verification.
+coverage. Device logs confirm cue playback through the prepared SCO output
+before capture, followed by reply playback through the media output.
+Slow initial Bluetooth setup allows up to ten seconds, with delayed-success
+and timeout fixtures; cold-connect reliability still needs device acceptance.
 See [App architecture](architecture/APP_ARCHITECTURE.md) for the source layout,
 composition roots, execution path and state owners.
 

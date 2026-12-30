@@ -92,8 +92,10 @@ selection on API 31+ or legacy SCO. An all-zero Bluetooth address from the
 audio HAL is treated as unknown, like an empty address, not as a different
 headset. Selection still requires one unambiguous compatible communication
 endpoint; a known nonmatching device or multiple candidates are rejected.
-After host preparation, select the input and wait up to four seconds for the
+After host preparation, select the input and wait up to ten seconds for the
 Bluetooth communication route before playing the bundled acknowledgement.
+Continue as soon as the route is ready; initial Bluetooth setup can exceed
+four seconds even when subsequent turns connect quickly.
 Keep that route through the cue and recognition, releasing it on failure,
 cancellation or completion before Agent work. Input-route failures report a
 microphone connection failure without playing the cue or starting recognition.
