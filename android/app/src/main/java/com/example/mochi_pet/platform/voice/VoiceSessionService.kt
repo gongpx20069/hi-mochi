@@ -87,7 +87,8 @@ class VoiceSessionService : Service() {
                         if (session == null && operation == Contract.PREPARE && options != null) session = createSession(checkNotNull(options))
                         val result = session?.request(operation, text) ?: VoiceSessionResult(Contract.FAILED)
                         deliver(client, callback, result)
-                        if (result.status !in setOf(Contract.OK, Contract.QUESTION, Contract.BROWSER, Contract.REPORT_READY)) release(client)
+                        if (result.status !in setOf(Contract.OK, Contract.QUESTION, Contract.BROWSER, Contract.REPORT_READY,
+                                Contract.ASSISTANCE_RESOLVED, Contract.RECOGNITION_RETRYABLE)) release(client)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {

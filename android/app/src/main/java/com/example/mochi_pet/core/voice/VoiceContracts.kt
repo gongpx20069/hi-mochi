@@ -12,6 +12,7 @@ data class VoiceRuntimeState(
     val offerSpeechSettings: Boolean = false,
     val playbackStage: SpeechPlaybackStage = SpeechPlaybackStage.IDLE,
     val diagnosticCode: String? = null,
+    val retryableRecognition: Boolean = false,
 )
 
 enum class VoiceInputTrigger {
@@ -24,6 +25,8 @@ enum class SpeechPurpose {
     WAKE_ACKNOWLEDGEMENT,
     WAKE_BRIEFING,
     PREVIEW,
+    INPUT_PROMPT,
+    RECOGNITION_RETRY,
 }
 
 enum class SpeechPlaybackStage { IDLE, SYNTHESIZING, PLAYING }
@@ -56,6 +59,7 @@ sealed interface VoiceRuntimeEvent {
         val message: String,
         val offerSpeechSettings: Boolean = false,
         val diagnosticCode: String? = null,
+        val retryableRecognition: Boolean = false,
     ) : VoiceRuntimeEvent
 }
 
@@ -73,6 +77,7 @@ fun reduceVoiceRuntimeState(
             partialTranscript = "",
             errorMessage = null,
             offerSpeechSettings = false,
+            retryableRecognition = false,
         )
         VoiceRuntimeEvent.SpeakingStarted -> state.copy(
             errorMessage = null,
@@ -95,6 +100,7 @@ fun reduceVoiceRuntimeState(
             errorMessage = event.message,
             offerSpeechSettings = event.offerSpeechSettings,
             diagnosticCode = event.diagnosticCode,
+            retryableRecognition = event.retryableRecognition,
             playbackStage = SpeechPlaybackStage.IDLE,
         )
     }

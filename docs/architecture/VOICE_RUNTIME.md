@@ -77,6 +77,10 @@ does not synchronously block the extension's UI thread. The AIDL contract
 accepts ordered prepare/acknowledge/listen/reply/speak operations, prompt and
 continuation within a turn, and bounded
 plain text (32,768 characters), never credentials or arbitrary model messages.
+Voice policy version 5 also exposes assistance-resolved and retryable-recognition
+statuses plus a fixed retry-cue operation. The host cancels an in-flight prompt
+or capture when the same request is answered on the phone; the extension then
+continues waiting for that task rather than treating completion as silence.
 Client death, unbinding or closing disposes shared audio and the input lease;
 already submitted Agent work continues. The extension releases communication
 routing before requesting Agent work. The persisted `EXTERNAL_SINGLE_TURN`
@@ -96,6 +100,9 @@ headset. Selection still requires one unambiguous compatible communication
 endpoint; a known nonmatching device or multiple candidates are rejected.
 After host preparation, select the input and wait up to ten seconds for the
 Bluetooth communication route before playing the bundled acknowledgement.
+Assistance questions likewise acquire input before prompting, retain that route
+through one answer and any recognition retry, and release it before continuing
+the original Agent task. The extension owns this sequencing.
 Continue as soon as the route is ready; initial Bluetooth setup can exceed
 four seconds even when subsequent turns connect quickly.
 Keep that route through the cue and recognition, releasing it on failure,
@@ -467,8 +474,14 @@ message once per pending request while the Activity is resumed. Pausing the
 Activity or answering stops that prompt; synthesis failure leaves visible text
 and an error. It is not a final reply and must not close the pending Browser
 turn. Chat dictation fills an editable draft. Companion starts one recognition
-after the prompt; silence releases capture, and a fresh wake repeats the same
-question without resetting its deadline. External voice owns its own prompt
+after the prompt; silence releases capture. In Companion and external voice,
+a fresh wake repeats the current question and then listens for the answer,
+without restating task background or resetting the request deadline.
+Companion and external voice allow one fixed "did not catch that" cue and one
+additional capture when speech was detected but recognition produced no match.
+Silence, permission/configuration errors and network failures do not trigger this
+retry. A second no-match releases capture and leaves the question pending.
+External voice owns its own prompt
 and capture sequence. Nonblank speech returns directly to the model;
 website credentials are entered only inside the handed-over WebView.
 Only installed offline
@@ -492,6 +505,14 @@ are synthesized and played sequentially from memory, never written to files,
 history, memory, backup, or Provider shares as audio. Native AudioTrack playback
 is cancellable, bounded by its PCM duration plus five seconds, and completes
 only after the playback head drains the submitted samples.
+The fixed recognition-retry cue is the sole persistent synthesis exception:
+validated PCM or system WAV is atomically cached in private `noBackupFilesDir`
+storage, at most 4 MiB per cue. The key separates cue revision, locale, provider,
+voice and system engine, not account credentials. It is reused across sessions
+and process restarts without a time expiry; changing those settings regenerates
+the cue. Invalid cache entries are regenerated, and cache I/O failure does not
+prevent playback. Clearing app data or uninstalling removes the cache. User
+recordings, questions and replies are never placed in this cache.
 Playback and speech audio focus use media usage with speech content, following
 the normal media-volume control rather than an OEM's separately muted assistant
 stream. Do not modify system volumes to make synthesis audible.

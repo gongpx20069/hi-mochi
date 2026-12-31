@@ -71,7 +71,7 @@ internal class VoiceSessionClient(private val context: Context, private val opti
         return exchange(when (operation) {
             Contract.LISTEN -> 90_000L
             Contract.REPLY, Contract.CONTINUE -> 900_000L
-            Contract.SPEAK, Contract.PROMPT -> 180_000L
+            Contract.SPEAK, Contract.PROMPT, Contract.RETRY_INPUT -> 180_000L
             else -> 15_000L
         }) { remote.request(owner, operation, text, it) }
     }
@@ -85,7 +85,8 @@ internal class VoiceSessionClient(private val context: Context, private val opti
                         override fun onResult(status: Int, text: String) {
                             if (!continuation.isActive) return
                             resultStatus = status
-                            if (status in setOf(Contract.OK, Contract.QUESTION, Contract.BROWSER, Contract.REPORT_READY)
+                            if (status in setOf(Contract.OK, Contract.QUESTION, Contract.BROWSER, Contract.REPORT_READY,
+                                    Contract.ASSISTANCE_RESOLVED, Contract.RECOGNITION_RETRYABLE)
                                 && text.length <= Contract.MAX_TEXT_CHARS) continuation.resume(text)
                             else continuation.resumeWithException(VoiceSessionFailure(status))
                         }

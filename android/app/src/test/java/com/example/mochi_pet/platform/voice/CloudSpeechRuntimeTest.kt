@@ -24,6 +24,8 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -36,6 +38,122 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class CloudSpeechRuntimeTest {
+    @get:Rule val temporary = TemporaryFolder()
+
+    @Test fun `fixed retry cue survives runtime recreation but ordinary speech is never cached`() {
+        val cache = SpeechCueCache(File(temporary.root, "cues"))
+        val spoken = mutableListOf<String>()
+        val synth = SpeechSynthesizer { _, text, _ -> spoken += text; byteArrayOf(0, 0) }
+        val first = runtime(synthesizer = synth, cache = cache)
+        first.speak("Ignored arbitrary text", SpeechPurpose.RECOGNITION_RETRY)
+        idle()
+        first.close()
+        idle()
+        val second = runtime(synthesizer = synth, cache = SpeechCueCache(File(temporary.root, "cues")))
+        second.speak("Another ignored text", SpeechPurpose.RECOGNITION_RETRY)
+        idle()
+        assertEquals(listOf(AppLanguage.localizedContext(RuntimeEnvironment.getApplication())
+            .getString(R.string.recognition_retry_cue)), spoken)
+        second.speak("Ordinary answer")
+        idle()
+        second.speak("Ordinary answer")
+        idle()
+        assertEquals(3, spoken.size)
+        assertEquals(1, File(temporary.root, "cues").listFiles()!!.size)
+    }
+
+    @Test fun `changing voice regenerates a fixed cue without retaining credentials in its key`() {
+        val cache = SpeechCueCache(File(temporary.root, "cues"))
+        var voiceId = "one"
+        var synthesized = 0
+        val voice = runtime(cache = cache,
+            synthesizer = SpeechSynthesizer { _, _, _ -> synthesized++; byteArrayOf(0, 0) },
+            recognitionConfig = { SpeechRuntimeConfig.IFlytek("app", "key", "secret", voice = voiceId) })
+        repeat(2) {
+            voice.speak("", SpeechPurpose.RECOGNITION_RETRY)
+            idle()
+        }
+        voiceId = "two"
+        voice.speak("", SpeechPurpose.RECOGNITION_RETRY)
+        idle()
+        assertEquals(2, synthesized)
+        val key = SpeechCueCache.retryKey(SpeechRuntimeConfig.IFlytek("private-app", "private-key", "private-secret"),
+            java.util.Locale.CHINA)
+        assertEquals(false, key.contains("private"))
+        assertTrue(key != SpeechCueCache.retryKey(SpeechRuntimeConfig.IFlytek("private-app", "private-key", "private-secret"),
+            java.util.Locale.US))
+    }
+
+    @Test fun `invalid cached PCM regenerates the cue and cache write failure does not stop playback`() {
+        val directory = File(temporary.root, "cues")
+        var synthesized = 0
+        var played = 0
+        val synth = SpeechSynthesizer { _, _, _ -> synthesized++; byteArrayOf(0, 0) }
+        val player = PcmSpeechPlayer { played++ }
+        val voice = runtime(synthesizer = synth, player = player)
+        voice.speak("", SpeechPurpose.RECOGNITION_RETRY)
+        idle()
+        directory.listFiles()!!.single().writeBytes(byteArrayOf(0))
+        voice.speak("", SpeechPurpose.RECOGNITION_RETRY)
+        idle()
+        assertEquals(2, synthesized)
+        assertEquals(2, played)
+        voice.close()
+        idle()
+        val unwritableCache = SpeechCueCache(temporary.newFile("not-a-directory"))
+        runtime(synthesizer = synth, player = player, cache = unwritableCache)
+            .speak("", SpeechPurpose.RECOGNITION_RETRY)
+        idle()
+        assertEquals(3, played)
+    }
+
+    @Test fun `offline retry synthesis caches a valid wave and reuses it on the next playback`() {
+        val locale = AppLanguage.resolveContentLocale()
+        ShadowTextToSpeech.addLanguageAvailability(locale)
+        ShadowTextToSpeech.addVoice(Voice("offline", locale, 300, 300, false, emptySet()))
+        var played = 0
+        val voice = runtime(synthesisEnabled = false, player = object : PcmSpeechPlayer {
+            override suspend fun play(audio: ByteArray) = error("WAV expected")
+            override suspend fun playWave(file: File) { decodeWaveSpeech(file.readBytes()); played++ }
+        })
+        val tts = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
+        tts.onInitListener.onInit(TextToSpeech.SUCCESS)
+        idle()
+        voice.speak("", SpeechPurpose.RECOGNITION_RETRY)
+        idle()
+        val file = ReflectionHelpers.getField<File>(voice, "systemSpeechFile")
+        val pcm = temporary.newFile("sample.pcm").apply { writeBytes(byteArrayOf(0, 0, 0, 0)) }
+        file.writeBytes(pcm16Wav(pcm))
+        tts.utteranceProgressListener.onDone(ReflectionHelpers.getField(voice, "activeUtteranceId"))
+        idle()
+        assertEquals(1, played)
+        voice.speak("", SpeechPurpose.RECOGNITION_RETRY)
+        idle()
+        assertEquals(2, played)
+        assertEquals(false, file.exists())
+        assertEquals(null, tts.lastSpokenText)
+    }
+
+    @Test fun `recognition retry is restricted to detected speech with no match`() {
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        val voice = runtime(recognitionConfig = { SpeechRuntimeConfig.System() })
+        for (error in listOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
+            voice.startListening({}, {})
+            idle()
+            val recognizer = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+            val state = ReflectionHelpers.callInstanceMethod<Any>(recognizer, "getState")
+            ReflectionHelpers.getField<android.speech.RecognitionListener>(state, "recognitionListener").onBeginningOfSpeech()
+            recognizer.triggerOnError(error)
+            idle()
+            assertEquals(error == SpeechRecognizer.ERROR_NO_MATCH, voice.state.value.retryableRecognition)
+        }
+        voice.startListening({}, {})
+        idle()
+        shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).triggerOnError(SpeechRecognizer.ERROR_NO_MATCH)
+        idle()
+        assertEquals(false, voice.state.value.retryableRecognition)
+    }
+
     @Test
     fun `speech playback follows media volume rather than hidden assistant stream`() {
         val attributes = speechPlaybackAudioAttributes()
@@ -439,6 +557,7 @@ class CloudSpeechRuntimeTest {
         recognitionConfig: suspend () -> SpeechRuntimeConfig = { SpeechRuntimeConfig.IFlytek("test-app", "test-key", "test-secret") },
         policy: VoiceAudioPolicy = VoiceAudioPolicy(),
         dispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+        cache: SpeechCueCache = SpeechCueCache(File(temporary.root, "cues")),
     ): AndroidVoiceRuntime = AndroidVoiceRuntime(
         context = RuntimeEnvironment.getApplication(),
         speechSettingsRepository = object : SpeechSettingsRepository by com.example.mochi_pet.core.settings.DataStoreSpeechSettingsRepository(
@@ -462,6 +581,7 @@ class CloudSpeechRuntimeTest {
         pcmPlayer = player,
         ioDispatcher = dispatcher,
         audioPolicy = policy,
+        cueCache = cache,
     ).also {
         runtime = it
         idle()

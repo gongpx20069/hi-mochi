@@ -197,20 +197,34 @@ internal suspend fun runHeadsetTurn(voice: VoiceSession, route: HeadsetRoute, br
     while (true) {
         val browser = voice.status() == Contract.BROWSER
         val question = voice.status() == Contract.QUESTION
-        if (browser || question) {
+        if (browser) {
             if (!route.canPlay()) return R.string.turn_route
             status(R.string.turn_speaking)
-            voice.request(Contract.PROMPT, if (browser) browserCue else "")
+            voice.request(Contract.PROMPT, browserCue)
         }
         val query = if (browser) "" else try {
             if (!route.acquireInput()) return R.string.turn_microphone
-            if (!question) voice.request(Contract.ACKNOWLEDGE, "")
-            status(R.string.turn_listening)
-            withTimeoutOrNull(90_000) { voice.request(Contract.LISTEN, "") } ?: return R.string.turn_failed
+            if (question) status(R.string.turn_speaking)
+            voice.request(if (question) Contract.PROMPT else Contract.ACKNOWLEDGE, "")
+            var transcript = ""
+            if (voice.status() != Contract.ASSISTANCE_RESOLVED) {
+                status(R.string.turn_listening)
+                transcript = withTimeoutOrNull(90_000) { voice.request(Contract.LISTEN, "") } ?: return R.string.turn_failed
+                if (voice.status() == Contract.RECOGNITION_RETRYABLE) {
+                    status(R.string.turn_speaking)
+                    voice.request(Contract.RETRY_INPUT, "")
+                    if (voice.status() != Contract.ASSISTANCE_RESOLVED) {
+                        status(R.string.turn_listening)
+                        transcript = withTimeoutOrNull(90_000) { voice.request(Contract.LISTEN, "") }
+                            ?: return R.string.turn_failed
+                    }
+                }
+            }
+            transcript
         } finally {
             route.releaseInput()
         }
-        if (!browser && query.isBlank() && voice.status() != Contract.REPORT_READY) return null
+        if (!browser && query.isBlank() && voice.status() !in setOf(Contract.REPORT_READY, Contract.ASSISTANCE_RESOLVED)) return null
         status(R.string.turn_thinking)
         reply = voice.request(if (question || browser) Contract.CONTINUE else Contract.REPLY, query)
         if (voice.status() == Contract.OK) break

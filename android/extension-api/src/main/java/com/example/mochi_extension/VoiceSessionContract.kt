@@ -12,6 +12,7 @@ object VoiceSessionContract {
     const val ENTRY_CHANGED = 5
     const val PROMPT = 6
     const val CONTINUE = 7
+    const val RETRY_INPUT = 8
     const val OK = 0
     const val FAILED = 1
     const val MICROPHONE_PERMISSION = 2
@@ -22,5 +23,7 @@ object VoiceSessionContract {
     const val BROWSER = 7
     const val REPORT_READY = 8
     const val ENDED = 9
+    const val ASSISTANCE_RESOLVED = 10
+    const val RECOGNITION_RETRYABLE = 11
     const val MAX_TEXT_CHARS = 32_768
 }

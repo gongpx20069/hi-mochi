@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="recognition_retry_cue">I did not catch that. Please say it again.</string>
     <string name="markdown_code_speech_cue">View code on screen.</string>
     <string name="app_name">Mochi</string>
     <string name="camera_notification_channel">Mochi camera</string>

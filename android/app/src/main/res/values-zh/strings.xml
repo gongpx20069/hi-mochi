@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="recognition_retry_cue">没听清，再说一次。</string>
     <string name="markdown_code_speech_cue">请在屏幕上查看代码。</string>
     <string name="app_name">Mochi</string>
     <string name="camera_notification_channel">Mochi 相机</string>

@@ -13,6 +13,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.CoroutineStart
 import kotlin.coroutines.resume
 
 internal data class VoiceSessionResult(val status: Int = Contract.OK, val text: String = "")
@@ -88,14 +89,24 @@ internal class ExtensionVoiceSession(
                 play("嗯？", SpeechPurpose.WAKE_ACKNOWLEDGEMENT)
             }
             Contract.PROMPT -> {
-                if (current == null || assistance?.request?.value?.id != current.id) return VoiceSessionResult(Contract.ENDED)
-                expected = if (current.browser) Contract.CONTINUE else Contract.LISTEN
-                play(if (current.browser) text else current.message, SpeechPurpose.REPLY)
+                if (current == null) return VoiceSessionResult(Contract.FAILED)
+                val playback = whilePending(current) {
+                    play(if (current.browser) text else current.message,
+                        if (current.browser) SpeechPurpose.REPLY else SpeechPurpose.INPUT_PROMPT)
+                }
+                expected = if (current.browser || playback.status == Contract.ASSISTANCE_RESOLVED)
+                    Contract.CONTINUE else Contract.LISTEN
+                playback
+            }
+            Contract.RETRY_INPUT -> {
+                val playback = whilePending(current) { play("", SpeechPurpose.RECOGNITION_RETRY) }
+                expected = if (playback.status == Contract.ASSISTANCE_RESOLVED) Contract.CONTINUE else Contract.LISTEN
+                playback
             }
             Contract.LISTEN -> {
-                if (current != null && assistance?.request?.value?.id != current.id) return VoiceSessionResult(Contract.ENDED)
-                expected = if (current == null) Contract.REPLY else Contract.CONTINUE
-                val transcript = listen(current)
+                val transcript = whilePending(current) { listen() }
+                expected = if (transcript.status == Contract.RECOGNITION_RETRYABLE) Contract.RETRY_INPUT
+                    else if (current == null) Contract.REPLY else Contract.CONTINUE
                 if (current == null && transcript.status == Contract.OK && transcript.text.isBlank() && reportsReady()) {
                     reportOnly = true
                     VoiceSessionResult(Contract.REPORT_READY)
@@ -128,27 +139,21 @@ internal class ExtensionVoiceSession(
         return result
     }
 
-    private suspend fun listen(current: UserAssistanceRequest?): VoiceSessionResult = coroutineScope {
-        val changed = if (current == null) null else async {
+    private suspend fun whilePending(
+        current: UserAssistanceRequest?,
+        operation: suspend () -> VoiceSessionResult,
+    ): VoiceSessionResult = coroutineScope {
+        if (current != null && assistance?.request?.value?.id != current.id) {
+            return@coroutineScope VoiceSessionResult(Contract.ASSISTANCE_RESOLVED)
+        }
+        val changed = if (current == null) null else async(start = CoroutineStart.UNDISPATCHED) {
             checkNotNull(assistance).request.first { it?.id != current.id }
         }
-        val input = async {
-            suspendCancellableCoroutine<VoiceSessionResult> { continuation ->
-                continuation.invokeOnCancellation { voice.stopListening() }
-                voice.startListening(
-                    { if (continuation.isActive) continuation.resume(VoiceSessionResult(text = it.take(Contract.MAX_TEXT_CHARS))) },
-                    {
-                        if (continuation.isActive) continuation.resume(
-                            VoiceSessionResult(if (voice.state.value.errorMessage == null) Contract.OK else Contract.FAILED),
-                        )
-                    },
-                )
-            }
-        }
+        val input = async { operation() }
         try {
             select {
+                changed?.onAwait { VoiceSessionResult(Contract.ASSISTANCE_RESOLVED) }
                 input.onAwait { it }
-                changed?.onAwait { VoiceSessionResult() }
             }
         } finally {
             changed?.cancel()
@@ -156,8 +161,26 @@ internal class ExtensionVoiceSession(
         }
     }
 
+    private suspend fun listen(): VoiceSessionResult =
+        suspendCancellableCoroutine { continuation ->
+            continuation.invokeOnCancellation { voice.stopListening() }
+            voice.startListening(
+                { if (continuation.isActive) continuation.resume(VoiceSessionResult(text = it.take(Contract.MAX_TEXT_CHARS))) },
+                {
+                    if (continuation.isActive) continuation.resume(
+                        VoiceSessionResult(when {
+                            voice.state.value.retryableRecognition -> Contract.RECOGNITION_RETRYABLE
+                            voice.state.value.errorMessage == null -> Contract.OK
+                            else -> Contract.FAILED
+                        }),
+                    )
+                },
+            )
+        }
+
     private suspend fun play(text: String, purpose: SpeechPurpose): VoiceSessionResult =
         suspendCancellableCoroutine { continuation ->
+            continuation.invokeOnCancellation { voice.stopSpeaking() }
             voice.speak(text, purpose) {
                 if (continuation.isActive) continuation.resume(
                     VoiceSessionResult(if (it == SpeechPlaybackResult.COMPLETED) Contract.OK else Contract.FAILED),

@@ -1486,11 +1486,20 @@ on Agent-run cancellation, timeout, or failure, not observation-window expiry.
 Moving Mochi to the background does not itself pause Browser Tools. Ordinary
 actions need no approval. Main can explicitly request user assistance: its
 generated explanation follows the originating mode. Chat and Companion questions
-use a secure bottom sheet with immediate choices; a text field appears only for
-free-text questions or after choosing to write another answer. Dismiss cancels
+use a secure bottom sheet with immediate choices; Chat offers a text field for
+free-text questions or after choosing to write another answer. Companion uses
+voice rather than a text-answer fallback. Dismiss cancels
 the question, never submits an answer. Chat dictation fills a draft for explicit
 Send. Companion speaks a short question and listens once alongside up to four
-buttons. Headset puts suggestions in speech rather than listing choices.
+buttons. After silence, a fresh wake in Companion or headset repeats the current
+question before listening, without restating task background.
+Companion and headset prompt once to repeat only when speech was
+detected but could not be recognized, then listen one more time. Silence does not
+trigger that reminder; another no-match leaves the request pending, not a loop.
+Recognized answers go unchanged to the Agent, including unrelated requests.
+Headset puts suggestions in speech rather than listing choices. Its extension
+connects the input route before asking; answering on the phone interrupts headset
+prompt/capture, but the headset still waits for the original task's reply.
 Browser handoff presents the existing page as a secure full-screen browser,
 not a help alert: compact origin header, paused-state label and two-line request,
 with the full explanation/privacy information in a details sheet. The rounded
@@ -1504,8 +1513,8 @@ is not mounted simultaneously and does not accept touch. While waiting, no
 Agent page reads/actions run; completion is verified with a fresh read.
 A private notification opens the pending handoff after unlock when enabled;
 no automatic Activity launch or process-death resumption is promised. Chat
-waits ten minutes, Companion and headset three. Re-waking repeats the question
-without extending it. First visible browser takeover gives ten minutes to finish.
+waits ten minutes, Companion and headset three. Re-waking never extends the
+deadline. First visible browser takeover gives ten minutes to finish.
 Timeout queues a short pending update, not a resumable operation.
 Selecting any card opens a rendered Markdown preview; market skills can switch
 between Preview and Edit after installation. The reader hides YAML frontmatter

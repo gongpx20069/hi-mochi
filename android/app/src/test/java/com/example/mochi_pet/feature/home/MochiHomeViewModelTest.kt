@@ -149,6 +149,61 @@ class MochiHomeViewModelTest {
             ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
         ).also { it.setCompanionVisible(true) }
 
+    @Test fun `companion retries a no match once but never retries silence or other failures`() =
+        kotlinx.coroutines.runBlocking {
+            for (retryable in listOf(true, false)) {
+                val coordinator = UserAssistanceCoordinator()
+                val base = VoiceRuntimeFake("")
+                var listens = 0
+                val voice = object : VoiceRuntime by base {
+                    override fun startListening(onFinalTranscript: (String) -> Unit, onNoResult: () -> Unit, manualEndpoint: Boolean) {
+                        listens++
+                        base.state.value = base.state.value.copy(retryableRecognition = retryable,
+                            errorMessage = if (retryable) "No match" else null)
+                        onNoResult()
+                    }
+                }
+                val model = assistanceModel(coordinator, voice, WakeRuntimeFake())
+                val pending = async(start = CoroutineStart.UNDISPATCHED) {
+                    coordinator.ask("When?", false, null, emptyList(), AssistanceMode.COMPANION)
+                }
+                val id = checkNotNull(coordinator.request.value).id
+                model.showAssistance(id, true)
+                assertEquals(if (retryable) 2 else 1, listens)
+                assertEquals(if (retryable) 1 else 0, base.speechPurposes.count { it == SpeechPurpose.RECOGNITION_RETRY })
+                assertFalse(pending.isCompleted)
+                assertEquals(AssistanceAudio.IDLE, model.assistanceAudio.value)
+                model.answerAssistance(id, UserAssistanceAnswer("cancelled"))
+                pending.await()
+            }
+        }
+
+    @Test fun `answer during retry cue prevents late playback callback from restarting capture`() =
+        kotlinx.coroutines.runBlocking {
+            val coordinator = UserAssistanceCoordinator()
+            val base = VoiceRuntimeFake("", autoCompleteSpeech = false)
+            var listens = 0
+            val voice = object : VoiceRuntime by base {
+                override fun startListening(onFinalTranscript: (String) -> Unit, onNoResult: () -> Unit, manualEndpoint: Boolean) {
+                    listens++
+                    base.state.value = base.state.value.copy(retryableRecognition = true, errorMessage = "No match")
+                    onNoResult()
+                }
+            }
+            val model = assistanceModel(coordinator, voice, WakeRuntimeFake())
+            val pending = async(start = CoroutineStart.UNDISPATCHED) {
+                coordinator.ask("When?", false, null, listOf("Today"), AssistanceMode.COMPANION)
+            }
+            val id = checkNotNull(coordinator.request.value).id
+            model.showAssistance(id, true)
+            base.speechCallbacks.first()(SpeechPlaybackResult.COMPLETED)
+            assertEquals(SpeechPurpose.RECOGNITION_RETRY, base.speechPurposes.last())
+            model.answerAssistance(id, UserAssistanceAnswer("completed", "Today"))
+            base.speechCallbacks.last()(SpeechPlaybackResult.COMPLETED)
+            assertEquals(1, listens)
+            assertEquals("Today", pending.await().answer)
+        }
+
     @Test fun `companion silence waits for explicit wake and submits the next raw answer once`() =
         kotlinx.coroutines.runBlocking {
             val coordinator = UserAssistanceCoordinator()

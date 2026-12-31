@@ -838,12 +838,25 @@ class MochiHomeViewModel(
         version == assistanceVersion && visibleAssistanceId == id && answeredAssistanceId != id &&
             assistanceRequest.value?.id == id
 
-    private fun listenForAssistance(id: String, voice: VoiceRuntime, version: Long, onDraft: ((String) -> Unit)?) {
+    private fun listenForAssistance(
+        id: String, voice: VoiceRuntime, version: Long, onDraft: ((String) -> Unit)?, retried: Boolean = false,
+    ) {
         mutableAssistanceAudio.value = AssistanceAudio.LISTENING
         fun finish(text: String?) {
             if (!ownsAssistanceAudio(id, version)) return
             when {
-                text.isNullOrBlank() -> finishAssistanceAudio()
+                text.isNullOrBlank() -> {
+                    if (!retried && onDraft == null && voice.state.value.retryableRecognition &&
+                        companionVisible && assistanceMicGranted) {
+                        mutableAssistanceAudio.value = AssistanceAudio.PROMPT
+                        voice.speak("", SpeechPurpose.RECOGNITION_RETRY) { result ->
+                            if (!ownsAssistanceAudio(id, version)) return@speak
+                            if (result == SpeechPlaybackResult.COMPLETED) {
+                                listenForAssistance(id, voice, version, onDraft, retried = true)
+                            } else finishAssistanceAudio()
+                        }
+                    } else finishAssistanceAudio()
+                }
                 text.length > 2_000 -> {
                     mutableAssistanceFeedback.value = "Your answer can have up to 2,000 characters."
                     finishAssistanceAudio()

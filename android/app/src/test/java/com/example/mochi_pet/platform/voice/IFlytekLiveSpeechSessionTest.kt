@@ -25,6 +25,27 @@ import org.robolectric.util.ReflectionHelpers
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = android.app.Application::class)
 class IFlytekLiveSpeechSessionTest {
+    @Test fun `empty successful final result is a no match not a transport retry`() {
+        val socket = Socket()
+        lateinit var callbacks: WebSocketListener
+        val session = IFlytekLiveSpeechSession("fixture", "fixture", "fixture", Locale.ENGLISH, {},
+            client = object : WebSocket.Factory {
+                override fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket {
+                    callbacks = listener
+                    socket.original = request
+                    return socket
+                }
+            })
+        try {
+            callbacks.onMessage(socket, """{"code":0,"data":{"status":2,"result":{"ws":[]}}}""")
+            val error = assertThrows(SpeechTranscriptionException::class.java) { runBlocking { session.awaitResult() } }
+            assertTrue(error.noMatch)
+            assertFalse(error.retryable)
+        } finally {
+            session.close()
+        }
+    }
+
     @Test
     fun `closing while waiting for connection cannot crash or send queued audio`() {
         val socket = Socket()

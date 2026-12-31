@@ -101,7 +101,10 @@ internal class DoubaoSpeechTranscriber(
             } catch (_: SerializationException) {
                 invalidTranscript()
             }
-            if (transcript.length !in 1..MAX_TRANSCRIPT_CHARS) invalidTranscript()
+            if (transcript.isEmpty()) throw SpeechTranscriptionException(
+                "Doubao returned an empty transcript.", retryable = false, noMatch = true,
+            )
+            if (transcript.length > MAX_TRANSCRIPT_CHARS) invalidTranscript()
             transcript
         }
     } catch (error: SpeechTranscriptionException) {
