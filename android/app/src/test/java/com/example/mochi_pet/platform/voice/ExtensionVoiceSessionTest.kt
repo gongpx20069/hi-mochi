@@ -24,6 +24,57 @@ import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ExtensionVoiceSessionTest {
+    @Test fun `browser entry finishes the handoff wait but retains the task until reply and playback`() = runTest {
+        val coordinator = UserAssistanceCoordinator()
+        val pending = async(start = CoroutineStart.UNDISPATCHED) {
+            coordinator.ask("Sign in", true, null, emptyList(), AssistanceMode.EXTERNAL, "original")
+        }
+        val finalReply = CompletableDeferred<String>()
+        val voice = VoiceRuntimeFake("")
+        var acknowledged = 0
+        ExtensionVoiceSession(voice, { Contract.OK }, { error("No new reservation") }, { error("No new task") },
+            { assertEquals("original", it); pending.await(); finalReply.await() }, {}, coordinator,
+            onSpoken = { acknowledged++ }).use { session ->
+            assertEquals(Contract.BROWSER, session.request(Contract.PREPARE, "").status)
+            session.request(Contract.PROMPT, "Open phone")
+            val entered = async { session.request(Contract.WAIT_FOR_BROWSER, "") }
+            runCurrent()
+            assertFalse(entered.isCompleted)
+            val id = checkNotNull(coordinator.request.value).id
+            assertTrue(coordinator.enterBrowser(id))
+            assertEquals(Contract.OK, entered.await().status)
+            val continued = async { session.request(Contract.CONTINUE, "") }
+            runCurrent()
+            assertTrue(coordinator.respond(id, UserAssistanceAnswer("completed")))
+            pending.await()
+            runCurrent()
+            assertFalse(continued.isCompleted)
+            assertEquals(0, acknowledged)
+            finalReply.complete("Original reply")
+            val reply = continued.await()
+            assertEquals("Original reply", reply.text)
+            session.request(Contract.SPEAK, reply.text)
+            assertEquals(1, acknowledged)
+            assertEquals(listOf("Open phone", "Original reply"), voice.spokenTexts)
+        }
+    }
+
+    @Test fun `browser resolution before entry wait does not leave the reply stranded`() = runTest {
+        val coordinator = UserAssistanceCoordinator()
+        val pending = async(start = CoroutineStart.UNDISPATCHED) {
+            coordinator.ask("Sign in", true, null, emptyList(), AssistanceMode.EXTERNAL, "original")
+        }
+        ExtensionVoiceSession(VoiceRuntimeFake(""), { Contract.OK }, { error("No new reservation") },
+            { error("No new task") }, { pending.await(); "Done" }, {}, coordinator).use { session ->
+            session.request(Contract.PREPARE, "")
+            session.request(Contract.PROMPT, "Open phone")
+            coordinator.respond(checkNotNull(coordinator.request.value).id, UserAssistanceAnswer("cancelled"))
+            pending.await()
+            assertEquals(Contract.OK, session.request(Contract.WAIT_FOR_BROWSER, "").status)
+            assertEquals("Done", session.request(Contract.CONTINUE, "").text)
+        }
+    }
+
     @Test fun `browser rewake repeats before takeover but stays quiet after entry without a new task`() = runTest {
         val coordinator = UserAssistanceCoordinator()
         val pending = async(start = CoroutineStart.UNDISPATCHED) {
@@ -54,6 +105,7 @@ class ExtensionVoiceSessionTest {
             { pending.await(); null }, {}, coordinator).use {
             assertEquals(Contract.BROWSER, it.request(Contract.PREPARE, "").status)
             it.request(Contract.PROMPT, "Open phone")
+            assertEquals(Contract.OK, it.request(Contract.WAIT_FOR_BROWSER, "").status)
             assertEquals("timed_out", pending.await().outcome)
             assertEquals(180_000L, testScheduler.currentTime)
         }

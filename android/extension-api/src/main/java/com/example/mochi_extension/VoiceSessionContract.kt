@@ -13,6 +13,7 @@ object VoiceSessionContract {
     const val PROMPT = 6
     const val CONTINUE = 7
     const val RETRY_INPUT = 8
+    const val WAIT_FOR_BROWSER = 9
     const val OK = 0
     const val FAILED = 1
     const val MICROPHONE_PERMISSION = 2
@@ -26,4 +27,9 @@ object VoiceSessionContract {
     const val ASSISTANCE_RESOLVED = 10
     const val RECOGNITION_RETRYABLE = 11
     const val MAX_TEXT_CHARS = 32_768
+
+    fun canContinue(status: Int): Boolean = when (status) {
+        OK, QUESTION, BROWSER, REPORT_READY, ASSISTANCE_RESOLVED, RECOGNITION_RETRYABLE -> true
+        else -> false
+    }
 }

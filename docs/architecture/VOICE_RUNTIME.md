@@ -68,7 +68,8 @@ by the extension. The host voice runtime applies generic audio constraints,
 not an earphone-specific mode, and skips optional briefing work for external
 single-turn sessions.
 Connection/configuration waits are limited to 10 seconds, preparation and
-acknowledgement to 15 seconds, recognition to 90 seconds, Agent reply waiting
+acknowledgement to 15 seconds, recognition to 90 seconds, browser-entry waiting
+to 3 minutes, Agent reply waiting
 to 15 minutes including browser takeover, and reply playback to 3 minutes. Local expiry reports failure,
 closes the panel and unbinds; lifecycle cancellation remains cancellation.
 Already submitted Agent work is not cancelled when its local voice waiter exits.
@@ -77,8 +78,13 @@ does not synchronously block the extension's UI thread. The AIDL contract
 accepts ordered prepare/acknowledge/listen/reply/speak operations, prompt and
 continuation within a turn, and bounded
 plain text (32,768 characters), never credentials or arbitrary model messages.
-Voice policy version 5 also exposes assistance-resolved and retryable-recognition
-statuses plus a fixed retry-cue operation. The host cancels an in-flight prompt
+Voice policy version 6 exposes assistance-resolved and retryable-recognition
+statuses, a fixed retry-cue operation, and a separate `WAIT_FOR_BROWSER` operation.
+After the browser cue, the latter waits only until visible takeover or resolution;
+`CONTINUE` then retains the same task while awaiting its next question or final reply.
+Host and client share the continuable-status predicate in `VoiceSessionContract`;
+owner, operation-order and payload validation remain at their existing boundaries.
+The host cancels an in-flight prompt
 or capture when the same request is answered on the phone; the extension then
 continues waiting for that task rather than treating completion as silence.
 Client death, unbinding or closing disposes shared audio and the input lease;
@@ -482,9 +488,13 @@ a fresh wake repeats the current question and then listens for the answer,
 without restating task background or resetting the request deadline.
 For a browser handoff, a fresh wake before visible takeover repeats only the
 request/phone cue, without opening STT. The headset extension replaces its
-waiting voice connection, not the underlying task; the host suppresses the
-cue after browser takeover. The lockscreen panel may keep waiting while the
-user switches to the phone's browser. Companion wake capture is allowed before
+waiting voice connection, not the underlying task. Both Android entry points
+use the extension's `HeadsetTurnConnection` to cancel and join the old connection
+before starting its replacement; stale cleanup cannot finish the new turn.
+Once takeover is signalled, later gestures keep the original connection through
+browser completion and Agent reply playback instead of reconnecting. The host
+suppresses the cue after browser takeover. The lockscreen panel may keep waiting
+in the background during both browser phases. Companion wake capture is allowed before
 takeover and disabled once the browser is entered. These actions do not extend
 the initial three-minute deadline or the ten-minute post-takeover window.
 Companion and external voice allow one fixed "did not catch that" cue and one

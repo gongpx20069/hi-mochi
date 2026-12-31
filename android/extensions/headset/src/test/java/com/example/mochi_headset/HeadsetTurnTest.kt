@@ -37,6 +37,7 @@ class HeadsetTurnTest {
     }
 
     @Test fun `browser handoff speaks only the phone cue and never opens the microphone`() = runTest {
+        val phases = mutableListOf<HeadsetTurnPhase>()
         val voice = object : VoiceSession {
             var result = Contract.OK
             override fun status() = result
@@ -45,6 +46,26 @@ class HeadsetTurnTest {
                 assertFalse(recording)
                 result = if (operation == Contract.PREPARE) Contract.BROWSER else Contract.OK
                 if (operation == Contract.PROMPT) assertEquals("Open phone", text)
+                return if (operation == Contract.CONTINUE) "Done" else ""
+            }
+        }
+        assertNull(runHeadsetTurn(voice, route, "Open phone", phases::add) {})
+        assertEquals(listOf(Contract.PREPARE, Contract.PROMPT, Contract.WAIT_FOR_BROWSER, Contract.CONTINUE, Contract.SPEAK), calls)
+        assertEquals(listOf(HeadsetTurnPhase.BROWSER_PENDING, HeadsetTurnPhase.BROWSER_ACTIVE, HeadsetTurnPhase.INTERACTIVE), phases)
+    }
+
+    @Test fun `browser resolved during prompt skips the entry wait and keeps the final reply`() = runTest {
+        val voice = object : VoiceSession {
+            var result = Contract.OK
+            override fun status() = result
+            override suspend fun request(operation: Int, text: String): String {
+                calls += operation
+                assertFalse(recording)
+                result = when (operation) {
+                    Contract.PREPARE -> Contract.BROWSER
+                    Contract.PROMPT -> Contract.ASSISTANCE_RESOLVED
+                    else -> Contract.OK
+                }
                 return if (operation == Contract.CONTINUE) "Done" else ""
             }
         }

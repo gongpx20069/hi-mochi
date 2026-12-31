@@ -151,6 +151,42 @@ class HeadsetTurnActivityTest {
         }
     }
 
+    @Test
+    @Config(sdk = [33], shadows = [HeadsetVoiceSessionTest.Binding::class])
+    fun `browser takeover and later lockscreen wake preserve the pending final reply`() {
+        val remote = HeadsetVoiceSessionTest.BrowserRemote()
+        HeadsetVoiceSessionTest.Binding.remote = remote
+        HeadsetVoiceSessionTest.Binding.bound = 0
+        HeadsetVoiceSessionTest.Binding.unbound = 0
+        val output = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP).build()
+        val port = ReflectionHelpers.getField<Any>(output, "mPort")
+        ReflectionHelpers.setField(ReflectionHelpers.getField<Any>(port, "mHandle"), "mId", 1)
+        Robolectric.buildActivity(HeadsetTurnActivity::class.java).use { controller ->
+            val activity = controller.create().get()
+            shadowOf(activity.getSystemService(AudioManager::class.java)).apply {
+                setOutputDevices(listOf(output))
+                setAudioDevicesForAttributes(headsetPlaybackAttributes(), ImmutableList.of(output))
+            }
+            controller.start().resume().visible()
+            shadowOf(Looper.getMainLooper()).idle()
+            remote.enterBrowser()
+            shadowOf(Looper.getMainLooper()).idle()
+            controller.pause()
+            assertFalse(activity.isFinishing)
+            remote.completeBrowser()
+            controller.newIntent(Intent(activity, HeadsetTurnActivity::class.java))
+            controller.resume()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, HeadsetVoiceSessionTest.Binding.bound)
+            assertEquals(0, HeadsetVoiceSessionTest.Binding.unbound)
+            remote.reply()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf("Original reply"), remote.spoken)
+            assertEquals(1, HeadsetVoiceSessionTest.Binding.unbound)
+            assertTrue(activity.isFinishing)
+        }
+    }
+
     @Test fun `rotation keeps the current voice window instead of recreating and ending it`() {
         Robolectric.buildActivity(HeadsetTurnActivity::class.java).use { controller ->
             val activity = controller.create().get()

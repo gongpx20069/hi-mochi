@@ -52,17 +52,44 @@ class HeadsetVoiceSessionTest {
 
     class BrowserRemote : IMochiVoiceService.Stub() {
         val calls = mutableListOf<Int>()
+        val spoken = mutableListOf<String>()
+        private var entered = false
+        private var completed = false
+        private var browserWait: Pair<IBinder, IMochiVoiceCallback>? = null
+        private var replyWait: Pair<IBinder, IMochiVoiceCallback>? = null
         override fun configure(client: IBinder, version: Int, outputDeviceId: Int, cueOutputDeviceId: Int,
             inputDeviceTypes: IntArray, pauseOtherAudio: Boolean, callback: IMochiVoiceCallback) {
             callback.onResult(Contract.OK, "")
         }
         override fun request(client: IBinder, operation: Int, text: String, callback: IMochiVoiceCallback) {
             calls += operation
-            if (operation != Contract.CONTINUE) {
-                callback.onResult(if (operation == Contract.PREPARE) Contract.BROWSER else Contract.OK, "")
+            when (operation) {
+                Contract.PREPARE -> callback.onResult(if (completed) Contract.OK else Contract.BROWSER, "")
+                Contract.WAIT_FOR_BROWSER -> if (entered) callback.onResult(Contract.OK, "") else browserWait = client to callback
+                Contract.CONTINUE -> replyWait = client to callback
+                else -> {
+                    if (operation == Contract.SPEAK) spoken += text
+                    callback.onResult(Contract.OK, "")
+                }
             }
         }
-        override fun close(client: IBinder) = Unit
+        fun enterBrowser() {
+            entered = true
+            val callback = browserWait?.second
+            browserWait = null
+            callback?.onResult(Contract.OK, "")
+        }
+        fun completeBrowser() { completed = true }
+        fun reply() {
+            check(completed)
+            val callback = checkNotNull(replyWait).second
+            replyWait = null
+            callback.onResult(Contract.OK, "Original reply")
+        }
+        override fun close(client: IBinder) {
+            if (browserWait?.first == client) browserWait = null
+            if (replyWait?.first == client) replyWait = null
+        }
     }
 
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -122,13 +149,37 @@ class HeadsetVoiceSessionTest {
         withSession { session ->
             showGesture(session)
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(listOf(Contract.PREPARE, Contract.PROMPT, Contract.CONTINUE), remote.calls)
+            assertEquals(listOf(Contract.PREPARE, Contract.PROMPT, Contract.WAIT_FOR_BROWSER), remote.calls)
             showGesture(session)
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(List(2) { listOf(Contract.PREPARE, Contract.PROMPT, Contract.CONTINUE) }.flatten(), remote.calls)
+            assertEquals(List(2) { listOf(Contract.PREPARE, Contract.PROMPT, Contract.WAIT_FOR_BROWSER) }.flatten(), remote.calls)
             assertEquals(2, Binding.bound)
             assertEquals(1, Binding.unbound)
             assertFalse(shadowOf(session).isFinishing)
+        }
+    }
+
+    @Test fun `gesture after browser completion keeps the original reply connection and speaks once`() {
+        val remote = BrowserRemote()
+        Binding.remote = remote
+        withSession { session ->
+            showGesture(session)
+            shadowOf(Looper.getMainLooper()).idle()
+            remote.enterBrowser()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(Contract.CONTINUE, remote.calls.last())
+            remote.completeBrowser()
+            showGesture(session)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, Binding.bound)
+            assertEquals(0, Binding.unbound)
+            assertEquals(1, remote.calls.count { it == Contract.PREPARE })
+            assertFalse(Contract.REPLY in remote.calls)
+            remote.reply()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf("Original reply"), remote.spoken)
+            assertEquals(1, Binding.unbound)
+            assertTrue(shadowOf(session).isFinishing)
         }
     }
 

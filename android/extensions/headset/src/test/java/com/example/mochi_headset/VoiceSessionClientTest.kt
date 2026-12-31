@@ -28,6 +28,28 @@ import org.robolectric.annotation.Config
 class VoiceSessionClientTest {
     private val options = VoiceSessionOptions(1, listOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO), true)
 
+    @Test fun `shared continuable statuses preserve progress but reject unknown terminal or oversized results`() = runTest {
+        val accepted = listOf(Contract.OK, Contract.QUESTION, Contract.BROWSER, Contract.REPORT_READY,
+            Contract.ASSISTANCE_RESOLVED, Contract.RECOGNITION_RETRYABLE).map { Triple(it, "", true) }
+        val rejected = listOf(Contract.FAILED, Contract.ENDED, Contract.TIMED_OUT, -1, Int.MAX_VALUE)
+            .map { Triple(it, "", false) } + Triple(Contract.OK, "x".repeat(Contract.MAX_TEXT_CHARS + 1), false)
+        for ((status, text, expected) in accepted + rejected) {
+            val context = Binding()
+            val remote = Remote()
+            val result = async {
+                VoiceSessionClient(context, options).use { client ->
+                    try { client.request(Contract.CONTINUE, ""); true } catch (_: VoiceSessionFailure) { false }
+                }
+            }
+            runCurrent()
+            context.connection.onServiceConnected(Contract.service, remote)
+            runCurrent()
+            remote.pending!!.onResult(status, text)
+            assertEquals(expected, result.await())
+            assertEquals(1, context.unbound)
+        }
+    }
+
     @Test fun `entry registration tolerates a host that rejects the signature permission`() = runTest {
         val context = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
             override fun bindService(intent: Intent, connection: ServiceConnection, flags: Int): Boolean =
@@ -107,7 +129,7 @@ class VoiceSessionClientTest {
     }
 
     @Test fun `stalled preparation reply and speech end locally and ignore late results`() = runTest {
-        for (operation in listOf(Contract.PREPARE, Contract.REPLY, Contract.SPEAK)) {
+        for (operation in listOf(Contract.PREPARE, Contract.REPLY, Contract.SPEAK, Contract.WAIT_FOR_BROWSER)) {
             val context = Binding()
             val remote = Remote()
             val result = async {
