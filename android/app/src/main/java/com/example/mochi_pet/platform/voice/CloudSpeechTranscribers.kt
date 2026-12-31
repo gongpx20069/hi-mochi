@@ -478,7 +478,7 @@ internal fun parseAzureTranscript(raw: String): String {
         throw SpeechTranscriptionException(
             message = "Azure Speech did not recognize speech",
             retryable = false,
-            noMatch = status == "NoMatch",
+            noMatch = status in setOf("NoMatch", "InitialSilenceTimeout", "BabbleTimeout"),
         )
     }
     return value["DisplayText"]

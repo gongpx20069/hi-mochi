@@ -787,7 +787,7 @@ class AndroidVoiceRuntime internal constructor(
                             errorMessage = error.message
                                 ?: "Speech recognition failed",
                             offerSpeechSettings = true,
-                            retryableRecognition = heardSpeech && error.noMatch,
+                            retryableRecognition = error.noMatch,
                         )
                     }
                 }
@@ -851,7 +851,7 @@ class AndroidVoiceRuntime internal constructor(
                             errorMessage = error.message
                                 ?: "Speech recognition failed",
                             offerSpeechSettings = true,
-                            retryableRecognition = heardSpeech && error.noMatch,
+                            retryableRecognition = error.noMatch,
                         )
                     }
                 }
@@ -909,7 +909,8 @@ class AndroidVoiceRuntime internal constructor(
         mainHandler.post {
             if (version == interactionVersion && noResultCallback != null) {
                 speechCapture = null
-                finishRecognition(errorMessage = if (manualEndpoint) "No speech was detected" else null)
+                finishRecognition(errorMessage = if (manualEndpoint) "No speech was detected" else null,
+                    retryableRecognition = !manualEndpoint)
             }
         }
     }
@@ -926,7 +927,7 @@ class AndroidVoiceRuntime internal constructor(
         latestPartialTranscript = ""
         audioFocus.abandon()
         if (errorMessage == null) {
-            dispatch(VoiceRuntimeEvent.ListeningStopped)
+            dispatch(if (retryableRecognition) VoiceRuntimeEvent.NoSpeech else VoiceRuntimeEvent.ListeningStopped)
         } else {
             dispatch(
                 VoiceRuntimeEvent.Failed(
@@ -944,7 +945,7 @@ class AndroidVoiceRuntime internal constructor(
         val cleaned = briefingTranscript(transcript, briefingText, dismissedBriefingWake)
         if (cleaned.isBlank()) {
             finishRecognition(errorMessage = if (heardSpeech) "Speech was not recognized" else "No speech was detected",
-                retryableRecognition = heardSpeech)
+                retryableRecognition = true)
             return
         }
         cancelRecognition()
@@ -1111,13 +1112,13 @@ class AndroidVoiceRuntime internal constructor(
             ) {
                 completeRecognition(latestPartialTranscript)
             } else if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT && !manualEndpoint) {
-                finishRecognition()
+                finishRecognition(retryableRecognition = true)
             } else {
                 finishRecognition(
                     errorMessage = systemRecognitionErrorMessage(error),
                     offerSpeechSettings =
                         error in SYSTEM_PROVIDER_GUIDANCE_ERRORS,
-                    retryableRecognition = heardSpeech && error == SpeechRecognizer.ERROR_NO_MATCH,
+                    retryableRecognition = error == SpeechRecognizer.ERROR_NO_MATCH,
                 )
             }
         }

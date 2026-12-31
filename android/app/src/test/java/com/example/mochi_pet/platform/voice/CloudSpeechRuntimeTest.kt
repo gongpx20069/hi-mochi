@@ -134,7 +134,7 @@ class CloudSpeechRuntimeTest {
         assertEquals(null, tts.lastSpokenText)
     }
 
-    @Test fun `recognition retry is restricted to detected speech with no match`() {
+    @Test fun `recognition retry includes silence and no match but excludes network errors`() {
         ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
         val voice = runtime(recognitionConfig = { SpeechRuntimeConfig.System() })
         for (error in listOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
@@ -145,12 +145,35 @@ class CloudSpeechRuntimeTest {
             ReflectionHelpers.getField<android.speech.RecognitionListener>(state, "recognitionListener").onBeginningOfSpeech()
             recognizer.triggerOnError(error)
             idle()
-            assertEquals(error == SpeechRecognizer.ERROR_NO_MATCH, voice.state.value.retryableRecognition)
+            assertEquals(error != SpeechRecognizer.ERROR_NETWORK, voice.state.value.retryableRecognition)
         }
         voice.startListening({}, {})
         idle()
         shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).triggerOnError(SpeechRecognizer.ERROR_NO_MATCH)
         idle()
+        assertTrue(voice.state.value.retryableRecognition)
+    }
+
+    @Test fun `cloud silence offers a retry without becoming an error and stale silence cannot restart it`() {
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        val voice = runtime(recognitionConfig = { SpeechRuntimeConfig.System() })
+        var empty = 0
+        voice.startListening({}, { empty++ })
+        idle()
+        val version = ReflectionHelpers.getField<Long>(voice, "interactionVersion")
+        ReflectionHelpers.callInstanceMethod<Unit>(voice, "onCaptureSilence",
+            ReflectionHelpers.ClassParameter.from(Long::class.javaPrimitiveType, version))
+        idle()
+        assertEquals(1, empty)
+        assertTrue(voice.state.value.retryableRecognition)
+        assertEquals(null, voice.state.value.errorMessage)
+        voice.startListening({}, { empty++ })
+        idle()
+        ReflectionHelpers.callInstanceMethod<Unit>(voice, "onCaptureSilence",
+            ReflectionHelpers.ClassParameter.from(Long::class.javaPrimitiveType, version))
+        idle()
+        assertEquals(1, empty)
+        assertTrue(voice.state.value.isListening)
         assertEquals(false, voice.state.value.retryableRecognition)
     }
 

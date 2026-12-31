@@ -473,14 +473,18 @@ User-assistance prompts reuse `VoiceRuntime.speak` with the Agent-generated
 message once per pending request while the Activity is resumed. Pausing the
 Activity or answering stops that prompt; synthesis failure leaves visible text
 and an error. It is not a final reply and must not close the pending Browser
-turn. Chat dictation fills an editable draft. Companion starts one recognition
-after the prompt; silence releases capture. In Companion and external voice,
+turn. Chat dictation fills an editable draft. Companion appends all offered
+choices to its question in screen order, including on re-wake, and starts
+recognition only after the complete prompt finishes; silence releases capture.
+The question text alone is used for Chat, browser handoffs and questions with
+no choices. In Companion and external voice,
 a fresh wake repeats the current question and then listens for the answer,
 without restating task background or resetting the request deadline.
 Companion and external voice allow one fixed "did not catch that" cue and one
-additional capture when speech was detected but recognition produced no match.
-Silence, permission/configuration errors and network failures do not trigger this
-retry. A second no-match releases capture and leaves the question pending.
+additional capture after silence or a recognition no-match. Permission/configuration
+errors and network failures do not trigger this retry. A second silence or
+no-match releases capture and leaves the question pending quietly. A fresh external
+turn with no question still prioritizes an available pending report on silence.
 External voice owns its own prompt
 and capture sequence. Nonblank speech returns directly to the model;
 website credentials are entered only inside the handed-over WebView.

@@ -107,8 +107,10 @@ internal class ExtensionVoiceSession(
                 val transcript = whilePending(current) { listen() }
                 expected = if (transcript.status == Contract.RECOGNITION_RETRYABLE) Contract.RETRY_INPUT
                     else if (current == null) Contract.REPLY else Contract.CONTINUE
-                if (current == null && transcript.status == Contract.OK && transcript.text.isBlank() && reportsReady()) {
+                if (current == null && transcript.status in setOf(Contract.OK, Contract.RECOGNITION_RETRYABLE) &&
+                    transcript.text.isBlank() && voice.state.value.errorMessage == null && reportsReady()) {
                     reportOnly = true
+                    expected = Contract.REPLY
                     VoiceSessionResult(Contract.REPORT_READY)
                 } else transcript
             }

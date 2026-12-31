@@ -1490,12 +1490,17 @@ use a secure bottom sheet with immediate choices; Chat offers a text field for
 free-text questions or after choosing to write another answer. Companion uses
 voice rather than a text-answer fallback. Dismiss cancels
 the question, never submits an answer. Chat dictation fills a draft for explicit
-Send. Companion speaks a short question and listens once alongside up to four
-buttons. After silence, a fresh wake in Companion or headset repeats the current
+Send. Companion speaks a short question followed by every offered choice, in
+button order, then listens once alongside up to four buttons. The host appends
+the choices to speech, so voice-only users need not look at the screen and the
+model need not duplicate them in the question. After silence, a fresh wake in
+Companion or headset repeats the current
 question before listening, without restating task background.
-Companion and headset prompt once to repeat only when speech was
-detected but could not be recognized, then listen one more time. Silence does not
-trigger that reminder; another no-match leaves the request pending, not a loop.
+Companion includes the same choices again on re-wake.
+Companion and headset prompt once to repeat when no speech was detected or
+speech could not be recognized, then listen one more time. A second silence or
+no-match leaves the request pending quietly, not a loop. Permission, configuration
+and network failures do not trigger this reminder.
 Recognized answers go unchanged to the Agent, including unrelated requests.
 Headset puts suggestions in speech rather than listing choices. Its extension
 connects the input route before asking; answering on the phone interrupts headset

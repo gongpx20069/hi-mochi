@@ -149,9 +149,10 @@ class MochiHomeViewModelTest {
             ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
         ).also { it.setCompanionVisible(true) }
 
-    @Test fun `companion retries a no match once but never retries silence or other failures`() =
+    @Test fun `companion retries silence or no match only once but never retries service failures`() =
         kotlinx.coroutines.runBlocking {
-            for (retryable in listOf(true, false)) {
+            for (error in listOf(null, "No match", "Network failure")) {
+                val retryable = error != "Network failure"
                 val coordinator = UserAssistanceCoordinator()
                 val base = VoiceRuntimeFake("")
                 var listens = 0
@@ -159,7 +160,7 @@ class MochiHomeViewModelTest {
                     override fun startListening(onFinalTranscript: (String) -> Unit, onNoResult: () -> Unit, manualEndpoint: Boolean) {
                         listens++
                         base.state.value = base.state.value.copy(retryableRecognition = retryable,
-                            errorMessage = if (retryable) "No match" else null)
+                            errorMessage = error)
                         onNoResult()
                     }
                 }
@@ -204,19 +205,20 @@ class MochiHomeViewModelTest {
             assertEquals("Today", pending.await().answer)
         }
 
-    @Test fun `companion silence waits for explicit wake and submits the next raw answer once`() =
+    @Test fun `companion reads every choice before listening and repeats them on wake without resubmitting`() =
         kotlinx.coroutines.runBlocking {
             val coordinator = UserAssistanceCoordinator()
             val voice = VoiceRuntimeFake(" ", autoCompleteSpeech = false)
             val wake = WakeRuntimeFake()
             val model = assistanceModel(coordinator, voice, wake)
             val result = async(start = CoroutineStart.UNDISPATCHED) {
-                coordinator.ask("When?", false, null, listOf("Today"), AssistanceMode.COMPANION)
+                coordinator.ask("When?", false, null, listOf("Today", "Tomorrow"), AssistanceMode.COMPANION)
             }
             val id = checkNotNull(coordinator.request.value).id
             model.showAssistance(id, true)
             model.startVoiceInput()
             assertFalse(wake.allowed)
+            assertEquals(listOf("When?\n\nToday; Tomorrow."), voice.spokenTexts)
             assertEquals(0, voice.listenCount)
             voice.speechCallbacks.single()(SpeechPlaybackResult.COMPLETED)
             assertEquals(1, voice.listenCount)
@@ -228,11 +230,29 @@ class MochiHomeViewModelTest {
             assertEquals(2, voice.listenCount)
             voice.transcripts.addLast("  cancel?  ")
             model.startVoiceInput()
-            assertEquals(List(3) { "When?" }, voice.spokenTexts)
+            assertEquals(List(3) { "When?\n\nToday; Tomorrow." }, voice.spokenTexts)
             voice.speechCallbacks.last()(SpeechPlaybackResult.COMPLETED)
             model.answerAssistance(id, UserAssistanceAnswer("completed", "Today"))
             assertEquals(UserAssistanceAnswer("completed", "  cancel?  "), result.await())
             assertTrue(wake.allowed)
+        }
+
+    @Test fun `companion free text questions and chat choice questions keep their original prompt`() =
+        kotlinx.coroutines.runBlocking {
+            for (mode in listOf(AssistanceMode.COMPANION, AssistanceMode.SCREEN)) {
+                val coordinator = UserAssistanceCoordinator()
+                val voice = VoiceRuntimeFake("", autoCompleteSpeech = false)
+                val model = assistanceModel(coordinator, voice, WakeRuntimeFake())
+                val result = async(start = CoroutineStart.UNDISPATCHED) {
+                    coordinator.ask("When?", false, null,
+                        if (mode == AssistanceMode.SCREEN) listOf("Today", "Tomorrow") else emptyList(), mode)
+                }
+                val id = checkNotNull(coordinator.request.value).id
+                model.showAssistance(id, true)
+                assertEquals(listOf("When?"), voice.spokenTexts)
+                model.answerAssistance(id, UserAssistanceAnswer("cancelled"))
+                result.await()
+            }
         }
 
     @Test fun `screen dictation only fills a draft and late recognition loses to a button`() =

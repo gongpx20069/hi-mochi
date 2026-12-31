@@ -320,6 +320,9 @@ Main-only `request_user_assistance(kind, message, options)` is a separate
 runtime control Tool, not a Browser switch or a scheduled/Subagent capability.
 It waits for a choice or free-form answer, cancellation or expiry (ten minutes
 in Chat, three in Companion or external voice). Voice-only schemas omit options.
+Companion retains up to four options: the host reads them after the question
+and also shows buttons. Its schema tells the model not to duplicate those
+choices in `message`; answering must not depend on reading the screen.
 Expiry queues a report and releases the local task. Browser handoff requires an existing page and blocks all Browser
 actions/reads until the answer; re-read afterward. Blank/unreadable pages are not
 proof of failed login: verify the requested destination in the same session,

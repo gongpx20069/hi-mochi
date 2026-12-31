@@ -793,7 +793,10 @@ class MochiHomeViewModel(
         if (assistanceAudio.value != AssistanceAudio.IDLE || voiceRuntime == null) return
         spokenAssistanceId = id
         startAssistanceAudio(id, AssistanceAudio.PROMPT) { voice, version ->
-            voice.speak(request.message) { result ->
+            val prompt = if (request.mode == AssistanceMode.COMPANION && !request.browser && request.options.isNotEmpty())
+                "${request.message}\n\n${request.options.joinToString("; ")}."
+                else request.message
+            voice.speak(prompt) { result ->
                 if (!ownsAssistanceAudio(id, version) || assistanceAudio.value != AssistanceAudio.PROMPT) return@speak
                 if (result != SpeechPlaybackResult.COMPLETED) {
                     mutableAssistanceFeedback.value = "Could not speak the request. Please read it below."

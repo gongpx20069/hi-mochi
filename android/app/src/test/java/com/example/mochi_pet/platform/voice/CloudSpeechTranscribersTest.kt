@@ -13,11 +13,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CloudSpeechTranscribersTest {
-    @Test fun `azure no match is distinct from provider timeout and malformed responses`() {
+    @Test fun `azure silence and no match allow speech retry but provider errors do not`() {
         for ((response, noMatch) in listOf(
             """{"RecognitionStatus":"NoMatch"}""" to true,
             """{"RecognitionStatus":"Success","DisplayText":""}""" to true,
-            """{"RecognitionStatus":"InitialSilenceTimeout"}""" to false,
+            """{"RecognitionStatus":"InitialSilenceTimeout"}""" to true,
+            """{"RecognitionStatus":"BabbleTimeout"}""" to true,
+            """{"RecognitionStatus":"Error"}""" to false,
             "invalid" to false,
         )) {
             val error = org.junit.Assert.assertThrows(SpeechTranscriptionException::class.java) {

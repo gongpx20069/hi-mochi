@@ -54,6 +54,7 @@ sealed interface VoiceRuntimeEvent {
     ) : VoiceRuntimeEvent
 
     data object ListeningStopped : VoiceRuntimeEvent
+    data object NoSpeech : VoiceRuntimeEvent
 
     data class Failed(
         val message: String,
@@ -93,6 +94,13 @@ fun reduceVoiceRuntimeState(
         VoiceRuntimeEvent.ListeningStopped -> state.copy(
             isListening = false,
             partialTranscript = "",
+        )
+        VoiceRuntimeEvent.NoSpeech -> state.copy(
+            isListening = false,
+            partialTranscript = "",
+            errorMessage = null,
+            offerSpeechSettings = false,
+            retryableRecognition = true,
         )
         is VoiceRuntimeEvent.Failed -> state.copy(
             isListening = false,

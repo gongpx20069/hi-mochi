@@ -24,6 +24,22 @@ import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ExtensionVoiceSessionTest {
+    @Test fun `initial silence still plays pending reports instead of entering the retry path`() = runTest {
+        val base = VoiceRuntimeFake("")
+        val voice = object : VoiceRuntime by base {
+            override val state = MutableStateFlow(VoiceRuntimeState(retryableRecognition = true))
+            override fun startListening(onFinalTranscript: (String) -> Unit, onNoResult: () -> Unit, manualEndpoint: Boolean) = onNoResult()
+        }
+        ExtensionVoiceSession(voice, { Contract.OK }, { AutoCloseable {} },
+            { assertEquals("", it); "report" }, { "Pending update" }, {}, reportsReady = { true }).use {
+            it.request(Contract.PREPARE, "")
+            it.request(Contract.ACKNOWLEDGE, "")
+            assertEquals(Contract.REPORT_READY, it.request(Contract.LISTEN, "").status)
+            assertEquals("Pending update", it.request(Contract.REPLY, "").text)
+            assertFalse(SpeechPurpose.RECOGNITION_RETRY in base.speechPurposes)
+        }
+    }
+
     @Test fun `phone completion stops prompt or capture and keeps the original reply reachable`() = runTest {
         for (duringPrompt in listOf(true, false)) {
             val coordinator = UserAssistanceCoordinator()
