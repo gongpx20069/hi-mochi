@@ -12,7 +12,11 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class AssistanceMode { SCREEN, COMPANION, EXTERNAL }
 
-class AssistanceExpired(val question: String, val browser: Boolean) : CancellationException("User assistance expired")
+class AssistanceExpired(
+    val question: String,
+    val browser: Boolean,
+    val options: List<String>,
+) : CancellationException("User assistance expired")
 
 data class UserAssistanceRequest(
     val id: String,
@@ -22,6 +26,7 @@ data class UserAssistanceRequest(
     val options: List<String>,
     val mode: AssistanceMode = AssistanceMode.SCREEN,
     val taskId: String? = null,
+    val browserEntered: Boolean = false,
 )
 
 data class UserAssistanceAnswer(val outcome: String, val answer: String = "")
@@ -80,18 +85,24 @@ class UserAssistanceCoordinator(
     @Synchronized
     fun enterBrowser(id: String): Boolean {
         val current = mutableRequest.value ?: return false
-        return current.id == id && current.browser && pending?.entered?.complete(Unit) == true
+        if (current.id != id || !current.browser || pending?.entered?.complete(Unit) != true) return false
+        mutableRequest.value = current.copy(browserEntered = true)
+        return true
     }
 
     @Synchronized
     fun respond(id: String, answer: UserAssistanceAnswer): Boolean {
-        require(answer.outcome in setOf("completed", "cancelled") && answer.answer.length <= 2_000)
+        require(answer.outcome in setOf("completed", "cancelled"))
         if (mutableRequest.value?.id != id) return false
-        return pending?.response?.complete(answer) == true
+        return pending?.response?.complete(answer.copy(answer = truncateAnswer(answer.answer))) == true
     }
 
     @Synchronized
     fun cancel() {
         pending?.response?.cancel(CancellationException("User assistance cancelled"))
+    }
+
+    companion object {
+        fun truncateAnswer(text: String): String = text.take(2_000).dropLastWhile { it.isHighSurrogate() }
     }
 }

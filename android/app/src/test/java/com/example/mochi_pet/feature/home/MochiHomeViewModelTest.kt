@@ -318,11 +318,45 @@ class MochiHomeViewModelTest {
                 model.showAssistance(id, true)
                 model.startVoiceInput(acknowledgeWake = true)
                 model.toggleAssistanceVoice(id) { error("Unexpected draft") }
-                assertFalse(wake.allowed)
+                assertEquals(mode == AssistanceMode.COMPANION, wake.allowed)
                 assertEquals(0, voice.listenCount)
                 if (mode == AssistanceMode.EXTERNAL) assertTrue(voice.spokenTexts.isEmpty())
+                else {
+                    assertEquals(listOf("Continue?", "Continue?"), voice.spokenTexts)
+                    val browser = com.example.mochi_pet.platform.browser.AgentBrowserUiState(active = true, userControl = true)
+                    assertFalse(browserBlocksCompanionCapture(browser, coordinator.request.value))
+                    assertTrue(coordinator.enterBrowser(id))
+                    assertTrue(browserBlocksCompanionCapture(browser, coordinator.request.value))
+                    assertFalse(wake.allowed)
+                    model.startVoiceInput(acknowledgeWake = true)
+                    assertEquals(2, voice.spokenTexts.size)
+                    assertEquals(0, voice.listenCount)
+                }
                 model.answerAssistance(id, UserAssistanceAnswer("completed", "OK"))
                 assertEquals("OK", result.await().answer)
+            }
+        }
+
+    @Test fun `companion answers and chat dictated drafts truncate long transcripts without an error`() =
+        kotlinx.coroutines.runBlocking {
+            for (mode in listOf(AssistanceMode.COMPANION, AssistanceMode.SCREEN)) {
+                val coordinator = UserAssistanceCoordinator()
+                val voice = VoiceRuntimeFake("detail ".repeat(400))
+                val model = assistanceModel(coordinator, voice, WakeRuntimeFake())
+                val waiting = async(start = CoroutineStart.UNDISPATCHED) {
+                    coordinator.ask("Details?", false, null, emptyList(), mode)
+                }
+                val id = checkNotNull(coordinator.request.value).id
+                model.showAssistance(id, true)
+                if (mode == AssistanceMode.SCREEN) {
+                    var draft = ""
+                    model.toggleAssistanceVoice(id) { draft = it }
+                    assertEquals("detail ".repeat(400).take(2_000), draft)
+                    assertFalse(waiting.isCompleted)
+                    model.answerAssistance(id, UserAssistanceAnswer("completed", draft))
+                }
+                assertEquals("detail ".repeat(400).take(2_000), waiting.await().answer)
+                assertNull(model.assistanceFeedback.value)
             }
         }
 

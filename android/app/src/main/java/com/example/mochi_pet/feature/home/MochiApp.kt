@@ -435,10 +435,10 @@ private fun MochiAppContent(
     val availableUpdate = updatePresentation.update
     val homePresentation = surface.isHomePresentation()
     val taskCenterState by taskCenter.state.collectAsStateWithLifecycle()
-    val companionQuestion = assistanceRequest?.let { it.mode == AssistanceMode.COMPANION && !it.browser } == true
+    val companionQuestion = assistanceRequest?.let { it.mode == AssistanceMode.COMPANION && !it.browserEntered } == true
     val companionVisible = !permissionSetupActive && providerReady && homePresentation && !taskCenterState.visible &&
         (assistanceRequest == null || companionQuestion) &&
-        !browserBlocksCompanionCapture(browserState) && !showBrowserManager && availableUpdate == null &&
+        !browserBlocksCompanionCapture(browserState, assistanceRequest) && !showBrowserManager && availableUpdate == null &&
         providerShareState.pendingImportLink == null && cameraRequest?.automatic != false
     val quickEntryAllowed by rememberUpdatedState(
         !permissionSetupActive && !taskCenterState.visible && assistanceRequest == null && !browserState.active &&
@@ -1391,5 +1391,8 @@ private fun SurfaceContent(
 
 private const val FOCUS_STANDBY_BRIGHTNESS = 0.03f
 
-internal fun browserBlocksCompanionCapture(state: com.example.mochi_pet.platform.browser.AgentBrowserUiState): Boolean =
-    state.active && (state.manual || state.userControl)
+internal fun browserBlocksCompanionCapture(
+    state: com.example.mochi_pet.platform.browser.AgentBrowserUiState,
+    request: com.example.mochi_pet.core.browser.UserAssistanceRequest? = null,
+): Boolean = state.active && (state.manual || (state.userControl &&
+    !(request?.mode == AssistanceMode.COMPANION && request.browser && !request.browserEntered)))

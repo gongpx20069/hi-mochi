@@ -91,7 +91,8 @@ internal class ExtensionVoiceSession(
             Contract.PROMPT -> {
                 if (current == null) return VoiceSessionResult(Contract.FAILED)
                 val playback = whilePending(current) {
-                    play(if (current.browser) text else current.message,
+                    if (current.browser && assistance?.request?.value?.browserEntered == true) VoiceSessionResult()
+                    else play(if (current.browser) text else current.message,
                         if (current.browser) SpeechPurpose.REPLY else SpeechPurpose.INPUT_PROMPT)
                 }
                 expected = if (current.browser || playback.status == Contract.ASSISTANCE_RESOLVED)

@@ -603,7 +603,8 @@ a permission status, and an unconfirmed return is an explicit Tool error.
   `request_user_assistance` with its own natural-language explanation.
   Chat accepts choices, typing or a dictated draft for ten minutes. Companion
   and headset ask naturally and listen once, with a three-minute window.
-  Another wake repeats the pending question; timeout queues a brief report
+  Another wake repeats the pending question; timeout queues the original query
+  and question with its displayed options, subject to sensitive-text filtering,
   and ends the task. Website passwords and codes are handled only
   by the website or native account editor, never chat/model context.
   A fresh read verifies reported completion.

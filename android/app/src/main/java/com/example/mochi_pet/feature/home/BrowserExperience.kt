@@ -324,7 +324,9 @@ internal fun AssistanceQuestionSheet(
                     OutlinedButton({ onAnswer(option) }, modifier = Modifier.fillMaxWidth()) { Text(option) }
                 }
                 if (writing) OutlinedTextField(
-                    value = answer, onValueChange = { if (it.length <= 2_000) answer = it },
+                    value = answer, onValueChange = {
+                        answer = com.example.mochi_pet.core.browser.UserAssistanceCoordinator.truncateAnswer(it)
+                    },
                     readOnly = listening,
                     label = { Text("Your answer (no passwords or verification codes)") },
                     modifier = Modifier.fillMaxWidth().testTag("assistance-answer"),

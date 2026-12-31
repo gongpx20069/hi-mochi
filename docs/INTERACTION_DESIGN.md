@@ -1501,7 +1501,9 @@ Companion and headset prompt once to repeat when no speech was detected or
 speech could not be recognized, then listen one more time. A second silence or
 no-match leaves the request pending quietly, not a loop. Permission, configuration
 and network failures do not trigger this reminder.
-Recognized answers go unchanged to the Agent, including unrelated requests.
+Recognized answers go to the Agent, including unrelated requests. Answers over
+2,000 characters are truncated without an error; typing and dictation use the
+same limit, preserving complete Unicode characters.
 Headset puts suggestions in speech rather than listing choices. Its extension
 connects the input route before asking; answering on the phone interrupts headset
 prompt/capture, but the headset still waits for the original task's reply.
@@ -1520,6 +1522,9 @@ A private notification opens the pending handoff after unlock when enabled;
 no automatic Activity launch or process-death resumption is promised. Chat
 waits ten minutes, Companion and headset three. Re-waking never extends the
 deadline. First visible browser takeover gives ten minutes to finish.
+Before that takeover, a fresh Companion wake or headset gesture repeats the
+browser request/phone cue without capturing an answer or starting a new task.
+After takeover, it must not repeat that cue or interrupt website interaction.
 Timeout queues a short pending update, not a resumable operation.
 Selecting any card opens a rendered Markdown preview; market skills can switch
 between Preview and Edit after installation. The reader hides YAML frontmatter

@@ -24,6 +24,55 @@ import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ExtensionVoiceSessionTest {
+    @Test fun `browser rewake repeats before takeover but stays quiet after entry without a new task`() = runTest {
+        val coordinator = UserAssistanceCoordinator()
+        val pending = async(start = CoroutineStart.UNDISPATCHED) {
+            coordinator.ask("Sign in", true, null, emptyList(), AssistanceMode.EXTERNAL, "original")
+        }
+        val voice = VoiceRuntimeFake("")
+        repeat(3) { index ->
+            if (index == 2) assertTrue(coordinator.enterBrowser(checkNotNull(coordinator.request.value).id))
+            ExtensionVoiceSession(voice, { Contract.OK }, { error("No reservation") }, { error("No new task") },
+                { pending.await(); "Done" }, {}, coordinator).use {
+                assertEquals(Contract.BROWSER, it.request(Contract.PREPARE, "").status)
+                assertEquals(Contract.OK, it.request(Contract.PROMPT, "Open phone").status)
+            }
+        }
+        assertEquals(listOf("Open phone", "Open phone"), voice.spokenTexts)
+        assertEquals(0, voice.listenCount)
+        assertEquals("timed_out", pending.await().outcome)
+        assertEquals(600_000L, testScheduler.currentTime)
+    }
+
+    @Test fun `browser rewake does not restart the three minute entry deadline`() = runTest {
+        val coordinator = UserAssistanceCoordinator()
+        val pending = async(start = CoroutineStart.UNDISPATCHED) {
+            coordinator.ask("Sign in", true, null, emptyList(), AssistanceMode.EXTERNAL, "original")
+        }
+        kotlinx.coroutines.delay(179_000)
+        ExtensionVoiceSession(VoiceRuntimeFake(""), { Contract.OK }, { error("No reservation") }, { error("No new task") },
+            { pending.await(); null }, {}, coordinator).use {
+            assertEquals(Contract.BROWSER, it.request(Contract.PREPARE, "").status)
+            it.request(Contract.PROMPT, "Open phone")
+            assertEquals("timed_out", pending.await().outcome)
+            assertEquals(180_000L, testScheduler.currentTime)
+        }
+    }
+
+    @Test fun `long external answers continue the original task with a truncated answer`() = runTest {
+        val coordinator = UserAssistanceCoordinator()
+        val pending = async(start = CoroutineStart.UNDISPATCHED) {
+            coordinator.ask("Details?", false, null, emptyList(), AssistanceMode.EXTERNAL, "original")
+        }
+        ExtensionVoiceSession(VoiceRuntimeFake("x".repeat(3_000)), { Contract.OK },
+            { error("No reservation") }, { error("No new task") }, { pending.await().answer }, {}, coordinator).use {
+            it.request(Contract.PREPARE, "")
+            it.request(Contract.PROMPT, "")
+            val text = it.request(Contract.LISTEN, "").text
+            assertEquals("x".repeat(2_000), it.request(Contract.CONTINUE, text).text)
+        }
+    }
+
     @Test fun `initial silence still plays pending reports instead of entering the retry path`() = runTest {
         val base = VoiceRuntimeFake("")
         val voice = object : VoiceRuntime by base {

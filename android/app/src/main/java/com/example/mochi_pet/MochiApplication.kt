@@ -405,8 +405,8 @@ class MochiApplication : Application() {
         AssistanceTimeoutReports(reportDataStore, AndroidKeystoreApiKeyCipher("mochi_assistance_reports_v1"))
     }
 
-    suspend fun recordAssistanceTimeout(taskId: String, query: String, question: String, browser: Boolean) {
-        assistanceTimeoutReports.record(taskId, query, question, browser)
+    suspend fun recordAssistanceTimeout(taskId: String, query: String, question: String, browser: Boolean, options: List<String>) {
+        assistanceTimeoutReports.record(taskId, query, question, browser, options)
     }
 
     val followUpReports: StateFlow<List<PendingUpdate>> by lazy {

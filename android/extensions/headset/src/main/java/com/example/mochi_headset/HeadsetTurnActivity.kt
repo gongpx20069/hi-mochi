@@ -2,6 +2,7 @@ package com.example.mochi_headset
 
 import android.os.Build
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -44,6 +45,8 @@ import com.example.mochi_ui.MochiTheme
 import com.example.mochi_ui.extensionUiContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.function.Consumer
@@ -51,6 +54,7 @@ import java.util.function.Consumer
 class HeadsetTurnActivity : ComponentActivity() {
     private var status by mutableIntStateOf(R.string.turn_ready)
     private var turn: Job? = null
+    private var waitingForBrowser = false
     private var blurListener: Consumer<Boolean>? = null
 
     override fun attachBaseContext(newBase: Context) {
@@ -116,14 +120,30 @@ class HeadsetTurnActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (isFinishing || turn != null) return
+        startTurn()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (!isFinishing && waitingForBrowser) startTurn()
+    }
+
+    private fun startTurn() {
+        val previous = turn
+        waitingForBrowser = false
         android.util.Log.i("MochiHeadset", "turn_started")
-        turn = lifecycleScope.launch {
+        val next = lifecycleScope.launch(start = CoroutineStart.LAZY) {
+            previous?.cancelAndJoin()
             try {
-                end(executeHeadsetTurn(this@HeadsetTurnActivity, { status = it }) { end(R.string.turn_route) })
+                end(executeHeadsetTurn(this@HeadsetTurnActivity, { status = it }, { waitingForBrowser = it }) {
+                    end(R.string.turn_route)
+                })
             } finally {
-                if (!isFinishing) finish()
+                if (turn == coroutineContext[Job] && !isFinishing) finish()
             }
         }
+        turn = next
+        next.start()
     }
 
     private fun end(message: Int? = null) {
@@ -134,16 +154,18 @@ class HeadsetTurnActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        if (turn != null) end()
+        if (turn != null && !waitingForBrowser) end()
         super.onPause()
     }
 }
 
-internal suspend fun executeHeadsetTurn(context: Context, status: (Int) -> Unit, routeLost: () -> Unit): Int? =
+internal suspend fun executeHeadsetTurn(
+    context: Context, status: (Int) -> Unit, waitingForBrowser: (Boolean) -> Unit = {}, routeLost: () -> Unit,
+): Int? =
     try {
         HeadsetAudioRoute(context, routeLost).use { route ->
             if (!route.canPlay()) R.string.turn_route else VoiceSessionClient(context, route.options).use { voice ->
-                runHeadsetTurn(voice, route, context.getString(R.string.turn_browser), status)
+                runHeadsetTurn(voice, route, context.getString(R.string.turn_browser), waitingForBrowser, status)
             }
         }
     } catch (cancelled: CancellationException) {
@@ -190,7 +212,10 @@ internal fun HeadsetVoicePanel(status: Int, onClose: () -> Unit) {
     }
 }
 
-internal suspend fun runHeadsetTurn(voice: VoiceSession, route: HeadsetRoute, browserCue: String = "", status: (Int) -> Unit): Int? {
+internal suspend fun runHeadsetTurn(
+    voice: VoiceSession, route: HeadsetRoute, browserCue: String = "",
+    waitingForBrowser: (Boolean) -> Unit = {}, status: (Int) -> Unit,
+): Int? {
     if (!route.canPlay()) return R.string.turn_route
     voice.request(Contract.PREPARE, "")
     var reply: String
@@ -226,7 +251,12 @@ internal suspend fun runHeadsetTurn(voice: VoiceSession, route: HeadsetRoute, br
         }
         if (!browser && query.isBlank() && voice.status() !in setOf(Contract.REPORT_READY, Contract.ASSISTANCE_RESOLVED)) return null
         status(R.string.turn_thinking)
-        reply = voice.request(if (question || browser) Contract.CONTINUE else Contract.REPLY, query)
+        waitingForBrowser(browser)
+        reply = try {
+            voice.request(if (question || browser) Contract.CONTINUE else Contract.REPLY, query)
+        } finally {
+            waitingForBrowser(false)
+        }
         if (voice.status() == Contract.OK) break
     }
     if (reply.isBlank()) return R.string.turn_failed

@@ -860,13 +860,9 @@ class MochiHomeViewModel(
                         }
                     } else finishAssistanceAudio()
                 }
-                text.length > 2_000 -> {
-                    mutableAssistanceFeedback.value = "Your answer can have up to 2,000 characters."
-                    finishAssistanceAudio()
-                }
                 onDraft != null -> {
                     finishAssistanceAudio()
-                    onDraft(text)
+                    onDraft(UserAssistanceCoordinator.truncateAnswer(text))
                 }
                 else -> answerAssistance(id, UserAssistanceAnswer("completed", text))
             }
@@ -1136,7 +1132,7 @@ class MochiHomeViewModel(
     private fun updateWakeCapture() {
         val request = assistanceRequest.value
         wakeRuntime?.setCaptureAllowed(companionVisible && assistanceAudio.value == AssistanceAudio.IDLE &&
-            (request == null || (request.mode == AssistanceMode.COMPANION && !request.browser &&
+            (request == null || (request.mode == AssistanceMode.COMPANION && !request.browserEntered &&
                 visibleAssistanceId == request.id && spokenAssistanceId == request.id && assistanceMicGranted)))
     }
 
@@ -1892,7 +1888,7 @@ class MochiHomeViewModel(
 
     fun startVoiceInput(acknowledgeWake: Boolean = false) {
         assistanceRequest.value?.let { request ->
-            if (request.mode == AssistanceMode.COMPANION && !request.browser && companionVisible &&
+            if (request.mode == AssistanceMode.COMPANION && !request.browserEntered && companionVisible &&
                 visibleAssistanceId == request.id && assistanceMicGranted) promptAssistance(request)
             return
         }

@@ -160,9 +160,9 @@ class RequestUserAssistanceTool(
         return browserResult {
             val message = arguments.requiredString("message")
             val browser = kind == "browser"
-            val answer = runtime.requestAssistance(message, browser,
-                if (mode == AssistanceMode.EXTERNAL || browser) emptyList() else options, mode, taskId)
-            if (answer.outcome == "timed_out" && taskId != null) throw AssistanceExpired(message, browser)
+            val shownOptions = if (mode == AssistanceMode.EXTERNAL || browser) emptyList() else options
+            val answer = runtime.requestAssistance(message, browser, shownOptions, mode, taskId)
+            if (answer.outcome == "timed_out" && taskId != null) throw AssistanceExpired(message, browser, shownOptions)
             buildJsonObject {
                 put("outcome", answer.outcome)
                 put("answer", answer.answer)

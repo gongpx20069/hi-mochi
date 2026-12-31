@@ -323,7 +323,21 @@ in Chat, three in Companion or external voice). Voice-only schemas omit options.
 Companion retains up to four options: the host reads them after the question
 and also shows buttons. Its schema tells the model not to duplicate those
 choices in `message`; answering must not depend on reading the screen.
-Expiry queues a report and releases the local task. Browser handoff requires an existing page and blocks all Browser
+Free-form answers retain at most 2,000 UTF-16 code units without splitting a
+surrogate pair. Longer typed, dictated or external answers are truncated rather
+than rejected; nonblank answers are otherwise passed to the Agent unchanged.
+Expiry queues a report and releases the local task. Its source is
+`request_user_assistance_expired`; `title` preserves the original query, and
+`result` preserves the original question followed by the displayed options in
+order as `- option` lines. It is not a generated summary, has no extra timeout
+prefix, and does not shorten or normalize non-sensitive text. Existing sensitive
+text filtering remains: unsafe query/question text uses a generic fallback,
+and unsafe choices use an explicit omission marker. Browser/external requests
+retain only the choices actually exposed by their mode (normally none).
+The encrypted preference schema and internal `assistance_timeout:` keys stay
+unchanged so old records remain readable and acknowledgeable. Old truncated
+content cannot be reconstructed; old and new records expose the same new source.
+Browser handoff requires an existing page and blocks all Browser
 actions/reads until the answer; re-read afterward. Blank/unreadable pages are not
 proof of failed login: verify the requested destination in the same session,
 without resubmitting login or clearing data. Valid sessions are reused

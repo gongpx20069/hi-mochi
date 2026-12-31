@@ -480,14 +480,27 @@ The question text alone is used for Chat, browser handoffs and questions with
 no choices. In Companion and external voice,
 a fresh wake repeats the current question and then listens for the answer,
 without restating task background or resetting the request deadline.
+For a browser handoff, a fresh wake before visible takeover repeats only the
+request/phone cue, without opening STT. The headset extension replaces its
+waiting voice connection, not the underlying task; the host suppresses the
+cue after browser takeover. The lockscreen panel may keep waiting while the
+user switches to the phone's browser. Companion wake capture is allowed before
+takeover and disabled once the browser is entered. These actions do not extend
+the initial three-minute deadline or the ten-minute post-takeover window.
 Companion and external voice allow one fixed "did not catch that" cue and one
 additional capture after silence or a recognition no-match. Permission/configuration
 errors and network failures do not trigger this retry. A second silence or
 no-match releases capture and leaves the question pending quietly. A fresh external
 turn with no question still prioritizes an available pending report on silence.
 External voice owns its own prompt
-and capture sequence. Nonblank speech returns directly to the model;
+and capture sequence. Nonblank speech returns to the model after the shared
+2,000-character answer truncation, without splitting a Unicode surrogate pair;
 website credentials are entered only inside the handed-over WebView.
+External reply report versions belong to the task runtime, not the submitting
+voice connection. The single-owner bridge claims the completed task's snapshot
+by task ID with its reply, including after re-wake, and acknowledges only after
+successful playback. The one pending delivery snapshot is transient; failed or
+unclaimed delivery never removes the underlying pending updates.
 Only installed offline
 voices are used for Android output; missing selected voices fail visibly. Local
 Android voice IDs are stored separately and excluded from cross-device shares.

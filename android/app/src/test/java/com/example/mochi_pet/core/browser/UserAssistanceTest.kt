@@ -72,6 +72,19 @@ class UserAssistanceTest {
         assertNull(coordinator.request.value)
     }
 
+    @Test fun `long answers are truncated without splitting a Unicode character`() = runTest {
+        for (text in listOf("a".repeat(2_000), "a".repeat(2_001), "a".repeat(1_999) + "\uD83D\uDE00tail")) {
+            val coordinator = UserAssistanceCoordinator()
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) {
+                coordinator.ask("Details?", false, null, emptyList())
+            }
+            val id = checkNotNull(coordinator.request.value).id
+            assertTrue(coordinator.respond(id, UserAssistanceAnswer("completed", text)))
+            assertEquals(if (text[1_999].isHighSurrogate()) text.take(1_999) else text.take(2_000), waiting.await().answer)
+            assertNull(coordinator.request.value)
+        }
+    }
+
     @Test fun `timeout clears request without pretending user completed`() = runBlocking {
         val coordinator = UserAssistanceCoordinator(timeoutMillis = 1)
         assertEquals("timed_out", coordinator.ask("Question", false, null, emptyList()).outcome)

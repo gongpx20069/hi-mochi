@@ -30,7 +30,7 @@ internal class AssistanceTimeoutReports(
         override val result: String,
         override val updatedAt: Long,
     ) : PendingUpdate {
-        override val source get() = "assistance_timeout"
+        override val source get() = SOURCE
         override val state get() = "expired"
         override val revision get() = updatedAt
     }
@@ -46,18 +46,18 @@ internal class AssistanceTimeoutReports(
             true
         }
 
-    suspend fun record(taskId: String, query: String, question: String, browser: Boolean) {
+    suspend fun record(taskId: String, query: String, question: String, browser: Boolean, options: List<String> = emptyList()) {
         require(taskId.isNotBlank())
         val key = PREFIX + taskId
-        val title = summary(query, 80) ?: if (browser) "Browser task" else "Task requiring clarification"
-        // Browser handoff text can quote the page. Keep only the kind of blocker.
-        val issue = when {
-            !browser -> summary(question, 160) ?: "User clarification is still needed."
+        val title = safeText(query) ?: if (browser) "Browser task" else "Task requiring clarification"
+        val prompt = safeText(question) ?: when {
+            !browser -> "User clarification is still needed."
             verification.containsMatchIn(question) -> "Browser verification is still needed."
             login.containsMatchIn(question) -> "Website sign-in is still needed."
             else -> "The browser step still needs user assistance."
         }
-        val result = "User assistance timed out. Unresolved: $issue"
+        val result = if (options.isEmpty()) prompt else
+            prompt + "\n" + options.joinToString("\n") { "- ${safeText(it) ?: "Sensitive choice omitted."}" }
         modify { current ->
             val previous = current.find { it.key == key }
             if (previous?.title == title && previous.result == result) return@modify current
@@ -86,15 +86,13 @@ internal class AssistanceTimeoutReports(
         return Json.decodeFromString(cipher.decrypt(Json.decodeFromString<EncryptedSecret>(value)))
     }
 
-    private fun summary(text: String, limit: Int): String? {
-        if (text.isBlank() || sensitive.containsMatchIn(text)) return null
-        return text.trim().replace(whitespace, " ").take(limit).dropLastWhile { it.isHighSurrogate() }
-    }
+    private fun safeText(text: String): String? =
+        text.takeUnless { it.isBlank() || sensitive.containsMatchIn(it) }
 
     companion object {
+        const val SOURCE = "request_user_assistance_expired"
         const val PREFIX = "assistance_timeout:"
         private val RECORDS = stringPreferencesKey("encrypted_assistance_timeouts")
-        private val whitespace = Regex("\\s+")
         private val verification = Regex("verify|verification|captcha|验证|校验", RegexOption.IGNORE_CASE)
         private val login = Regex("log\\s*in|sign[ -]?in|登录|登陆", RegexOption.IGNORE_CASE)
         private val sensitive = Regex(

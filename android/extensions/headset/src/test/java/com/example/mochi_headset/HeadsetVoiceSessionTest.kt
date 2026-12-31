@@ -13,10 +13,14 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Looper
 import android.os.Bundle
+import android.os.IBinder
 import android.provider.Settings
 import android.service.voice.VoiceInteractionSession
 import androidx.test.core.app.ApplicationProvider
 import com.example.mochi_extension.HeadsetContract
+import com.example.mochi_extension.IMochiVoiceService
+import com.example.mochi_extension.IMochiVoiceCallback
+import com.example.mochi_extension.VoiceSessionContract as Contract
 import com.google.common.collect.ImmutableList
 import java.time.Duration
 import org.junit.Assert.*
@@ -37,9 +41,28 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter
 class HeadsetVoiceSessionTest {
     @Implements(Instrumentation::class)
     class Binding : ShadowInstrumentation() {
-        companion object { var bound = 0; var unbound = 0 }
-        override fun bindService(intent: Intent, connection: ServiceConnection, flags: Int): Boolean { bound++; return true }
+        companion object { var bound = 0; var unbound = 0; var remote: BrowserRemote? = null }
+        override fun bindService(intent: Intent, connection: ServiceConnection, flags: Int): Boolean {
+            bound++
+            remote?.let { connection.onServiceConnected(Contract.service, it) }
+            return true
+        }
         override fun unbindService(connection: ServiceConnection) { unbound++ }
+    }
+
+    class BrowserRemote : IMochiVoiceService.Stub() {
+        val calls = mutableListOf<Int>()
+        override fun configure(client: IBinder, version: Int, outputDeviceId: Int, cueOutputDeviceId: Int,
+            inputDeviceTypes: IntArray, pauseOtherAudio: Boolean, callback: IMochiVoiceCallback) {
+            callback.onResult(Contract.OK, "")
+        }
+        override fun request(client: IBinder, operation: Int, text: String, callback: IMochiVoiceCallback) {
+            calls += operation
+            if (operation != Contract.CONTINUE) {
+                callback.onResult(if (operation == Contract.PREPARE) Contract.BROWSER else Contract.OK, "")
+            }
+        }
+        override fun close(client: IBinder) = Unit
     }
 
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -49,6 +72,7 @@ class HeadsetVoiceSessionTest {
     fun setUp() {
         Binding.bound = 0
         Binding.unbound = 0
+        Binding.remote = null
         for (name in listOf(HeadsetContract.HOST, HeadsetContract.PACKAGE)) {
             shadowOf(context.packageManager).installPackage(PackageInfo().apply {
                 packageName = name
@@ -79,6 +103,9 @@ class HeadsetVoiceSessionTest {
             assertFalse(shadowOf(session).isWindowShowing)
             assertNull(shadowOf(session).lastAssistantActivityIntent)
             assertEquals(1, Binding.bound)
+            showGesture(session)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, Binding.bound)
             session.onTaskStarted(Intent(), 42)
             session.onTaskFinished(Intent(), 42)
             assertFalse(shadowOf(session).isFinishing)
@@ -86,6 +113,22 @@ class HeadsetVoiceSessionTest {
             session.onHide()
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(1, Binding.unbound)
+        }
+    }
+
+    @Test fun `another gesture reconnects a waiting browser turn instead of being ignored`() {
+        val remote = BrowserRemote()
+        Binding.remote = remote
+        withSession { session ->
+            showGesture(session)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf(Contract.PREPARE, Contract.PROMPT, Contract.CONTINUE), remote.calls)
+            showGesture(session)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(List(2) { listOf(Contract.PREPARE, Contract.PROMPT, Contract.CONTINUE) }.flatten(), remote.calls)
+            assertEquals(2, Binding.bound)
+            assertEquals(1, Binding.unbound)
+            assertFalse(shadowOf(session).isFinishing)
         }
     }
 

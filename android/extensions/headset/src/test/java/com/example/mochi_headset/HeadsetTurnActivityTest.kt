@@ -111,6 +111,36 @@ class HeadsetTurnActivityTest {
         }
     }
 
+    @Test
+    @Config(sdk = [33], shadows = [HeadsetVoiceSessionTest.Binding::class])
+    fun `browser waiting survives phone takeover and a repeated lockscreen intent reconnects`() {
+        val remote = HeadsetVoiceSessionTest.BrowserRemote()
+        HeadsetVoiceSessionTest.Binding.remote = remote
+        HeadsetVoiceSessionTest.Binding.bound = 0
+        HeadsetVoiceSessionTest.Binding.unbound = 0
+        val output = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP).build()
+        val port = ReflectionHelpers.getField<Any>(output, "mPort")
+        ReflectionHelpers.setField(ReflectionHelpers.getField<Any>(port, "mHandle"), "mId", 1)
+        Robolectric.buildActivity(HeadsetTurnActivity::class.java).use { controller ->
+            val activity = controller.create().get()
+            shadowOf(activity.getSystemService(AudioManager::class.java)).apply {
+                setOutputDevices(listOf(output))
+                setAudioDevicesForAttributes(headsetPlaybackAttributes(), ImmutableList.of(output))
+            }
+            controller.start().resume().visible()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, HeadsetVoiceSessionTest.Binding.bound)
+            controller.pause()
+            assertFalse(activity.isFinishing)
+            controller.newIntent(Intent(activity, HeadsetTurnActivity::class.java))
+            controller.resume()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(2, HeadsetVoiceSessionTest.Binding.bound)
+            assertEquals(1, HeadsetVoiceSessionTest.Binding.unbound)
+            assertFalse(activity.isFinishing)
+        }
+    }
+
     @Test fun `unselected extension cannot open a private voice window`() {
         Settings.Secure.putString(context.contentResolver, "voice_interaction_service", "")
         Settings.Secure.putString(context.contentResolver, "assistant", "")

@@ -7,6 +7,7 @@ import com.example.mochi_pet.platform.media.AppControlTurn
 import com.example.mochi_pet.createAgentRunner
 import com.example.mochi_pet.platform.browser.BrowserTurn
 import com.example.mochi_pet.platform.followup.FollowUpEvent
+import com.example.mochi_pet.platform.followup.AssistanceTimeoutReports
 import com.example.mochi_pet.platform.browser.scheduleReplyContinuation
 import com.example.mochi_pet.core.followup.FollowUpTool
 import com.example.mochi_pet.core.extensions.ExtensionToolScope
@@ -106,7 +107,6 @@ class ConversationRuntime(
         val reportVersions: Set<UpdateVersion>? = null,
         val presentCard: (suspend (com.example.mochi_pet.core.presentation.CardPresentation) -> Boolean)? = null,
         val focusMode: Boolean = false,
-        val onReport: ((PendingReport) -> Unit)? = null,
     )
     private val ready = CompletableDeferred<Unit>()
     private val mutableLinks = MutableStateFlow<Map<String, ChannelLinkState>>(emptyMap())
@@ -133,6 +133,17 @@ class ConversationRuntime(
         reportFailure("Could not load conversation tasks. Check local storage and reopen Mochi.", failure)
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
     private val localInputs = java.util.concurrent.ConcurrentHashMap<String, LocalInput>()
+    // The external voice bridge has one reply owner; unspoken updates stay in their repositories.
+    private val externalReport = java.util.concurrent.atomic.AtomicReference<Pair<String, List<UpdateVersion>>?>(null)
+
+    internal fun recordExternalReport(taskId: String, report: PendingReport?) {
+        externalReport.set(report?.let { taskId to it.versions })
+    }
+
+    internal fun takeExternalReportVersions(taskId: String): List<UpdateVersion>? =
+        externalReport.getAndUpdate { if (it?.first == taskId) null else it }
+            ?.takeIf { it.first == taskId }?.second
+
     private val outbox = ChannelOutbox(store, connections, transports::forKind)
     private val queue = LocalFirstQueue(scope) { reportFailure("Conversation execution could not finish.", it) }
     private var started = false
@@ -196,7 +207,6 @@ class ConversationRuntime(
         reportVersions: Set<UpdateVersion>? = null,
         focusMode: Boolean = false,
         policy: ConversationPolicy = ConversationPolicy.HOST,
-        onReport: ((PendingReport) -> Unit)? = null,
         presentCard: (suspend (com.example.mochi_pet.core.presentation.CardPresentation) -> Boolean)? = null): String {
         ready.await()
         if (imageId != null) check(app.providerSettingsRepository.loadRuntimeConfig().imageInputEnabled) {
@@ -206,7 +216,7 @@ class ConversationRuntime(
             if (fileId != null) app.chatFiles.describe(fileId)
             store.admit(query, ConversationSource(messageId = UUID.randomUUID().toString(), policy = policy), imageId, fileId)
         }
-        localInputs[task.id] = LocalInput(surface, followUp, reportVersions, presentCard, focusMode, onReport)
+        localInputs[task.id] = LocalInput(surface, followUp, reportVersions, presentCard, focusMode)
         if (surface == MochiSurface.Conversation) app.chatTaskOverlay.track(task.id)
         enqueue(task)
         return task.id
@@ -455,8 +465,8 @@ class ConversationRuntime(
                 policy.includePendingReports -> app.agentLinkResults.state.value.pendingReport(
                     app.followUpReports.value, input.reportVersions,
                 )
-                input.onReport != null -> PendingReport.snapshot(app.followUpReports.value.filter {
-                    it.source == "assistance_timeout" && (input.reportVersions == null || it.version in input.reportVersions)
+                policy.replyOwner == ReplyOwner.CLIENT -> PendingReport.snapshot(app.followUpReports.value.filter {
+                    it.source == AssistanceTimeoutReports.SOURCE && (input.reportVersions == null || it.version in input.reportVersions)
                 })
                 else -> null
             }
@@ -544,7 +554,9 @@ class ConversationRuntime(
             event?.request?.installation?.let {
                 app.miniAppStore.refresh(it, reply.reply.takeIf { event.outcome in setOf("matched", "reply", "changed") })
             }
-            if (pendingReport != null) input.onReport?.invoke(pendingReport)
+            if (foreground && policy.replyOwner == ReplyOwner.CLIENT) {
+                recordExternalReport(id, pendingReport)
+            }
             store.complete(id, reply.reply)
             if (store.summary(id)?.status != ConversationTaskStatus.COMPLETED) return
             if (control.used) {
@@ -557,7 +569,7 @@ class ConversationRuntime(
         } catch (expired: AssistanceExpired) {
             withContext(NonCancellable) {
                 try {
-                    app.recordAssistanceTimeout(id, task.query, expired.question, expired.browser)
+                    app.recordAssistanceTimeout(id, task.query, expired.question, expired.browser, expired.options)
                     store.updateStatus(id, ConversationTaskStatus.EXPIRED, error = "User assistance timed out.")
                 } catch (failure: Exception) {
                     store.updateStatus(id, ConversationTaskStatus.FAILED, error = "Could not save the pending question.")
