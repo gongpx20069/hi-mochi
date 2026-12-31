@@ -68,21 +68,33 @@ by the extension. The host voice runtime applies generic audio constraints,
 not an earphone-specific mode, and skips optional briefing work for external
 single-turn sessions.
 Connection/configuration waits are limited to 10 seconds, preparation and
-acknowledgement to 15 seconds, recognition to 90 seconds, Agent reply waiting
-to 10 minutes, and reply playback to 3 minutes. Local expiry reports failure,
+acknowledgement to 15 seconds, recognition to 90 seconds, browser-entry waiting
+to 3 minutes, Agent reply waiting
+to 15 minutes including browser takeover, and reply playback to 3 minutes. Local expiry reports failure,
 closes the panel and unbinds; lifecycle cancellation remains cancellation.
 Already submitted Agent work is not cancelled when its local voice waiter exits.
 Voice commands and callbacks are one-way Binder calls so a nonresponsive host
 does not synchronously block the extension's UI thread. The AIDL contract
-accepts ordered prepare/acknowledge/listen/reply/speak operations and bounded
+accepts ordered prepare/acknowledge/listen/reply/speak operations, prompt and
+continuation within a turn, and bounded
 plain text (32,768 characters), never credentials or arbitrary model messages.
+Voice policy version 6 exposes assistance-resolved and retryable-recognition
+statuses, a fixed retry-cue operation, and a separate `WAIT_FOR_BROWSER` operation.
+After the browser cue, the latter waits only until visible takeover or resolution;
+`CONTINUE` then retains the same task while awaiting its next question or final reply.
+Host and client share the continuable-status predicate in `VoiceSessionContract`;
+owner, operation-order and payload validation remain at their existing boundaries.
+The host cancels an in-flight prompt
+or capture when the same request is answered on the phone; the extension then
+continues waiting for that task rather than treating completion as silence.
 Client death, unbinding or closing disposes shared audio and the input lease;
 already submitted Agent work continues. The extension releases communication
 routing before requesting Agent work. The persisted `EXTERNAL_SINGLE_TURN`
 conversation policy gives reply ownership to the client and excludes host UI,
 App Control and pending-report briefing, including after queue recovery.
 Message IDs are opaque; the schema migration alone recognizes old `headset:`
-receipts. No automatic update briefing,
+receipts. A live session may include timed-out assistance reports and
+acknowledges admitted versions only after playback. No general update briefing,
 App Control or follow-up listening. Headset removal, audio-focus interruption during audio, dismissal of the native
 assistant window or leaving the Activity ends local audio, not submitted work.
 
@@ -94,6 +106,9 @@ headset. Selection still requires one unambiguous compatible communication
 endpoint; a known nonmatching device or multiple candidates are rejected.
 After host preparation, select the input and wait up to ten seconds for the
 Bluetooth communication route before playing the bundled acknowledgement.
+Assistance questions likewise acquire input before prompting, retain that route
+through one answer and any recognition retry, and release it before continuing
+the original Agent task. The extension owns this sequencing.
 Continue as soon as the route is ready; initial Bluetooth setup can exceed
 four seconds even when subsequent turns connect quickly.
 Keep that route through the cue and recognition, releasing it on failure,
@@ -464,8 +479,38 @@ User-assistance prompts reuse `VoiceRuntime.speak` with the Agent-generated
 message once per pending request while the Activity is resumed. Pausing the
 Activity or answering stops that prompt; synthesis failure leaves visible text
 and an error. It is not a final reply and must not close the pending Browser
-turn or start follow-up STT. Initial assistance answers use native choices/text;
+turn. Chat dictation fills an editable draft. Companion appends all offered
+choices to its question in screen order, including on re-wake, and starts
+recognition only after the complete prompt finishes; silence releases capture.
+The question text alone is used for Chat, browser handoffs and questions with
+no choices. In Companion and external voice,
+a fresh wake repeats the current question and then listens for the answer,
+without restating task background or resetting the request deadline.
+For a browser handoff, a fresh wake before visible takeover repeats only the
+request/phone cue, without opening STT. The headset extension replaces its
+waiting voice connection, not the underlying task. Both Android entry points
+use the extension's `HeadsetTurnConnection` to cancel and join the old connection
+before starting its replacement; stale cleanup cannot finish the new turn.
+Once takeover is signalled, later gestures keep the original connection through
+browser completion and Agent reply playback instead of reconnecting. The host
+suppresses the cue after browser takeover. The lockscreen panel may keep waiting
+in the background during both browser phases. Companion wake capture is allowed before
+takeover and disabled once the browser is entered. These actions do not extend
+the initial three-minute deadline or the ten-minute post-takeover window.
+Companion and external voice allow one fixed "did not catch that" cue and one
+additional capture after silence or a recognition no-match. Permission/configuration
+errors and network failures do not trigger this retry. A second silence or
+no-match releases capture and leaves the question pending quietly. A fresh external
+turn with no question still prioritizes an available pending report on silence.
+External voice owns its own prompt
+and capture sequence. Nonblank speech returns to the model after the shared
+2,000-character answer truncation, without splitting a Unicode surrogate pair;
 website credentials are entered only inside the handed-over WebView.
+External reply report versions belong to the task runtime, not the submitting
+voice connection. The single-owner bridge claims the completed task's snapshot
+by task ID with its reply, including after re-wake, and acknowledges only after
+successful playback. The one pending delivery snapshot is transient; failed or
+unclaimed delivery never removes the underlying pending updates.
 Only installed offline
 voices are used for Android output; missing selected voices fail visibly. Local
 Android voice IDs are stored separately and excluded from cross-device shares.
@@ -487,6 +532,18 @@ are synthesized and played sequentially from memory, never written to files,
 history, memory, backup, or Provider shares as audio. Native AudioTrack playback
 is cancellable, bounded by its PCM duration plus five seconds, and completes
 only after the playback head drains the submitted samples.
+The fixed recognition-retry cue is the sole persistent synthesis exception:
+validated PCM or system WAV is atomically cached in private `noBackupFilesDir`
+storage, at most 4 MiB per cue. The key separates cue revision, locale, provider,
+voice and system engine, not account credentials. It is reused across sessions
+and process restarts without a time expiry; changing those settings regenerates
+the cue. Wording changes bump the cue revision so old audio is not reused.
+Invalid cache entries are regenerated, and cache I/O failure does not
+prevent playback. A cached system WAV plays directly from its validated in-memory
+buffer without a temporary-file round trip. On initial synthesis, a cacheable WAV
+is read once for both cache writing and playback; the engine's temporary file is
+still removed on completion/cancellation. Clearing app data or uninstalling removes the cache. User
+recordings, questions and replies are never placed in this cache.
 Playback and speech audio focus use media usage with speech content, following
 the normal media-volume control rather than an OEM's separately muted assistant
 stream. Do not modify system volumes to make synthesis audible.

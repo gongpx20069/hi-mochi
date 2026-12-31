@@ -97,6 +97,12 @@ program-owned acknowledgement revisions remain unchanged. Message placement
 and summary state are implemented by
 [AgentRunContext](../../android/app/src/main/java/com/example/mochi_pet/core/agent/context/TrajectoryCompactor.kt).
 
+These are internal message roles. Before Chat or Responses serialization, the
+transport applies the configured [provider role policy](TECHNICAL.md#other-provider-compatibility):
+unconfirmed interfaces receive `system` instead of `developer`, with content and
+ordering unchanged. Prompt builders, compaction and stored history remain
+provider-independent.
+
 ## 4. Response policy and presentation capability
 
 | Request capability | Response policy | Presentation |

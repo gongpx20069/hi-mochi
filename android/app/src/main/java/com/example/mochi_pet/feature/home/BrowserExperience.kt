@@ -1,6 +1,15 @@
 package com.example.mochi_pet.feature.home
 
+import android.Manifest
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
@@ -19,6 +28,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -27,10 +39,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.mochi_pet.core.browser.AssistanceMode
 import com.example.mochi_pet.core.browser.UserAssistanceAnswer
 import com.example.mochi_pet.core.browser.UserAssistanceRequest
 import com.example.mochi_pet.core.browser.BrowserLoginKind
@@ -54,31 +66,76 @@ internal fun BrowserExperience(viewModel: MochiHomeViewModel) {
     val feedback by viewModel.assistanceFeedback.collectAsStateWithLifecycle()
     val saveRequest by viewModel.credentialSaveRequest.collectAsStateWithLifecycle()
     val manualVisible by viewModel.manualBrowserVisible.collectAsStateWithLifecycle()
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val pending = request
-    DisposableEffect(pending?.id, lifecycle) {
-        fun speak() { pending?.let { viewModel.speakAssistance(it.id) } }
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) speak()
-            if (event == Lifecycle.Event.ON_PAUSE) pending?.let { viewModel.stopAssistanceSpeech(it.id) }
-        }
-        lifecycle.addObserver(observer)
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) speak()
-        onDispose {
-            lifecycle.removeObserver(observer)
-            pending?.let { viewModel.stopAssistanceSpeech(it.id) }
-        }
-    }
-    if (state.manual && manualVisible) {
-        ManualBrowser(viewModel)
-    } else if (pending != null) {
+    if (pending != null) {
         key(pending.id) {
-            if (pending.browser) BrowserHandoff(viewModel, pending, feedback)
-            else AssistanceQuestionSheet(pending.message, pending.options, feedback,
-                onCancel = { viewModel.answerAssistance(pending.id, UserAssistanceAnswer("cancelled")) },
-                onAnswer = { viewModel.answerAssistance(pending.id, UserAssistanceAnswer("completed", it)) })
+            val context = LocalContext.current
+            val settings by viewModel.agentSettingsState.collectAsStateWithLifecycle()
+            var unlocked by remember { mutableStateOf(false) }
+            var resumed by remember { mutableStateOf(false) }
+            LifecycleResumeEffect(Unit) {
+                val keyguard = context.getSystemService(KeyguardManager::class.java)
+                resumed = true
+                unlocked = !keyguard.isKeyguardLocked && !keyguard.isDeviceLocked
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(context: Context, intent: Intent) {
+                        unlocked = intent.action == Intent.ACTION_USER_PRESENT &&
+                            !keyguard.isKeyguardLocked && !keyguard.isDeviceLocked
+                        if (!unlocked) viewModel.hideAssistance(pending.id)
+                    }
+                }
+                ContextCompat.registerReceiver(context, receiver, IntentFilter(Intent.ACTION_USER_PRESENT).apply {
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                }, ContextCompat.RECEIVER_NOT_EXPORTED)
+                onPauseOrDispose {
+                    context.unregisterReceiver(receiver)
+                    resumed = false
+                    if (pending.browser) unlocked = false
+                    viewModel.hideAssistance(pending.id)
+                }
+            }
+            if (unlocked) {
+                fun micGranted() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED
+                var requestedDraft by remember { mutableStateOf<((String) -> Unit)?>(null) }
+                var granted by remember { mutableStateOf(false) }
+                LaunchedEffect(resumed, settings.isLoading, granted) {
+                    if (!resumed || !unlocked) return@LaunchedEffect
+                    viewModel.showAssistance(pending.id, micGranted())
+                    if (granted) {
+                        requestedDraft?.let { viewModel.toggleAssistanceVoice(pending.id, it) }
+                        requestedDraft = null
+                        granted = false
+                    }
+                }
+                if (pending.browser) BrowserHandoff(viewModel, pending, feedback)
+                else {
+                    val audio by viewModel.assistanceAudio.collectAsStateWithLifecycle()
+                    var denied by remember { mutableStateOf(false) }
+                    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+                        denied = !it
+                        granted = it
+                        if (!it) requestedDraft = null
+                    }
+                    AssistanceQuestionSheet(
+                        pending.message, pending.options, if (denied && !micGranted()) {
+                            "Allow microphone access in Android app permissions."
+                        } else feedback,
+                        onCancel = { viewModel.answerAssistance(pending.id, UserAssistanceAnswer("cancelled")) },
+                        onAnswer = { viewModel.answerAssistance(pending.id, UserAssistanceAnswer("completed", it)) },
+                        companion = pending.mode == AssistanceMode.COMPANION,
+                        audio = audio,
+                        onVoice = if (pending.mode == AssistanceMode.EXTERNAL) null else { draft ->
+                            if (!micGranted()) {
+                                requestedDraft = draft
+                                permission.launch(Manifest.permission.RECORD_AUDIO)
+                            } else viewModel.toggleAssistanceVoice(pending.id, draft)
+                        },
+                    )
+                }
+            }
         }
-    }
+    } else if (state.manual && manualVisible) ManualBrowser(viewModel)
     saveRequest?.let { CredentialSaveDialog(viewModel, it) }
 }
 
@@ -114,10 +171,20 @@ private fun BrowserHandoff(viewModel: MochiHomeViewModel, pending: UserAssistanc
             onReturn = { viewModel.answerAssistance(pending.id, UserAssistanceAnswer("completed")) },
         ) {
             key(state.sessionId) {
+                var laidOut by remember { mutableStateOf(false) }
+                val focused = LocalWindowInfo.current.isWindowFocused
+                if (laidOut && focused && state.active && state.userControl) {
+                    LifecycleResumeEffect(pending.id) {
+                        viewModel.enterAssistanceBrowser(pending.id)
+                        onPauseOrDispose { }
+                    }
+                }
                 AndroidView(
                     factory = { context -> checkNotNull(viewModel.browserViewHost(context)) },
                     onRelease = viewModel::releaseBrowserViewHost,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().onGloballyPositioned {
+                        laidOut = it.size.width > 0 && it.size.height > 0
+                    },
                 )
             }
         }
@@ -236,9 +303,12 @@ internal fun BrowserHandoffLayout(
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun AssistanceQuestionSheet(
     message: String, options: List<String>, feedback: String?, onCancel: () -> Unit, onAnswer: (String) -> Unit,
+    companion: Boolean = false, audio: AssistanceAudio = AssistanceAudio.IDLE,
+    onVoice: (((String) -> Unit) -> Unit)? = null,
 ) {
     var answer by remember { mutableStateOf("") }
-    var writing by remember { mutableStateOf(options.isEmpty()) }
+    var writing by remember { mutableStateOf(!companion && options.isEmpty()) }
+    val listening = audio == AssistanceAudio.LISTENING
     ModalBottomSheet(
         onDismissRequest = onCancel,
         properties = ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn),
@@ -246,23 +316,31 @@ internal fun AssistanceQuestionSheet(
     ) {
         Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).imePadding().padding(horizontal = 20.dp)
             .testTag("assistance-question")) {
-            Text("A quick question", style = MaterialTheme.typography.titleMedium)
+            if (!companion) Text("A quick question", style = MaterialTheme.typography.titleMedium)
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(message)
-                options.forEach { option ->
+                options.take(4).forEach { option ->
                     OutlinedButton({ onAnswer(option) }, modifier = Modifier.fillMaxWidth()) { Text(option) }
                 }
                 if (writing) OutlinedTextField(
-                    value = answer, onValueChange = { if (it.length <= 2_000) answer = it },
+                    value = answer, onValueChange = {
+                        answer = com.example.mochi_pet.core.browser.UserAssistanceCoordinator.truncateAnswer(it)
+                    },
+                    readOnly = listening,
                     label = { Text("Your answer (no passwords or verification codes)") },
                     modifier = Modifier.fillMaxWidth().testTag("assistance-answer"),
-                ) else TextButton({ writing = true }) { Text("Write another answer") }
+                ) else if (!companion) TextButton({ writing = true }) { Text("Write another answer") }
                 feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onCancel) { Text("Cancel") }
-                if (writing) Button({ onAnswer(answer) }, enabled = answer.isNotBlank(),
+                if (onVoice != null) TextButton(
+                    onClick = { onVoice { writing = true; answer = it } },
+                    enabled = !companion || audio != AssistanceAudio.PROMPT,
+                    modifier = Modifier.testTag("assistance-voice"),
+                ) { Text(if (listening) "Stop listening" else if (companion) "Ask again" else "Speak") }
+                if (writing) Button({ onAnswer(answer) }, enabled = !listening && answer.isNotBlank(),
                     modifier = Modifier.testTag("assistance-send")) { Text("Send") }
             }
         }

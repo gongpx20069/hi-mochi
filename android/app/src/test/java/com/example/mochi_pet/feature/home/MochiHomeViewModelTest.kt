@@ -39,6 +39,9 @@ import com.example.mochi_pet.core.voice.VoiceRuntime
 import com.example.mochi_pet.core.voice.SpeechPlaybackResult
 import com.example.mochi_pet.core.voice.SpeechPurpose
 import com.example.mochi_pet.core.voice.SpeechVoice
+import com.example.mochi_pet.core.browser.AssistanceMode
+import com.example.mochi_pet.core.browser.UserAssistanceAnswer
+import com.example.mochi_pet.core.browser.UserAssistanceCoordinator
 import com.example.mochi_pet.core.agentlink.AgentLinkResultState
 import com.example.mochi_pet.core.agentlink.ResultsFake
 import com.example.mochi_pet.core.agentlink.followed
@@ -50,6 +53,8 @@ import com.example.mochi_pet.core.settings.SpeechSettingsSummary
 import com.example.mochi_pet.core.settings.SpeechSettingsInput
 import com.example.mochi_pet.core.settings.SpeechRuntimeConfig
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import com.example.mochi_pet.core.voice.VoiceRuntimeState
@@ -135,6 +140,225 @@ class MochiHomeViewModelTest {
         model.onAppVisibilityChanged(false)
         assertFalse(wake.allowed)
     }
+
+    private fun assistanceModel(coordinator: UserAssistanceCoordinator, voice: VoiceRuntime, wake: WakeRuntimeFake) =
+        MochiHomeViewModel(
+            plannerStore = PlannerStoreFake(), voiceRuntime = voice, wakeRuntime = wake,
+            assistanceCoordinator = coordinator, providerSettingsRepository = ProviderSettingsRepositoryFake(),
+            reserveLocalInput = { error("Assistance must not start another task") },
+            ioDispatcher = Dispatchers.Unconfined, mainDispatcher = Dispatchers.Unconfined,
+        ).also { it.setCompanionVisible(true) }
+
+    @Test fun `companion retries silence or no match only once but never retries service failures`() =
+        kotlinx.coroutines.runBlocking {
+            for (error in listOf(null, "No match", "Network failure")) {
+                val retryable = error != "Network failure"
+                val coordinator = UserAssistanceCoordinator()
+                val base = VoiceRuntimeFake("")
+                var listens = 0
+                val voice = object : VoiceRuntime by base {
+                    override fun startListening(onFinalTranscript: (String) -> Unit, onNoResult: () -> Unit, manualEndpoint: Boolean) {
+                        listens++
+                        base.state.value = base.state.value.copy(retryableRecognition = retryable,
+                            errorMessage = error)
+                        onNoResult()
+                    }
+                }
+                val model = assistanceModel(coordinator, voice, WakeRuntimeFake())
+                val pending = async(start = CoroutineStart.UNDISPATCHED) {
+                    coordinator.ask("When?", false, null, emptyList(), AssistanceMode.COMPANION)
+                }
+                val id = checkNotNull(coordinator.request.value).id
+                model.showAssistance(id, true)
+                assertEquals(if (retryable) 2 else 1, listens)
+                assertEquals(if (retryable) 1 else 0, base.speechPurposes.count { it == SpeechPurpose.RECOGNITION_RETRY })
+                assertFalse(pending.isCompleted)
+                assertEquals(AssistanceAudio.IDLE, model.assistanceAudio.value)
+                model.answerAssistance(id, UserAssistanceAnswer("cancelled"))
+                pending.await()
+            }
+        }
+
+    @Test fun `answer during retry cue prevents late playback callback from restarting capture`() =
+        kotlinx.coroutines.runBlocking {
+            val coordinator = UserAssistanceCoordinator()
+            val base = VoiceRuntimeFake("", autoCompleteSpeech = false)
+            var listens = 0
+            val voice = object : VoiceRuntime by base {
+                override fun startListening(onFinalTranscript: (String) -> Unit, onNoResult: () -> Unit, manualEndpoint: Boolean) {
+                    listens++
+                    base.state.value = base.state.value.copy(retryableRecognition = true, errorMessage = "No match")
+                    onNoResult()
+                }
+            }
+            val model = assistanceModel(coordinator, voice, WakeRuntimeFake())
+            val pending = async(start = CoroutineStart.UNDISPATCHED) {
+                coordinator.ask("When?", false, null, listOf("Today"), AssistanceMode.COMPANION)
+            }
+            val id = checkNotNull(coordinator.request.value).id
+            model.showAssistance(id, true)
+            base.speechCallbacks.first()(SpeechPlaybackResult.COMPLETED)
+            assertEquals(SpeechPurpose.RECOGNITION_RETRY, base.speechPurposes.last())
+            model.answerAssistance(id, UserAssistanceAnswer("completed", "Today"))
+            base.speechCallbacks.last()(SpeechPlaybackResult.COMPLETED)
+            assertEquals(1, listens)
+            assertEquals("Today", pending.await().answer)
+        }
+
+    @Test fun `companion reads every choice before listening and repeats them on wake without resubmitting`() =
+        kotlinx.coroutines.runBlocking {
+            val coordinator = UserAssistanceCoordinator()
+            val voice = VoiceRuntimeFake(" ", autoCompleteSpeech = false)
+            val wake = WakeRuntimeFake()
+            val model = assistanceModel(coordinator, voice, wake)
+            val result = async(start = CoroutineStart.UNDISPATCHED) {
+                coordinator.ask("When?", false, null, listOf("Today", "Tomorrow"), AssistanceMode.COMPANION)
+            }
+            val id = checkNotNull(coordinator.request.value).id
+            model.showAssistance(id, true)
+            model.startVoiceInput()
+            assertFalse(wake.allowed)
+            assertEquals(listOf("When?\n\nToday; Tomorrow."), voice.spokenTexts)
+            assertEquals(0, voice.listenCount)
+            voice.speechCallbacks.single()(SpeechPlaybackResult.COMPLETED)
+            assertEquals(1, voice.listenCount)
+            assertTrue(wake.allowed)
+            assertFalse(result.isCompleted)
+            model.startVoiceInput(acknowledgeWake = true)
+            voice.speechCallbacks.last()(SpeechPlaybackResult.COMPLETED)
+            assertTrue(wake.allowed)
+            assertEquals(2, voice.listenCount)
+            voice.transcripts.addLast("  cancel?  ")
+            model.startVoiceInput()
+            assertEquals(List(3) { "When?\n\nToday; Tomorrow." }, voice.spokenTexts)
+            voice.speechCallbacks.last()(SpeechPlaybackResult.COMPLETED)
+            model.answerAssistance(id, UserAssistanceAnswer("completed", "Today"))
+            assertEquals(UserAssistanceAnswer("completed", "  cancel?  "), result.await())
+            assertTrue(wake.allowed)
+        }
+
+    @Test fun `companion free text questions and chat choice questions keep their original prompt`() =
+        kotlinx.coroutines.runBlocking {
+            for (mode in listOf(AssistanceMode.COMPANION, AssistanceMode.SCREEN)) {
+                val coordinator = UserAssistanceCoordinator()
+                val voice = VoiceRuntimeFake("", autoCompleteSpeech = false)
+                val model = assistanceModel(coordinator, voice, WakeRuntimeFake())
+                val result = async(start = CoroutineStart.UNDISPATCHED) {
+                    coordinator.ask("When?", false, null,
+                        if (mode == AssistanceMode.SCREEN) listOf("Today", "Tomorrow") else emptyList(), mode)
+                }
+                val id = checkNotNull(coordinator.request.value).id
+                model.showAssistance(id, true)
+                assertEquals(listOf("When?"), voice.spokenTexts)
+                model.answerAssistance(id, UserAssistanceAnswer("cancelled"))
+                result.await()
+            }
+        }
+
+    @Test fun `screen dictation only fills a draft and late recognition loses to a button`() =
+        kotlinx.coroutines.runBlocking {
+            val coordinator = UserAssistanceCoordinator()
+            val voice = HoldingVoiceRuntimeFake()
+            val model = assistanceModel(coordinator, voice, WakeRuntimeFake())
+            val result = async(start = CoroutineStart.UNDISPATCHED) {
+                coordinator.ask("When?", false, null, listOf("Today"))
+            }
+            val id = checkNotNull(coordinator.request.value).id
+            model.showAssistance(id, true)
+            assertNull(voice.transcript)
+            var draft = ""
+            model.toggleAssistanceVoice(id) { draft = it }
+            checkNotNull(voice.transcript)("Tomorrow")
+            assertEquals("Tomorrow", draft)
+            assertFalse(result.isCompleted)
+            model.toggleAssistanceVoice(id) { draft = it }
+            model.answerAssistance(id, UserAssistanceAnswer("completed", "Today"))
+            checkNotNull(voice.transcript)("Late")
+            assertEquals("Tomorrow", draft)
+            assertEquals("Today", result.await().answer)
+            assertFalse(voice.state.value.isListening)
+        }
+
+    @Test fun `hiding invalidates delayed speech and expiring a question stops its recognition`() =
+        kotlinx.coroutines.runBlocking {
+            val coordinator = UserAssistanceCoordinator()
+            val voice = HoldingVoiceRuntimeFake()
+            val wake = WakeRuntimeFake().apply { holdPause = true }
+            val model = assistanceModel(coordinator, voice, wake)
+            val result = async(start = CoroutineStart.UNDISPATCHED) {
+                coordinator.ask("When?", false, null, emptyList(), AssistanceMode.COMPANION)
+            }
+            val id = checkNotNull(coordinator.request.value).id
+            model.showAssistance(id, true)
+            model.hideAssistance(id)
+            checkNotNull(wake.paused)()
+            assertNull(voice.transcript)
+            wake.holdPause = false
+            model.showAssistance(id, true)
+            model.startVoiceInput()
+            assertTrue(voice.state.value.isListening)
+            result.cancel()
+            result.join()
+            assertFalse(voice.state.value.isListening)
+            checkNotNull(voice.transcript)("Too late")
+            assertNull(coordinator.request.value)
+        }
+
+    @Test fun `external questions and browser requests never start host recognition`() =
+        kotlinx.coroutines.runBlocking {
+            val coordinator = UserAssistanceCoordinator()
+            val voice = VoiceRuntimeFake("Not an answer")
+            val wake = WakeRuntimeFake()
+            val model = assistanceModel(coordinator, voice, wake)
+            for (mode in listOf(AssistanceMode.EXTERNAL, AssistanceMode.COMPANION)) {
+                val result = async(start = CoroutineStart.UNDISPATCHED) {
+                    coordinator.ask("Continue?", mode == AssistanceMode.COMPANION, null, emptyList(), mode)
+                }
+                val id = checkNotNull(coordinator.request.value).id
+                model.showAssistance(id, true)
+                model.startVoiceInput(acknowledgeWake = true)
+                model.toggleAssistanceVoice(id) { error("Unexpected draft") }
+                assertEquals(mode == AssistanceMode.COMPANION, wake.allowed)
+                assertEquals(0, voice.listenCount)
+                if (mode == AssistanceMode.EXTERNAL) assertTrue(voice.spokenTexts.isEmpty())
+                else {
+                    assertEquals(listOf("Continue?", "Continue?"), voice.spokenTexts)
+                    val browser = com.example.mochi_pet.platform.browser.AgentBrowserUiState(active = true, userControl = true)
+                    assertFalse(browserBlocksCompanionCapture(browser, coordinator.request.value))
+                    assertTrue(coordinator.enterBrowser(id))
+                    assertTrue(browserBlocksCompanionCapture(browser, coordinator.request.value))
+                    assertFalse(wake.allowed)
+                    model.startVoiceInput(acknowledgeWake = true)
+                    assertEquals(2, voice.spokenTexts.size)
+                    assertEquals(0, voice.listenCount)
+                }
+                model.answerAssistance(id, UserAssistanceAnswer("completed", "OK"))
+                assertEquals("OK", result.await().answer)
+            }
+        }
+
+    @Test fun `companion answers and chat dictated drafts truncate long transcripts without an error`() =
+        kotlinx.coroutines.runBlocking {
+            for (mode in listOf(AssistanceMode.COMPANION, AssistanceMode.SCREEN)) {
+                val coordinator = UserAssistanceCoordinator()
+                val voice = VoiceRuntimeFake("detail ".repeat(400))
+                val model = assistanceModel(coordinator, voice, WakeRuntimeFake())
+                val waiting = async(start = CoroutineStart.UNDISPATCHED) {
+                    coordinator.ask("Details?", false, null, emptyList(), mode)
+                }
+                val id = checkNotNull(coordinator.request.value).id
+                model.showAssistance(id, true)
+                if (mode == AssistanceMode.SCREEN) {
+                    var draft = ""
+                    model.toggleAssistanceVoice(id) { draft = it }
+                    assertEquals("detail ".repeat(400).take(2_000), draft)
+                    assertFalse(waiting.isCompleted)
+                    model.answerAssistance(id, UserAssistanceAnswer("completed", draft))
+                }
+                assertEquals("detail ".repeat(400).take(2_000), waiting.await().answer)
+                assertNull(model.assistanceFeedback.value)
+            }
+        }
 
     @Test fun `wake listening reserves local priority immediately and releases on silence or exit`() {
         for (exit in listOf("silence", "stop", "background", "blank", "permission")) {

@@ -92,6 +92,12 @@ class VoiceSessionServiceTest {
                     intArrayOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO), true, response)
                 shadowOf(Looper.getMainLooper()).idle()
             }
+            remote.configure(first, VoiceSessionOptions.VERSION - 1, 1, 0,
+                intArrayOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO), true, callback)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf(Contract.FAILED), results)
+            assertEquals(null, ReflectionHelpers.getField<IBinder?>(service, "owner"))
+            results.clear()
             configure(first)
             val staleDeath = first.death!!
             configure(second)

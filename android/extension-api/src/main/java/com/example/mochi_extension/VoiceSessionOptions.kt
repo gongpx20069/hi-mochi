@@ -12,5 +12,5 @@ data class VoiceSessionOptions(
         require(inputDeviceTypes.isNotEmpty() && inputDeviceTypes.size <= 8 && inputDeviceTypes.all { it in 1..32 })
     }
 
-    companion object { const val VERSION = 3 }
+    companion object { const val VERSION = 6 }
 }

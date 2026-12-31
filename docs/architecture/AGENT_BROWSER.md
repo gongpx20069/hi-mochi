@@ -110,8 +110,10 @@ This native Tool is available independently of Browser enablement for questions;
 browser handoff requires an already open page. Children and schedules do not
 receive it. The Agent generates the explanation and optional choices in the
 user's language. The call suspends on an ID-correlated deferred answer, without
-model polling, for at most ten minutes. Results are `completed`, `cancelled`, or
-`timed_out`; completion is not proof of successful login. Re-read to verify.
+model polling. Chat waits ten minutes; Companion and external voice wait three.
+The first unlocked, focused handoff with the page mounted starts a ten-minute
+completion window. Timeout ends the local task and saves a brief pending update;
+`completed` and `cancelled` return to the model. Completion is not proof of successful login. Re-read to verify.
 A blank or unreadable post-handoff page is not proof of login failure either:
 verify the requested destination in the same session without resubmitting login
 or clearing site data. Report missing evidence rather than an unverified logout.
@@ -343,10 +345,11 @@ User navigation invalidates references. Credentials are entered in the website
 or native account editor, never chat. Supported form submissions can offer native-only,
 explicitly confirmed local password saving as described below.
 Question assistance uses a secure bottom sheet with immediate choices or typed
-text (not voice-answer routing). Choices hide the optional text field until
+text. Choices hide the optional text field until
 requested. Dismiss cancels; closing browser detail/account sheets does not answer.
-The request explanation is spoken once while the Activity is resumed; pausing
-or answering stops that speech. Speech failure leaves the visible request.
+Chat dictation requires Send. Companion accepts a spoken answer directly.
+The external voice client owns its prompt and listening, without choice buttons.
+Pausing or answering stops host speech. Speech failure leaves the visible request.
 
 Ordinary page-based login/verification can use handoff, but unsupported passkey,
 external-app, file, permission or popup flows remain unsupported.

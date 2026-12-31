@@ -29,6 +29,7 @@ import com.example.mochi_pet.core.agent.tool.ToolRegistry
 import com.example.mochi_pet.core.agent.llm.OpenAiChatClient
 import com.example.mochi_pet.core.skills.prepareForModel
 import com.example.mochi_pet.core.browser.agentBrowserTools
+import com.example.mochi_pet.core.browser.AssistanceMode
 import com.example.mochi_pet.core.browser.readOnlyAgentBrowserTools
 import com.example.mochi_pet.core.extensions.ExtensionToolScope
 import com.example.mochi_pet.core.maps.amapMapTools
@@ -67,6 +68,8 @@ suspend fun MochiApplication.createAgentRunner(
     followUpContinuation: Boolean = false,
     followUpTool: AgentTool? = null,
     localInteraction: Boolean = true,
+    assistanceMode: AssistanceMode = AssistanceMode.SCREEN,
+    assistanceTaskId: String? = null,
 ): AgentRunner {
     withContext(Dispatchers.IO) { AgentResources.catalog.preloadToolDefinitions() }
     val owner = taskOwner ?: currentCoroutineContext().job
@@ -175,7 +178,7 @@ suspend fun MochiApplication.createAgentRunner(
             toolCatalogRepository.loadEnabledExtensionTools(extensionScope)
     ).toMutableList()
     if (extensionScope == ExtensionToolScope.FOREGROUND_MAIN) {
-        tools += com.example.mochi_pet.core.browser.RequestUserAssistanceTool(agentBrowserRuntime)
+        tools += com.example.mochi_pet.core.browser.RequestUserAssistanceTool(agentBrowserRuntime, assistanceMode, assistanceTaskId)
     }
     if (extensionScope == ExtensionToolScope.FOREGROUND_MAIN) {
         tools += toolCatalogRepository.loadEnabledRestTools()

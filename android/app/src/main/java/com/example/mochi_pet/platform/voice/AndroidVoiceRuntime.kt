@@ -57,6 +57,7 @@ class AndroidVoiceRuntime internal constructor(
     pcmPlayer: PcmSpeechPlayer? = null,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val audioPolicy: VoiceAudioPolicy = VoiceAudioPolicy(),
+    private val cueCache: SpeechCueCache = SpeechCueCache(File(context.noBackupFilesDir, "speech-cues")),
 ) : VoiceRuntime, AutoCloseable {
     private val replyPlayer = pcmPlayer ?: AndroidPcmSpeechPlayer(audioPolicy.outputDeviceId)
     private val cuePlayer = pcmPlayer ?: audioPolicy.cueOutputDeviceId?.let {
@@ -77,6 +78,8 @@ class AndroidVoiceRuntime internal constructor(
     private var synthesisJob: Job? = null
     private var activeUtteranceId: String? = null
     private var systemSpeechFile: File? = null
+    private var systemCueCacheKey: String? = null
+    private var heardSpeech = false
     private var speechRecognizer: SpeechRecognizer? = null
     private var textToSpeech: TextToSpeech? = null
     private var latestPartialTranscript = ""
@@ -195,6 +198,7 @@ class AndroidVoiceRuntime internal constructor(
             finalTranscriptCallback = onFinalTranscript
             noResultCallback = onNoResult
             latestPartialTranscript = ""
+            heardSpeech = false
             briefing = candidate
             briefingText = ""
             dismissedBriefingWake = false
@@ -271,7 +275,9 @@ class AndroidVoiceRuntime internal constructor(
         onCompleted: (SpeechPlaybackResult) -> Unit,
     ) {
         val bounded = (
-            if (purpose == SpeechPurpose.PREVIEW) text
+            if (purpose == SpeechPurpose.RECOGNITION_RETRY)
+                AppLanguage.localizedContext(applicationContext).getString(R.string.recognition_retry_cue)
+            else if (purpose == SpeechPurpose.PREVIEW) text
             else speechText(text, AppLanguage.localizedContext(applicationContext).getString(R.string.markdown_code_speech_cue))
         ).trim().take(MAX_TRANSCRIPT_CHARS)
         mainHandler.post {
@@ -336,11 +342,25 @@ class AndroidVoiceRuntime internal constructor(
                             savedConfig
                         }
                         provider = config.synthesisProviderName()
+                        val player = if (purpose == SpeechPurpose.INPUT_PROMPT || purpose == SpeechPurpose.RECOGNITION_RETRY)
+                            cuePlayer else replyPlayer
+                        val cacheKey = if (purpose == SpeechPurpose.RECOGNITION_RETRY)
+                            SpeechCueCache.retryKey(config, locale,
+                                if (config is SpeechRuntimeConfig.System) textToSpeech?.defaultEngine.orEmpty() else "")
+                            else null
+                        val cached = cacheKey?.let { cueCache.read(it, config is SpeechRuntimeConfig.System) }
                         Log.i(SPEECH_LOG_TAG, "synthesis_started provider=$provider")
-                        when (config) {
+                        if (cached != null) {
+                            ensureActive()
+                            mainHandler.post {
+                                if (utteranceId == activeUtteranceId) dispatch(VoiceRuntimeEvent.PlaybackStarted)
+                            }
+                            if (config is SpeechRuntimeConfig.System) player.playWave(cached) else player.play(cached)
+                        } else when (config) {
                             is SpeechRuntimeConfig.System -> {
                                 mainHandler.post {
                                     if (utteranceId == activeUtteranceId) {
+                                        systemCueCacheKey = cacheKey
                                         speakSystem(bounded, utteranceId, localOnly = true, voiceId = config.voice)
                                     }
                                 }
@@ -351,10 +371,11 @@ class AndroidVoiceRuntime internal constructor(
                                 if (chunk.isNotBlank()) {
                                     val audio = synthesizer.synthesize(config, chunk, locale)
                                     ensureActive()
+                                    cacheKey?.let { cueCache.write(it, audio, wave = false) }
                                     mainHandler.post {
                                         if (utteranceId == activeUtteranceId) dispatch(VoiceRuntimeEvent.PlaybackStarted)
                                     }
-                                    replyPlayer.play(audio)
+                                    player.play(audio)
                                 }
                             }
                         }
@@ -433,7 +454,7 @@ class AndroidVoiceRuntime internal constructor(
                 return
             }
         }
-        val result = if (audioPolicy.outputDeviceId != null) {
+        val result = if (audioPolicy.outputDeviceId != null || activeSpeechPurpose == SpeechPurpose.RECOGNITION_RETRY) {
             try {
                 val file = File.createTempFile("voice-output-", ".wav", applicationContext.cacheDir)
                 systemSpeechFile = file
@@ -587,7 +608,10 @@ class AndroidVoiceRuntime internal constructor(
             noSpeechTimeoutSeconds = if (briefing != null) 10f else 8f,
             onSilence = { onCaptureSilence(version) },
             onReady = { ready -> mainHandler.post { briefingCaptureReady(ready, version) } },
-            onSpeechStarted = { mainHandler.post { interruptBriefing(version) } },
+            onSpeechStarted = { mainHandler.post {
+                if (version == interactionVersion) heardSpeech = true
+                interruptBriefing(version)
+            } },
             onAudioSamples = { samples, count -> inspectBriefingWake(samples, count, version) },
             onCaptured = { file ->
                 mainHandler.post {
@@ -650,7 +674,10 @@ class AndroidVoiceRuntime internal constructor(
             },
             echoCancellation = briefing != null,
             onReady = { ready -> mainHandler.post { briefingCaptureReady(ready, version) } },
-            onSpeechStarted = { mainHandler.post { interruptBriefing(version) } },
+            onSpeechStarted = { mainHandler.post {
+                if (version == interactionVersion) heardSpeech = true
+                interruptBriefing(version)
+            } },
             vadMinimumSilenceSeconds =
                 IFLYTEK_LOCAL_VAD_FALLBACK_SECONDS,
             noSpeechTimeoutSeconds =
@@ -754,6 +781,7 @@ class AndroidVoiceRuntime internal constructor(
                             errorMessage = error.message
                                 ?: "Speech recognition failed",
                             offerSpeechSettings = true,
+                            retryableRecognition = error.noMatch,
                         )
                     }
                 }
@@ -817,6 +845,7 @@ class AndroidVoiceRuntime internal constructor(
                             errorMessage = error.message
                                 ?: "Speech recognition failed",
                             offerSpeechSettings = true,
+                            retryableRecognition = error.noMatch,
                         )
                     }
                 }
@@ -874,7 +903,8 @@ class AndroidVoiceRuntime internal constructor(
         mainHandler.post {
             if (version == interactionVersion && noResultCallback != null) {
                 speechCapture = null
-                finishRecognition(errorMessage = if (manualEndpoint) "No speech was detected" else null)
+                finishRecognition(errorMessage = if (manualEndpoint) "No speech was detected" else null,
+                    retryableRecognition = !manualEndpoint)
             }
         }
     }
@@ -882,6 +912,7 @@ class AndroidVoiceRuntime internal constructor(
     private fun finishRecognition(
         errorMessage: String? = null,
         offerSpeechSettings: Boolean = false,
+        retryableRecognition: Boolean = false,
     ) {
         val noResult = noResultCallback
         cancelRecognition()
@@ -890,12 +921,13 @@ class AndroidVoiceRuntime internal constructor(
         latestPartialTranscript = ""
         audioFocus.abandon()
         if (errorMessage == null) {
-            dispatch(VoiceRuntimeEvent.ListeningStopped)
+            dispatch(if (retryableRecognition) VoiceRuntimeEvent.NoSpeech else VoiceRuntimeEvent.ListeningStopped)
         } else {
             dispatch(
                 VoiceRuntimeEvent.Failed(
                     message = errorMessage,
                     offerSpeechSettings = offerSpeechSettings,
+                    retryableRecognition = retryableRecognition,
                 ),
             )
         }
@@ -906,7 +938,8 @@ class AndroidVoiceRuntime internal constructor(
         val callback = finalTranscriptCallback
         val cleaned = briefingTranscript(transcript, briefingText, dismissedBriefingWake)
         if (cleaned.isBlank()) {
-            finishRecognition(errorMessage = "No speech was detected")
+            finishRecognition(errorMessage = if (heardSpeech) "Speech was not recognized" else "No speech was detected",
+                retryableRecognition = true)
             return
         }
         cancelRecognition()
@@ -956,6 +989,7 @@ class AndroidVoiceRuntime internal constructor(
         synthesisJob = null
         systemSpeechFile?.delete()
         systemSpeechFile = null
+        systemCueCacheKey = null
         dispatch(VoiceRuntimeEvent.SpeakingStopped)
         if (!mutableState.value.isListening) audioFocus.abandon()
         if (invokeCompletion) {
@@ -1048,7 +1082,9 @@ class AndroidVoiceRuntime internal constructor(
     private inner class RecognitionCallbacks(private val version: Long) : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) = Unit
 
-        override fun onBeginningOfSpeech() = Unit
+        override fun onBeginningOfSpeech() {
+            if (version == interactionVersion && systemRecognitionActive) heardSpeech = true
+        }
 
         override fun onRmsChanged(rmsdB: Float) = Unit
 
@@ -1070,12 +1106,13 @@ class AndroidVoiceRuntime internal constructor(
             ) {
                 completeRecognition(latestPartialTranscript)
             } else if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT && !manualEndpoint) {
-                finishRecognition()
+                finishRecognition(retryableRecognition = true)
             } else {
                 finishRecognition(
                     errorMessage = systemRecognitionErrorMessage(error),
                     offerSpeechSettings =
                         error in SYSTEM_PROVIDER_GUIDANCE_ERRORS,
+                    retryableRecognition = error == SpeechRecognizer.ERROR_NO_MATCH,
                 )
             }
         }
@@ -1126,12 +1163,18 @@ class AndroidVoiceRuntime internal constructor(
                 if (utteranceId != null && utteranceId == activeUtteranceId) {
                     val file = systemSpeechFile
                     if (file == null) finishSpeech() else {
+                        val cacheKey = systemCueCacheKey
+                        val player = if (activeSpeechPurpose == SpeechPurpose.INPUT_PROMPT ||
+                            activeSpeechPurpose == SpeechPurpose.RECOGNITION_RETRY) cuePlayer else replyPlayer
                         synthesisJob = scope.launch {
                             val success = try {
+                                val cueAudio = if (cacheKey != null && file.length() in 1..4 * 1024 * 1024)
+                                    file.readBytes() else null
+                                if (cueAudio != null) cueCache.write(checkNotNull(cacheKey), cueAudio, wave = true)
                                 mainHandler.post {
                                     if (utteranceId == activeUtteranceId) dispatch(VoiceRuntimeEvent.PlaybackStarted)
                                 }
-                                replyPlayer.playWave(file)
+                                if (cueAudio != null) player.playWave(cueAudio) else player.playWave(file)
                                 true
                             } catch (cancelled: CancellationException) {
                                 throw cancelled

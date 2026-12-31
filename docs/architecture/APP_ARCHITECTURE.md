@@ -215,8 +215,9 @@ imports in Composable source files; it does not prove all ownership rules.
 
 - `MochiDatabase` uses Room schema 16. Conversation receipts persist a typed
   interaction policy: host-owned interaction or an external single turn with
-  client-owned replies and no host navigation, App Control or pending-report
-  briefing. Execution restores that policy from storage, never from message-ID
+  client-owned replies and no host navigation, App Control or general briefing.
+  A live voice client can receive expired assistance updates from the encrypted
+  pending queue and acknowledge them after playback. Execution restores the policy from storage, never from message-ID
   syntax. Migration 15-to-16 maps only legacy local `headset:` receipts to the
   external policy; ordinary and channel receipts keep host policy.
   Message rows contain nullable image/file

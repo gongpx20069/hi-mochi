@@ -47,12 +47,21 @@ class DoubaoSpeechTest {
                 assertEquals("RIFF", String(wav, 0, 4))
                 assertArrayEquals(pcm, wav.copyOfRange(44, wav.size))
 
+                server.enqueue(MockResponse().setHeader("X-Api-Status-Code", "20000000")
+                    .setBody("""{"result":{"text":" "}}"""))
+                val noMatch = assertThrows(SpeechTranscriptionException::class.java) {
+                    runBlocking { transcriber.transcribe(file, Locale.US) }
+                }
+                assertTrue(noMatch.noMatch)
+                assertFalse(noMatch.retryable)
+
                 for ((code, retry) in listOf(55000031 to true, 45000001 to false, 20000000 to false)) {
                     server.enqueue(MockResponse().setHeader("X-Api-Status-Code", code).setBody("private message"))
                     val error = assertThrows(SpeechTranscriptionException::class.java) {
                         runBlocking { transcriber.transcribe(file, Locale.CHINA) }
                     }
                     assertEquals(retry, error.retryable)
+                    assertFalse(error.noMatch)
                     assertFalse(error.message!!.contains("private"))
                 }
             } finally {

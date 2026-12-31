@@ -33,10 +33,11 @@ class OkHttpOpenAiChatClient(
         config: OpenAiProviderConfig,
         request: OpenAiChatRequest,
     ): OpenAiChatResponse {
+        val compatibleRequest = request.withProviderMessageRoles(config)
         val body = if (config.apiProtocol == ApiProtocol.RESPONSES) {
-            ResponsesAdapter.encode(json, config, request)
+            ResponsesAdapter.encode(json, config, compatibleRequest)
         } else {
-            val payload = request.copy(
+            val payload = compatibleRequest.copy(
                 model = if (config.providerType == ProviderType.AZURE_OPENAI) {
                     null
                 } else {

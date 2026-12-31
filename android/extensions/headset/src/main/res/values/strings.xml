@@ -57,4 +57,5 @@
     <string name="turn_thinking">Thinking…</string>
     <string name="turn_speaking">Speaking…</string>
     <string name="turn_end">End voice</string>
+    <string name="turn_browser">Please open Mochi on your phone to finish this step.</string>
 </resources>

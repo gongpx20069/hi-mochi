@@ -54,6 +54,7 @@ internal class SpeechTranscriptionException(
     message: String,
     val retryable: Boolean,
     cause: Throwable? = null,
+    val noMatch: Boolean = false,
 ) : IOException(message, cause)
 
 internal class AzureSpeechTranscriber(
@@ -180,6 +181,7 @@ internal class IFlytekSpeechTranscriber(
                                     SpeechTranscriptionException(
                                         "iFlytek did not recognize speech",
                                         retryable = false,
+                                        noMatch = true,
                                     ),
                                 )
                             } else {
@@ -279,6 +281,7 @@ internal class IFlytekLiveSpeechSession(
                                 SpeechTranscriptionException(
                                     "iFlytek did not recognize speech",
                                     retryable = false,
+                                    noMatch = true,
                                 ),
                             )
                         } else {
@@ -475,6 +478,7 @@ internal fun parseAzureTranscript(raw: String): String {
         throw SpeechTranscriptionException(
             message = "Azure Speech did not recognize speech",
             retryable = false,
+            noMatch = status in setOf("NoMatch", "InitialSilenceTimeout", "BabbleTimeout"),
         )
     }
     return value["DisplayText"]
@@ -487,6 +491,7 @@ internal fun parseAzureTranscript(raw: String): String {
             throw SpeechTranscriptionException(
                 message = "Azure Speech returned an empty transcript",
                 retryable = false,
+                noMatch = true,
             )
         }
 }

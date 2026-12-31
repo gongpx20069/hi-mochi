@@ -507,6 +507,32 @@ automatic fallback or disabled reasoning is used. The only application-level
 inference recovery is the bounded, typed context-overflow path described in
 [context management](AGENT_CONTEXT_MANAGEMENT.md#8-provider-rejection-protocol-continuity-and-children).
 
+Developer-message compatibility is configured in
+[`providers/message-roles.json`](../../android/app/src/main/resources/providers/message-roles.json),
+loaded and validated once per process. Rules use the shared official-endpoint
+provider IDs, API protocol, and optional exact model/deployment and API-version
+selectors; the first matching rule wins. Unknown interfaces always use `system`.
+Editing a connection's brand label cannot grant an endpoint a capability.
+The initial allowlist covers official OpenAI/Azure v1 Responses, explicitly listed
+OpenAI Chat models, and MiniMax Responses (China/international); unlisted model
+snapshots on Chat remain conservative. Azure Responses is confirmed for the current
+connection and uses no dated API-version parameter. Azure Chat has no blanket allow
+rule: deployment names do not establish model identity or API-version support.
+DeepSeek Responses remains `system` because its documented developer-role mapping
+can become `user`; Groq, ModelScope, Kimi, GLM, Agnes, MiniMax Chat, Qwen/compatible
+endpoints and other unconfirmed combinations also use the default.
+Evidence: [OpenAI Chat](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create),
+[OpenAI Responses](https://developers.openai.com/api/reference/resources/responses/methods/create),
+[Azure](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning),
+[MiniMax Responses](https://platform.minimax.cn/docs/api-reference/responses-create.md),
+and [DeepSeek Responses](https://api-docs.deepseek.com/api/create-response/).
+The transport converts every internally assembled `developer` message immediately
+before either serializer, preserving contents, ordering, other roles and the original
+request. This covers pending receipts, follow-ups and compacted summaries. It does
+not promote user/tool evidence, merge messages, mutate history, probe the network,
+or retry rejected inference. Existing encrypted connection settings need no migration
+or manual reconfiguration.
+
 Responses uses the same resource/key and puts the deployment/model in the body.
 Azure uses `/openai/v1/responses` without a dated API-version query; other
 providers append `/responses` to their API base. The adapter maps text/images,

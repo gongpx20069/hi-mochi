@@ -25,6 +25,52 @@ import org.junit.Before
 import org.junit.Test
 
 class OkHttpOpenAiChatClientTest {
+    @Test fun `configured roles reach both wire protocols including confirmed Azure Responses`() = runBlocking {
+        val loopback = OkHttpOpenAiChatClient(OkHttpClient.Builder().addInterceptor { chain ->
+            chain.proceed(chain.request().newBuilder().url(server.url("/fixture")).build())
+        }.build())
+        val original = OpenAiChatRequest(messages = listOf(
+            OpenAiChatMessage("system", "persona"),
+            OpenAiChatMessage("developer", "pending receipts"),
+            OpenAiChatMessage("user", "request"),
+            OpenAiChatMessage("developer", "follow-up"),
+            OpenAiChatMessage("developer", "compacted receipts"),
+        ))
+        for (protocol in ApiProtocol.entries) {
+            val cases = listOf(
+                Triple(ProviderPreset.OPENAI, "gpt-4.1", "developer"),
+                Triple(ProviderPreset.OPENAI, "unknown-model", if (protocol == ApiProtocol.RESPONSES) "developer" else "system"),
+                Triple(ProviderPreset.AZURE, "gpt-6.1-terra", if (protocol == ApiProtocol.RESPONSES) "developer" else "system"),
+                Triple(ProviderPreset.MINIMAX, "MiniMax-M4", if (protocol == ApiProtocol.RESPONSES) "developer" else "system"),
+            ) + listOf(
+                ProviderPreset.GROQ, ProviderPreset.MODELSCOPE, ProviderPreset.DEEPSEEK,
+                ProviderPreset.KIMI, ProviderPreset.GLM, ProviderPreset.AGNES, ProviderPreset.CUSTOM,
+            ).map { Triple(it, "fixture-model", "system") }
+            for ((preset, model, role) in cases) {
+                val endpoint = when (preset) {
+                    ProviderPreset.AZURE -> "https://fixture.openai.azure.com"
+                    ProviderPreset.CUSTOM -> "https://dashscope.aliyuncs.com/compatible-mode/v1"
+                    else -> preset.endpoint
+                }
+                server.enqueue(MockResponse().setBody(if (protocol == ApiProtocol.RESPONSES)
+                    """{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ok"}]}]}"""
+                    else """{"choices":[{"message":{"role":"assistant","content":"ok"}}]}"""))
+                loopback.complete(OpenAiProviderConfig(
+                    providerType = preset.protocol, endpoint = endpoint, apiKey = "fixture", model = model,
+                    apiProtocol = protocol, apiVersion = "2024-10-21",
+                ), original)
+                val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+                val messages = body.getValue(if (protocol == ApiProtocol.RESPONSES) "input" else "messages").jsonArray
+                assertEquals("$preset $protocol", listOf("system", role, "user", role, role),
+                    messages.map { it.jsonObject.getValue("role").jsonPrimitive.content })
+                assertEquals(original.messages.map { it.content },
+                    messages.map { it.jsonObject.getValue("content").jsonPrimitive.content })
+            }
+        }
+        assertEquals(22, server.requestCount)
+        assertEquals(listOf("system", "developer", "user", "developer", "developer"), original.messages.map { it.role })
+    }
+
     @Test fun `context rejection is distinct from quota generic errors and output errors`() = runBlocking {
         for (status in listOf(400, 413, 422)) {
             server.enqueue(MockResponse().setResponseCode(status).setBody(

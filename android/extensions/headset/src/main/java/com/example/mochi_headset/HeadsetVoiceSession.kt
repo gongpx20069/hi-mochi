@@ -7,14 +7,14 @@ import android.service.voice.VoiceInteractionSession
 import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 
 internal class HeadsetVoiceSession(context: Context) : VoiceInteractionSession(context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var turn: Job? = null
+    private val turn = HeadsetTurnConnection(scope, execute = { phase ->
+        end(executeHeadsetTurn(this.context, {}, phase) { end(R.string.turn_route) })
+    })
     private var ended = false
 
     override fun onPrepareShow(args: Bundle?, showFlags: Int) {
@@ -22,7 +22,7 @@ internal class HeadsetVoiceSession(context: Context) : VoiceInteractionSession(c
     }
 
     override fun onShow(args: Bundle?, showFlags: Int) {
-        if (turn?.isActive == true) return
+        if (turn.isActive && !turn.canRewake) return
         ended = false
         val allowed = showFlags and SHOW_SOURCE_APPLICATION == 0 ||
             args?.getBoolean(HeadsetAssistant.HEADSET_GESTURE) == true
@@ -35,9 +35,7 @@ internal class HeadsetVoiceSession(context: Context) : VoiceInteractionSession(c
             end()
             return
         }
-        turn = scope.launch {
-            end(executeHeadsetTurn(context, {}) { end(R.string.turn_route) })
-        }
+        turn.start()
     }
 
     // The host's existing task bubble owns unlocked presentation; app navigation is independent.
@@ -45,8 +43,7 @@ internal class HeadsetVoiceSession(context: Context) : VoiceInteractionSession(c
     override fun onTaskFinished(intent: Intent?, taskId: Int) = Unit
 
     override fun onHide() {
-        turn?.cancel()
-        turn = null
+        turn.cancel()
         super.onHide()
     }
 
@@ -58,7 +55,7 @@ internal class HeadsetVoiceSession(context: Context) : VoiceInteractionSession(c
     private fun end(message: Int? = null) {
         if (ended) return
         ended = true
-        turn?.cancel()
+        turn.cancel()
         if (message != null) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         finish()
     }

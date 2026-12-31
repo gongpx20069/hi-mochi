@@ -15,7 +15,7 @@
         },
         "message": {
           "type": "string",
-          "description": "Context-specific explanation, up to 1000 characters. Spoken and displayed to the user."
+          "description": "Keep the request brief and specific, in the user's language. Up to 1000 characters."
         },
         "options": {
           "type": "array",

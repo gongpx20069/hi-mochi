@@ -30,12 +30,16 @@ fun OpenAiProviderConfig.catalogProvider(): String? {
     }
 }
 
-fun OpenAiProviderConfig.outputLimitField(): OutputLimitField {
-    val catalog = catalogProvider()
+internal fun OpenAiProviderConfig.isOfficialAzureEndpoint(): Boolean {
     val url = endpoint.toHttpUrlOrNull()
-    val azure = providerType == ProviderType.AZURE_OPENAI && url?.scheme == "https" &&
+    return providerType == ProviderType.AZURE_OPENAI && url?.scheme == "https" &&
         url.port == 443 && url.host.endsWith(".openai.azure.com") &&
         url.query == null && url.fragment == null && url.username.isEmpty() && url.password.isEmpty()
+}
+
+fun OpenAiProviderConfig.outputLimitField(): OutputLimitField {
+    val catalog = catalogProvider()
+    val azure = isOfficialAzureEndpoint()
     if (catalog == null && !azure) return OutputLimitField.NONE
     return when {
         apiProtocol == ApiProtocol.RESPONSES -> OutputLimitField.MAX_OUTPUT_TOKENS

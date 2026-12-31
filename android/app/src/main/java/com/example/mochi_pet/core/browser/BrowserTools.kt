@@ -1,6 +1,7 @@
 package com.example.mochi_pet.core.browser
 
 import com.example.mochi_pet.core.resources.AgentResources
+import com.example.mochi_pet.core.resources.AgentPromptMessage
 import com.example.mochi_pet.core.agent.tool.AgentTool
 import com.example.mochi_pet.core.agent.tool.ToolErrorCode
 import com.example.mochi_pet.core.agent.tool.ToolErrorReason
@@ -17,6 +18,7 @@ import com.example.mochi_pet.core.web.WebContentException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -123,9 +125,27 @@ fun readOnlyAgentBrowserTools(runtime: AgentBrowserRuntime): List<AgentTool> =
         BrowserScrollTool(runtime),
     )
 
-class RequestUserAssistanceTool(private val runtime: AgentBrowserRuntime) : AgentTool {
+internal fun assistanceSchema(mode: AssistanceMode): JsonObject {
+    val schema = AgentResources.toolDefinition("request_user_assistance")
+    if (mode == AssistanceMode.SCREEN) return schema
+    val function = schema.getValue("function").jsonObject
+    val parameters = function.getValue("parameters").jsonObject
+    val properties = parameters.getValue("properties").jsonObject
+    val description = if (mode == AssistanceMode.EXTERNAL) AgentPromptMessage.ASSISTANCE_VOICE
+        else AgentPromptMessage.ASSISTANCE_COMPANION
+    val message = JsonObject(properties.getValue("message").jsonObject + ("description" to JsonPrimitive(description.text)))
+    val fields = if (mode == AssistanceMode.EXTERNAL) properties - "options" else properties
+    val body = JsonObject(parameters + ("properties" to JsonObject(fields + ("message" to message))))
+    return JsonObject(schema + ("function" to JsonObject(function + ("parameters" to body))))
+}
+
+class RequestUserAssistanceTool(
+    private val runtime: AgentBrowserRuntime,
+    private val mode: AssistanceMode = AssistanceMode.SCREEN,
+    private val taskId: String? = null,
+) : AgentTool {
     override val name = "request_user_assistance"
-    override val schema = AgentResources.toolDefinition(name)
+    override val schema = assistanceSchema(mode)
 
     override suspend fun execute(arguments: JsonObject, context: ToolExecutionContext): ToolResultEnvelope {
         val kind = arguments.requiredString("kind")
@@ -138,7 +158,11 @@ class RequestUserAssistanceTool(private val runtime: AgentBrowserRuntime) : Agen
             }
         }.orEmpty()
         return browserResult {
-            val answer = runtime.requestAssistance(arguments.requiredString("message"), kind == "browser", options)
+            val message = arguments.requiredString("message")
+            val browser = kind == "browser"
+            val shownOptions = if (mode == AssistanceMode.EXTERNAL || browser) emptyList() else options
+            val answer = runtime.requestAssistance(message, browser, shownOptions, mode, taskId)
+            if (answer.outcome == "timed_out" && taskId != null) throw AssistanceExpired(message, browser, shownOptions)
             buildJsonObject {
                 put("outcome", answer.outcome)
                 put("answer", answer.answer)

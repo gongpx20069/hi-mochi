@@ -13,9 +13,13 @@ import com.example.mochi_extension.IMochiVoiceService
 import com.example.mochi_extension.VoiceSessionOptions
 import com.example.mochi_extension.VoiceSessionContract as Contract
 import com.example.mochi_pet.MochiApplication
+import com.example.mochi_pet.core.agent.UpdateVersion
+import com.example.mochi_pet.core.resources.AgentPromptMessage
+import com.example.mochi_pet.core.settings.AppLanguage
 import com.example.mochi_pet.core.channels.ConversationTaskStatus
 import com.example.mochi_pet.core.model.MochiSurface
 import com.example.mochi_pet.platform.channels.ConversationRuntime
+import com.example.mochi_pet.platform.followup.AssistanceTimeoutReports
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -84,7 +88,7 @@ class VoiceSessionService : Service() {
                         if (session == null && operation == Contract.PREPARE && options != null) session = createSession(checkNotNull(options))
                         val result = session?.request(operation, text) ?: VoiceSessionResult(Contract.FAILED)
                         deliver(client, callback, result)
-                        if (result.status != Contract.OK) release(client)
+                        if (!Contract.canContinue(result.status)) release(client)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
@@ -159,7 +163,16 @@ class VoiceSessionService : Service() {
         val presentation = app.chatTaskOverlay.voiceSession()
         val presentationJob = scope.launch { voice.state.collect(presentation::update) }
         val runtime = app.conversationRuntime
+        var report: List<UpdateVersion>? = null
+        val updates = app.followUpReports
+        fun pendingQuestions() = updates.value.filter { it.source == AssistanceTimeoutReports.SOURCE }
         return ExtensionVoiceSession(voice,
+            assistance = app.agentBrowserRuntime.assistance,
+            reportsReady = { pendingQuestions().isNotEmpty() },
+            onSpoken = { report?.let { app.acknowledgeReports(it, viewed = false) } },
+            expired = { id -> withContext(Dispatchers.IO) {
+                app.conversationTasks.get(id)?.status == ConversationTaskStatus.EXPIRED
+            } },
             prepare = {
                 when {
                     checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
@@ -179,7 +192,12 @@ class VoiceSessionService : Service() {
             reserve = runtime::reserveLocalInput,
             submit = { query ->
                 val id = withContext(Dispatchers.IO) {
-                    runtime.submitLocal(query, MochiSurface.Face, followUp = false,
+                    val request = query.ifBlank {
+                        AgentPromptMessage.PENDING_UPDATES_REQUEST.text
+                            .replace("{language}", AppLanguage.resolveContentLocale().toLanguageTag())
+                    }
+                    runtime.submitLocal(request, MochiSurface.Face, followUp = false,
+                        reportVersions = if (query.isBlank()) pendingQuestions().map { it.version }.toSet() else null,
                         policy = com.example.mochi_pet.core.channels.ConversationPolicy.EXTERNAL_SINGLE_TURN)
                 }
                 presentation.submitted(id)
@@ -190,6 +208,7 @@ class VoiceSessionService : Service() {
                     it == null || it.status !in ConversationRuntime.unfinished
                 }
                 if (receipt?.status == ConversationTaskStatus.COMPLETED) {
+                    report = runtime.takeExternalReportVersions(id) ?: report
                     withContext(Dispatchers.IO) { app.conversationTasks.get(id)?.reply }
                 } else null
             },

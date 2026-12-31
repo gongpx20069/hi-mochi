@@ -32,6 +32,9 @@ class PcmSpeechPlayerTest {
             file.writeBytes(wave)
             AndroidPcmSpeechPlayer().playWave(file)
             assertArrayEquals(samples, written.toByteArray())
+            written.clear()
+            AndroidPcmSpeechPlayer().playWave(wave)
+            assertArrayEquals(samples, written.toByteArray())
         } finally {
             ShadowAudioTrack.removeAudioDataListener(listener)
             file.delete()

@@ -21,16 +21,25 @@ internal suspend fun observeUserAssistanceNotification(context: Context, assista
     assistance.request.collect { request ->
         if (request == null) {
             manager.cancel(notificationId)
-        } else if (manager.areNotificationsEnabled()) {
+        } else if (manager.areNotificationsEnabled() &&
+            manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE) {
             val intent = PendingIntent.getActivity(
-                context, notificationId, Intent(context, MainActivity::class.java),
+                context, notificationId, Intent(context, MainActivity::class.java)
+                    .setAction(request.id)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             manager.notify(notificationId, Notification.Builder(context, channel)
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle(context.getString(R.string.assistance_notification_title))
-                .setContentText(context.getString(R.string.assistance_notification_text))
+                .setContentText(context.getString(if (request.browser) R.string.assistance_browser_text
+                    else R.string.assistance_notification_text))
                 .setContentIntent(intent)
+                .apply {
+                    if (request.browser) {
+                        addAction(Notification.Action.Builder(null, context.getString(R.string.assistance_browser_open), intent).build())
+                    }
+                }
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setOnlyAlertOnce(true)

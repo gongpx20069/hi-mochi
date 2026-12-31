@@ -13,6 +13,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CloudSpeechTranscribersTest {
+    @Test fun `azure silence and no match allow speech retry but provider errors do not`() {
+        for ((response, noMatch) in listOf(
+            """{"RecognitionStatus":"NoMatch"}""" to true,
+            """{"RecognitionStatus":"Success","DisplayText":""}""" to true,
+            """{"RecognitionStatus":"InitialSilenceTimeout"}""" to true,
+            """{"RecognitionStatus":"BabbleTimeout"}""" to true,
+            """{"RecognitionStatus":"Error"}""" to false,
+            "invalid" to false,
+        )) {
+            val error = org.junit.Assert.assertThrows(SpeechTranscriptionException::class.java) {
+                parseAzureTranscript(response)
+            }
+            assertEquals(noMatch, error.noMatch)
+            assertEquals(false, error.retryable)
+        }
+    }
+
     @Test
     fun `azure URL uses short audio recognition endpoint`() {
         val url = azureSpeechUrl(

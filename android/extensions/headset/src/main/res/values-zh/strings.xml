@@ -56,4 +56,5 @@
     <string name="turn_thinking">正在思考…</string>
     <string name="turn_speaking">正在回答…</string>
     <string name="turn_end">结束语音</string>
+    <string name="turn_browser">这一步需要你在手机上打开 Mochi 处理一下。</string>
 </resources>

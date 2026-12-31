@@ -2,6 +2,7 @@ package com.example.mochi_headset
 
 import android.os.Build
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -43,14 +44,16 @@ import com.example.mochi_extension.VoiceSessionContract as Contract
 import com.example.mochi_ui.MochiTheme
 import com.example.mochi_ui.extensionUiContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.function.Consumer
 
 class HeadsetTurnActivity : ComponentActivity() {
     private var status by mutableIntStateOf(R.string.turn_ready)
-    private var turn: Job? = null
+    private val turn by lazy {
+        HeadsetTurnConnection(lifecycleScope, execute = { phase ->
+            end(executeHeadsetTurn(this, { status = it }, phase) { end(R.string.turn_route) })
+        }, finished = { if (!isFinishing) finish() })
+    }
     private var blurListener: Consumer<Boolean>? = null
 
     override fun attachBaseContext(newBase: Context) {
@@ -115,41 +118,47 @@ class HeadsetTurnActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (isFinishing || turn != null) return
+        if (isFinishing || turn.hasStarted) return
+        startTurn()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (!isFinishing && turn.canRewake) startTurn()
+    }
+
+    private fun startTurn() {
         android.util.Log.i("MochiHeadset", "turn_started")
-        turn = lifecycleScope.launch {
-            try {
-                end(executeHeadsetTurn(this@HeadsetTurnActivity, { status = it }) { end(R.string.turn_route) })
-            } finally {
-                if (!isFinishing) finish()
-            }
-        }
+        turn.start()
     }
 
     private fun end(message: Int? = null) {
         if (isFinishing) return
-        turn?.cancel()
+        turn.cancel()
         if (message != null) Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
         finish()
     }
 
     override fun onPause() {
-        if (turn != null) end()
+        if (turn.hasStarted && !turn.keepInBackground) end()
         super.onPause()
     }
 }
 
-internal suspend fun executeHeadsetTurn(context: Context, status: (Int) -> Unit, routeLost: () -> Unit): Int? =
+internal suspend fun executeHeadsetTurn(
+    context: Context, status: (Int) -> Unit, phase: (HeadsetTurnPhase) -> Unit = {}, routeLost: () -> Unit,
+): Int? =
     try {
         HeadsetAudioRoute(context, routeLost).use { route ->
             if (!route.canPlay()) R.string.turn_route else VoiceSessionClient(context, route.options).use { voice ->
-                runHeadsetTurn(voice, route, status)
+                runHeadsetTurn(voice, route, context.getString(R.string.turn_browser), phase, status)
             }
         }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: VoiceSessionFailure) {
         when (failure.status) {
+            Contract.ENDED -> null
             Contract.MICROPHONE_PERMISSION -> R.string.turn_permission
             Contract.PROVIDER_REQUIRED -> R.string.turn_provider
             Contract.TIMED_OUT -> R.string.turn_timeout
@@ -189,20 +198,57 @@ internal fun HeadsetVoicePanel(status: Int, onClose: () -> Unit) {
     }
 }
 
-internal suspend fun runHeadsetTurn(voice: VoiceSession, route: HeadsetRoute, status: (Int) -> Unit): Int? {
+internal suspend fun runHeadsetTurn(
+    voice: VoiceSession, route: HeadsetRoute, browserCue: String = "",
+    phase: (HeadsetTurnPhase) -> Unit = {}, status: (Int) -> Unit,
+): Int? {
     if (!route.canPlay()) return R.string.turn_route
     voice.request(Contract.PREPARE, "")
-    val query = try {
-        if (!route.acquireInput()) return R.string.turn_microphone
-        voice.request(Contract.ACKNOWLEDGE, "")
-        status(R.string.turn_listening)
-        withTimeoutOrNull(90_000) { voice.request(Contract.LISTEN, "") } ?: return R.string.turn_failed
-    } finally {
-        route.releaseInput()
+    var reply: String
+    while (true) {
+        val browser = voice.status() == Contract.BROWSER
+        val question = voice.status() == Contract.QUESTION
+        if (browser) {
+            phase(HeadsetTurnPhase.BROWSER_PENDING)
+            if (!route.canPlay()) return R.string.turn_route
+            status(R.string.turn_speaking)
+            voice.request(Contract.PROMPT, browserCue)
+            if (voice.status() != Contract.ASSISTANCE_RESOLVED) {
+                voice.request(Contract.WAIT_FOR_BROWSER, "")
+            }
+            phase(HeadsetTurnPhase.BROWSER_ACTIVE)
+        }
+        val query = if (browser) "" else try {
+            if (!route.acquireInput()) return R.string.turn_microphone
+            if (question) status(R.string.turn_speaking)
+            voice.request(if (question) Contract.PROMPT else Contract.ACKNOWLEDGE, "")
+            var transcript = ""
+            if (voice.status() != Contract.ASSISTANCE_RESOLVED) {
+                status(R.string.turn_listening)
+                transcript = withTimeoutOrNull(90_000) { voice.request(Contract.LISTEN, "") } ?: return R.string.turn_failed
+                if (voice.status() == Contract.RECOGNITION_RETRYABLE) {
+                    status(R.string.turn_speaking)
+                    voice.request(Contract.RETRY_INPUT, "")
+                    if (voice.status() != Contract.ASSISTANCE_RESOLVED) {
+                        status(R.string.turn_listening)
+                        transcript = withTimeoutOrNull(90_000) { voice.request(Contract.LISTEN, "") }
+                            ?: return R.string.turn_failed
+                    }
+                }
+            }
+            transcript
+        } finally {
+            route.releaseInput()
+        }
+        if (!browser && query.isBlank() && voice.status() !in setOf(Contract.REPORT_READY, Contract.ASSISTANCE_RESOLVED)) return null
+        status(R.string.turn_thinking)
+        reply = try {
+            voice.request(if (question || browser) Contract.CONTINUE else Contract.REPLY, query)
+        } finally {
+            phase(HeadsetTurnPhase.INTERACTIVE)
+        }
+        if (voice.status() == Contract.OK) break
     }
-    if (query.isBlank()) return null
-    status(R.string.turn_thinking)
-    val reply = voice.request(Contract.REPLY, query)
     if (reply.isBlank()) return R.string.turn_failed
     if (!route.canPlay()) return R.string.turn_route
     status(R.string.turn_speaking)

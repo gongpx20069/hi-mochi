@@ -1,0 +1,21 @@
+{
+  "defaultRole": "system",
+  "rules": [
+    {
+      "providers": ["openai", "azure-openai"],
+      "apiProtocol": "RESPONSES",
+      "role": "developer"
+    },
+    {
+      "providers": ["openai"],
+      "apiProtocol": "CHAT_COMPLETIONS",
+      "models": ["o1", "o3", "o3-mini", "o4-mini", "gpt-4.1", "gpt-4.1-mini", "gpt-4.1-nano", "gpt-5", "gpt-5-mini", "gpt-5-nano", "gpt-6-astra"],
+      "role": "developer"
+    },
+    {
+      "providers": ["minimax-cn", "minimax"],
+      "apiProtocol": "RESPONSES",
+      "role": "developer"
+    }
+  ]
+}

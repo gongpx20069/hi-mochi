@@ -35,7 +35,7 @@ versions to preserve the system recognizer. The Bluetooth command entry is
 restricted to privileged Bluetooth callers. No assist context is requested.
 See [voice routing](VOICE_RUNTIME.md#headset-assistant).
 Voice clients configure a versioned, typed audio policy before preparation
-(voice policy version 3). The extension chooses the reply output endpoint,
+(voice policy version 6). The extension chooses the reply output endpoint,
 optional cue output endpoint, allowed input types and focus
 behavior; the host validates that configuration and enforces it at capture and
 playback. The host persists generic external-session reply ownership and
@@ -46,6 +46,12 @@ Configuration claims an opaque client Binder token. Requests, close,
 callback failures and Binder death release only that owner's session; a busy
 or stale client cannot close another turn. Entry registration is a separate
 authenticated operation on the same bridge and never prepares speech.
+The client can receive a question or browser handoff during preparation or
+while awaiting a reply. It directs prompt playback and sends a continuation
+for the same task. Browser handoff uses a fixed phone cue, never voice input.
+Its separate browser-entry wait ends on takeover or resolution, before the
+same-task continuation waits for the Agent reply. The extension does not
+replace that continuation connection on a new gesture after takeover.
 
 ```text
 android/
