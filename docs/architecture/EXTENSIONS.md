@@ -103,8 +103,10 @@ existing model-schema preparation/disclosure path still applies.
 
 The Tools surface contains a stable Mi Home card even when the package is
 absent. **Install extension** resolves the corresponding universal Mi Home,
-Termux, WebDAV, WorkBuddy, Headset or Home Assistant APK in Mochi's latest stable GitHub Release and opens that
-asset directly. It validates the exact package filename, repository/tag URL,
+Termux, WebDAV, WorkBuddy, Headset or Home Assistant APK in Mochi's latest stable release and opens that
+asset directly. Like app updates, Chinese Android systems use the CNB index
+and verify the mirror file size before opening it; other systems use GitHub.
+It validates the exact package filename, repository/tag URL,
 uploaded state and nonzero size; it never substitutes another extension or the
 base app. Missing assets or lookup failures show retry feedback, not a Release
 page disguised as a download. Leaving the surface cancels pending navigation.

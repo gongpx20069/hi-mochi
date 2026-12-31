@@ -1062,11 +1062,14 @@ in test fixtures, logs, screenshots or reports.
 GitHub remains the canonical signed release publisher. The optional CNB mirror
 copies all five published app APKs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`,
 and `universal`), the published official extension APKs, and the original SHA-256
-manifest without rebuilding or resigning anything. App update downloads use CNB
+manifest without rebuilding or resigning anything. App and official extension updates use CNB
 for Chinese Android system locales and GitHub for other languages, independently
-of the in-app language override. GitHub remains the update metadata source;
-the app verifies the same-version CNB file's availability and size before showing
-a Chinese update prompt. Mirror API credentials are never required on the phone.
+of the in-app language override. After anonymous verification, only the latest
+stable GitHub release may advance the CNB `updates` branch's `latest.json`.
+The index includes GitHub asset identities, sizes, SHA-256 and release notes.
+Clients read it anonymously via `/-/git/raw/updates/latest.json` and verify
+the corresponding CNB file's availability and size without contacting GitHub.
+The workflow needs branch push access; no mirror credentials go on the phone.
 See [Application updates](PRD.md#313-application-updates) for fallback behavior.
 
 Create a dedicated public repository at `https://cnb.cool/`. Configure GitHub

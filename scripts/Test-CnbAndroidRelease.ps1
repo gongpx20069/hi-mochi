@@ -79,6 +79,13 @@ $source.assets += @{
 $headsetPlan = @(Get-MirrorAssetPlan $source $tag)
 Assert-Equal $headsetPlan.Count 12
 Assert-Equal ($headsetPlan.name -ccontains $headsetName) $true
+$source.body = '更新说明 / Release notes'
+$index = New-CnbReleaseIndex $source $headsetPlan | ConvertFrom-Json
+Assert-Equal $index.body $source.body
+Assert-Equal $index.tag_name $tag
+Assert-Equal $index.assets.Count 12
+Assert-Equal $index.assets[-1].browser_download_url $source.assets[-1].browser_download_url
+Assert-Equal $index.assets[-1].sha256 ('d' * 64)
 $source.assets = @($source.assets | Where-Object { $_.name -cne $headsetName })
 $source.assets[-1].browser_download_url = 'https://example.invalid/workbuddy.apk'
 Assert-Fails { Get-MirrorAssetPlan $source $tag } 'Invalid GitHub release asset'
@@ -234,6 +241,7 @@ try {
         $script:events += 'download'
     }
     function Sync-CnbSourceTag { $script:events += 'tag'; return ('b' * 40) }
+    function Publish-CnbReleaseIndex { $script:events += 'index' }
     function Invoke-CnbApi {
         param($Repository, $Resource, $Method, $Body, [switch] $AllowMissing)
         if (-not $Resource) { return @{ visibility_level = $script:visibility; path = $Repository } }
@@ -269,7 +277,7 @@ try {
         $env:CNB_TOKEN = 'synthetic-test-only'
         $env:GITHUB_STEP_SUMMARY = ''
         Publish-CnbAndroidRelease $tag 'example/mochi' | Out-Null
-        Assert-Equal ($script:events -join ',') ((@('download', 'tag', 'create') + @('upload') * 9 + @('verify-draft') * 9 + @('publish') + @('verify') * 9) -join ',')
+        Assert-Equal ($script:events -join ',') ((@('download', 'tag', 'create') + @('upload') * 9 + @('verify-draft') * 9 + @('publish') + @('verify') * 9 + 'index') -join ',')
         Assert-Equal (Test-Path $script:workDirectory) $false
         $script:releaseMissing = $false
         $script:visibility = 'Private'
@@ -286,6 +294,7 @@ try {
         $script:failDraftVerify = $false
         $script:failVerify = $true
         Assert-Fails { Publish-CnbAndroidRelease $tag 'example/mochi' } 'anonymous verification'
+        Assert-Equal ($script:events -contains 'index') $false
         Assert-Equal (Test-Path $script:workDirectory) $false
         $script:failVerify = $false
         $script:mirrorRelease.draft = $false
@@ -294,14 +303,14 @@ try {
         $script:mirrorRelease.assets = @($source.assets | ForEach-Object { @{ name = $_.name; size = $_.size } })
         $script:events = @()
         Publish-CnbAndroidRelease $tag 'example/mochi' | Out-Null
-        Assert-Equal ($script:events -join ',') ((@('download', 'tag') + @('verify') * 9) -join ',')
+        Assert-Equal ($script:events -join ',') ((@('download', 'tag') + @('verify') * 9 + 'index') -join ',')
         $fullMirrorAssets = $script:mirrorRelease.assets
         $script:mirrorRelease.assets = @($fullMirrorAssets | Where-Object {
             $_.name -ceq "Mochi-$tag-arm64-v8a.apk" -or $_.name -like '*-Extension-*' -or $_.name -like '*-SHA256SUMS.txt'
         })
         $script:events = @()
         Publish-CnbAndroidRelease $tag 'example/mochi' -CompletePublishedRelease | Out-Null
-        Assert-Equal ($script:events -join ',') ((@('download', 'tag') + @('verify') * 5 + @('upload') * 4 + @('verify') * 9) -join ',')
+        Assert-Equal ($script:events -join ',') ((@('download', 'tag') + @('verify') * 5 + @('upload') * 4 + @('verify') * 9 + 'index') -join ',')
         $script:events = @()
         $script:failVerify = $true
         Assert-Fails { Publish-CnbAndroidRelease $tag 'example/mochi' -CompletePublishedRelease } 'anonymous verification'

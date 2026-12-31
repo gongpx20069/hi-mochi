@@ -4192,7 +4192,11 @@ class MochiHomeViewModel(
                         toolCatalogRepository =
                             application.toolCatalogRepository,
                         extensionClient = application.extensionClient,
-                        extensionDownload = application.appUpdateClient::extensionDownload,
+                        extensionDownload = { extension ->
+                            application.appUpdateClient.extensionDownload(
+                                extension, android.content.res.Resources.getSystem().configuration.locales[0],
+                            )
+                        },
                         agentLinkClient = application.agentLinkClient,
                         agentLinkResults = application.agentLinkResults,
                         followUpReports = application.followUpReports,

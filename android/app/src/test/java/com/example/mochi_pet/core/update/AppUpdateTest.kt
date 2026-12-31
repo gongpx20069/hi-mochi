@@ -43,6 +43,7 @@ class AppUpdateTest {
             ExtensionApk.TERMUX to "Mochi-Termux-Extension-v1.0.0.apk",
             ExtensionApk.WEBDAV to "Mochi-WebDAV-Extension-v1.0.0.apk",
             ExtensionApk.HOMEASSISTANT to "Mochi-HomeAssistant-Extension-v1.0.0.apk",
+            ExtensionApk.WORKBUDDY to "Mochi-WorkBuddy-Extension-v1.0.0.apk",
             ExtensionApk.HEADSET to "Mochi-Headset-Extension-v1.0.0.apk",
         )
         val base = "https://github.com/$UPDATE_RELEASE_REPOSITORY/releases/download/v1.0.0/"
@@ -52,9 +53,14 @@ class AppUpdateTest {
         )
         val client = clientFor(response)
         names.forEach { (kind, name) ->
-            val download = client.extensionDownload(kind)
+            val download = client.extensionDownload(kind, Locale.ENGLISH)
             assertEquals(base + name, download.url)
             assertFalse(download.prerelease)
+            val requests = mutableListOf<String>()
+            val mirror = clientFor(response, 200, 1024) { requests += it }
+            val expected = "$CNB_RELEASE_ROOT/v1.0.0/$name"
+            assertEquals(expected, mirror.extensionDownload(kind, Locale.TAIWAN).url)
+            assertEquals(listOf(CNB_RELEASE_INDEX, expected), requests)
         }
     }
 
@@ -67,7 +73,7 @@ class AppUpdateTest {
             release(listOf(asset("agentlink-0.0.45.apk", url = apk)), tag = "0.0.45", prerelease = true),
             release(emptyList(), tag = "0.0.44"),
         ))) { requested = it }
-        val download = client.extensionDownload(ExtensionApk.AGENTLINK)
+        val download = client.extensionDownload(ExtensionApk.AGENTLINK, Locale.CHINESE)
         assertEquals(apk, download.url)
         assertTrue(download.prerelease)
         assertEquals("https://api.github.com/repos/$AGENTLINK_RELEASE_REPOSITORY/releases?per_page=10", requested)
@@ -81,13 +87,13 @@ class AppUpdateTest {
             release(listOf(asset("Mochi-Mijia-Extension-v9.0.0.apk")), draft = true),
         )) {
             assertThrows(IOException::class.java) {
-                runBlocking { clientFor(response).extensionDownload(ExtensionApk.MIJIA) }
+                runBlocking { clientFor(response).extensionDownload(ExtensionApk.MIJIA, Locale.ENGLISH) }
             }
         }
         assertThrows(IOException::class.java) {
             runBlocking {
                 clientFor(JsonArray(listOf(release(emptyList(), prerelease = true))))
-                    .extensionDownload(ExtensionApk.AGENTLINK)
+                    .extensionDownload(ExtensionApk.AGENTLINK, Locale.ENGLISH)
             }
         }
     }
@@ -156,7 +162,20 @@ class AppUpdateTest {
             ) { requests += it }.check(listOf("arm64-v8a", "armeabi-v7a"), Locale.forLanguageTag(languageTag)))
             assertEquals("$CNB_RELEASE_ROOT/v9.0.0/$name", update.apkUrl)
             assertEquals("$CNB_RELEASE_PAGE_ROOT/v9.0.0", update.releaseUrl)
-            assertEquals(listOf(LATEST_RELEASE_API, update.apkUrl), requests)
+            assertEquals(listOf(CNB_RELEASE_INDEX, update.apkUrl), requests)
+        }
+    }
+
+    @Test
+    fun `Chinese extensions never open incomplete or mismatched mirror assets`() {
+        val name = "Mochi-Headset-Extension-v9.0.0.apk"
+        for ((status, size) in listOf(404 to 0L, 200 to 1023L, 503 to 1024L)) {
+            val mirror = clientFor(release(listOf(asset(name))), status, size) {
+                assertTrue(it.startsWith("https://cnb.cool/"))
+            }
+            assertThrows(IOException::class.java) {
+                runBlocking { mirror.extensionDownload(ExtensionApk.HEADSET, Locale.CHINA) }
+            }
         }
     }
 

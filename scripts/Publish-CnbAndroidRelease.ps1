@@ -196,6 +196,14 @@ function Sync-CnbSourceTag {
     if ($LASTEXITCODE -ne 0 -or $tagObject -cnotmatch '^[0-9a-f]{40}$' -or $commit -cnotmatch '^[0-9a-f]{40}$') {
         throw 'Invalid GitHub release tag object.'
     }
+    Push-CnbRef $Repository "$tagObject`:refs/tags/$ReleaseTag" 'source tag'
+    return $commit
+}
+
+function Push-CnbRef {
+    param([string] $Repository, [string] $RefSpec, [string] $Label)
+
+    Assert-CnbRepository $Repository
     $names = @('GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0', 'GIT_TERMINAL_PROMPT')
     $saved = @{}
     foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
@@ -208,15 +216,92 @@ function Sync-CnbSourceTag {
         $env:GIT_CONFIG_VALUE_0 = "Authorization: Basic $basic"
         & git -c credential.helper= -c http.followRedirects=false `
             -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=60 `
-            push "https://cnb.cool/$Repository" "$tagObject`:refs/tags/$ReleaseTag" | Out-Host
+            push "https://cnb.cool/$Repository" $RefSpec | Out-Host
         if ($LASTEXITCODE -ne 0) {
-            throw 'CNB source tag push failed. Existing tags are never force-updated.'
+            throw "CNB $Label push failed. Existing refs are never force-updated."
         }
     } finally {
         foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
         $basic = $null
     }
-    return $commit
+}
+
+function New-CnbReleaseIndex {
+    param([hashtable] $Source, [array] $Assets)
+
+    $tag = $Source.tag_name
+    $root = 'https://github.com/gongpx20069/hi-mochi/releases'
+    # Keep the canonical GitHub asset identities; clients construct the CNB URLs locally.
+    $index = [ordered]@{
+        tag_name = $tag
+        html_url = "$root/tag/$tag"
+        body = [string] $Source['body']
+        draft = $false
+        prerelease = $false
+        assets = @(
+            foreach ($asset in $Assets) {
+                [ordered]@{
+                    name = $asset.name
+                    size = $asset.size
+                    sha256 = $asset.sha256
+                    state = 'uploaded'
+                    browser_download_url = "$root/download/$tag/$($asset.name)"
+                }
+            }
+        )
+    }
+    $json = $index | ConvertTo-Json -Depth 5 -Compress
+    if ([Text.Encoding]::UTF8.GetByteCount($json) -gt 256KB) { throw 'CNB release index exceeds the app limit.' }
+    return $json
+}
+
+function Publish-CnbReleaseIndex {
+    param([string] $Repository, [hashtable] $Source, [array] $Assets, [string] $Directory)
+
+    $tag = $Source.tag_name
+    $latest = & gh api repos/gongpx20069/hi-mochi/releases/latest --jq .tag_name
+    if ($LASTEXITCODE -ne 0 -or !$latest) { throw 'Could not determine the latest stable GitHub release.' }
+    if ($tag -cne $latest) {
+        Write-Host "Historical mirror $tag verified; leaving the update index unchanged."
+        return
+    }
+    $json = New-CnbReleaseIndex $Source $Assets
+    $remote = "https://cnb.cool/$Repository"
+    $work = Join-Path $Directory 'index'
+    & git init -q -b updates $work
+    if ($LASTEXITCODE -ne 0) { throw 'Could not initialize the index checkout.' }
+    Push-Location $work
+    try {
+        $existing = & git ls-remote --heads $remote refs/heads/updates
+        if ($LASTEXITCODE -ne 0) { throw 'Could not check the CNB update branch.' }
+        if ($existing) {
+            & git fetch -q --no-tags $remote refs/heads/updates
+            if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the CNB update branch.' }
+            & git merge --ff-only -q FETCH_HEAD
+            if ($LASTEXITCODE -ne 0) { throw 'Could not read the CNB update branch.' }
+            $previous = Get-Content -Raw -LiteralPath latest.json | ConvertFrom-Json
+            Assert-MochiVersion ($previous.tag_name -creplace '^v', '')
+            if ([version]$previous.tag_name.Substring(1) -gt [version]$tag.Substring(1)) {
+                throw 'Refusing to roll back the CNB update index.'
+            }
+        }
+        Set-Content -LiteralPath latest.json -Value $json -Encoding utf8NoBOM -NoNewline
+        & git add -- latest.json
+        if ($LASTEXITCODE -ne 0) { throw 'Could not stage the update index.' }
+        & git diff --cached --quiet
+        if ($LASTEXITCODE -eq 1) {
+            & git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Publish Mochi $tag update index"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not commit the update index.' }
+            Push-CnbRef $Repository 'HEAD:refs/heads/updates' 'update index'
+        } elseif ($LASTEXITCODE -ne 0) { throw 'Could not compare update indexes.' }
+        $url = "$remote/-/git/raw/updates/latest.json"
+        $path = Join-Path $Directory 'public-index.json'
+        Invoke-MirrorHttp -Uri $url -OutFile $path | Out-Null
+        if ((Get-Content -Raw -LiteralPath $path) -cne $json) { throw 'Public CNB update index does not match.' }
+        Write-Host "Verified public update index: $url"
+    } finally {
+        Pop-Location
+    }
 }
 
 function Get-CnbMirrorUsage {
@@ -374,6 +459,7 @@ function Publish-CnbAndroidRelease {
         $urls = foreach ($asset in $assets) {
             Confirm-CnbMirrorAsset $Repository $ReleaseTag $asset (Join-Path $directory "verify-$($asset.name)")
         }
+        Publish-CnbReleaseIndex $Repository $source $assets $directory
         $summary = @(
             "CNB mirror verified: $ReleaseTag",
             "Source commit: $commit",

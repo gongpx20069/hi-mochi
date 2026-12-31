@@ -942,11 +942,13 @@ success; invalid or ineffective summaries never appear as committed compaction.
 
 ### 3.13 Application updates
 
-Automatic update checks use the canonical stable GitHub Release and select an
+Automatic update checks use the latest stable release and select an
 APK by the device's supported ABI order, then the universal package. Download
 destinations follow the Android system language, not an in-app language override:
-Chinese (`zh`, including regional/script variants) uses the official CNB mirror;
-all other languages retain GitHub Releases.
+Chinese (`zh`, including regional/script variants) reads the verified CNB
+`updates/latest.json` index and downloads both app and official extension APKs
+from CNB without contacting GitHub. Other languages use GitHub Releases.
+AgentLink has its own GitHub release channel regardless of language.
 
 Chinese updates are offered only after the same-version CNB file responds
 successfully with the size recorded in the canonical release. Missing, incomplete

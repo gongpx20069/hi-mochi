@@ -41,18 +41,24 @@ class AppUpdateClient(
         .build()
     private val json = Json { ignoreUnknownKeys = true }
 
+    private fun latestRelease(useCnb: Boolean): GitHubRelease {
+        val release = json.decodeFromString<GitHubRelease>(fetch(if (useCnb) CNB_RELEASE_INDEX else LATEST_RELEASE_API))
+        if (release.draft || release.prerelease || !release.tagName.matches(Regex("""v\d+\.\d+\.\d+"""))) {
+            throw IOException("Invalid stable release.")
+        }
+        return release
+    }
+
     suspend fun check(supportedAbis: List<String>, systemLocale: Locale): AppUpdate? =
         (checkResult(supportedAbis, systemLocale) as? AppUpdateCheck.Available)?.update
 
     suspend fun checkResult(supportedAbis: List<String>, systemLocale: Locale): AppUpdateCheck = withContext(Dispatchers.IO) {
+        val useCnb = systemLocale.language == Locale.CHINESE.language
         val release = try {
-            json.decodeFromString<GitHubRelease>(fetch(LATEST_RELEASE_API))
+            latestRelease(useCnb)
         } catch (_: IOException) {
             return@withContext AppUpdateCheck.Unavailable
         } catch (_: SerializationException) {
-            return@withContext AppUpdateCheck.Unavailable
-        }
-        if (release.draft || release.prerelease) {
             return@withContext AppUpdateCheck.Unavailable
         }
         val latest = SemanticVersion.parse(release.tagName)
@@ -65,25 +71,24 @@ class AppUpdateClient(
         val apk = (supportedAbis + "universal").firstNotNullOfOrNull { abi ->
             release.publishedAsset(UPDATE_RELEASE_REPOSITORY, "Mochi-v$latest-$abi.apk")
         }
-        val useCnb = systemLocale.language == Locale.CHINESE.language
-        val cnbRoot = "$CNB_RELEASE_ROOT/${release.tagName}"
         if (useCnb) {
             val mirrorAsset = apk ?: release.publishedAsset(
                 UPDATE_RELEASE_REPOSITORY,
                 "Mochi-v$latest-SHA256SUMS.txt",
             ) ?: return@withContext AppUpdateCheck.MirrorPending
-            mirrorFailure("$cnbRoot/${mirrorAsset.name}", mirrorAsset.size)?.let { return@withContext it }
+            mirrorFailure(release.downloadUrl(mirrorAsset, useCnb), mirrorAsset.size)?.let { return@withContext it }
         }
         AppUpdateCheck.Available(AppUpdate(
             version = latest.toString(),
             releaseUrl = if (useCnb) "$CNB_RELEASE_PAGE_ROOT/${release.tagName}"
                 else "https://github.com/$UPDATE_RELEASE_REPOSITORY/releases/tag/${release.tagName}",
             notes = release.body.trim().take(MAX_NOTES_CHARS),
-            apkUrl = apk?.let { if (useCnb) "$cnbRoot/${it.name}" else it.browserDownloadUrl },
+            apkUrl = apk?.let { release.downloadUrl(it, useCnb) },
         ))
     }
 
-    suspend fun extensionDownload(extension: ExtensionApk): ApkDownload = withContext(Dispatchers.IO) {
+    suspend fun extensionDownload(extension: ExtensionApk, systemLocale: Locale): ApkDownload = withContext(Dispatchers.IO) {
+        val useCnb = extension != ExtensionApk.AGENTLINK && systemLocale.language == Locale.CHINESE.language
         val repository = if (extension == ExtensionApk.AGENTLINK) AGENTLINK_RELEASE_REPOSITORY else UPDATE_RELEASE_REPOSITORY
         val release = try {
             if (extension == ExtensionApk.AGENTLINK) {
@@ -91,13 +96,10 @@ class AppUpdateClient(
                     fetch("https://api.github.com/repos/$repository/releases?per_page=10"),
                 ).firstOrNull { !it.draft } ?: throw IOException("No published AgentLink release is available.")
             } else {
-                json.decodeFromString<GitHubRelease>(fetch(LATEST_RELEASE_API))
+                latestRelease(useCnb)
             }
         } catch (error: SerializationException) {
             throw IOException("Release metadata is invalid.", error)
-        }
-        if (release.draft || (release.prerelease && extension != ExtensionApk.AGENTLINK)) {
-            throw IOException("A stable extension release is not available.")
         }
         val version = SemanticVersion.parse(release.tagName) ?: throw IOException("Release version is invalid.")
         val name = when (extension) {
@@ -109,8 +111,10 @@ class AppUpdateClient(
             ExtensionApk.HEADSET -> "Mochi-Headset-Extension-v$version.apk"
             ExtensionApk.AGENTLINK -> "agentlink-$version.apk"
         }
-        val url = release.publishedAsset(repository, name)?.browserDownloadUrl
+        val asset = release.publishedAsset(repository, name)
             ?: throw IOException("The extension APK is not available in this release.")
+        val url = release.downloadUrl(asset, useCnb)
+        if (useCnb && mirrorFailure(url, asset.size) != null) throw IOException("Extension mirror unavailable.")
         ApkDownload(url, release.prerelease)
     }
 
@@ -137,7 +141,7 @@ class AppUpdateClient(
     private fun fetch(url: String): String {
         val request = Request.Builder()
             .url(url)
-            .header("Accept", "application/vnd.github+json")
+            .header("Accept", if (url == CNB_RELEASE_INDEX) "*/*" else "application/vnd.github+json")
             .header("User-Agent", "Mochi-Android/${BuildConfig.VERSION_NAME}")
             .get()
             .build()
@@ -188,6 +192,9 @@ private data class GitHubRelease(
     val prerelease: Boolean = false,
     val assets: List<GitHubReleaseAsset> = emptyList(),
 ) {
+    fun downloadUrl(asset: GitHubReleaseAsset, useCnb: Boolean) =
+        if (useCnb) "$CNB_RELEASE_ROOT/$tagName/${asset.name}" else asset.browserDownloadUrl
+
     fun publishedAsset(repository: String, name: String): GitHubReleaseAsset? {
         val expectedUrl = "https://github.com/$repository/releases/download/$tagName/$name"
         return assets.firstOrNull {
@@ -207,6 +214,7 @@ private data class GitHubReleaseAsset(
 
 internal const val UPDATE_RELEASE_REPOSITORY = "gongpx20069/hi-mochi"
 internal const val AGENTLINK_RELEASE_REPOSITORY = "gongpx20069/android-agent-link"
+internal const val CNB_RELEASE_INDEX = "https://cnb.cool/hi-mochi/hi-mochi/-/git/raw/updates/latest.json"
 internal const val CNB_RELEASE_ROOT = "https://cnb.cool/hi-mochi/hi-mochi/-/releases/download"
 internal const val CNB_RELEASE_PAGE_ROOT = "https://cnb.cool/hi-mochi/hi-mochi/-/releases/tag"
 internal const val LATEST_RELEASE_API =
