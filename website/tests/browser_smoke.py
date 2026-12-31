@@ -520,9 +520,10 @@ def check_wiki(browser, port: int, screenshots: Path | None) -> None:
                     assert "Workspace/workbuddy_ws" in workbuddy.text_content()
                     assert workbuddy.locator('a[href$=".apk"], [data-extension-download]').count() == 0
                     figures = page.locator("[data-app-illustration]")
-                    assert figures.count() == 3
+                    assert figures.count() == 6
                     assert all(not figure.is_visible() for figure in figures.all())
-                    assert page.locator("details > [data-app-illustration]").count() == 3
+                    assert page.locator("details > [data-app-illustration]").count() == 6
+                    assert page.locator("#headset-extension > [data-app-illustration]").count() == 2
                 if guide == "models/":
                     preferred = "modelscope" if locale else "groq"
                     assert page.locator(".wiki-article > .wiki-section").first.get_attribute("id") == preferred
@@ -558,8 +559,9 @@ def check_wiki(browser, port: int, screenshots: Path | None) -> None:
                     assert illustration.evaluate("image => image.complete && image.naturalWidth > 0")
                 expected_illustrations = {
                     "quick-start/": ["chat"], "models/": ["model"],
-                    "speech/": ["speech", "voice"],
-                    "capabilities/": ["tasks", "browser", "skills"],
+                    "speech/": ["speech", "doubao", "voice"],
+                    "channels/": ["channels"],
+                    "capabilities/": ["tasks", "browser", "app-control", "skills", "headset", "headset-test"],
                 }.get(guide, [])
                 check_app_illustrations(page, expected_illustrations)
                 for width in (320, 390, 768, 1024, 1280, 1440):
