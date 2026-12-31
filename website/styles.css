@@ -251,6 +251,30 @@
   line-height: 1.6;
 }
 
+.assistant-paths {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px 24px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+@media (min-width: 768px) {
+  .assistant-paths {
+    grid-template-columns: 2fr 3fr;
+  }
+}
+
+.assistant-paths dt {
+  font-weight: 700;
+}
+
+.assistant-paths dd {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
 .app-walkthrough {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);

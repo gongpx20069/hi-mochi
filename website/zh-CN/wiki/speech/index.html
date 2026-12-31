@@ -45,6 +45,20 @@
           </figure>
         </details>
         <details class="wiki-disclosure" id="doubao" data-speech-provider="doubao"><summary>火山引擎豆包语音 · 一个 API Key</summary>
+          <figure class="app-walkthrough" data-app-illustration="doubao" data-app-version="v1.0.37">
+            <div class="app-shot" role="img" aria-label="添加语音连接：豆包 API 密钥、可选语音合成开关和保存语音连接按钮。"><div aria-hidden="true">
+              <strong class="app-shot-title">添加语音连接</strong>
+              <div class="app-shot-choice">火山引擎豆包语音 <span>⌄</span></div>
+              <div class="app-shot-field"><small>豆包 API 密钥</small>•••••••• <b class="app-shot-pin">1</b></div>
+              <div class="app-shot-toggle"><span>同时用于语音合成 <b class="app-shot-pin">2</b></span><span class="app-shot-switch"></span></div>
+              <div class="app-shot-actions"><span class="app-shot-button">保存语音连接 <b class="app-shot-pin">3</b></span></div>
+            </div></div>
+            <figcaption><strong>先试识别，再开朗读</strong><ol>
+              <li>填写新版语音控制台的密钥，不是大模型密钥。</li>
+              <li>只需识别就保持关闭。要用豆包朗读，先单独开通 Seed TTS 2.0。</li>
+              <li>保存后点「使用」才会切换。要试听音色，请重新打开已保存的连接。</li>
+            </ol><small>v1.0.37 · 界面示意，非真实截图，省略名称和帮助，密钥为占位符。</small></figcaption>
+          </figure>
           <ol><li>打开<a href="https://console.volcengine.com/speech/new/setting/apikeys">火山引擎新版语音控制台的 API 密钥管理</a>，创建密钥，并开通<a href="https://docs.volcengine.com/docs/6561/1631584?lang=zh">录音文件识别极速版</a>，对应资源为 <code>volc.bigasr.auc_turbo</code>。</li><li>在<strong>添加语音连接</strong>中选择豆包语音，填写连接名称和<strong>豆包 API 密钥</strong>。保存后点击<strong>使用</strong>，说一句短句测试；老莫会在录音结束后上传识别。App 中无需填写 AppID 或自定义资源 ID。</li><li>需要云端朗读时，为同一个密钥单独开通 <a href="https://docs.volcengine.com/docs/6561/1598757?lang=zh">Seed TTS 2.0</a>（<code>seed-tts-2.0</code>）。编辑连接，开启<strong>同时用于语音合成</strong>并保存，再重新打开编辑页选择音色、试听。</li></ol>
           <p>老莫会自动选择识别和合成各自的资源。合成默认使用 <strong>Vivi</strong>，也可选择内置音色或填写兼容的<a href="https://docs.volcengine.com/docs/zh/doubao-voice/tone-list-3.md">音色 ID</a>。这里使用语音服务的密钥，不是豆包大模型连接，也不是旧版 AppID／Access Token 组合。</p>
         </details>

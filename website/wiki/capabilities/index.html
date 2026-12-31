@@ -116,7 +116,22 @@
         </details>
         <details class="wiki-disclosure" id="app-control" data-app-control-feature><summary>App Control · Work in apps on your phone</summary>
           <p>Start with a task you can verify: “Open my music app, search for ‘quiet piano’ and tell me the first three results. Don’t play or save anything.” Name an installed app you have allowed.</p>
-          <ol><li>Open Tools → App Control, enable the Tools you need, and choose Allowed apps. Music apps are selected initially; add other apps or remove any selection.</li><li>Open App assistance and manually enable the Android accessibility service. Some phones also need Background pop-up permission to open Mochi over another foreground app.</li><li>Start from an unlocked, foreground conversation. App Assistant is on by default and explains missing Tools; it never grants permissions. Media Control and Player access are separate and needed for media-session playback verification, not ordinary app operation.</li></ol>
+          <figure class="app-walkthrough" data-app-illustration="app-control" data-app-version="v1.0.37">
+            <div class="app-shot" role="img" aria-label="App Control: choose Allowed apps, open App assistance and read the disclosure before opening Android settings."><div aria-hidden="true">
+              <strong class="app-shot-title">App Control</strong>
+              <div class="app-shot-choice">Allowed apps <b class="app-shot-pin">1</b></div>
+              <div class="app-shot-choice">App assistance <b class="app-shot-pin">2</b></div>
+              <div class="app-shot-card"><strong>App assistance</strong><small>In Android settings, enable 'Mochi app assistance'.</small>
+                <div class="app-shot-actions"><span>Cancel</span><span class="app-shot-button">Open settings <b class="app-shot-pin">3</b></span></div>
+              </div>
+            </div></div>
+            <figcaption><strong>Choose apps before granting access</strong><ol>
+              <li>Open Tools → App Control and enable only the Tools you need. Review the preselected music apps and keep only apps you want Mochi to use.</li>
+              <li>Tap App assistance. Accessibility grants broad access. Filtered screen text goes to your model provider.</li>
+              <li>If you agree, tap Open settings and enable <strong>Mochi app assistance</strong> manually. Try the request from an unlocked foreground chat.</li>
+            </ol><small>v1.0.37 · Combined settings and dialog illustration, not a screenshot. Other Tools and some guidance omitted.</small></figcaption>
+          </figure>
+          <p>Some phones also need Background pop-up permission to open Mochi over another app. App Assistant is on by default but cannot grant permissions. Media Control and Player access are separate and not required for ordinary app actions.</p>
           <p><strong>Watch the overlay.</strong> Mochi can search, scroll, wait for results and tap explicit Close or Skip controls. Tap the overlay to pause, resume or stop. One request can use up to five distinct apps, not just five taps. Check the destination before approving a switch. Switching apps yourself may interrupt the task.</p>
           <p><strong>Can you see a page that Mochi can’t read?</strong> Some pages expose no readable Android controls. When Mochi asks for help, stay in the app, dismiss the popup or open the right page yourself, then tap Resume on the overlay within 60 seconds. If the page is still unreadable, return to Mochi rather than repeatedly reopening it. Using a <a href="../channels/">WeChat channel</a> is separate from operating WeChat on screen.</p>
           <p><strong>Check the outcome.</strong> Mochi preserves your previous page and Focus mode and saves stop or interruption notices in chat history. Stopping cannot undo an action already sent. Check the recipient and draft before sending a message. If delivery is unclear, inspect the conversation before trying again. Exact-song playback is not guaranteed across apps.</p>
@@ -146,12 +161,47 @@
       <section class="wiki-section" id="extensions"><h2>Optional extensions</h2><p>Install official extensions with the same version and signing certificate as Mochi. Open them from Tools → Extensions; they have no separate launcher icon. AgentLink is an independent app.</p>
         <details class="wiki-disclosure" id="headset-extension" data-extension-card="headset" data-release-status="released-preview"><summary>Bluetooth headset assistant · Preview</summary>
           <p>Use your headset’s assistant gesture to ask “What’s on my calendar tomorrow?” and hear the answer in your headset. If Mochi asks for a detail, answer by voice to continue the same task. If a website needs your input, follow the prompt on your phone.</p>
-          <ol>
-            <li>Connect your headset and <a href="../speech/">set up speech</a>. Install the matching <a href="../../#headset-extension">Headset APK</a>, then open Tools → Extensions → Headset.</li>
-            <li>Unlock your phone, grant Mochi microphone access and select the extension as Android’s <strong>default digital assistant</strong>. This replaces your previous assistant. You can switch back in system settings.</li>
-            <li>Start the gesture test and use your headset’s assistant gesture within 20 seconds. The test does not record audio. Leave setup and repeat the gesture to speak.</li>
-          </ol>
-          <p class="wiki-note">No wake phrase is needed. On Android 12 and later, you can keep using your current app while unlocked. Supported phones can show voice status while locked without unlocking or displaying the conversation. On Xiaomi, Redmi or POCO, check the lock-screen display permission if the panel does not appear.</p>
+          <p>First <a href="../speech/">test speech in Mochi</a>. Install the <a href="../../#headset-extension">Headset APK</a> matching your app version. There’s no separate launcher icon. Open <strong>Tools → Extensions → Headset</strong>.</p>
+          <figure class="app-walkthrough" data-app-illustration="headset" data-app-version="v1.0.37">
+            <div class="app-shot" role="img" aria-label="Headset setup with a device listed, no default assistant selected and microphone access pending for Mochi. The next action is Choose assistant."><div aria-hidden="true">
+              <strong class="app-shot-title">Headset assistant</strong>
+              <div class="app-shot-card">
+                <div class="app-shot-toggle"><span>Headset <b class="app-shot-pin">1</b></span><span>My Buds</span></div>
+                <div class="app-shot-toggle"><span>Default assistant <b class="app-shot-pin">2</b></span><span>Not selected</span></div>
+                <div class="app-shot-toggle"><span>Microphone <b class="app-shot-pin">3</b></span><span>Not allowed · Mochi</span></div>
+              </div>
+              <div class="app-shot-actions"><span class="app-shot-button">Choose assistant</span></div>
+            </div></div>
+            <figcaption><strong>Check these three rows</strong><ol>
+              <li>Connect your headset and look for its name. In the headset’s companion app, assign a gesture to Voice assistant.</li>
+              <li>Tap Choose assistant and select <strong>Mochi Headset</strong> in Android. This replaces your default assistant. You can switch back here.</li>
+              <li>Return and tap Allow microphone. Unlock your phone and grant access to <strong>Mochi</strong>, not the extension.</li>
+            </ol><small>v1.0.37 · Illustration, not a screenshot. Example device name. Help and device-specific permissions omitted.</small></figcaption>
+          </figure>
+          <h3>Where is the default assistant on my phone?</h3>
+          <p>Try Choose assistant first. If it doesn’t open the picker, start in your phone’s Settings. Labels vary by region and software version.</p>
+          <dl class="assistant-paths">
+            <dt><a href="https://support.google.com/gemini/answer/16938321?hl=en">Pixel / stock Android</a></dt><dd>Apps → Default apps → Digital assistant app → Default digital assistant app.</dd>
+            <dt><a href="https://www.samsung.com/us/support/answer/ANS10001575/">Samsung Galaxy</a></dt><dd>Apps → Choose default apps → Digital assistant app → tap Digital assistant app again. The Side button has its own setting.</dd>
+            <dt><a href="https://new.c.mi.com/es/post/12646">Xiaomi / Redmi / POCO (some versions)</a></dt><dd>Apps → Manage apps → ⋮ → Default apps. Look for Assist &amp; voice input or Digital assistant.</dd>
+            <dt><a href="https://community.oneplus.com/thread/1190188506967179267">OnePlus OxygenOS (community example)</a></dt><dd>Apps → Default apps → Digital assistant app → tap the current assistant’s name.</dd>
+            <dt><a href="https://consumer.huawei.com/cn/support/content/zh-cn15885485/">Huawei (select HarmonyOS 2–4.2 devices)</a></dt><dd>Apps &amp; services → Default apps. Check whether your phone lists an assistant picker.</dd>
+            <dt><a href="https://support.oppo.com/it/answer/?aid=neu9496">OPPO ColorOS 12/13</a>, <a href="https://www.honor.com/cn/support/content/zh-cn15810076/">Honor Magic3</a>, <a href="https://bbs.vivo.com.cn/newbbs/thread/39003551?show_title=1">vivo (community example)</a></dt><dd>Apps → Default apps. This path locates defaults only, not necessarily an assistant picker.</dd>
+          </dl>
+          <p>If your menus differ, search Settings for “default apps”, “digital assistant” or “assist &amp; voice input”. If no third-party assistant is listed after installation, your system may not support switching. <strong>Headset does not need Accessibility access.</strong></p>
+          <figure class="app-walkthrough" data-app-illustration="headset-test" data-app-version="v1.0.37">
+            <div class="app-shot" role="img" aria-label="Gesture test sequence: tap Test headset, wait for the gesture, then exit after Gesture received and trigger again to speak."><div aria-hidden="true">
+              <div class="app-shot-actions"><span class="app-shot-button">Test headset <b class="app-shot-pin">1</b></span></div>
+              <div class="app-shot-card">Waiting for gesture… <b class="app-shot-pin">2</b><small>This test does not record.</small></div>
+              <div class="app-shot-card">Gesture received <b class="app-shot-pin">3</b><small>Exit, then trigger again to talk.</small></div>
+            </div></div>
+            <figcaption><strong>First gesture to test, second to talk</strong><ol>
+              <li>Complete any remaining prompts, then tap Test headset.</li>
+              <li>Trigger the gesture within 20 seconds. No need to speak. If you see No gesture received, check that the gesture isn’t assigned to playback or noise cancellation, then tap Try again.</li>
+              <li>After Gesture received, leave setup and trigger again. Wait for listening to start, then ask your question without a wake phrase.</li>
+            </ol><small>v1.0.37 · Combined test states, not a screenshot. Status rows omitted.</small></figcaption>
+          </figure>
+          <p class="wiki-note"><strong>Only works when unlocked?</strong> On Xiaomi, Redmi or POCO, try Allow lock screen in the extension. On the <a href="https://www.mi.com/my/support/faq/details/KA-497759/">Redmi 13C</a>, go to Settings → Privacy protection → Other permissions → Mochi Headset → Show on Lock screen. If you see Cannot check, test while locked. Supported phones show voice status without revealing the conversation or unlocking. On Android 12 and later, you can keep using your current app while unlocked.</p>
         </details>
         <details class="wiki-disclosure" id="homeassistant-extension" data-extension-card="homeassistant"><summary>Home Assistant · MCP client</summary>
           <p>Connect an existing Home Assistant MCP server. This extension is a client, not an embedded HA server. It supports up to four named instances and only the server Tools you explicitly select.</p>
