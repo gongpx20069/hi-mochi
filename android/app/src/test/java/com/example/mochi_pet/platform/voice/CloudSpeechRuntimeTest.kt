@@ -84,6 +84,23 @@ class CloudSpeechRuntimeTest {
             java.util.Locale.US))
     }
 
+    @Test fun `old retry cue wording is regenerated once instead of replaying the previous revision`() {
+        val cache = SpeechCueCache(File(temporary.root, "cues"))
+        val config = SpeechRuntimeConfig.IFlytek("test-app", "test-key", "test-secret")
+        cache.write("recognition-retry-v1:${AppLanguage.resolveContentLocale().toLanguageTag()}:iflytek:${config.voice}",
+            byteArrayOf(1, 1), wave = false)
+        val spoken = mutableListOf<String>()
+        val voice = runtime(cache = cache, recognitionConfig = { config },
+            synthesizer = SpeechSynthesizer { _, text, _ -> spoken += text; byteArrayOf(0, 0) },
+            player = PcmSpeechPlayer { org.junit.Assert.assertArrayEquals(byteArrayOf(0, 0), it) })
+        repeat(2) {
+            voice.speak("", SpeechPurpose.RECOGNITION_RETRY)
+            idle()
+        }
+        assertEquals(listOf(AppLanguage.localizedContext(RuntimeEnvironment.getApplication())
+            .getString(R.string.recognition_retry_cue)), spoken)
+    }
+
     @Test fun `invalid cached PCM regenerates the cue and cache write failure does not stop playback`() {
         val directory = File(temporary.root, "cues")
         var synthesized = 0
@@ -107,19 +124,25 @@ class CloudSpeechRuntimeTest {
         assertEquals(3, played)
     }
 
-    @Test fun `offline retry synthesis caches a valid wave and reuses it on the next playback`() {
+    @Test fun `offline retry cue plays from memory reuses its cache and regenerates corrupt WAV`() {
         val locale = AppLanguage.resolveContentLocale()
         ShadowTextToSpeech.addLanguageAvailability(locale)
         ShadowTextToSpeech.addVoice(Voice("offline", locale, 300, 300, false, emptySet()))
         var played = 0
+        val results = mutableListOf<SpeechPlaybackResult>()
         val voice = runtime(synthesisEnabled = false, player = object : PcmSpeechPlayer {
             override suspend fun play(audio: ByteArray) = error("WAV expected")
-            override suspend fun playWave(file: File) { decodeWaveSpeech(file.readBytes()); played++ }
+            override suspend fun playWave(file: File) = error("Retry cues must reuse the in-memory WAV")
+            override suspend fun playWave(audio: ByteArray) {
+                org.junit.Assert.assertArrayEquals(byteArrayOf(0, 0, 0, 0),
+                    decodeWaveSpeech(audio).let { it.audio.copyOfRange(it.offset, it.offset + it.length) })
+                played++
+            }
         })
         val tts = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
         tts.onInitListener.onInit(TextToSpeech.SUCCESS)
         idle()
-        voice.speak("", SpeechPurpose.RECOGNITION_RETRY)
+        voice.speak("", SpeechPurpose.RECOGNITION_RETRY) { results += it }
         idle()
         val file = ReflectionHelpers.getField<File>(voice, "systemSpeechFile")
         val pcm = temporary.newFile("sample.pcm").apply { writeBytes(byteArrayOf(0, 0, 0, 0)) }
@@ -127,11 +150,23 @@ class CloudSpeechRuntimeTest {
         tts.utteranceProgressListener.onDone(ReflectionHelpers.getField(voice, "activeUtteranceId"))
         idle()
         assertEquals(1, played)
-        voice.speak("", SpeechPurpose.RECOGNITION_RETRY)
+        voice.speak("", SpeechPurpose.RECOGNITION_RETRY) { results += it }
         idle()
         assertEquals(2, played)
         assertEquals(false, file.exists())
         assertEquals(null, tts.lastSpokenText)
+        assertEquals(listOf(SpeechPlaybackResult.COMPLETED, SpeechPlaybackResult.COMPLETED), results)
+        File(temporary.root, "cues").listFiles()!!.single().writeBytes(byteArrayOf(0, 0))
+        voice.speak("", SpeechPurpose.RECOGNITION_RETRY) { results += it }
+        idle()
+        assertEquals(2, played)
+        val replacement = ReflectionHelpers.getField<File>(voice, "systemSpeechFile")
+        replacement.writeBytes(pcm16Wav(pcm))
+        tts.utteranceProgressListener.onDone(ReflectionHelpers.getField(voice, "activeUtteranceId"))
+        idle()
+        assertEquals(3, played)
+        assertEquals(false, replacement.exists())
+        assertEquals(List(3) { SpeechPlaybackResult.COMPLETED }, results)
     }
 
     @Test fun `recognition retry includes silence and no match but excludes network errors`() {

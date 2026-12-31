@@ -11,7 +11,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 internal fun interface PcmSpeechPlayer {
     suspend fun play(audio: ByteArray)
-    suspend fun playWave(file: File) { throw SpeechSynthesisException(SynthesisFailure.PLAYBACK) }
+    suspend fun playWave(audio: ByteArray) { throw SpeechSynthesisException(SynthesisFailure.PLAYBACK) }
+    suspend fun playWave(file: File) {
+        if (file.length() !in 1..32L * 1024 * 1024) throw SpeechSynthesisException(SynthesisFailure.PLAYBACK)
+        playWave(file.readBytes())
+    }
 }
 
 internal fun speechPlaybackAudioAttributes(communication: Boolean = false): AudioAttributes =
@@ -27,9 +31,9 @@ internal class AndroidPcmSpeechPlayer(
     override suspend fun play(audio: ByteArray) =
         play(WaveSpeech(audio, SYNTHESIS_SAMPLE_RATE, 1, AudioFormat.ENCODING_PCM_16BIT, 2))
 
-    override suspend fun playWave(file: File) {
-        if (file.length() !in 1..32L * 1024 * 1024) throw SpeechSynthesisException(SynthesisFailure.PLAYBACK)
-        play(decodeWaveSpeech(file.readBytes()))
+    override suspend fun playWave(audio: ByteArray) {
+        if (audio.size !in 1..32 * 1024 * 1024) throw SpeechSynthesisException(SynthesisFailure.PLAYBACK)
+        play(decodeWaveSpeech(audio))
     }
 
     private suspend fun play(speech: WaveSpeech) {

@@ -537,8 +537,12 @@ validated PCM or system WAV is atomically cached in private `noBackupFilesDir`
 storage, at most 4 MiB per cue. The key separates cue revision, locale, provider,
 voice and system engine, not account credentials. It is reused across sessions
 and process restarts without a time expiry; changing those settings regenerates
-the cue. Invalid cache entries are regenerated, and cache I/O failure does not
-prevent playback. Clearing app data or uninstalling removes the cache. User
+the cue. Wording changes bump the cue revision so old audio is not reused.
+Invalid cache entries are regenerated, and cache I/O failure does not
+prevent playback. A cached system WAV plays directly from its validated in-memory
+buffer without a temporary-file round trip. On initial synthesis, a cacheable WAV
+is read once for both cache writing and playback; the engine's temporary file is
+still removed on completion/cancellation. Clearing app data or uninstalling removes the cache. User
 recordings, questions and replies are never placed in this cache.
 Playback and speech audio focus use media usage with speech content, following
 the normal media-volume control rather than an OEM's separately muted assistant

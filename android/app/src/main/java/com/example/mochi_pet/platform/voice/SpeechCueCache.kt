@@ -62,7 +62,7 @@ internal class SpeechCueCache(private val directory: File) {
                 is SpeechRuntimeConfig.Azure -> "azure:${config.voice}"
                 is SpeechRuntimeConfig.Doubao -> "doubao:${config.voice}"
             }
-            return "recognition-retry-v1:${locale.toLanguageTag()}:$voice"
+            return "recognition-retry-v2:${locale.toLanguageTag()}:$voice"
         }
     }
 }

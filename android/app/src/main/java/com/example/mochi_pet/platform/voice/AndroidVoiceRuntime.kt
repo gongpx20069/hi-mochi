@@ -355,13 +355,7 @@ class AndroidVoiceRuntime internal constructor(
                             mainHandler.post {
                                 if (utteranceId == activeUtteranceId) dispatch(VoiceRuntimeEvent.PlaybackStarted)
                             }
-                            if (config is SpeechRuntimeConfig.System) {
-                                val file = File.createTempFile("voice-output-", ".wav", applicationContext.cacheDir)
-                                try {
-                                    file.writeBytes(cached)
-                                    player.playWave(file)
-                                } finally { file.delete() }
-                            } else player.play(cached)
+                            if (config is SpeechRuntimeConfig.System) player.playWave(cached) else player.play(cached)
                         } else when (config) {
                             is SpeechRuntimeConfig.System -> {
                                 mainHandler.post {
@@ -1174,13 +1168,13 @@ class AndroidVoiceRuntime internal constructor(
                             activeSpeechPurpose == SpeechPurpose.RECOGNITION_RETRY) cuePlayer else replyPlayer
                         synthesisJob = scope.launch {
                             val success = try {
-                                if (cacheKey != null && file.length() in 1..4 * 1024 * 1024) {
-                                    cueCache.write(cacheKey, file.readBytes(), wave = true)
-                                }
+                                val cueAudio = if (cacheKey != null && file.length() in 1..4 * 1024 * 1024)
+                                    file.readBytes() else null
+                                if (cueAudio != null) cueCache.write(checkNotNull(cacheKey), cueAudio, wave = true)
                                 mainHandler.post {
                                     if (utteranceId == activeUtteranceId) dispatch(VoiceRuntimeEvent.PlaybackStarted)
                                 }
-                                player.playWave(file)
+                                if (cueAudio != null) player.playWave(cueAudio) else player.playWave(file)
                                 true
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
