@@ -143,7 +143,16 @@
           <p>The REST connector supports public HTTPS JSON services on port 443, not OAuth or LAN access. Writes require confirmation and selected results go to your model. Enable both the connection and its Tools explicitly.</p>
         </details>
       </section>
-      <section class="wiki-section" id="extensions"><h2>Optional extensions</h2><p>Mi Home, Termux, WebDAV, Home Assistant and WorkBuddy use matching, same-signed extension APKs. Open them from Mochi Tools; they have no separate launcher icon. AgentLink is an independent app.</p>
+      <section class="wiki-section" id="extensions"><h2>Optional extensions</h2><p>Install official extensions with the same version and signing certificate as Mochi. Open them from Tools → Extensions; they have no separate launcher icon. AgentLink is an independent app.</p>
+        <details class="wiki-disclosure" id="headset-extension" data-extension-card="headset" data-release-status="released-preview"><summary>Bluetooth headset assistant · Preview</summary>
+          <p>Use your headset’s assistant gesture to ask “What’s on my calendar tomorrow?” and hear the answer in your headset. If Mochi asks for a detail, answer by voice to continue the same task. If a website needs your input, follow the prompt on your phone.</p>
+          <ol>
+            <li>Connect your headset and <a href="../speech/">set up speech</a>. Install the matching <a href="../../#headset-extension">Headset APK</a>, then open Tools → Extensions → Headset.</li>
+            <li>Unlock your phone, grant Mochi microphone access and select the extension as Android’s <strong>default digital assistant</strong>. This replaces your previous assistant. You can switch back in system settings.</li>
+            <li>Start the gesture test and use your headset’s assistant gesture within 20 seconds. The test does not record audio. Leave setup and repeat the gesture to speak.</li>
+          </ol>
+          <p class="wiki-note">No wake phrase is needed. On Android 12 and later, you can keep using your current app while unlocked. Supported phones can show voice status while locked without unlocking or displaying the conversation. On Xiaomi, Redmi or POCO, check the lock-screen display permission if the panel does not appear.</p>
+        </details>
         <details class="wiki-disclosure" id="homeassistant-extension" data-extension-card="homeassistant"><summary>Home Assistant · MCP client</summary>
           <p>Connect an existing Home Assistant MCP server. This extension is a client, not an embedded HA server. It supports up to four named instances and only the server Tools you explicitly select.</p>
           <p><a href="../../#homeassistant-extension">Get Home Assistant extension</a></p>

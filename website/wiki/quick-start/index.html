@@ -24,18 +24,19 @@
       <header><a class="text-link" href="../">Mochi Wiki</a><h1>Your first conversation.</h1><p class="wiki-lede">You need an Android 8.0+ phone, internet access and a model API key. No Mochi account or extension is required.</p></header>
       <nav class="wiki-tabs" aria-label="On this page"><a href="#install">Install</a><a href="#model">LLM models</a><a href="#speech">Speech (optional)</a><a href="#chat">Try it</a><a href="#troubleshooting">Get help</a></nav>
       <section class="wiki-section" id="install"><h2>1. Install Mochi</h2>
-        <p><a class="button button-primary" data-release-download href="https://github.com/gongpx20069/hi-mochi/releases/download/v1.0.34/Mochi-v1.0.34-arm64-v8a.apk">Download APK <span data-release-version>v1.0.34</span> ↓</a></p>
+        <p><a class="button button-primary" data-release-download href="https://github.com/gongpx20069/hi-mochi/releases/download/v1.0.37/Mochi-v1.0.37-arm64-v8a.apk">Download APK <span data-release-version>v1.0.37</span> ↓</a></p>
         <p>ARM64 fits most phones. Open the APK and allow installation from that download app if Android asks. For updates, install over the existing app using the same signing channel; do not uninstall or clear data.</p>
+        <p>Update Mochi first, then install matching versions of your <a href="../../#extensions">optional extensions</a>. Starting with v1.0.37, Mochi checks for updates and downloads official APKs from CNB on Chinese-language Android systems and GitHub on other systems. Changing the app language alone does not switch sources.</p>
         <details class="wiki-disclosure" id="download-options"><summary>Other architectures</summary><p>All builds have the same features. Choose universal if unsure; it is a larger download.</p>
           <div class="architecture-downloads">
-            <a data-release-download="arm64-v8a" href="https://github.com/gongpx20069/hi-mochi/releases/download/v1.0.34/Mochi-v1.0.34-arm64-v8a.apk"><strong>ARM64 ↓</strong><span>Most phones</span></a>
-            <a data-release-download="armeabi-v7a" href="https://github.com/gongpx20069/hi-mochi/releases/download/v1.0.34/Mochi-v1.0.34-armeabi-v7a.apk"><strong>32-bit ARM ↓</strong><span>Older phones</span></a>
-            <a data-release-download="x86" href="https://github.com/gongpx20069/hi-mochi/releases/download/v1.0.34/Mochi-v1.0.34-x86.apk"><strong>x86 ↓</strong><span>32-bit Intel</span></a>
-            <a data-release-download="x86_64" href="https://github.com/gongpx20069/hi-mochi/releases/download/v1.0.34/Mochi-v1.0.34-x86_64.apk"><strong>x86_64 ↓</strong><span>64-bit Intel / emulators</span></a>
-            <a data-release-download="universal" href="https://github.com/gongpx20069/hi-mochi/releases/download/v1.0.34/Mochi-v1.0.34-universal.apk"><strong>Universal ↓</strong><span>All architectures</span></a>
+            <a data-release-download="arm64-v8a" href="https://github.com/gongpx20069/hi-mochi/releases/download/v1.0.37/Mochi-v1.0.37-arm64-v8a.apk"><strong>ARM64 ↓</strong><span>Most phones</span></a>
+            <a data-release-download="armeabi-v7a" href="https://github.com/gongpx20069/hi-mochi/releases/download/v1.0.37/Mochi-v1.0.37-armeabi-v7a.apk"><strong>32-bit ARM ↓</strong><span>Older phones</span></a>
+            <a data-release-download="x86" href="https://github.com/gongpx20069/hi-mochi/releases/download/v1.0.37/Mochi-v1.0.37-x86.apk"><strong>x86 ↓</strong><span>32-bit Intel</span></a>
+            <a data-release-download="x86_64" href="https://github.com/gongpx20069/hi-mochi/releases/download/v1.0.37/Mochi-v1.0.37-x86_64.apk"><strong>x86_64 ↓</strong><span>64-bit Intel / emulators</span></a>
+            <a data-release-download="universal" href="https://github.com/gongpx20069/hi-mochi/releases/download/v1.0.37/Mochi-v1.0.37-universal.apk"><strong>Universal ↓</strong><span>All architectures</span></a>
           </div>
         </details>
-        <p><a data-release-page href="https://github.com/gongpx20069/hi-mochi/releases/tag/v1.0.34">Release notes and checksums →</a></p>
+        <p><a data-release-page href="https://github.com/gongpx20069/hi-mochi/releases/tag/v1.0.37">Release notes and checksums →</a></p>
         <p class="wiki-note">You do not need to grant every permission now. Start with text; enable microphone, notifications and other access when you use those features.</p>
       </section>
       <section class="wiki-section" id="model"><h2>2. Connect an LLM model</h2><p><strong>Recommended: Groq</strong>, with a free API tier.</p><ol><li><a href="https://console.groq.com/">Register or sign in</a>, then <a href="https://console.groq.com/keys">create an API key</a>.</li><li>In Mochi, open <strong>Settings → AI connections → Add AI connection</strong> and choose Groq. Its endpoint is prefilled.</li><li>Copy a tool-capable model ID from <a href="https://console.groq.com/docs/models">Groq's model guide</a>, paste the key and save. The first connection is selected automatically; use <strong>Use</strong> to switch later.</li></ol><p>Already have a provider? Follow the <a href="../models/">AI connection guide</a> instead.</p></section>

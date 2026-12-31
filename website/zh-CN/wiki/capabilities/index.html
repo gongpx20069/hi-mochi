@@ -143,7 +143,16 @@
           <p>REST 连接器面向公网 HTTPS 443 的 JSON 服务，不包含 OAuth 或局域网接入。写入需确认，结果会提供给你配置的模型；连接和工具都需明确启用。</p>
         </details>
       </section>
-      <section class="wiki-section" id="extensions"><h2>可选扩展</h2><p>米家、Termux、WebDAV、Home Assistant 和 WorkBuddy 使用同版本、同签名的扩展 APK，从 Mochi 工具页进入配置，不增加独立桌面图标。AgentLink 是独立应用。</p>
+      <section class="wiki-section" id="extensions"><h2>可选扩展</h2><p>官方扩展请安装与老莫同版本、同签名的 APK，从「工具 → 扩展」进入配置，不增加独立桌面图标。AgentLink 是独立应用。</p>
+        <details class="wiki-disclosure" id="headset-extension" data-extension-card="headset" data-release-status="released-preview"><summary>蓝牙耳机助手 · 预览</summary>
+          <p>用耳机自带的助理手势，问一句「明天有什么日程？」，就能在耳机里听到回答。老莫追问细节时，直接用语音补充，继续同一个任务。遇到需要你操作的网页，再按提示拿出手机处理。</p>
+          <ol>
+            <li>连接蓝牙耳机，先<a href="../speech/">配置语音</a>。安装同版本的<a href="../../#headset-extension">耳机助手扩展</a>，在「工具 → 扩展」中打开耳机助手。</li>
+            <li>解锁手机，授予老莫麦克风权限，在 Android 系统设置里把耳机助手设为<strong>默认数字助理</strong>。这会替换原来的助理，随时可以在系统设置中切回。</li>
+            <li>开始手势测试，在 20 秒内触发一次耳机的助理手势。测试不录音。退出配置页，再触发一次就可以说话了。</li>
+          </ol>
+          <p class="wiki-note">不用喊唤醒词。Android 12 及以上解锁时，可以继续使用当前应用。支持锁屏唤起的手机只显示语音状态，不显示对话内容，也不会自动解锁。小米、红米或 POCO 若看不到面板，请检查扩展的锁屏显示权限。</p>
+        </details>
         <details class="wiki-disclosure" id="homeassistant-extension" data-extension-card="homeassistant"><summary>Home Assistant · MCP 客户端</summary>
           <p>连接已有的 Home Assistant MCP 服务端。扩展是客户端，不内置 HA 服务端；最多保存四个命名实例，只暴露你明确勾选的服务端工具。</p>
           <p><a href="../../#homeassistant-extension">获取 Home Assistant 扩展</a></p>

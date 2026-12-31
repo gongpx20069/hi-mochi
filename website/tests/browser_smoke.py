@@ -56,6 +56,7 @@ def main() -> None:
                     "untrusted-extension", "missing-webdav", "untrusted-webdav",
                     "missing-homeassistant", "untrusted-homeassistant",
                     "missing-workbuddy", "untrusted-workbuddy",
+                    "missing-headset", "untrusted-headset",
                     "missing-architecture", "untrusted-architecture",
                 ) if expects_api else ("latest", "unavailable") if is_download else ("standalone",)
                 for mode in modes:
@@ -87,7 +88,9 @@ def main() -> None:
                                 else f"{RELEASE_ROOT}download/{TEST_VERSION}/{filename}"
                             ),
                         })
-                    for extension in ("Mijia", "Termux", "WebDAV", "HomeAssistant", "WorkBuddy"):
+                    for extension in ("Headset", "Mijia", "Termux", "WebDAV", "HomeAssistant", "WorkBuddy"):
+                        if mode == "missing-headset" and extension == "Headset":
+                            continue
                         if mode == "missing-extension" and extension == "Termux":
                             continue
                         if mode == "missing-webdav" and extension == "WebDAV":
@@ -104,6 +107,7 @@ def main() -> None:
                                 if mode == "untrusted-extension" or (mode == "untrusted-webdav" and extension == "WebDAV")
                                 or (mode == "untrusted-homeassistant" and extension == "HomeAssistant")
                                 or (mode == "untrusted-workbuddy" and extension == "WorkBuddy")
+                                or (mode == "untrusted-headset" and extension == "Headset")
                                 else f"{RELEASE_ROOT}download/{TEST_VERSION}/{filename}"
                             ),
                         })
@@ -133,7 +137,7 @@ def main() -> None:
                         )
                     for link in page.locator("[data-release-page]").all():
                         assert link.get_attribute("href") == f"{release_root}tag/{expected}"
-                    for extension, name in (("mijia", "Mijia"), ("termux", "Termux"), ("webdav", "WebDAV"), ("homeassistant", "HomeAssistant"), ("workbuddy", "WorkBuddy")):
+                    for extension, name in (("headset", "Headset"), ("mijia", "Mijia"), ("termux", "Termux"), ("webdav", "WebDAV"), ("homeassistant", "HomeAssistant"), ("workbuddy", "WorkBuddy")):
                         if is_home:
                             assert page.locator(f"[data-extension-download='{extension}']").get_attribute("href") == (
                                 f"{release_root}download/{expected}/Mochi-{name}-Extension-{expected}.apk"
@@ -508,7 +512,7 @@ def check_wiki(browser, port: int, screenshots: Path | None) -> None:
                         label = (locale + "wiki-capabilities").replace("/", "-")
                         page.screenshot(path=str(screenshots / f"{label}-overview-{width}.png"), full_page=True)
                 if guide == "capabilities/":
-                    for section in ("channels", "images", "appearance", "homeassistant-extension", "workbuddy-extension"):
+                    for section in ("channels", "images", "appearance", "homeassistant-extension", "workbuddy-extension", "headset-extension"):
                         assert page.locator(f"details#{section}").count() == 1
                     workbuddy = page.locator("#workbuddy-extension")
                     assert workbuddy.get_attribute("data-release-status") == "released-preview"
@@ -610,7 +614,7 @@ def check_wiki(browser, port: int, screenshots: Path | None) -> None:
                     for anchor in ("planner", "browser", "memory", "documents", "lab", "app-control",
                                    "channels", "images", "appearance", "homeassistant-extension",
                                    "mijia-extension", "termux-extension", "agentlink-extension", "webdav-extension",
-                                   "workbuddy-extension"):
+                                   "workbuddy-extension", "headset-extension"):
                         page.locator("details").evaluate_all("items => items.forEach(item => item.open = false)")
                         page.goto(base + route + "#" + anchor)
                         target = page.locator(f"#{anchor}")

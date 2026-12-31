@@ -66,7 +66,8 @@
           <figcaption><strong>先保存，再选声音</strong><ol><li>图中是<strong>已保存</strong>并开启语音合成的连接。再次编辑时，不更换凭据就让密钥字段留空。</li><li>点击<strong>音色</strong>选择可用声音，再试听。试听使用固定问候语，可能消耗合成额度，但不会切换当前账号。</li><li>保存所选音色；如果这个账号还不是当前连接，回到列表点击<strong>使用</strong>。</li></ol><small>Mochi v1.0.25 · HTML/CSS 界面示意，非真实截图。此图为编辑页局部，可用音色以服务商及账号权限为准。</small></figcaption>
         </figure>
       </section>
-      <section class="wiki-section" id="wake"><h2>“老莫老莫”还是“Hi Mochi”？</h2><p>在设置 → 语音与唤醒中选择。默认跟随系统语言：中文使用“老莫老莫”，其他语言使用“Hi Mochi”；一次只有一个唤醒词生效。</p><p><strong>保持陪伴页面前台可见、屏幕解锁。</strong>对话页、其他页面、锁屏和后台不监听唤醒词。在对话中可长按输入框转文字，再自行点击发送。</p></section>
+      <section class="wiki-section" id="wake"><h2>“老莫老莫”还是“Hi Mochi”？</h2><p>在设置 → 语音与唤醒中选择。默认跟随系统语言：中文使用“老莫老莫”，其他语言使用“Hi Mochi”；一次只有一个唤醒词生效。</p><p><strong>保持陪伴页面前台可见、屏幕解锁。</strong>对话页、其他页面、锁屏和后台不监听唤醒词。在对话中可长按输入框转文字，再自行点击发送。</p>
+        <p>不想打开陪伴页？可选的<a href="../capabilities/#headset-extension">蓝牙耳机助手</a>用耳机手势代替唤醒词，支持的设备锁屏时也能用。</p></section>
       <section class="wiki-section" id="troubleshooting"><h2>快速排查</h2>
         <details class="wiki-disclosure"><summary>识别不到，或听不到声音</summary><ul><li>检查麦克风权限、媒体音量、当前语音账号和已安装的系统语音服务。</li><li>云端服务还要检查网络与对应资源的识别、合成权限。</li><li>配置自检不会录音，需要单独测试麦克风和音色试听；对话中的回答静音也可能关闭播报。</li></ul></details>
         <details class="wiki-disclosure"><summary>音色列表加载不了</summary><p>先保存凭据，再重新编辑。云端连接需开启语音合成才显示音色选择器。更换凭据后，也要重新保存才能加载或试听。</p></details>

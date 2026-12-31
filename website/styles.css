@@ -70,6 +70,24 @@
   gap: 14px;
 }
 
+.home-extensions [data-extension-card="headset"] {
+  grid-column: 1 / -1;
+  border-color: var(--mint);
+}
+
+@media (min-width: 900px) {
+  .home-extensions [data-extension-card="headset"] {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    align-items: center;
+  }
+
+  .home-extensions [data-extension-card="headset"] .button {
+    grid-area: 1 / 2 / 4 / 3;
+    margin: 0;
+  }
+}
+
 .home-extensions .button {
   margin-top: auto;
   padding: 12px;

@@ -200,7 +200,7 @@ def main() -> None:
                     errors.append(f"{relative_page}: missing {anchor} guide card")
             if {"install", "wiki", "download-options"} & parser.ids:
                 errors.append(f"{relative_page}: setup and guide directories belong in Wiki, not homepage sections")
-            for extension in ("mijia", "termux", "agentlink", "webdav", "homeassistant", "workbuddy"):
+            for extension in ("headset", "mijia", "termux", "agentlink", "webdav", "homeassistant", "workbuddy"):
                 if source.count(f'data-extension-card="{extension}"') != 1:
                     errors.append(f"{relative_page}: missing or duplicate {extension} card")
             if "extensions" not in parser.ids:
@@ -235,7 +235,7 @@ def main() -> None:
                 )
                 if len(abi_versions) != 1 or set(abi_versions) != versions:
                     errors.append(f"{relative_page}: missing or inconsistent {abi} download")
-            for extension, name in (("mijia", "Mijia"), ("termux", "Termux"), ("webdav", "WebDAV"), ("homeassistant", "HomeAssistant"), ("workbuddy", "WorkBuddy")):
+            for extension, name in (("headset", "Headset"), ("mijia", "Mijia"), ("termux", "Termux"), ("webdav", "WebDAV"), ("homeassistant", "HomeAssistant"), ("workbuddy", "WorkBuddy")):
                 extension_versions = re.findall(
                     rf'data-extension-download="{extension}" href="{trusted_root}'
                     rf'download/(v1\.0\.[1-9][0-9]*)/'
@@ -276,7 +276,7 @@ def main() -> None:
                 if re.search(r'class="[^"]*\b(?:feature-card|feature-grid|reference-page|reveal)\b', source):
                     errors.append(f"{path.relative_to(SITE_ROOT)}: guides must not use homepage presentation")
             if guide == "capabilities/":
-                for extension in ("mijia", "termux", "agentlink", "webdav", "homeassistant", "workbuddy"):
+                for extension in ("headset", "mijia", "termux", "agentlink", "webdav", "homeassistant", "workbuddy"):
                     if not re.search(
                         rf'<details class="wiki-disclosure" id="{extension}-extension"[^>]*data-extension-card="{extension}"',
                         source,
