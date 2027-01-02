@@ -260,8 +260,33 @@ class ProviderHttpException(
     val errorCode: String? = null,
 ) : OpenAiProviderException(message)
 
-class ProviderProtocolException(message: String) :
-    OpenAiProviderException(message)
+enum class ProviderProtocolReason(val description: String) {
+    UNKNOWN("The response did not match the selected protocol; no more specific reason was available."),
+    INVALID_JSON("The response could not be decoded as the selected protocol's JSON."),
+    ERROR_PAYLOAD("The provider returned an error payload instead of a completed response."),
+    INCOMPLETE("The provider marked the response as incomplete."),
+    OUTPUT_LIMIT("The provider stopped the response at its output token limit."),
+    CONTENT_FILTER("The provider stopped the response because of content filtering."),
+    NOT_COMPLETED("The provider did not mark the response as completed."),
+    REFUSED("The provider returned a refusal instead of an answer."),
+    COMMENTARY_ONLY("The response contained only progress commentary, with no final answer or tool call."),
+    EMPTY_OUTPUT("The response contained no final answer or tool call."),
+    INVALID_OUTPUT_TYPE("The response contained an unsupported output item or content type."),
+    INVALID_OUTPUT_STATUS("An output item was not marked as completed."),
+    INVALID_ROLE("An output message did not have the assistant role."),
+    INVALID_TOOL_CALL("A tool call had missing or malformed fields."),
+    DUPLICATE_TOOL_CALLS("The response contained duplicate tool call IDs."),
+    MALFORMED_FIELDS("The response had a missing or malformed required field."),
+}
+
+class ProviderProtocolException(
+    message: String,
+    val reason: ProviderProtocolReason = ProviderProtocolReason.UNKNOWN,
+    cause: Throwable? = null,
+    val httpStatus: Int? = null,
+    val providerCode: String? = null,
+) :
+    OpenAiProviderException(message, cause)
 
 class ProviderNetworkException(
     message: String,

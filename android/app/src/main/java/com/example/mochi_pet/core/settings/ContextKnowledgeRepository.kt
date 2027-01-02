@@ -96,7 +96,6 @@ class ContextKnowledgeRepository(
                 identity, limits, entry?.calibration ?: UsageCalibration(),
                 provider.outputLimitField(),
                 when {
-                    providerId == null && limits.context == null && limits.input == null -> "discovery-unavailable"
                     entry?.refreshFailed == true -> "refresh-failed"
                     entry != null && entry.refreshedAt > 0 && clock() - entry.refreshedAt < DAY_MS -> "fresh"
                     limits.source != "unknown" -> "stale"

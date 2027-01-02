@@ -238,11 +238,29 @@ private val ZH_UI_TEXT = mapOf(
     "summary_request_failed" to "摘要请求失败",
     "attempt_limit" to "已达到摘要尝试上限",
     "Not confirmed" to "尚未确认",
-    "Automatic lookup unavailable" to "不支持自动查询容量",
-    "Automatic capacity lookup is not supported for this connection. Requests can still run; capacity remains unknown until the provider reports an explicit limit." to
-        "当前连接不支持自动查询容量，但仍可正常发起请求。在服务商明确报告上限前，容量保持未知。",
-    "Azure deployment aliases and custom endpoints are not matched to public model capacities. Successful token usage is not a capacity limit." to
-        "Azure 部署别名和自定义地址不会直接套用公开模型容量。成功请求的 token 用量也不代表容量上限。",
+    "Failure reason" to "具体失败原因",
+    "Exception trace" to "异常堆栈",
+    "Hide exception trace" to "收起异常堆栈",
+    "The response did not match the selected protocol; no more specific reason was available." to
+        "响应不符合所选协议，未提供更具体的原因。",
+    "The response could not be decoded as the selected protocol's JSON." to
+        "响应无法按所选协议的 JSON 格式解析。",
+    "The provider returned an error payload instead of a completed response." to
+        "服务商返回了错误信息，而不是已完成的响应。",
+    "The provider marked the response as incomplete." to "服务商将响应标记为未完成。",
+    "The provider stopped the response at its output token limit." to "响应达到服务商的输出 token 上限，生成被截断。",
+    "The provider stopped the response because of content filtering." to "服务商因内容过滤而中止了响应。",
+    "The provider did not mark the response as completed." to "服务商未将响应标记为已完成。",
+    "The provider returned a refusal instead of an answer." to "服务商返回了拒答，而不是回答。",
+    "The response contained only progress commentary, with no final answer or tool call." to
+        "响应只有进度说明，没有最终回答或工具调用。",
+    "The response contained no final answer or tool call." to "响应中没有最终回答或工具调用。",
+    "The response contained an unsupported output item or content type." to "响应包含暂不支持的输出项或内容类型。",
+    "An output item was not marked as completed." to "响应中的某个输出项未标记为已完成。",
+    "An output message did not have the assistant role." to "响应消息的角色不是 assistant。",
+    "A tool call had missing or malformed fields." to "工具调用缺少必要字段或字段格式错误。",
+    "The response contained duplicate tool call IDs." to "响应中存在重复的工具调用 ID。",
+    "The response had a missing or malformed required field." to "响应缺少必要字段或字段格式错误。",
     "Context window" to "上下文窗口",
     "Independent input limit" to "独立输入上限",
     "Compaction trigger" to "压缩触发点",
@@ -271,8 +289,8 @@ private val ZH_UI_TEXT = mapOf(
         "合计包含 Main、子 Agent、压缩及重试的已报告用量，不重复计算，不含自检。缺失 usage 表示未知而非零。只有已结束且请求、用量完整保留的任务参与任务均值；缓存和推理 token 是子集，不额外累加。",
     "No usage collected yet. Historical consumption cannot be reconstructed." to "尚无用量记录，不补算历史消耗。",
     "Local debugging records" to "本地调试记录",
-    "Retained for up to 30 days and 20,000 requests. Older records may be removed early to stay within the storage budget. Only technical metadata is stored, never conversations, audio or credentials. No upload or backup." to
-        "最多保留 30 天、20,000 条请求，达到空间预算时提前清理较早记录。只保留技术元数据，不保存对话、音频或凭证，不上传、不备份。",
+    "Retained locally for up to 30 days and 20,000 requests, subject to the storage budget. Failed requests include redacted exception details, which may contain diagnostic excerpts. Requests, replies and audio are not separately recorded. No upload or backup." to
+        "仅在本机保留最多 30 天、20,000 条请求，达到空间预算时提前清理。失败记录包含脱敏后的异常详情，其中可能有诊断片段。不单独记录请求、回复或音频，不上传、不备份。",
     "Clear debugging data" to "清除调试数据",
     "Clear debugging data?" to "清除调试数据？",
     "Clear local telemetry for all connections. Conversations, provider settings and model capacity calibration are kept. Running requests from before clearing will not restore old records." to

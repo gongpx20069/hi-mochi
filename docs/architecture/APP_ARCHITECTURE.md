@@ -267,16 +267,23 @@ imports in Composable source files; it does not prove all ownership rules.
   not remove already imported files.
 
 - Room transactions own planner consistency.
-- A separate schema-2 `TelemetryDatabase` under `noBackupFilesDir` owns
+- A separate schema-3 `TelemetryDatabase` under `noBackupFilesDir` owns
   `model_requests` and `model_tasks`. It never migrates or clears `mochi.db`.
   Compaction outcome/reason fields are independent of usage and transport status.
+  Schema 3 adds nullable failure reason, provider code and exception trace columns,
+  preserving existing records through the 1-to-2-to-3 migration chain. Only failed
+  requests retain these fields. Protocol reasons are typed; traces retain messages,
+  causes, suppressed exceptions and frames after credential redaction, with no
+  separate capture of request/response bodies. A trace is limited to 16,384
+  characters, eight exceptions, 64 frames and four suppressed exceptions per node,
+  and 2,048 message characters per node. Truncation is explicit.
   Exported schemas, migration/reopen/isolation coverage,
   and explicit migrations are required.
   Orchestrator-scoped coroutine metadata associates child calls with one root
   task. The shared LLM decorator records request start and completion with the
   same opaque ID; request measurements are transient and never serialized to
   providers. Existing context estimates are reused rather than retokenized.
-  A bounded 128-entry metadata-only queue writes off the request path; dropped
+  A bounded 128-entry diagnostic queue writes off the request path; dropped
   records or storage failures are reported without failing successful inference.
   Ended tasks carry their expected request count. A task contributes to each
   token average/maximum only when all expected rows and that usage field survive.

@@ -179,20 +179,6 @@ class TaskCenterUiTest {
         compose.onNodeWithText("Back").assertIsDisplayed()
     }
 
-    @Test fun `Chinese telemetry explains unavailable capacity lookup without suggesting a broken connection`() {
-        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
-        render(TaskCenterUiState(diagnosticsPage = true, telemetry = DiagnosticsTelemetryState(
-            context = ContextSnapshot("azure-fixture", metadataState = "discovery-unavailable"),
-        )))
-        compose.onNodeWithText("用量与调试").performClick()
-        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasText("不支持自动查询容量"))
-        compose.onNodeWithText("不支持自动查询容量").assertIsDisplayed()
-        compose.onNodeWithText("当前连接不支持自动查询容量，但仍可正常发起请求。在服务商明确报告上限前，容量保持未知。").assertIsDisplayed()
-        compose.onNodeWithText(localizeUiText("How is the budget calculated?")).performClick()
-        compose.onNodeWithText("Azure 部署别名和自定义地址不会直接套用公开模型容量。成功请求的 token 用量也不代表容量上限。")
-            .assertIsDisplayed()
-    }
-
     @Test fun `telemetry loads on tab entry and explicit ten record page requests only`() {
         val state = mutableStateOf(TaskCenterUiState(diagnosticsPage = true))
         val offsets = mutableListOf<Int>()
@@ -224,6 +210,31 @@ class TaskCenterUiTest {
         compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasText("Previous page"))
         compose.onNodeWithText("Previous page").performClick()
         assertEquals(listOf(0, 10, 0), offsets)
+    }
+
+    @Test fun `failed request details show a localized reason and expandable trace while success hides them`() {
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        val failed = telemetryRecord("failed").copy(status = "failed", errorCode = "invalid_response",
+            failureReason = com.example.mochi_pet.core.agent.llm.ProviderProtocolReason.COMMENTARY_ONLY.description,
+            errorTrace = "ProviderProtocolException: Invalid Responses empty output\n    at fixture.Parser.decode(Parser.kt:42)",
+            providerCode = "fixture_code")
+        render(TaskCenterUiState(diagnosticsPage = true, telemetry = DiagnosticsTelemetryState(
+            snapshot = TelemetrySnapshot(records = listOf(failed, failed.copy(id = "success", status = "success"))),
+        )), fontScale = 2f)
+        compose.onNodeWithText(localizeUiText("Usage and debugging")).performClick()
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasTestTag("telemetry-request-failed"))
+        compose.onNodeWithTag("telemetry-request-failed").performClick()
+        compose.onNodeWithText("具体失败原因").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("响应只有进度说明，没有最终回答或工具调用。").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("request-error-trace").assertDoesNotExist()
+        compose.onNodeWithText("异常堆栈").performScrollTo().performClick()
+        compose.onNodeWithTag("request-error-trace").assertExists()
+        compose.onNodeWithText(localizeUiText("Close")).assertIsDisplayed().performClick()
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasTestTag("telemetry-request-success"))
+        compose.onNodeWithTag("telemetry-request-success").performClick()
+        compose.onNodeWithText("具体失败原因").assertDoesNotExist()
+        compose.onNodeWithText("异常堆栈").assertDoesNotExist()
+        compose.onNodeWithTag("request-error-trace").assertDoesNotExist()
     }
 
     @Test fun `telemetry prototype keeps budget details behind action and totals side by side`() {

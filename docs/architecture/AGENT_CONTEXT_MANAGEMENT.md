@@ -101,12 +101,6 @@ absent entry remains unknown. Official OpenAI model listings and the current
 ModelScope listing do not provide usable capacity fields. There is no assumption
 that every connection can discover an exact maximum.
 
-When no capacity is known and the connection has no supported metadata/catalog
-route (including Azure deployment aliases and custom endpoints), diagnostics
-shows `discovery-unavailable` with a localized explanation rather than implying
-a refresh is pending. Requests remain allowed. Explicit provider-reported
-input/context limits still replace the unknown state; successful usage does not.
-
 Provider-reported input/context limits supersede catalog hints. A catalog
 estimate is not a local rejection gate. Mandatory input is never discarded or
 blocked solely by an estimate. Actual provider constraints, once learned, only
@@ -501,9 +495,13 @@ from transport status; a successful model response is not proof of committed
 compaction. Preflight failures without model requests emit diagnostic events,
 not fictional request rows. Reasons contain no model-generated error text.
 
-Diagnostics contain only bounded counters, timing, actor, estimate/source class,
-and safe error reasons. Prompts, Tool arguments/results, secrets, full endpoints,
-and generated summaries never enter logs, exports, or catalog requests.
+Context-management events contain only bounded counters, timing, actor,
+estimate/source class and safe compaction reasons. Prompts, Tool arguments/results,
+secrets, full endpoints and generated summaries never enter those events or catalog
+requests. Separate local failed-request telemetry may retain credential-redacted
+exception details and incidental diagnostic excerpts, as specified in
+[App architecture](APP_ARCHITECTURE.md#5-persistence); it does not capture request
+or response bodies separately or upload them.
 
 ## 10. Complete-delivery acceptance
 

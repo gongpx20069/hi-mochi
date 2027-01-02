@@ -15,8 +15,8 @@ data class ProviderFailure(
 )
 
 fun providerFailure(error: Exception): ProviderFailure {
-    val status = (error as? ProviderHttpException)?.statusCode
-    val code = (error as? ProviderHttpException)?.errorCode
+    val status = (error as? ProviderHttpException)?.statusCode ?: (error as? ProviderProtocolException)?.httpStatus
+    val code = (error as? ProviderHttpException)?.errorCode ?: (error as? ProviderProtocolException)?.providerCode
     val (category, advice) = when {
         error is CancellationException -> "cancelled" to "The request was cancelled. Reported usage may be unavailable."
         error is ProviderHttpException && error.reason == ProviderHttpErrorReason.MODELSCOPE_ACCOUNT_BINDING_REQUIRED ->
@@ -62,3 +62,39 @@ fun safeProviderMessage(text: String?, secrets: List<String> = emptyList()): Str
 
 fun safeProviderCode(text: String?, secrets: List<String> = emptyList()): String? =
     text?.takeIf { it.matches(Regex("[A-Za-z0-9_.-]{1,80}")) && safeProviderMessage(it, secrets) == it }
+
+fun safeProviderTrace(error: Throwable, secrets: List<String> = emptyList()): String {
+    val limit = 16_384
+    val output = StringBuilder()
+    val visited = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+    val keys = secrets.filter { it.isNotBlank() }.sortedByDescending { it.length }
+    val credentials = Regex(
+        """(?i)(["']?(?:authorization|(?:api|subscription|ocp-apim-subscription)[-_ ]?key|(?:api|client)[-_ ]?secret|secret|credential|(?:access|refresh)[-_ ]?token|token|password|signature|sig|cookie)["']?\s*[:=]\s*)(?:"(?:\\.|[^"])*"|'(?:\\.|[^'])*'|[^\s,;&}]+)""",
+    )
+    fun redact(text: String): String {
+        var safe = text.take(limit + (keys.firstOrNull()?.length ?: 0))
+        keys.forEach { safe = safe.replace(it, "[REDACTED]") }
+        safe = safe.replace(Regex("(?i)\\b(?:bearer|basic)\\s+[^\\s\"']+"), "[authorization hidden]")
+        return safe.replace(credentials) { it.groupValues[1] + "[REDACTED]" }
+            .replace(Regex("(?i)(https?://)[^/\\s@]+@")) { it.groupValues[1] + "[credentials hidden]@" }
+            .filter { !it.isISOControl() || it == '\n' }
+    }
+    fun line(text: String) {
+        if (output.length < limit) output.append(redact(text).take(limit - output.length)).append('\n')
+    }
+    fun append(cause: Throwable, prefix: String) {
+        if (output.length >= limit) return
+        if (visited.size >= 8 || !visited.add(cause)) {
+            line("$prefix[additional or cyclic exceptions omitted]")
+            return
+        }
+        line("$prefix${cause.javaClass.name}: ${redact(cause.message.orEmpty()).take(2048)}")
+        cause.stackTrace.take(64).forEach { line("    at $it") }
+        if (cause.stackTrace.size > 64) line("    ... additional frames omitted")
+        cause.suppressed.take(4).forEach { append(it, "Suppressed: ") }
+        if (cause.suppressed.size > 4) line("... additional suppressed exceptions omitted")
+        cause.cause?.let { append(it, "Caused by: ") }
+    }
+    append(error, "")
+    return if (output.length >= limit) output.take(limit - 20).toString() + "\n[trace truncated]" else output.toString()
+}

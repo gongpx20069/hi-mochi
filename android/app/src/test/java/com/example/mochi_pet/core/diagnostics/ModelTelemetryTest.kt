@@ -59,6 +59,13 @@ class ModelTelemetryTest {
             assertFalse(record.toString().contains("fixture-secret"))
             assertFalse(record.toString().contains("private fixture"))
             assertEquals(if (error is CancellationException) "cancelled" else "failed", record.status)
+            if (error is CancellationException) {
+                assertNull(record.failureReason)
+                assertNull(record.errorTrace)
+            } else {
+                assertEquals("insufficient_quota", record.providerCode)
+                assertTrue(record.errorTrace!!.contains("ProviderHttpException"))
+            }
         }
     }
 
@@ -73,6 +80,8 @@ class ModelTelemetryTest {
         assertNull(record.input)
         assertNull(record.cached)
         assertEquals(0L, record.output)
+        assertNull(record.failureReason)
+        assertNull(record.errorTrace)
     }
 
     @Test fun `telemetry distinguishes call and socket timeouts from other network failures and cancellation`() = runBlocking {
@@ -95,8 +104,45 @@ class ModelTelemetryTest {
             assertEquals(expected, record.errorCode)
             assertNull(record.httpStatus)
             assertNull(record.input)
-            assertFalse(record.toString().contains("private fixture"))
+            if (error is CancellationException) assertNull(record.errorTrace)
+            else assertTrue(record.errorTrace!!.contains("private fixture"))
         }
+    }
+
+    @Test fun `failed protocol requests retain typed details causes and frames with credentials redacted`() = runBlocking {
+        val cause = IOException("""decode failure {"api_key":"nested-key","password":"nested-pass"} Authorization: Bearer bearer-value""")
+        cause.stackTrace = arrayOf(StackTraceElement("fixture.Parser", "decode", "Parser.kt", 42))
+        cause.addSuppressed(IllegalStateException("suppressed fixture"))
+        val error = ProviderProtocolException("fixture-secret at invalid output", ProviderProtocolReason.COMMENTARY_ONLY,
+            cause, httpStatus = 200)
+        val sink = Sink()
+        val client = TelemetryChatClient(object : OpenAiChatClient {
+            override suspend fun complete(config: OpenAiProviderConfig, request: OpenAiChatRequest): OpenAiChatResponse = throw error
+        }, sink)
+        try { client.complete(config, request); fail() } catch (caught: Exception) { assertSame(error, caught) }
+        val record = sink.records.values.single()
+        assertEquals("invalid_response", record.errorCode)
+        assertEquals(200, record.httpStatus)
+        assertEquals(ProviderProtocolReason.COMMENTARY_ONLY.description, record.failureReason)
+        val trace = record.errorTrace!!
+        assertTrue(trace.contains("Caused by: java.io.IOException"))
+        assertTrue(trace.contains("Parser.kt:42"))
+        assertTrue(trace.contains("Suppressed: java.lang.IllegalStateException"))
+        assertTrue(trace.contains("decode failure"))
+        for (secret in listOf("fixture-secret", "nested-key", "nested-pass", "bearer-value")) assertFalse(trace.contains(secret))
+        assertFalse(trace.contains("private fixture"))
+    }
+
+    @Test fun `exception diagnostics bound deep cyclic and large traces`() {
+        val first = IOException("first")
+        val second = IOException("second", first)
+        first.initCause(second)
+        assertTrue(safeProviderTrace(first).contains("cyclic exceptions omitted"))
+        val large = IOException("x".repeat(50_000))
+        large.stackTrace = Array(100) { StackTraceElement("fixture." + "a".repeat(500), "method", "File.kt", it) }
+        val trace = safeProviderTrace(large)
+        assertTrue(trace.length <= 16_384)
+        assertTrue(trace.contains("truncated"))
     }
 
     @Test fun `quota auth and network advice is evidence based and messages are redacted`() {

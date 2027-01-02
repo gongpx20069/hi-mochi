@@ -931,11 +931,17 @@ or storage budget. It provides reported input/output totals and per-request/
 per-ended-task averages and maxima, usage coverage and paginated request details.
 Main, child, compaction and retry requests are attributed without double counting;
 configuration checks are separately filterable and excluded from business totals.
+Failed request details include the specific reason, available provider error code,
+and a bounded credential-redacted exception trace with causes and suppressed
+exceptions. Successful requests show no failure details. Existing records are not
+retroactively reconstructed.
 Missing usage is unknown, not zero. Incomplete or partially retained tasks are
 excluded from the corresponding task averages and maxima. Cached/reasoning
 tokens are subsets, never added again. No historical usage is reconstructed.
-Only numerical/technical metadata is retained locally, with no prompts, replies,
-Tool contents, audio, credentials, upload or backup. Clearing telemetry leaves
+Only numerical/technical metadata and failed-request exception diagnostics are
+retained locally. Requests, replies, Tool contents and audio are not separately
+captured; an exception message can contain a diagnostic excerpt. Credentials
+are redacted before persistence. There is no upload or backup. Clearing telemetry leaves
 conversations, provider settings and model capacity/calibration intact.
 Compaction results and safe failure categories are distinct from request transport
 success; invalid or ineffective summaries never appear as committed compaction.

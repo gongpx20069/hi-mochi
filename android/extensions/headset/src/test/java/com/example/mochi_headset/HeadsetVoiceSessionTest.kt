@@ -23,6 +23,7 @@ import com.example.mochi_extension.IMochiVoiceCallback
 import com.example.mochi_extension.VoiceSessionContract as Contract
 import com.google.common.collect.ImmutableList
 import java.time.Duration
+import java.util.concurrent.Executor
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -42,6 +43,8 @@ class HeadsetVoiceSessionTest {
     @Implements(Instrumentation::class)
     class Binding : ShadowInstrumentation() {
         companion object { var bound = 0; var unbound = 0; var remote: BrowserRemote? = null }
+        override fun bindService(intent: Intent, flags: Int, executor: Executor?, connection: ServiceConnection): Boolean =
+            bindService(intent, connection, flags)
         override fun bindService(intent: Intent, connection: ServiceConnection, flags: Int): Boolean {
             bound++
             remote?.let { connection.onServiceConnected(Contract.service, it) }

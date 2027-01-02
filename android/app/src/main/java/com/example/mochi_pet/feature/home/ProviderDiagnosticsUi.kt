@@ -80,11 +80,6 @@ private fun TelemetryPanel(
     val snapshot = state.snapshot
     val context = state.context
     val budget = context?.let { ContextBudget.from(it) }
-    val discoveryUnavailable = context?.metadataState == "discovery-unavailable"
-    val metadataState = if (discoveryUnavailable) "Automatic lookup unavailable" else context?.metadataState ?: "unknown"
-    val unknownCapacity = if (discoveryUnavailable) {
-        "Automatic capacity lookup is not supported for this connection. Requests can still run; capacity remains unknown until the provider reports an explicit limit."
-    } else "No applicable capacity information. This does not mean the connection is unavailable."
     LazyColumn(modifier.testTag("provider-telemetry-list"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Box {
@@ -124,11 +119,11 @@ private fun TelemetryPanel(
                     style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.secondary)
                 Text(budget?.trigger?.let {
                     localizeUiText("Compaction trigger: %s tokens").format(tokenNumber(it))
-                } ?: localizeUiText(unknownCapacity),
+                } ?: localizeUiText("No applicable capacity information. This does not mean the connection is unavailable."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(metadataState, Modifier.align(Alignment.CenterVertically),
+                    Text(context?.metadataState ?: "unknown", Modifier.align(Alignment.CenterVertically),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton({ budgetDetails = true }) { Text("How is the budget calculated?") }
                 }
@@ -156,7 +151,7 @@ private fun TelemetryPanel(
                     LinearProgressIndicator(progress = {
                         (snapshot.bytes.toFloat() / ModelTelemetryRepository.SPACE_BUDGET).coerceIn(0f, 1f)
                     }, modifier = Modifier.fillMaxWidth())
-                    Text("Retained for up to 30 days and 20,000 requests. Older records may be removed early to stay within the storage budget. Only technical metadata is stored, never conversations, audio or credentials. No upload or backup.",
+                    Text("Retained locally for up to 30 days and 20,000 requests, subject to the storage budget. Failed requests include redacted exception details, which may contain diagnostic excerpts. Requests, replies and audio are not separately recorded. No upload or backup.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton({ clear = true }, enabled = !state.loading) { Text("Clear debugging data") }
                 }
@@ -201,11 +196,7 @@ private fun TelemetryPanel(
         DiagnosticLine("Compaction trigger", tokenNumber(budget?.trigger))
         DiagnosticLine("Summary soft target", "30% of selected old content")
         DiagnosticLine("Capacity source", capacitySource(context?.limits?.source))
-        DiagnosticLine("Metadata freshness", metadataState)
-        if (discoveryUnavailable) {
-            Text("Azure deployment aliases and custom endpoints are not matched to public model capacities. Successful token usage is not a capacity limit.",
-                style = MaterialTheme.typography.bodySmall)
-        }
+        DiagnosticLine("Metadata freshness", context?.metadataState ?: "unknown")
         Text("Input capacity is the smaller known context window or independent input limit. Compaction starts at 90%. The summary aims for 30% of selected old content, not 30% of the window. The complete request must fit its input or recovery budget. Unknown capacity does not trigger proactive compaction. These are estimates, not provider guarantees.",
             style = MaterialTheme.typography.bodySmall)
     }
@@ -216,11 +207,23 @@ private fun TelemetryPanel(
         dismissButton = { TextButton({ clear = false }) { Text("Cancel") } },
     )
     selected?.let { record ->
+        var showTrace by remember(record.id) { mutableStateOf(false) }
         DiagnosticDialog("Request details", { selected = null }) {
             DiagnosticLine("Request ID", record.id)
             DiagnosticLine("Root task", record.rootId ?: "—")
             DiagnosticLine("Purpose", requestLabel(record))
             DiagnosticLine("Request status", requestStatus(record))
+            if (record.status == "failed") {
+                record.failureReason?.let { DiagnosticLine("Failure reason", it) }
+                record.providerCode?.let { DiagnosticLine("Provider error code", it) }
+                record.errorTrace?.let { trace ->
+                    TextButton({ showTrace = !showTrace }) { Text(if (showTrace) "Hide exception trace" else "Exception trace") }
+                    if (showTrace) SelectionContainer {
+                        Text(trace, Modifier.testTag("request-error-trace"), style = MaterialTheme.typography.bodySmall,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    }
+                }
+            }
             record.compactionOutcome?.let { DiagnosticLine("Compaction outcome", it) }
             record.compactionReason?.let { DiagnosticLine("Compaction reason", it) }
             DiagnosticLine("Duration", "${record.durationMillis} ms")
