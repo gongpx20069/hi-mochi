@@ -180,18 +180,23 @@ class ResponsesAdapterTest {
 
     @Test fun `incomplete refusal malformed and unsupported output fail without repair or retries`() {
         val failures = listOf(
-            """{"status":"incomplete","output":[]}""",
-            """{"status":"failed","error":{"message":"failed"}}""",
-            """{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"refusal","refusal":"no"}]}]}""",
-            """{"status":"completed","output":[{"type":"function_call","call_id":"c","name":"fixture","arguments":{}}]}""",
-            """{"status":"completed","output":[{"type":"web_search_call"}]}""",
-            """{"status":"completed","output":[{"type":"message","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"Working"}]}]}""",
-            """{"status":"completed","output":[]}""",
-            "invalid JSON",
+            """{"status":"incomplete","output":[]}""" to ProviderProtocolReason.INCOMPLETE,
+            """{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}""" to ProviderProtocolReason.OUTPUT_LIMIT,
+            """{"status":"incomplete","incomplete_details":{"reason":"content_filter"}}""" to ProviderProtocolReason.CONTENT_FILTER,
+            """{"status":"failed","error":{"message":"failed","code":"fixture_error"}}""" to ProviderProtocolReason.ERROR_PAYLOAD,
+            """{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"refusal","refusal":"no"}]}]}""" to ProviderProtocolReason.REFUSED,
+            """{"status":"completed","output":[{"type":"function_call","call_id":"c","name":"fixture","arguments":{}}]}""" to ProviderProtocolReason.INVALID_TOOL_CALL,
+            """{"status":"completed","output":[{"type":"web_search_call"}]}""" to ProviderProtocolReason.INVALID_OUTPUT_TYPE,
+            """{"status":"completed","output":[{"type":"message","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"Working"}]}]}""" to ProviderProtocolReason.COMMENTARY_ONLY,
+            """{"status":"completed","output":[]}""" to ProviderProtocolReason.EMPTY_OUTPUT,
+            "invalid JSON" to ProviderProtocolReason.INVALID_JSON,
         )
-        failures.forEachIndexed { index, payload ->
+        failures.forEachIndexed { index, (payload, reason) ->
             server.enqueue(response(payload))
-            assertThrows(ProviderProtocolException::class.java) { runBlocking { client.complete(config(), request()) } }
+            val error = assertThrows(ProviderProtocolException::class.java) { runBlocking { client.complete(config(), request()) } }
+            assertEquals(reason, error.reason)
+            assertEquals(200, error.httpStatus)
+            if (reason == ProviderProtocolReason.ERROR_PAYLOAD) assertEquals("fixture_error", error.providerCode)
             assertEquals(index + 1, server.requestCount)
         }
     }

@@ -65,7 +65,7 @@ class LiveToolSearchQueryDiagnosticTest {
             }
         }
         val before = app.providerSettingsRepository.loadProfiles()
-        val config = app.providerSettingsRepository.loadRuntimeConfig().forForegroundRequest()
+        val config = app.providerSettingsRepository.loadRuntimeConfig()
         val ready = app.toolCatalogRepository.loadSummary().readyToolNames()
         val startedAt = System.currentTimeMillis()
         val rows = mutableListOf<JsonObject>()

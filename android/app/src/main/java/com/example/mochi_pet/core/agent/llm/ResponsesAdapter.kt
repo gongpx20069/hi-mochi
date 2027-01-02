@@ -96,22 +96,35 @@ internal object ResponsesAdapter {
         })
     }
 
-    fun decode(json: Json, text: String): OpenAiChatResponse {
+    fun decode(json: Json, text: String, secrets: List<String> = emptyList(), httpStatus: Int? = null): OpenAiChatResponse {
         val response = json.decodeFromString<ResponsesEnvelope>(text)
         if (response.error != null) {
-            response.error.contextLimit()?.let { throw it }
-            throw ProviderProtocolException("Provider returned a Responses error")
+            response.error.contextLimit(httpStatus, secrets)?.let { throw it }
+            throw ProviderProtocolException(
+                com.example.mochi_pet.core.diagnostics.safeProviderMessage(response.error.message, secrets)
+                    ?: "Provider returned a Responses error",
+                ProviderProtocolReason.ERROR_PAYLOAD,
+                providerCode = com.example.mochi_pet.core.diagnostics.safeProviderCode(response.error.code, secrets),
+            )
         }
         when (response.status) {
             "completed" -> Unit
-            "incomplete" -> throw ProviderProtocolException("Provider Responses output is incomplete; check the model output limit")
-            else -> throw ProviderProtocolException("Provider Responses request did not complete")
+            "incomplete" -> throw ProviderProtocolException(
+                "Provider Responses output is incomplete; check the model output limit",
+                when (response.incompleteDetails?.optionalString("reason")) {
+                    "max_output_tokens" -> ProviderProtocolReason.OUTPUT_LIMIT
+                    "content_filter" -> ProviderProtocolReason.CONTENT_FILTER
+                    else -> ProviderProtocolReason.INCOMPLETE
+                },
+            )
+            else -> throw ProviderProtocolException("Provider Responses request did not complete", ProviderProtocolReason.NOT_COMPLETED)
         }
         if (response.output.toString().length > MAX_CONTINUATION_CHARS) {
             throw ProviderResponseTooLargeException("Responses continuation exceeded the 4000000-character limit")
         }
         val texts = mutableListOf<String>()
         val calls = mutableListOf<OpenAiToolCall>()
+        var commentary = false
         response.output.forEach { element ->
             val item = element as? JsonObject ?: invalid("output item")
             val status = item.optionalString("status")
@@ -133,9 +146,9 @@ internal object ResponsesAdapter {
                         when (value.string("type")) {
                             "output_text" -> {
                                 val outputText = value.string("text")
-                                if (item.optionalString("phase") != "commentary") texts += outputText
+                                if (item.optionalString("phase") == "commentary") commentary = true else texts += outputText
                             }
-                            "refusal" -> throw ProviderProtocolException("Provider declined the Responses request")
+                            "refusal" -> throw ProviderProtocolException("Provider declined the Responses request", ProviderProtocolReason.REFUSED)
                             else -> invalid("output content type")
                         }
                     }
@@ -145,7 +158,10 @@ internal object ResponsesAdapter {
         }
         if (calls.map { it.id }.distinct().size != calls.size) invalid("duplicate tool call IDs")
         val content = texts.joinToString("\n").takeIf { it.isNotBlank() }
-        if (content == null && calls.isEmpty()) invalid("empty output")
+        if (content == null && calls.isEmpty()) throw ProviderProtocolException(
+            "Invalid Responses empty output",
+            if (commentary) ProviderProtocolReason.COMMENTARY_ONLY else ProviderProtocolReason.EMPTY_OUTPUT,
+        )
         return OpenAiChatResponse(usage = response.usage?.let {
             OpenAiUsage(it.inputTokens, it.outputTokens, it.inputDetails, it.outputDetails)
         }, choices = listOf(OpenAiChoice(OpenAiChatMessage(
@@ -166,7 +182,14 @@ internal object ResponsesAdapter {
     }
 
     private fun invalid(field: String): Nothing =
-        throw ProviderProtocolException("Invalid Responses $field")
+        throw ProviderProtocolException("Invalid Responses $field", when (field) {
+            "output item type", "output content type" -> ProviderProtocolReason.INVALID_OUTPUT_TYPE
+            "output item status" -> ProviderProtocolReason.INVALID_OUTPUT_STATUS
+            "output role" -> ProviderProtocolReason.INVALID_ROLE
+            "tool call ID", "tool name", "call_id", "name", "arguments" -> ProviderProtocolReason.INVALID_TOOL_CALL
+            "duplicate tool call IDs" -> ProviderProtocolReason.DUPLICATE_TOOL_CALLS
+            else -> ProviderProtocolReason.MALFORMED_FIELDS
+        })
 
     @Serializable
     private data class ResponsesEnvelope(
@@ -174,6 +197,7 @@ internal object ResponsesAdapter {
         val output: JsonArray = JsonArray(emptyList()),
         val error: OpenAiError? = null,
         val usage: ResponsesUsage? = null,
+        @kotlinx.serialization.SerialName("incomplete_details") val incompleteDetails: JsonObject? = null,
     )
 
     @Serializable

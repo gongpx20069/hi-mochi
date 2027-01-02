@@ -42,6 +42,9 @@ data class ModelRequestRecord(
     val status: String,
     val httpStatus: Int?,
     val errorCode: String?,
+    val failureReason: String? = null,
+    val errorTrace: String? = null,
+    val providerCode: String? = null,
 )
 
 data class ModelTaskRecord(
@@ -127,6 +130,8 @@ class TelemetryChatClient(
             throw error
         } finally {
             val error = failure
+            val details = error?.let(::providerFailure)
+            val secrets = listOf(config.apiKey)
             val usage = response?.usage
             val input = usage?.inputTokens.validTokens()
             val output = usage?.outputTokens.validTokens()
@@ -140,8 +145,13 @@ class TelemetryChatClient(
                     response != null -> "success"
                     else -> "unfinished"
                 },
-                httpStatus = (error as? ProviderHttpException)?.statusCode,
-                errorCode = error?.let { providerFailure(it).code },
+                httpStatus = details?.httpStatus,
+                errorCode = details?.code,
+                failureReason = error?.takeUnless { it is CancellationException }?.let {
+                    (it as? ProviderProtocolException)?.reason?.code ?: details?.code
+                },
+                errorTrace = error?.takeUnless { it is CancellationException }?.let { safeProviderTrace(it, secrets) },
+                providerCode = safeProviderCode(details?.serviceCode, secrets),
             ))
         }
     }

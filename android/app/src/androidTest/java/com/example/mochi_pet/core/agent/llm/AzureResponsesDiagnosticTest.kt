@@ -52,7 +52,7 @@ class AzureResponsesDiagnosticTest {
             apiKey = original.apiKey, model = original.model, apiVersion = original.apiVersion,
             timeoutSeconds = original.timeoutSeconds, maxResponseBytes = original.maxResponseBytes,
             imageInputEnabled = original.imageInputEnabled, apiProtocol = ApiProtocol.RESPONSES,
-        ).forForegroundRequest()
+        )
         var toolCalls = 0
         val tool = object : AgentTool {
             override val name = "mochi_protocol_fixture"

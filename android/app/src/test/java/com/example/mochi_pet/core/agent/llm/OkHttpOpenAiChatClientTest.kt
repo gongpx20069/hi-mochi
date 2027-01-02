@@ -19,6 +19,7 @@ import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -72,14 +73,19 @@ class OkHttpOpenAiChatClientTest {
     }
 
     @Test fun `context rejection is distinct from quota generic errors and output errors`() = runBlocking {
-        for (status in listOf(400, 413, 422)) {
-            server.enqueue(MockResponse().setResponseCode(status).setBody(
-                """{"error":{"code":"context_length_exceeded","message":"maximum context length is 32,768 tokens"}}""",
-            ))
-            val error = assertThrows(ProviderContextLimitException::class.java) {
-                runBlocking { client.complete(config(server.url("/").toString()), request()) }
+        for (protocol in ApiProtocol.entries) {
+            for (status in listOf(200, 400, 413, 422)) {
+                val code = if (status == 200) "context_window_exceeded" else "context_length_exceeded"
+                server.enqueue(MockResponse().setResponseCode(status).setBody(
+                    """{"status":"failed","error":{"code":"$code","message":"maximum context length is 32,768 tokens"}}""",
+                ))
+                val error = assertThrows(ProviderContextLimitException::class.java) {
+                    runBlocking { client.complete(config(server.url("/").toString(), apiProtocol = protocol), request()) }
+                }
+                assertEquals(32768L, error.contextTokens)
+                assertEquals(status, error.httpStatus)
+                assertEquals(code, error.providerCode)
             }
-            assertEquals(32768L, error.contextTokens)
         }
         for ((status, code) in listOf(429 to "context_length_exceeded", 400 to "rate_limit_exceeded", 400 to "invalid_max_tokens")) {
             server.enqueue(MockResponse().setResponseCode(status).setBody("""{"error":{"code":"$code"}}"""))
@@ -87,6 +93,16 @@ class OkHttpOpenAiChatClientTest {
                 runBlocking { client.complete(config(server.url("/").toString()), request()) }
             }
         }
+        val config = config(server.url("/").toString())
+        server.enqueue(MockResponse().setResponseCode(400).setBody(
+            """{"error":{"code":"${config.apiKey}","message":"maximum context length is 32,768 tokens"}}""",
+        ))
+        val error = assertThrows(ProviderContextLimitException::class.java) {
+            runBlocking { client.complete(config, request()) }
+        }
+        assertEquals(400, error.httpStatus)
+        assertEquals(32768L, error.contextTokens)
+        assertNull(error.providerCode)
     }
 
     @Test fun `chat usage preserves subsets and unknown endpoint omits unconfirmed output ceiling`() = runBlocking {
@@ -206,49 +222,48 @@ class OkHttpOpenAiChatClientTest {
     }
 
     @Test
-    fun `foreground timeout preserves shorter limits and all provider options`() {
-        for (timeout in listOf(1L, 10L, 20L, 25L, 30L, 31L, 60L, 300L)) {
-            val original = OpenAiProviderConfig(
+    fun `transport uses the configured timeout without a foreground cap`() = runBlocking {
+        for (timeout in listOf(1L, 30L, 60L, 300L)) {
+            val transport = OkHttpOpenAiChatClient(OkHttpClient.Builder().addInterceptor { chain ->
+                assertEquals(TimeUnit.SECONDS.toNanos(timeout), chain.call().timeout().timeoutNanos())
+                assertEquals((timeout * 1000).toInt(), chain.connectTimeoutMillis())
+                assertEquals((timeout * 1000).toInt(), chain.readTimeoutMillis())
+                assertEquals((timeout * 1000).toInt(), chain.writeTimeoutMillis())
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(200).message("fixture")
+                    .body("""{"choices":[{"message":{"role":"assistant","content":"{}"}}]}""".toResponseBody())
+                    .build()
+            }.build())
+            transport.complete(OpenAiProviderConfig(
                 providerType = ProviderType.AZURE_OPENAI,
                 endpoint = server.url("/").toString(),
                 apiKey = "test-key",
                 model = "test-deployment",
                 apiVersion = "2024-10-21",
                 timeoutSeconds = timeout,
-                maxResponseBytes = 1234,
-                imageInputEnabled = false,
-            )
-            val foreground = original.forForegroundRequest()
-
-            assertEquals(minOf(timeout, 30L), foreground.timeoutSeconds)
-            assertEquals(timeout, original.timeoutSeconds)
-            assertEquals(original.providerType, foreground.providerType)
-            assertEquals(original.endpoint, foreground.endpoint)
-            assertEquals(original.apiKey, foreground.apiKey)
-            assertEquals(original.model, foreground.model)
-            assertEquals(original.apiVersion, foreground.apiVersion)
-            assertEquals(original.maxResponseBytes, foreground.maxResponseBytes)
-            assertEquals(original.imageInputEnabled, foreground.imageInputEnabled)
+            ), request())
         }
     }
 
-    @Test(timeout = 45_000)
-    fun `stalled foreground request times out at thirty seconds without replay`() {
+    @Test(timeout = 10_000)
+    fun `stalled request times out at the configured deadline without replay`() {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
         val start = System.nanoTime()
 
         val error = assertThrows(ProviderNetworkException::class.java) {
             runBlocking {
                 client.complete(
-                    config = config(server.url("/").toString()).forForegroundRequest(),
+                    config = OpenAiProviderConfig(endpoint = server.url("/").toString(),
+                        apiKey = "fixture", model = "fixture", timeoutSeconds = 1),
                     request = request(),
                 )
             }
         }
 
         val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
-        assertTrue("Elapsed: $elapsed ms", elapsed in 29_000L..35_000L)
+        assertTrue("Elapsed: $elapsed ms", elapsed in 700L..8_000L)
         assertTrue(error.cause is InterruptedIOException)
+        assertEquals("timeout", com.example.mochi_pet.core.diagnostics.providerFailure(error).code)
         assertEquals(1, server.requestCount)
     }
 

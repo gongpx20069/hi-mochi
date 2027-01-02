@@ -55,6 +55,15 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PhoneAiNetworkDiagnosticTest {
     @Test
+    fun reportConfiguredTimeout() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("mochiPhoneAiNetworkDiagnostic") == "true")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val app = instrumentation.targetContext.applicationContext as MochiApplication
+        val config = app.providerSettingsRepository.loadRuntimeConfig()
+        instrumentation.sendStatus(0, Bundle().apply { putLong("configured_timeout_seconds", config.timeoutSeconds) })
+    }
+
+    @Test
     fun distinguishesDnsTimeoutAndApiErrorsWithoutExportingResponseText() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val power = checkNotNull(context.getSystemService(PowerManager::class.java))
@@ -76,18 +85,38 @@ class PhoneAiNetworkDiagnosticTest {
     }
 
     @Test
+    fun recordsResponseShapeAndKnownProtocolFailuresWithoutExportingContent() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val trace = Trace(1, "researcher", checkNotNull(context.getSystemService(PowerManager::class.java)))
+        trace.responseEnvelope("""{"status":"completed","output":[{"type":"message","phase":"commentary",
+            "content":[{"type":"output_text","text":"PRIVATE_RESPONSE_TEXT"}]}],"usage":{"input_tokens":123,"output_tokens":45}}""")
+        trace.failure(ProviderProtocolException("Invalid Responses empty output"))
+        val report = trace.result().toString()
+        assertEquals("Invalid Responses empty output", trace.result()["protocol_failure"]!!.jsonPrimitive.content)
+        assertFalse(report.contains("PRIVATE_RESPONSE_TEXT"))
+        val shape = trace.result()["response_shape"] as JsonObject
+        assertEquals("completed", shape["status"]!!.jsonPrimitive.content)
+        assertEquals("commentary", ((shape["items"] as JsonArray).single() as JsonObject)["phase"]!!.jsonPrimitive.content)
+        trace.responseEnvelope("""{"status":"PRIVATE_STATUS","output":[{"type":"PRIVATE_TYPE","phase":"PRIVATE_PHASE"}]}""")
+        trace.failure(ProviderProtocolException("PRIVATE_EXCEPTION_TEXT"))
+        assertFalse(trace.result().toString().contains("PRIVATE"))
+    }
+
+    @Test
     fun traceReadOnlySwitchPrices() = runBlocking<Unit>(Dispatchers.Default) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val arguments = InstrumentationRegistry.getArguments()
         assumeTrue(arguments.getString("mochiPhoneAiNetworkDiagnostic") == "true")
         val app = instrumentation.targetContext.applicationContext as MochiApplication
         val profiles = app.providerSettingsRepository.loadProfiles()
-        val config = app.providerSettingsRepository.loadRuntimeConfig().forForegroundRequest()
+        val config = app.providerSettingsRepository.loadRuntimeConfig()
         check(config.providerType == ProviderType.AZURE_OPENAI && config.apiProtocol == ApiProtocol.RESPONSES)
         check(config.endpoint.toHttpUrl().host == arguments.getString("mochiAzureResourceHost") &&
             config.model == arguments.getString("mochiAzureDeployment")) {
             "The active Azure connection must match the explicitly authorized deployment"
         }
+        val query = arguments.getString("mochiReadOnlyQuery") ?: "\u67e5\u770bswitch2\u4ef7\u683c"
+        check(query.isNotBlank() && query.length <= 2000) { "Diagnostic query must contain 1-2000 characters" }
         val power = checkNotNull(app.getSystemService(PowerManager::class.java))
         val actor = AtomicReference("main")
         val active = AtomicReference<Trace?>()
@@ -106,7 +135,10 @@ class PhoneAiNetworkDiagnosticTest {
             .eventListenerFactory { checkNotNull(active.get()) }
             .addInterceptor { chain ->
                 chain.proceed(chain.request()).also { response ->
-                    if (!response.isSuccessful) checkNotNull(active.get()).apiError(response.peekBody(16_384).string())
+                    val trace = checkNotNull(active.get())
+                    val body = response.peekBody(config.maxResponseBytes).string()
+                    trace.responseEnvelope(body)
+                    if (!response.isSuccessful) trace.apiError(body)
                 }
             }.build()
         val delegate = OkHttpOpenAiChatClient(http)
@@ -161,16 +193,16 @@ class PhoneAiNetworkDiagnosticTest {
                             includeBrowser = true,
                             includeBrowserInteractions = false,
                             includeAgentLink = false,
-                            taskTitle = "Read-only price network diagnostic",
+                            taskTitle = "Read-only public lookup diagnostic",
                             chatClient = client,
                         )
                         runner.run(AgentRunRequest(
                             provider = config,
-                            query = "\u67e5\u770bswitch2\u4ef7\u683c",
+                            query = query,
 
                             context = ToolExecutionContext(LocalDate.now(), MochiSurface.Conversation),
                             personaSections = listOf(
-                                "This is an authorized read-only public price lookup. Delegate the lookup to researcher. " +
+                                "This is an authorized read-only public information lookup. Delegate the lookup to researcher. " +
                                     "Use only public Browser search/navigation/read/scroll and Skill discovery. " +
                                     "Do not use private documents, apps, accounts, login, cart, ordering, payment, " +
                                     "or any write Tool. Report limitations instead of asking for more permissions.",
@@ -211,6 +243,8 @@ class PhoneAiNetworkDiagnosticTest {
         private var choiceCount: Int? = null
         private var toolCallCount: Int? = null
         private var contentCharacters: Int? = null
+        private var protocolFailure: String? = null
+        private var responseShape: JsonObject? = null
 
         @Synchronized private fun event(name: String, bytes: Long? = null) {
             if (events.size >= 64) { dropped++; return }
@@ -240,6 +274,59 @@ class PhoneAiNetworkDiagnosticTest {
                 error is ProviderProtocolException -> "api_response_protocol_error"
                 causes.any { it is IOException } -> "transport_io_failure"
                 else -> "diagnostic_or_protocol_failure"
+            }
+            protocolFailure = (error as? ProviderProtocolException)?.message?.takeIf {
+                it in setOf(
+                    "Provider returned invalid Responses JSON",
+                    "Provider returned a Responses error",
+                    "Provider Responses output is incomplete; check the model output limit",
+                    "Provider Responses request did not complete",
+                    "Provider declined the Responses request",
+                    "Invalid Responses empty output",
+                    "Invalid Responses output item",
+                    "Invalid Responses output item status",
+                    "Invalid Responses output item type",
+                    "Invalid Responses output role",
+                    "Invalid Responses output content",
+                    "Invalid Responses output content part",
+                    "Invalid Responses output content type",
+                    "Invalid Responses duplicate tool call IDs",
+                    "Invalid Responses call_id",
+                    "Invalid Responses name",
+                    "Invalid Responses arguments",
+                )
+            }
+        }
+
+        @Synchronized fun responseEnvelope(body: String) {
+            val root = try {
+                Json.parseToJsonElement(body) as? JsonObject
+            } catch (_: SerializationException) { null }
+            fun category(value: kotlinx.serialization.json.JsonElement?, allowed: Set<String>): String {
+                val text = (value as? JsonPrimitive)?.content
+                return if (text == null) "missing" else text.takeIf { it in allowed } ?: "other"
+            }
+            val statuses = setOf("completed", "incomplete", "failed", "in_progress", "queued", "cancelled")
+            val types = setOf("reasoning", "message", "function_call", "web_search_call", "computer_call",
+                "image_generation_call", "mcp_call", "mcp_list_tools", "mcp_approval_request")
+            val output = root?.get("output") as? JsonArray
+            responseShape = buildJsonObject {
+                put("json_object", root != null)
+                put("status", category(root?.get("status"), statuses))
+                put("incomplete_reason", category((root?.get("incomplete_details") as? JsonObject)?.get("reason"),
+                    setOf("max_output_tokens", "content_filter")))
+                put("output_count", output?.size ?: 0)
+                put("items", JsonArray(output.orEmpty().take(32).map { element ->
+                    val item = element as? JsonObject
+                    buildJsonObject {
+                        put("type", category(item?.get("type"), types))
+                        put("status", category(item?.get("status"), statuses))
+                        put("phase", category(item?.get("phase"), setOf("commentary", "final_answer")))
+                        put("content_types", JsonArray((item?.get("content") as? JsonArray).orEmpty().take(32).map {
+                            JsonPrimitive(category((it as? JsonObject)?.get("type"), setOf("output_text", "refusal")))
+                        }))
+                    }
+                }))
             }
         }
 
@@ -276,6 +363,8 @@ class PhoneAiNetworkDiagnosticTest {
             choiceCount?.let { put("choice_count", it) }
             toolCallCount?.let { put("tool_call_count", it) }
             contentCharacters?.let { put("content_characters", it) }
+            protocolFailure?.let { put("protocol_failure", it) }
+            responseShape?.let { put("response_shape", it) }
             put("dropped_events", dropped)
             put("events", JsonArray(events.toList()))
         }

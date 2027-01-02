@@ -70,7 +70,7 @@ class AzureTransportDiagnosticTest {
         val app = instrumentation.targetContext.applicationContext as MochiApplication
         val before = app.providerSettingsRepository.loadProfiles()
         val speechBefore = app.speechSettingsRepository.loadProfiles()
-        val config = app.providerSettingsRepository.loadRuntimeConfig().forForegroundRequest()
+        val config = app.providerSettingsRepository.loadRuntimeConfig()
         check(config.providerType == ProviderType.AZURE_OPENAI && config.apiProtocol == ApiProtocol.RESPONSES)
         check(config.endpoint.toHttpUrl().host == arguments.getString("mochiAzureResourceHost") &&
             config.model == arguments.getString("mochiAzureDeployment")) {

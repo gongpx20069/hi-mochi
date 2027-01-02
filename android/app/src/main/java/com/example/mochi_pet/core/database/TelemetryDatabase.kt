@@ -32,6 +32,9 @@ data class TelemetryRequestEntity(
     val errorCode: String?,
     val compactionOutcome: String? = null,
     val compactionReason: String? = null,
+    val failureReason: String? = null,
+    val errorTrace: String? = null,
+    val providerCode: String? = null,
 )
 
 @Entity(tableName = "model_tasks", indices = [Index("startedAt")])
@@ -125,11 +128,19 @@ interface TelemetryDao {
     suspend fun recent(identity: String?, cutoff: Long, asOf: Long, source: String, failures: Boolean, offset: Int, limit: Int): List<TelemetryRequestEntity>
 }
 
-@Database(entities = [TelemetryRequestEntity::class, TelemetryTaskEntity::class], version = 2, exportSchema = true)
+@Database(entities = [TelemetryRequestEntity::class, TelemetryTaskEntity::class], version = 3, exportSchema = true)
 abstract class TelemetryDatabase : RoomDatabase() {
     abstract fun telemetryDao(): TelemetryDao
 
     companion object {
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE model_requests ADD COLUMN failureReason TEXT")
+                db.execSQL("ALTER TABLE model_requests ADD COLUMN errorTrace TEXT")
+                db.execSQL("ALTER TABLE model_requests ADD COLUMN providerCode TEXT")
+            }
+        }
+
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE model_requests ADD COLUMN compactionOutcome TEXT")
@@ -140,7 +151,7 @@ abstract class TelemetryDatabase : RoomDatabase() {
         fun create(context: Context): TelemetryDatabase = Room.databaseBuilder(
             context.applicationContext, TelemetryDatabase::class.java,
             File(context.noBackupFilesDir, "provider-telemetry.db").absolutePath,
-        ).addMigrations(MIGRATION_1_2).setJournalMode(JournalMode.TRUNCATE).addCallback(object : Callback() {
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).setJournalMode(JournalMode.TRUNCATE).addCallback(object : Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {
                 val mode = db.query("PRAGMA auto_vacuum").use { it.moveToFirst(); it.getInt(0) }
                 if (mode != 1) {

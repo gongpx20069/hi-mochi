@@ -438,7 +438,7 @@ class ConversationRuntime(
         try {
             app.providerRuns.register(currentCoroutineContext().job)
             acquire()
-            val provider = app.providerSettingsRepository.loadRuntimeConfig().forForegroundRequest()
+            val provider = app.providerSettingsRepository.loadRuntimeConfig()
             val inputImage = app.chatImages.inputImage(id)
             check(inputImage == null || provider.imageInputEnabled) {
                 "IMAGE_INPUT_DISABLED: enable image input for the selected model; the image was not dropped."

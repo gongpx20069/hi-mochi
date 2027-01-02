@@ -43,20 +43,6 @@ class OpenAiProviderConfig(
     val apiProtocol: ApiProtocol = ApiProtocol.CHAT_COMPLETIONS,
     val contextIdentity: String? = null,
 ) {
-    fun forForegroundRequest(): OpenAiProviderConfig =
-        OpenAiProviderConfig(
-            providerType = providerType,
-            endpoint = endpoint,
-            apiKey = apiKey,
-            model = model,
-            apiVersion = apiVersion,
-            timeoutSeconds = minOf(timeoutSeconds, 30L),
-            maxResponseBytes = maxResponseBytes,
-            imageInputEnabled = imageInputEnabled,
-            apiProtocol = apiProtocol,
-            contextIdentity = contextIdentity,
-        )
-
     init {
         require(endpoint.isNotBlank()) { "Provider endpoint must not be empty" }
         require(apiKey.isNotBlank()) { "Provider API key must not be empty" }
@@ -241,12 +227,13 @@ data class OpenAiError(
     val code: String? = null,
 )
 
-internal fun OpenAiError.contextLimit(): ProviderContextLimitException? {
+internal fun OpenAiError.contextLimit(httpStatus: Int?, secrets: List<String>): ProviderContextLimitException? {
     val context = Regex("maximum context length is ([\\d,]+) tokens", RegexOption.IGNORE_CASE)
         .find(message.orEmpty())?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull()
         ?.takeIf { it in 1..16_777_216 }
     return if (code in setOf("context_length_exceeded", "context_window_exceeded") || context != null) {
-        ProviderContextLimitException(contextTokens = context)
+        ProviderContextLimitException(contextTokens = context, httpStatus = httpStatus,
+            providerCode = com.example.mochi_pet.core.diagnostics.safeProviderCode(code, secrets))
     } else null
 }
 
@@ -274,8 +261,33 @@ class ProviderHttpException(
     val errorCode: String? = null,
 ) : OpenAiProviderException(message)
 
-class ProviderProtocolException(message: String) :
-    OpenAiProviderException(message)
+enum class ProviderProtocolReason(val code: String, val description: String) {
+    UNKNOWN("protocol.unknown", "The response did not match the selected protocol; no more specific reason was available."),
+    INVALID_JSON("protocol.invalid_json", "The response could not be decoded as the selected protocol's JSON."),
+    ERROR_PAYLOAD("protocol.error_payload", "The provider returned an error payload instead of a completed response."),
+    INCOMPLETE("protocol.incomplete", "The provider marked the response as incomplete."),
+    OUTPUT_LIMIT("protocol.output_limit", "The provider stopped the response at its output token limit."),
+    CONTENT_FILTER("protocol.content_filter", "The provider stopped the response because of content filtering."),
+    NOT_COMPLETED("protocol.not_completed", "The provider did not mark the response as completed."),
+    REFUSED("protocol.refused", "The provider returned a refusal instead of an answer."),
+    COMMENTARY_ONLY("protocol.commentary_only", "The response contained only progress commentary, with no final answer or tool call."),
+    EMPTY_OUTPUT("protocol.empty_output", "The response contained no final answer or tool call."),
+    INVALID_OUTPUT_TYPE("protocol.invalid_output_type", "The response contained an unsupported output item or content type."),
+    INVALID_OUTPUT_STATUS("protocol.invalid_output_status", "An output item was not marked as completed."),
+    INVALID_ROLE("protocol.invalid_role", "An output message did not have the assistant role."),
+    INVALID_TOOL_CALL("protocol.invalid_tool_call", "A tool call had missing or malformed fields."),
+    DUPLICATE_TOOL_CALLS("protocol.duplicate_tool_calls", "The response contained duplicate tool call IDs."),
+    MALFORMED_FIELDS("protocol.malformed_fields", "The response had a missing or malformed required field."),
+}
+
+class ProviderProtocolException(
+    message: String,
+    val reason: ProviderProtocolReason = ProviderProtocolReason.UNKNOWN,
+    cause: Throwable? = null,
+    val httpStatus: Int? = null,
+    val providerCode: String? = null,
+) :
+    OpenAiProviderException(message, cause)
 
 class ProviderNetworkException(
     message: String,
@@ -288,6 +300,8 @@ class ProviderResponseTooLargeException(message: String) :
 class ProviderContextLimitException(
     val contextTokens: Long? = null,
     val inputTokens: Long? = null,
+    val httpStatus: Int? = null,
+    val providerCode: String? = null,
 ) : OpenAiProviderException("Provider rejected the input context length")
 
 const val DEFAULT_AZURE_API_VERSION = "2024-10-21"

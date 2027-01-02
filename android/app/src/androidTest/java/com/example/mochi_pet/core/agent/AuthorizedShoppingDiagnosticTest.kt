@@ -214,7 +214,7 @@ class AuthorizedShoppingDiagnosticTest {
         destination.writeText("""{"status":"connecting_ui_automation"}""")
         InstrumentationRegistry.getInstrumentation().getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
         destination.writeText("""{"status":"loading_provider"}""")
-        val config = app.providerSettingsRepository.loadRuntimeConfig().forForegroundRequest()
+        val config = app.providerSettingsRepository.loadRuntimeConfig()
         val profiles = app.providerSettingsRepository.loadProfiles()
         val results = linkedMapOf<String, JsonObject>()
         val modelMs = mutableListOf<Long>()

@@ -24,6 +24,7 @@ data class TelemetryRecord(
     val capacitySource: String, val uncertain: Boolean, val attempt: Int,
     val before: Long?, val after: Long?, val status: String, val httpStatus: Int?, val errorCode: String?,
     val compactionOutcome: String? = null, val compactionReason: String? = null,
+    val failureReason: String? = null, val errorTrace: String? = null, val providerCode: String? = null,
 )
 
 data class TokenStatistics(
@@ -84,6 +85,9 @@ class ModelTelemetryRepository(
             record.startedAt, record.durationMillis, record.input, record.output, record.cached, record.reasoning,
             m.estimatedInput, m.inputBudget, m.capacitySource, m.uncertain, m.attempt, m.compactionId, m.before,
             status = record.status, httpStatus = record.httpStatus, errorCode = record.errorCode,
+            failureReason = record.failureReason.takeIf { record.status == "failed" },
+            errorTrace = record.errorTrace.takeIf { record.status == "failed" },
+            providerCode = record.providerCode.takeIf { record.status == "failed" },
         ))
     }
 
@@ -148,7 +152,7 @@ class ModelTelemetryRepository(
                         TelemetryRecord(it.id, it.rootId, it.actor, it.purpose, it.startedAt, it.durationMillis,
                             it.input, it.output, it.cached, it.reasoning, it.estimatedInput, it.inputBudget,
                             it.capacitySource, it.uncertain, it.attempt, it.before, it.after, it.status, it.httpStatus, it.errorCode,
-                            it.compactionOutcome, it.compactionReason)
+                            it.compactionOutcome, it.compactionReason, it.failureReason, it.errorTrace, it.providerCode)
                     }, records.size > PAGE_SIZE,
                 )
             }

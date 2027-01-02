@@ -82,7 +82,6 @@ class ProviderSettingsRepositoryTest {
         assertEquals(ApiProtocol.RESPONSES, restored.loadRuntimeConfig().apiProtocol)
         assertEquals("fixture-key", restored.loadRuntimeConfig().apiKey)
         assertEquals(first.id, restored.loadProfiles().activeId)
-        assertEquals(ApiProtocol.RESPONSES, restored.loadRuntimeConfig().forForegroundRequest().apiProtocol)
     }
 
     @Test fun `migrates legacy credentials exactly once and keeps settings across recreation`() = runBlocking {

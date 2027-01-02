@@ -10,6 +10,10 @@ import com.example.mochi_pet.core.database.TelemetryRequestEntity
 import java.io.File
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -122,12 +126,18 @@ class ModelTelemetryRepositoryTest {
 
     @Test fun `schema reopens data and pagination is bounded with stable ordering`() = runBlocking {
         for (index in 0..25) {
-            repository.request(repository.generation, record("request-$index", null, 100, 1).copy(startedAt = now - index))
+            repository.request(repository.generation, record("request-$index", null, 100, 1).copy(startedAt = now - index,
+                status = if (index == 0) "failed" else "success",
+                failureReason = "fixture detail", errorTrace = "fixture trace", providerCode = "fixture_code"))
             if (index % 10 == 0) repository.snapshot(null, now)
         }
         val first = repository.snapshot(null, now)
         assertEquals((0..9).map { "request-$it" }, first.records.map { it.id })
         assertTrue(first.hasNext)
+        assertEquals("fixture detail", first.records.first().failureReason)
+        assertEquals("fixture trace", first.records.first().errorTrace)
+        assertEquals("fixture_code", first.records.first().providerCode)
+        assertTrue(first.records.drop(1).all { it.failureReason == null && it.errorTrace == null && it.providerCode == null })
         val second = repository.snapshot(null, now, offset = 10)
         assertEquals((10..19).map { "request-$it" }, second.records.map { it.id })
         assertTrue(second.hasNext)
@@ -141,6 +151,7 @@ class ModelTelemetryRepositoryTest {
         database.close()
         database = TelemetryDatabase.create(ApplicationProvider.getApplicationContext())
         assertEquals(26, database.telemetryDao().requestCount())
+        assertEquals("fixture trace", database.telemetryDao().recent("profile", 0, now, "all", false, 0, 1).single().errorTrace)
         val schema = javaClass.classLoader!!.getResourceAsStream(
             "com.example.mochi_pet.core.database.TelemetryDatabase/1.json")
         assertNotNull(schema)
@@ -166,43 +177,87 @@ class ModelTelemetryRepositoryTest {
         assertTrue(empty.bytes < snapshot.bytes / 10)
     }
 
-    @Test fun `schema one migrates in place and preserves usage while adding compaction outcomes`() = runBlocking {
+    @Test fun `malformed response diagnostics survive reopen with excerpts but without credentials or request text`() = runBlocking {
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"choices":"fixture-private-text","output":"fixture-private-text","api_key":"fixture-key","password":"fixture-password"}""".toResponseBody())
+                .build()
+        }.build()
+        val client = TelemetryChatClient(OkHttpOpenAiChatClient(http), repository, { now })
+        for (protocol in ApiProtocol.entries) {
+            val config = OpenAiProviderConfig(endpoint = "https://example.test/v1", apiKey = "fixture-key",
+                model = "fixture", apiProtocol = protocol)
+            val request = OpenAiChatRequest(messages = listOf(OpenAiChatMessage("user", "REQUEST_NOT_RECORDED")),
+                measurement = RequestMeasurement(estimatedInput = 10))
+            val error = runCatching { client.complete(config, request) }.exceptionOrNull()
+            assertTrue(error is ProviderProtocolException)
+        }
+        assertEquals(2, repository.snapshot(null, now).records.size)
         job.cancelAndJoin()
         database.close()
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        context.deleteDatabase(file.absolutePath)
-        val schema = checkNotNull(javaClass.classLoader!!.getResourceAsStream(
-            "com.example.mochi_pet.core.database.TelemetryDatabase/1.json")).use {
-            Json.parseToJsonElement(it.bufferedReader().readText()).jsonObject.getValue("database").jsonObject
-        }
-        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
-            schema.getValue("entities").jsonArray.forEach { element ->
-                val entity = element.jsonObject
-                val table = entity.getValue("tableName").jsonPrimitive.content
-                old.execSQL(entity.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
-                entity["indices"]?.jsonArray?.forEach {
-                    old.execSQL(it.jsonObject.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
-                }
-            }
-            schema.getValue("setupQueries").jsonArray.forEach { old.execSQL(it.jsonPrimitive.content) }
-            old.execSQL("""INSERT INTO model_requests
-                (id, identity, actor, purpose, startedAt, durationMillis, input, output, capacitySource, uncertain, attempt, status, compactionId)
-                VALUES ('legacy', 'profile', 'main', 'COMPACTION', ${now - 10}, 20, 100, 10, 'unknown', 0, 0, 'success', 'compact')""")
-            old.version = 1
-        }
-        database = TelemetryDatabase.create(context)
+        database = TelemetryDatabase.create(ApplicationProvider.getApplicationContext())
         job = SupervisorJob()
         repository = ModelTelemetryRepository(database, CoroutineScope(job + Dispatchers.IO), { errors += it }, { now })
-        val migrated = repository.snapshot("profile", now)
-        assertEquals(100L, migrated.requestInput.total)
-        assertNull(migrated.records.single().compactionOutcome)
-        repository.compaction(repository.generation, "compact", null,
-            com.example.mochi_pet.core.agent.context.CompactionReason.INVALID_REFERENCE)
-        val failed = repository.snapshot("profile", now, failures = true).records.single()
-        assertEquals("success", failed.status)
-        assertEquals("failed", failed.compactionOutcome)
-        assertEquals("invalid_reference", failed.compactionReason)
+        val records = repository.snapshot(null, now).records
+        assertEquals(2, records.size)
+        for (record in records) {
+            assertEquals("failed", record.status)
+            assertEquals("invalid_response", record.errorCode)
+            assertEquals("protocol.invalid_json", record.failureReason)
+            assertEquals(200, record.httpStatus)
+            val trace = record.errorTrace!!
+            assertTrue(trace.contains("Caused by:"))
+            assertTrue(trace.contains("JsonDecodingException"))
+            assertTrue(trace.contains("fixture-private-text"))
+            assertFalse(trace.contains("fixture-key"))
+            assertFalse(trace.contains("fixture-password"))
+            assertFalse(trace.contains("REQUEST_NOT_RECORDED"))
+        }
         assertTrue(errors.isEmpty())
+    }
+
+    @Test fun `released telemetry schemas migrate in place without inventing old failure details`() = runBlocking {
+        for (version in 1..2) {
+            job.cancelAndJoin()
+            database.close()
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            context.deleteDatabase(file.absolutePath)
+            val schema = checkNotNull(javaClass.classLoader!!.getResourceAsStream(
+                "com.example.mochi_pet.core.database.TelemetryDatabase/$version.json")).use {
+                Json.parseToJsonElement(it.bufferedReader().readText()).jsonObject.getValue("database").jsonObject
+            }
+            android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+                schema.getValue("entities").jsonArray.forEach { element ->
+                    val entity = element.jsonObject
+                    val table = entity.getValue("tableName").jsonPrimitive.content
+                    old.execSQL(entity.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                    entity["indices"]?.jsonArray?.forEach {
+                        old.execSQL(it.jsonObject.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                    }
+                }
+                schema.getValue("setupQueries").jsonArray.forEach { old.execSQL(it.jsonPrimitive.content) }
+                old.execSQL("""INSERT INTO model_requests
+                    (id, identity, actor, purpose, startedAt, durationMillis, input, output, capacitySource, uncertain, attempt, status, compactionId)
+                    VALUES ('legacy', 'profile', 'main', 'COMPACTION', ${now - 10}, 20, 100, 10, 'unknown', 0, 0, 'success', 'compact')""")
+                old.version = version
+            }
+            database = TelemetryDatabase.create(context)
+            job = SupervisorJob()
+            repository = ModelTelemetryRepository(database, CoroutineScope(job + Dispatchers.IO), { errors += it }, { now })
+            val migrated = repository.snapshot("profile", now)
+            assertEquals(100L, migrated.requestInput.total)
+            assertNull(migrated.records.single().compactionOutcome)
+            assertNull(migrated.records.single().failureReason)
+            assertNull(migrated.records.single().errorTrace)
+            assertNull(migrated.records.single().providerCode)
+            repository.compaction(repository.generation, "compact", null,
+                com.example.mochi_pet.core.agent.context.CompactionReason.INVALID_REFERENCE)
+            val failed = repository.snapshot("profile", now, failures = true).records.single()
+            assertEquals("success", failed.status)
+            assertEquals("failed", failed.compactionOutcome)
+            assertEquals("invalid_reference", failed.compactionReason)
+            assertTrue(errors.isEmpty())
+        }
     }
 
     private fun record(id: String, root: String?, input: Long?, output: Long?) = ModelRequestRecord(

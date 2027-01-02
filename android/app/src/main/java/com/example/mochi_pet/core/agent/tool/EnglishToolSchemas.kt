@@ -164,7 +164,7 @@ class EnglishToolSchemas(
                     throw ToolSchemaTranslationException("Cached Tool translation is invalid. Retry preparation.")
                 }
             } else {
-                val config = provider().forForegroundRequest()
+                val config = provider()
                 val result = linkedMapOf<String, String>()
                 val batches = mutableListOf<MutableMap<String, String>>()
                 pending.forEach { (path, text) ->

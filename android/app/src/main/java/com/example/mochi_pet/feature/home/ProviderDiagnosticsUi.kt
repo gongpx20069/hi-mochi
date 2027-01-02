@@ -37,6 +37,7 @@ import com.example.mochi_pet.core.diagnostics.ModelTelemetryRepository
 import com.example.mochi_pet.core.diagnostics.RepairTarget
 import com.example.mochi_pet.core.diagnostics.TelemetryRecord
 import com.example.mochi_pet.core.diagnostics.TelemetrySnapshot
+import com.example.mochi_pet.core.diagnostics.providerFailureDescription
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -151,7 +152,7 @@ private fun TelemetryPanel(
                     LinearProgressIndicator(progress = {
                         (snapshot.bytes.toFloat() / ModelTelemetryRepository.SPACE_BUDGET).coerceIn(0f, 1f)
                     }, modifier = Modifier.fillMaxWidth())
-                    Text("Retained for up to 30 days and 20,000 requests. Older records may be removed early to stay within the storage budget. Only technical metadata is stored, never conversations, audio or credentials. No upload or backup.",
+                    Text("Retained locally for up to 30 days and 20,000 requests, subject to the storage budget. Failed requests include redacted exception details, which may contain diagnostic excerpts. Requests, replies and audio are not separately recorded. No upload or backup.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton({ clear = true }, enabled = !state.loading) { Text("Clear debugging data") }
                 }
@@ -207,11 +208,23 @@ private fun TelemetryPanel(
         dismissButton = { TextButton({ clear = false }) { Text("Cancel") } },
     )
     selected?.let { record ->
+        var showTrace by remember(record.id) { mutableStateOf(false) }
         DiagnosticDialog("Request details", { selected = null }) {
             DiagnosticLine("Request ID", record.id)
             DiagnosticLine("Root task", record.rootId ?: "—")
             DiagnosticLine("Purpose", requestLabel(record))
             DiagnosticLine("Request status", requestStatus(record))
+            if (record.status == "failed") {
+                record.failureReason?.let { DiagnosticLine("Failure reason", providerFailureDescription(it)) }
+                record.providerCode?.let { DiagnosticLine("Provider error code", it) }
+                record.errorTrace?.let { trace ->
+                    TextButton({ showTrace = !showTrace }) { Text(if (showTrace) "Hide exception trace" else "Exception trace") }
+                    if (showTrace) SelectionContainer {
+                        Text(trace, Modifier.testTag("request-error-trace"), style = MaterialTheme.typography.bodySmall,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    }
+                }
+            }
             record.compactionOutcome?.let { DiagnosticLine("Compaction outcome", it) }
             record.compactionReason?.let { DiagnosticLine("Compaction reason", it) }
             DiagnosticLine("Duration", "${record.durationMillis} ms")

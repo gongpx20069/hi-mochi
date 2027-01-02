@@ -1300,7 +1300,7 @@ class MochiHomeViewModelTest {
     }
 
     @Test
-    fun `text and voice cap model requests without changing stored provider timeout`() {
+    fun `text and voice preserve the configured provider timeout`() {
         for (voiceInput in listOf(false, true)) {
             val settings = ProviderSettingsRepositoryFake()
             val timeouts = mutableListOf<Long>()
@@ -1319,7 +1319,7 @@ class MochiHomeViewModelTest {
 
             if (voiceInput) viewModel.startVoiceInput() else viewModel.sendConversation("Hello")
 
-            assertEquals(listOf(30L), timeouts)
+            assertEquals(listOf(60L), timeouts)
             kotlinx.coroutines.runBlocking {
                 assertEquals(60L, settings.loadRuntimeConfig().timeoutSeconds)
             }

@@ -146,7 +146,7 @@ class ContextManagementAcceptanceTest {
             it.settings.apiProtocol == protocol && it.settings.isReady
         }
         check(profile != null) { "No configured $protocol connection for authorized acceptance" }
-        val provider = repository.loadProfileRuntimeConfig(profile.id).forForegroundRequest()
+        val provider = repository.loadProfileRuntimeConfig(profile.id)
         var calls = 0
         val requestLimit = arguments().getString("mochiContextRequestLimit")?.toIntOrNull() ?: 4
         check(requestLimit in 1..4)

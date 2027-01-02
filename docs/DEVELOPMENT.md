@@ -54,7 +54,7 @@ multi-SDK Robolectric resources do not accumulate across the entire suite.
 Host UI tests pin Espresso 3.8.0-alpha01 and Test Core 1.8.0-alpha01: Espresso
 3.7.0 reflects on the removed `InputManager.getInstance()` API on Android 17.
 These are test-only dependencies, not production application libraries.
-Host and extension JVM tests use Robolectric 4.18.1; keep their pins aligned.
+Host and extension JVM tests use Robolectric 4.19; keep their pins aligned.
 Keep machine-specific SDK paths in `android/local.properties`; do not commit
 that file. The first build downloads the pinned sherpa-onnx Android AAR from
 its upstream GitHub release and verifies its SHA-256 before use.
@@ -756,7 +756,7 @@ only when its host and deployment match explicit instrumentation arguments:
 `-e mochiResponsesDiagnostic true -e mochiAzureResourceHost <host>
 -e mochiAzureDeployment <deployment>`. It sends a fixed synthetic Agent prompt,
 executes only a local no-side-effect fixture tool, and checks the final reply
-through the production Agent loop with the normal 30-second foreground deadline.
+through the production Agent loop with the saved Provider request timeout.
 It consumes model quota, but sends no user history/persona, real Tool definitions,
 or business data. Logs contain only request durations and counts.
 Only with explicit permission, `-e mochiEnableResponses true` switches that
@@ -776,8 +776,8 @@ scripted, local `tool_search`. No captured Agent prompt is sent to a provider.
 The live requests use only a fixed synthetic prompt and zero, base, or
 base-plus-large Tool definitions. Returned calls are never dispatched.
 Two repetitions alternate default OkHttp gzip negotiation and explicit
-`Accept-Encoding: identity`, for twelve non-streaming requests with the normal
-30-second deadline. These share a test-owned connection pool; the first request
+`Accept-Encoding: identity`, for twelve non-streaming requests with the saved
+Provider request timeout. These share a test-owned connection pool; the first request
 can include cold-connection cost, so raw variant timings are not a causal
 compression benchmark.
 
@@ -821,12 +821,20 @@ requires `-e mochiPhoneAiNetworkDiagnostic true` and explicit
 Responses connection. It runs a synthetic public Switch 2 price lookup through
 the main Agent and researcher, with no private history and a guard permitting
 only Skill/discovery, delegation and Browser navigation/read/scroll.
+An explicitly authorized `mochiReadOnlyQuery` (1-2000 characters) can replace
+that query to reproduce another read-only public lookup; it is never logged.
+The same opt-in permits `#reportConfiguredTimeout` to report only the saved timeout
+without a network request, credential export or configuration change.
 It does not log prompts, responses, credentials, URLs or Tool arguments.
 Per-request instrumentation records contain actor, DNS/TCP/TLS/HTTP phases,
 HTTP status/API error code, exception classes, bounded Azure request IDs and
 screen/idle state. DNS, socket, TLS, transport timeout and HTTP/protocol failures
-are classified separately; no response body text is exported. The summary
-is checkpointed to `phone-ai-network-diagnostic.json`. The fixture permits at
+are classified separately; no response body text is exported. Records
+also include allowlisted response status/item/content types, phase, incomplete
+reason and known static protocol-failure reasons; unknown strings become `other`.
+This separates incomplete/refused/commentary-only or malformed Responses
+without retaining message content, Tool arguments or opaque reasoning.
+The summary is checkpointed to `phone-ai-network-diagnostic.json`. The fixture permits at
 most 60 model requests and four minutes, consumes quota, and is excluded from
 CI. It changes no power/network/provider settings and does not keep the screen
 awake. Run it only with explicit permission on matching signed app/test APKs.

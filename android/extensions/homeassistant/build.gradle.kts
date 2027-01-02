@@ -72,7 +72,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("org.robolectric:robolectric:4.19")
     testImplementation("androidx.test:core:1.8.0-alpha01")
     //noinspection NewerVersionAvailable
     testImplementation("com.squareup.okhttp3:mockwebserver:5.4.0")

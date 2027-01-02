@@ -495,9 +495,13 @@ from transport status; a successful model response is not proof of committed
 compaction. Preflight failures without model requests emit diagnostic events,
 not fictional request rows. Reasons contain no model-generated error text.
 
-Diagnostics contain only bounded counters, timing, actor, estimate/source class,
-and safe error reasons. Prompts, Tool arguments/results, secrets, full endpoints,
-and generated summaries never enter logs, exports, or catalog requests.
+Context-management events contain only bounded counters, timing, actor,
+estimate/source class and safe compaction reasons. Prompts, Tool arguments/results,
+secrets, full endpoints and generated summaries never enter those events or catalog
+requests. Separate local failed-request telemetry may retain credential-redacted
+exception details and incidental diagnostic excerpts, as specified in
+[App architecture](APP_ARCHITECTURE.md#5-persistence); it does not capture request
+or response bodies separately or upload them.
 
 ## 10. Complete-delivery acceptance
 

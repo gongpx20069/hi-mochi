@@ -17,6 +17,7 @@ import android.media.AudioManager
 import android.os.Looper
 import com.google.common.collect.ImmutableList
 import java.time.Duration
+import java.util.concurrent.Executor
 import org.robolectric.shadows.AudioDeviceInfoBuilder
 import org.robolectric.util.ReflectionHelpers
 import android.provider.Settings
@@ -44,6 +45,8 @@ class HeadsetTurnActivityTest {
     @Implements(Instrumentation::class)
     class NeverConnectingInstrumentation : ShadowInstrumentation() {
         companion object { var bound = 0; var unbound = 0 }
+        override fun bindService(intent: Intent, flags: Int, executor: Executor?, connection: ServiceConnection): Boolean =
+            bindService(intent, connection, flags)
         override fun bindService(intent: Intent, connection: ServiceConnection, flags: Int): Boolean { bound++; return true }
         override fun unbindService(connection: ServiceConnection) { unbound++ }
     }

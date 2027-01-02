@@ -87,7 +87,7 @@ class OkHttpOpenAiChatClient(
                 json.decodeFromString(OpenAiChatResponse.serializer(), responseText).error
             } catch (_: SerializationException) { null }
             if (response.code == 400 || response.code == 413 || response.code == 422) {
-                providerError?.contextLimit()?.let { throw it }
+                providerError?.contextLimit(response.code, listOf(config.apiKey))?.let { throw it }
             }
             val message = com.example.mochi_pet.core.diagnostics.safeProviderMessage(
                 providerError?.message, listOf(config.apiKey),
@@ -105,7 +105,7 @@ class OkHttpOpenAiChatClient(
             )
         }
         val parsed = try {
-            if (config.apiProtocol == ApiProtocol.RESPONSES) ResponsesAdapter.decode(json, responseText)
+            if (config.apiProtocol == ApiProtocol.RESPONSES) ResponsesAdapter.decode(json, responseText, listOf(config.apiKey), response.code)
             else json.decodeFromString(
                 OpenAiChatResponse.serializer(),
                 responseText,
@@ -113,18 +113,29 @@ class OkHttpOpenAiChatClient(
         } catch (error: SerializationException) {
             throw ProviderProtocolException(
                 "Provider returned invalid ${if (config.apiProtocol == ApiProtocol.RESPONSES) "Responses" else "chat completion"} JSON",
+                ProviderProtocolReason.INVALID_JSON,
+                error,
+                httpStatus = response.code,
             )
+        } catch (error: ProviderProtocolException) {
+            throw ProviderProtocolException(error.message ?: "Provider protocol error", error.reason, error,
+                httpStatus = response.code, providerCode = error.providerCode)
         }
         if (parsed.error != null) {
-            parsed.error.contextLimit()?.let { throw it }
+            parsed.error.contextLimit(response.code, listOf(config.apiKey))?.let { throw it }
             throw ProviderProtocolException(
                 com.example.mochi_pet.core.diagnostics.safeProviderMessage(parsed.error.message, listOf(config.apiKey))
                     ?: "Provider returned an error payload",
+                ProviderProtocolReason.ERROR_PAYLOAD,
+                httpStatus = response.code,
+                providerCode = com.example.mochi_pet.core.diagnostics.safeProviderCode(parsed.error.code, listOf(config.apiKey)),
             )
         }
         if (parsed.choices.isEmpty()) {
             throw ProviderProtocolException(
                 "Provider response did not contain any choices",
+                ProviderProtocolReason.EMPTY_OUTPUT,
+                httpStatus = response.code,
             )
         }
         return parsed
