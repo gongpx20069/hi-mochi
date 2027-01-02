@@ -932,7 +932,8 @@ Below import, a small muted lock icon and `密钥加密保存在本地` describe
 credential storage, not a promise that model requests stay offline.
 Saved but unselected connections offer Use/Edit instead of requiring registration.
 Guided additions use **Verify and start**: one synthetic tool-call request,
-at most thirty seconds, with no conversation data or actual Tool execution.
+bounded by the draft's Provider timeout (60 seconds by default), with no
+conversation data or actual Tool execution and no automatic retry.
 Only success saves and activates the connection. Failure leaves an editable
 draft and safe error; Cancel or leaving Mochi cancels the pending check.
 Existing complete profiles require no startup network verification. Import opens

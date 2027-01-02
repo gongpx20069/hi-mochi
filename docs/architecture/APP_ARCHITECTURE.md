@@ -272,7 +272,12 @@ imports in Composable source files; it does not prove all ownership rules.
   Compaction outcome/reason fields are independent of usage and transport status.
   Schema 3 adds nullable failure reason, provider code and exception trace columns,
   preserving existing records through the 1-to-2-to-3 migration chain. Only failed
-  requests retain these fields. Protocol reasons are typed; traces retain messages,
+  requests retain these fields. New reasons persist stable identifiers
+  (`protocol.*` for protocol failures, otherwise the failure category), resolved
+  to localized descriptions by the UI. Legacy English reasons remain displayable
+  without rewriting rows or changing schema 3. Typed context-overflow exceptions
+  retain available HTTP status and sanitized provider codes without changing
+  recovery eligibility. Protocol reasons are typed; traces retain messages,
   causes, suppressed exceptions and frames after credential redaction, with no
   separate capture of request/response bodies. A trace is limited to 16,384
   characters, eight exceptions, 64 frames and four suppressed exceptions per node,
@@ -340,7 +345,8 @@ imports in Composable source files; it does not prove all ownership rules.
   summaries; it has no separate persisted first-run flag or startup network
   probe. The home ViewModel owns a cancellable guided connection check using
   the typed LLM client and transient draft credentials: one synthetic tool call,
-  at most thirty seconds, no real Tool execution. It saves/activates only after
+  bounded by the draft's configured Provider timeout for both HTTP and coroutine
+  execution (60 seconds by default), without retries or real Tool execution. It saves/activates only after
   validation and rejects late cancelled results. Other navigation remains
   independent; missing configuration blocks chat and voice/capture entry.
 - The speech DataStore owns `speech.profiles.v1`, a named per-account catalog and

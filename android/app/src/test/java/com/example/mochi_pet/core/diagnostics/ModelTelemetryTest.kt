@@ -105,7 +105,10 @@ class ModelTelemetryTest {
             assertNull(record.httpStatus)
             assertNull(record.input)
             if (error is CancellationException) assertNull(record.errorTrace)
-            else assertTrue(record.errorTrace!!.contains("private fixture"))
+            else {
+                assertEquals(expected, record.failureReason)
+                assertTrue(record.errorTrace!!.contains("private fixture"))
+            }
         }
     }
 
@@ -123,7 +126,7 @@ class ModelTelemetryTest {
         val record = sink.records.values.single()
         assertEquals("invalid_response", record.errorCode)
         assertEquals(200, record.httpStatus)
-        assertEquals(ProviderProtocolReason.COMMENTARY_ONLY.description, record.failureReason)
+        assertEquals("protocol.commentary_only", record.failureReason)
         val trace = record.errorTrace!!
         assertTrue(trace.contains("Caused by: java.io.IOException"))
         assertTrue(trace.contains("Parser.kt:42"))
@@ -131,6 +134,23 @@ class ModelTelemetryTest {
         assertTrue(trace.contains("decode failure"))
         for (secret in listOf("fixture-secret", "nested-key", "nested-pass", "bearer-value")) assertFalse(trace.contains(secret))
         assertFalse(trace.contains("private fixture"))
+    }
+
+    @Test fun `context recovery exceptions retain HTTP status and sanitized provider code in telemetry`() = runBlocking {
+        for (code in listOf("context_window_exceeded", config.apiKey)) {
+            val error = ProviderContextLimitException(contextTokens = 32768, httpStatus = 413, providerCode = code)
+            val sink = Sink()
+            val client = TelemetryChatClient(object : OpenAiChatClient {
+                override suspend fun complete(config: OpenAiProviderConfig, request: OpenAiChatRequest): OpenAiChatResponse = throw error
+            }, sink)
+            try { client.complete(config, request); fail() } catch (caught: Exception) { assertSame(error, caught) }
+            val record = sink.records.values.single()
+            assertEquals("context_length_exceeded", record.errorCode)
+            assertEquals("context_length_exceeded", record.failureReason)
+            assertEquals(413, record.httpStatus)
+            assertEquals(code.takeUnless { it == config.apiKey }, record.providerCode)
+            assertFalse(record.toString().contains(config.apiKey))
+        }
     }
 
     @Test fun `exception diagnostics bound deep cyclic and large traces`() {

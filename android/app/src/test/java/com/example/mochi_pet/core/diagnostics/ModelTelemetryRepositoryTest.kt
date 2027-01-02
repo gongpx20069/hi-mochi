@@ -10,6 +10,10 @@ import com.example.mochi_pet.core.database.TelemetryRequestEntity
 import java.io.File
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -171,6 +175,45 @@ class ModelTelemetryRepositoryTest {
         val empty = repository.snapshot(null, now)
         assertEquals(0L, empty.requests)
         assertTrue(empty.bytes < snapshot.bytes / 10)
+    }
+
+    @Test fun `malformed response diagnostics survive reopen with excerpts but without credentials or request text`() = runBlocking {
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"choices":"fixture-private-text","output":"fixture-private-text","api_key":"fixture-key","password":"fixture-password"}""".toResponseBody())
+                .build()
+        }.build()
+        val client = TelemetryChatClient(OkHttpOpenAiChatClient(http), repository, { now })
+        for (protocol in ApiProtocol.entries) {
+            val config = OpenAiProviderConfig(endpoint = "https://example.test/v1", apiKey = "fixture-key",
+                model = "fixture", apiProtocol = protocol)
+            val request = OpenAiChatRequest(messages = listOf(OpenAiChatMessage("user", "REQUEST_NOT_RECORDED")),
+                measurement = RequestMeasurement(estimatedInput = 10))
+            val error = runCatching { client.complete(config, request) }.exceptionOrNull()
+            assertTrue(error is ProviderProtocolException)
+        }
+        assertEquals(2, repository.snapshot(null, now).records.size)
+        job.cancelAndJoin()
+        database.close()
+        database = TelemetryDatabase.create(ApplicationProvider.getApplicationContext())
+        job = SupervisorJob()
+        repository = ModelTelemetryRepository(database, CoroutineScope(job + Dispatchers.IO), { errors += it }, { now })
+        val records = repository.snapshot(null, now).records
+        assertEquals(2, records.size)
+        for (record in records) {
+            assertEquals("failed", record.status)
+            assertEquals("invalid_response", record.errorCode)
+            assertEquals("protocol.invalid_json", record.failureReason)
+            assertEquals(200, record.httpStatus)
+            val trace = record.errorTrace!!
+            assertTrue(trace.contains("Caused by:"))
+            assertTrue(trace.contains("JsonDecodingException"))
+            assertTrue(trace.contains("fixture-private-text"))
+            assertFalse(trace.contains("fixture-key"))
+            assertFalse(trace.contains("fixture-password"))
+            assertFalse(trace.contains("REQUEST_NOT_RECORDED"))
+        }
+        assertTrue(errors.isEmpty())
     }
 
     @Test fun `released telemetry schemas migrate in place without inventing old failure details`() = runBlocking {

@@ -37,6 +37,7 @@ import com.example.mochi_pet.core.diagnostics.ModelTelemetryRepository
 import com.example.mochi_pet.core.diagnostics.RepairTarget
 import com.example.mochi_pet.core.diagnostics.TelemetryRecord
 import com.example.mochi_pet.core.diagnostics.TelemetrySnapshot
+import com.example.mochi_pet.core.diagnostics.providerFailureDescription
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -214,7 +215,7 @@ private fun TelemetryPanel(
             DiagnosticLine("Purpose", requestLabel(record))
             DiagnosticLine("Request status", requestStatus(record))
             if (record.status == "failed") {
-                record.failureReason?.let { DiagnosticLine("Failure reason", it) }
+                record.failureReason?.let { DiagnosticLine("Failure reason", providerFailureDescription(it)) }
                 record.providerCode?.let { DiagnosticLine("Provider error code", it) }
                 record.errorTrace?.let { trace ->
                     TextButton({ showTrace = !showTrace }) { Text(if (showTrace) "Hide exception trace" else "Exception trace") }

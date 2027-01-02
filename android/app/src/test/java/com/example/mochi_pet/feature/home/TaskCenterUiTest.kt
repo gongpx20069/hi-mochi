@@ -212,24 +212,28 @@ class TaskCenterUiTest {
         assertEquals(listOf(0, 10, 0), offsets)
     }
 
-    @Test fun `failed request details show a localized reason and expandable trace while success hides them`() {
+    @Test fun `stable and legacy failure reasons are localized with expandable traces while success hides them`() {
         Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
         val failed = telemetryRecord("failed").copy(status = "failed", errorCode = "invalid_response",
-            failureReason = com.example.mochi_pet.core.agent.llm.ProviderProtocolReason.COMMENTARY_ONLY.description,
+            failureReason = "protocol.commentary_only",
             errorTrace = "ProviderProtocolException: Invalid Responses empty output\n    at fixture.Parser.decode(Parser.kt:42)",
             providerCode = "fixture_code")
         render(TaskCenterUiState(diagnosticsPage = true, telemetry = DiagnosticsTelemetryState(
-            snapshot = TelemetrySnapshot(records = listOf(failed, failed.copy(id = "success", status = "success"))),
+            snapshot = TelemetrySnapshot(records = listOf(failed,
+                failed.copy(id = "legacy", failureReason = "The response contained only progress commentary, with no final answer or tool call."),
+                failed.copy(id = "success", status = "success"))),
         )), fontScale = 2f)
         compose.onNodeWithText(localizeUiText("Usage and debugging")).performClick()
-        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasTestTag("telemetry-request-failed"))
-        compose.onNodeWithTag("telemetry-request-failed").performClick()
-        compose.onNodeWithText("具体失败原因").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("响应只有进度说明，没有最终回答或工具调用。").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("request-error-trace").assertDoesNotExist()
-        compose.onNodeWithText("异常堆栈").performScrollTo().performClick()
-        compose.onNodeWithTag("request-error-trace").assertExists()
-        compose.onNodeWithText(localizeUiText("Close")).assertIsDisplayed().performClick()
+        for (id in listOf("failed", "legacy")) {
+            compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasTestTag("telemetry-request-$id"))
+            compose.onNodeWithTag("telemetry-request-$id").performClick()
+            compose.onNodeWithText("具体失败原因").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("响应只有进度说明，没有最终回答或工具调用。").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("request-error-trace").assertDoesNotExist()
+            compose.onNodeWithText("异常堆栈").performScrollTo().performClick()
+            compose.onNodeWithTag("request-error-trace").assertExists()
+            compose.onNodeWithText(localizeUiText("Close")).assertIsDisplayed().performClick()
+        }
         compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasTestTag("telemetry-request-success"))
         compose.onNodeWithTag("telemetry-request-success").performClick()
         compose.onNodeWithText("具体失败原因").assertDoesNotExist()

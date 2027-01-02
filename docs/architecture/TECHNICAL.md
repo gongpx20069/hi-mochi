@@ -592,7 +592,7 @@ The existing per-request and per-Tool limits still apply. Notification permissio
 denial does not grant hidden microphone access or prevent Android's permitted
 data-sync foreground execution; its missing drawer notification is logged.
 
-Text, voice, scheduled Agents, their children and explicit configuration probes
+Text, voice, scheduled Agents, their children and guided first-connection verification
 use the configured Provider timeout (60 seconds by default) for each model HTTP
 request, including Tool continuations, final-response repair and delegated
 model/image requests. There is no separate foreground cap. This is a per-request
@@ -600,7 +600,8 @@ deadline, not a whole-task or Tool-execution deadline; execution watchdogs and
 Tool deadlines still apply. Timing out fails the request without an application
 retry or replay of previous Tool actions. Both socket and OkHttp whole-call
 timeouts are recorded as `timeout`, not generic `network_failed`. The stored
-Provider setting and Provider-share data are unchanged.
+Provider setting and Provider-share data are unchanged. The separate batch
+configuration-check page retains its PRD-defined 15-second probe deadline.
 The native Conversation surface sends text through `AgentOrchestrator`, applies
 validated Tool navigation, supports cancellation, and rejects stale results from
 superseded interactions.

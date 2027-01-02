@@ -20,7 +20,7 @@ internal suspend fun checkProviderConnection(input: ProviderSettingsInput, clien
         providerType = input.providerType, endpoint = input.endpoint.trim(),
         apiKey = input.apiKeyReplacement.orEmpty().trim(), model = input.model.trim(),
         apiVersion = input.apiVersion.trim(), apiProtocol = input.apiProtocol,
-        timeoutSeconds = minOf(input.timeoutSeconds.toLong(), 30),
+        timeoutSeconds = input.timeoutSeconds.toLong(),
         maxResponseBytes = input.maxResponseBytes, imageInputEnabled = input.imageInputEnabled,
     )
     val tool = buildJsonObject {
@@ -35,7 +35,7 @@ internal suspend fun checkProviderConnection(input: ProviderSettingsInput, clien
             })
         })
     }
-    val response = withTimeout(30_000) {
+    val response = withTimeout(config.timeoutSeconds * 1_000) {
         client.complete(config, OpenAiChatRequest(model = config.model, tools = listOf(tool),
             measurement = com.example.mochi_pet.core.diagnostics.RequestMeasurement(
                 purpose = com.example.mochi_pet.core.diagnostics.RequestPurpose.DIAGNOSTIC),

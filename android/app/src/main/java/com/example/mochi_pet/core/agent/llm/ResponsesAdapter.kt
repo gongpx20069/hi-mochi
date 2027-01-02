@@ -96,10 +96,10 @@ internal object ResponsesAdapter {
         })
     }
 
-    fun decode(json: Json, text: String, secrets: List<String> = emptyList()): OpenAiChatResponse {
+    fun decode(json: Json, text: String, secrets: List<String> = emptyList(), httpStatus: Int? = null): OpenAiChatResponse {
         val response = json.decodeFromString<ResponsesEnvelope>(text)
         if (response.error != null) {
-            response.error.contextLimit()?.let { throw it }
+            response.error.contextLimit(httpStatus, secrets)?.let { throw it }
             throw ProviderProtocolException(
                 com.example.mochi_pet.core.diagnostics.safeProviderMessage(response.error.message, secrets)
                     ?: "Provider returned a Responses error",

@@ -19,6 +19,7 @@ import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -72,14 +73,19 @@ class OkHttpOpenAiChatClientTest {
     }
 
     @Test fun `context rejection is distinct from quota generic errors and output errors`() = runBlocking {
-        for (status in listOf(400, 413, 422)) {
-            server.enqueue(MockResponse().setResponseCode(status).setBody(
-                """{"error":{"code":"context_length_exceeded","message":"maximum context length is 32,768 tokens"}}""",
-            ))
-            val error = assertThrows(ProviderContextLimitException::class.java) {
-                runBlocking { client.complete(config(server.url("/").toString()), request()) }
+        for (protocol in ApiProtocol.entries) {
+            for (status in listOf(200, 400, 413, 422)) {
+                val code = if (status == 200) "context_window_exceeded" else "context_length_exceeded"
+                server.enqueue(MockResponse().setResponseCode(status).setBody(
+                    """{"status":"failed","error":{"code":"$code","message":"maximum context length is 32,768 tokens"}}""",
+                ))
+                val error = assertThrows(ProviderContextLimitException::class.java) {
+                    runBlocking { client.complete(config(server.url("/").toString(), apiProtocol = protocol), request()) }
+                }
+                assertEquals(32768L, error.contextTokens)
+                assertEquals(status, error.httpStatus)
+                assertEquals(code, error.providerCode)
             }
-            assertEquals(32768L, error.contextTokens)
         }
         for ((status, code) in listOf(429 to "context_length_exceeded", 400 to "rate_limit_exceeded", 400 to "invalid_max_tokens")) {
             server.enqueue(MockResponse().setResponseCode(status).setBody("""{"error":{"code":"$code"}}"""))
@@ -87,6 +93,16 @@ class OkHttpOpenAiChatClientTest {
                 runBlocking { client.complete(config(server.url("/").toString()), request()) }
             }
         }
+        val config = config(server.url("/").toString())
+        server.enqueue(MockResponse().setResponseCode(400).setBody(
+            """{"error":{"code":"${config.apiKey}","message":"maximum context length is 32,768 tokens"}}""",
+        ))
+        val error = assertThrows(ProviderContextLimitException::class.java) {
+            runBlocking { client.complete(config, request()) }
+        }
+        assertEquals(400, error.httpStatus)
+        assertEquals(32768L, error.contextTokens)
+        assertNull(error.providerCode)
     }
 
     @Test fun `chat usage preserves subsets and unknown endpoint omits unconfirmed output ceiling`() = runBlocking {
