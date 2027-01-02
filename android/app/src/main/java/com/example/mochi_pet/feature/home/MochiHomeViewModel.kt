@@ -1652,7 +1652,6 @@ class MochiHomeViewModel(
                 providerRuns.register(requireNotNull(kotlinx.coroutines.currentCoroutineContext()[Job]))
                 executionLease = executionHost?.acquire(requireNotNull(kotlinx.coroutines.currentCoroutineContext()[Job]))
                 val provider = settingsRepository.loadRuntimeConfig()
-                    .forForegroundRequest()
                 val agentSettings = agentSettingsRepository?.load()
                     ?: AgentSettings()
                 val persona = personaRepository?.load()

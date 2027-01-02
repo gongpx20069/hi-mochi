@@ -1,6 +1,11 @@
 package com.example.mochi_pet.core.diagnostics
 
 import com.example.mochi_pet.core.agent.llm.*
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -68,6 +73,30 @@ class ModelTelemetryTest {
         assertNull(record.input)
         assertNull(record.cached)
         assertEquals(0L, record.output)
+    }
+
+    @Test fun `telemetry distinguishes call and socket timeouts from other network failures and cancellation`() = runBlocking {
+        val errors = listOf(
+            ProviderNetworkException("private fixture", InterruptedIOException("timeout")) to "timeout",
+            ProviderNetworkException("private fixture", SocketTimeoutException("timeout")) to "timeout",
+            ProviderNetworkException("private fixture", UnknownHostException()) to "dns_failed",
+            ProviderNetworkException("private fixture", SSLException("fixture")) to "tls_failed",
+            ProviderNetworkException("private fixture", IOException("timeout is not type evidence")) to "network_failed",
+            CancellationException("private fixture") to "cancelled",
+        )
+        for ((error, expected) in errors) {
+            val sink = Sink()
+            val client = TelemetryChatClient(object : OpenAiChatClient {
+                override suspend fun complete(config: OpenAiProviderConfig, request: OpenAiChatRequest): OpenAiChatResponse =
+                    throw error
+            }, sink)
+            try { client.complete(config, request); fail() } catch (caught: Exception) { assertSame(error, caught) }
+            val record = sink.records.values.single()
+            assertEquals(expected, record.errorCode)
+            assertNull(record.httpStatus)
+            assertNull(record.input)
+            assertFalse(record.toString().contains("private fixture"))
+        }
     }
 
     @Test fun `quota auth and network advice is evidence based and messages are redacted`() {

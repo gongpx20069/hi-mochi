@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.example.mochi_pet.core.agent.llm.OpenAiProviderConfig
 import com.example.mochi_pet.core.agent.llm.ProviderType
+import com.example.mochi_pet.core.agent.context.ModelLimits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -99,9 +100,36 @@ class ContextKnowledgeRepositoryTest {
         val repository = repository { error("Unknown endpoint must not refresh") }
         val proxy = provider(endpoint = "https://proxy.invalid/v1")
         assertNull(repository.snapshot(proxy).limits.context)
+        assertEquals("discovery-unavailable", repository.snapshot(proxy).metadataState)
         repeat(3) { repository.observe(proxy.contextIdentity, 4000, 6000) }
         assertEquals(1.5, repository.snapshot(proxy).calibration.multiplier, 0.001)
         assertEquals(2.0, repository.snapshot(provider(endpoint = proxy.endpoint, contextIdentity = "changed")).calibration.multiplier, 0.001)
+    }
+
+    @Test fun `Azure explains unavailable discovery without guessing capacity and accepts explicit provider limits`() = runBlocking {
+        val repository = repository { error("Azure deployment must not query a public model catalog") }
+        val azure = provider(endpoint = "https://fixture.openai.azure.com", providerType = ProviderType.AZURE_OPENAI)
+        val initial = repository.snapshot(azure)
+        assertEquals("discovery-unavailable", initial.metadataState)
+        assertNull(initial.limits.context)
+        assertNull(initial.limits.input)
+
+        repository.successful(azure.contextIdentity, 5000)
+        repository.tighten(azure.contextIdentity, ModelLimits(output = 4096, source = "provider"))
+        val outputOnly = repository.snapshot(azure)
+        assertEquals("discovery-unavailable", outputOnly.metadataState)
+        assertNull(outputOnly.limits.input)
+        assertNull(outputOnly.limits.context)
+
+        repository.tighten(azure.contextIdentity, ModelLimits(input = 8192, source = "provider"))
+        val confirmed = repository.snapshot(azure)
+        assertEquals(8192L, confirmed.limits.input)
+        assertEquals("provider", confirmed.limits.source)
+        assertNotEquals("discovery-unavailable", confirmed.metadataState)
+        val changed = repository.snapshot(provider(endpoint = azure.endpoint,
+            providerType = ProviderType.AZURE_OPENAI, contextIdentity = "changed"))
+        assertEquals("discovery-unavailable", changed.metadataState)
+        assertNull(changed.limits.input)
     }
 
     @Test fun `one successful maximum is immediate while persistence is blocked and survives reopen`() = runBlocking {

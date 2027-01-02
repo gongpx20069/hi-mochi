@@ -1,7 +1,7 @@
 package com.example.mochi_pet.core.diagnostics
 
 import com.example.mochi_pet.core.agent.llm.*
-import java.net.SocketTimeoutException
+import java.io.InterruptedIOException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
@@ -30,7 +30,7 @@ fun providerFailure(error: Exception): ProviderFailure {
             "Check the provider's error and quota dashboard. If this is a rate limit, wait before retrying; quota exhaustion needs account action."
         status != null && status >= 500 -> "provider_unavailable" to "The provider returned a server error. Check its service status and retry later."
         error is ProviderContextLimitException -> "context_length_exceeded" to "The provider rejected the input length. Check the detected model capacity and compaction records."
-        error is ProviderNetworkException && error.cause is SocketTimeoutException ->
+        error is ProviderNetworkException && error.cause is InterruptedIOException ->
             "timeout" to "Check network access, proxy and endpoint availability. No HTTP response was received; credentials and quota have not been verified."
         error is ProviderNetworkException && error.cause is UnknownHostException ->
             "dns_failed" to "Check the endpoint hostname, DNS and network connection."

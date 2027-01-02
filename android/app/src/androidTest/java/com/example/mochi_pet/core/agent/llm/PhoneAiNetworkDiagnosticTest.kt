@@ -82,7 +82,7 @@ class PhoneAiNetworkDiagnosticTest {
         assumeTrue(arguments.getString("mochiPhoneAiNetworkDiagnostic") == "true")
         val app = instrumentation.targetContext.applicationContext as MochiApplication
         val profiles = app.providerSettingsRepository.loadProfiles()
-        val config = app.providerSettingsRepository.loadRuntimeConfig().forForegroundRequest()
+        val config = app.providerSettingsRepository.loadRuntimeConfig()
         check(config.providerType == ProviderType.AZURE_OPENAI && config.apiProtocol == ApiProtocol.RESPONSES)
         check(config.endpoint.toHttpUrl().host == arguments.getString("mochiAzureResourceHost") &&
             config.model == arguments.getString("mochiAzureDeployment")) {

@@ -238,6 +238,11 @@ private val ZH_UI_TEXT = mapOf(
     "summary_request_failed" to "摘要请求失败",
     "attempt_limit" to "已达到摘要尝试上限",
     "Not confirmed" to "尚未确认",
+    "Automatic lookup unavailable" to "不支持自动查询容量",
+    "Automatic capacity lookup is not supported for this connection. Requests can still run; capacity remains unknown until the provider reports an explicit limit." to
+        "当前连接不支持自动查询容量，但仍可正常发起请求。在服务商明确报告上限前，容量保持未知。",
+    "Azure deployment aliases and custom endpoints are not matched to public model capacities. Successful token usage is not a capacity limit." to
+        "Azure 部署别名和自定义地址不会直接套用公开模型容量。成功请求的 token 用量也不代表容量上限。",
     "Context window" to "上下文窗口",
     "Independent input limit" to "独立输入上限",
     "Compaction trigger" to "压缩触发点",
@@ -1845,8 +1850,8 @@ private val ZH_UI_TEXT = mapOf(
     "Recent conversation turns" to "最近对话轮数",
     "Default 20; allowed range 1-50." to "默认 20；允许范围 1–50。",
     "Timeout seconds" to "超时秒数",
-    "Per AI request. Chat and voice use at most 30 seconds; scheduled agents use this value." to
-        "每次 AI 请求的超时。聊天和语音最多等待 30 秒；定时任务使用此设置值。",
+    "Per AI request, including chat, voice and scheduled agents. Task and Tool deadlines still apply." to
+        "每次 AI 请求的超时，适用于聊天、语音和定时任务。任务和工具自身的时限仍然有效。",
     "Wake word" to "唤醒词",
     "Say Hi Mochi hands-free" to "免手持说“Hi Mochi”",
     "Say 老莫老莫 hands-free" to "免手持说“老莫老莫”",

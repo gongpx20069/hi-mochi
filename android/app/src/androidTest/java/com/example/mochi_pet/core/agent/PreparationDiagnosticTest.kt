@@ -56,7 +56,6 @@ class PreparationDiagnosticTest {
         report["production_cache_write_times"] = JsonArray(originalCache.values.map { JsonPrimitive(it.first) }.sortedBy { it.content })
         report["protocol"] = JsonPrimitive(config.apiProtocol.name)
         report["saved_timeout_seconds"] = JsonPrimitive(config.timeoutSeconds)
-        report["foreground_timeout_seconds"] = JsonPrimitive(config.forForegroundRequest().timeoutSeconds)
         var phase = "catalog"
         suspend fun <T> measured(name: String, block: suspend () -> T): T {
             phase = name

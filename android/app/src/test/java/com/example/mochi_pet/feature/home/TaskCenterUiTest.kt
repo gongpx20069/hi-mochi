@@ -179,6 +179,20 @@ class TaskCenterUiTest {
         compose.onNodeWithText("Back").assertIsDisplayed()
     }
 
+    @Test fun `Chinese telemetry explains unavailable capacity lookup without suggesting a broken connection`() {
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        render(TaskCenterUiState(diagnosticsPage = true, telemetry = DiagnosticsTelemetryState(
+            context = ContextSnapshot("azure-fixture", metadataState = "discovery-unavailable"),
+        )))
+        compose.onNodeWithText("用量与调试").performClick()
+        compose.onNodeWithTag("provider-telemetry-list").performScrollToNode(hasText("不支持自动查询容量"))
+        compose.onNodeWithText("不支持自动查询容量").assertIsDisplayed()
+        compose.onNodeWithText("当前连接不支持自动查询容量，但仍可正常发起请求。在服务商明确报告上限前，容量保持未知。").assertIsDisplayed()
+        compose.onNodeWithText(localizeUiText("How is the budget calculated?")).performClick()
+        compose.onNodeWithText("Azure 部署别名和自定义地址不会直接套用公开模型容量。成功请求的 token 用量也不代表容量上限。")
+            .assertIsDisplayed()
+    }
+
     @Test fun `telemetry loads on tab entry and explicit ten record page requests only`() {
         val state = mutableStateOf(TaskCenterUiState(diagnosticsPage = true))
         val offsets = mutableListOf<Int>()

@@ -101,6 +101,12 @@ absent entry remains unknown. Official OpenAI model listings and the current
 ModelScope listing do not provide usable capacity fields. There is no assumption
 that every connection can discover an exact maximum.
 
+When no capacity is known and the connection has no supported metadata/catalog
+route (including Azure deployment aliases and custom endpoints), diagnostics
+shows `discovery-unavailable` with a localized explanation rather than implying
+a refresh is pending. Requests remain allowed. Explicit provider-reported
+input/context limits still replace the unknown state; successful usage does not.
+
 Provider-reported input/context limits supersede catalog hints. A catalog
 estimate is not a local rejection gate. Mandatory input is never discarded or
 blocked solely by an estimate. Actual provider constraints, once learned, only

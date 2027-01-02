@@ -756,7 +756,7 @@ only when its host and deployment match explicit instrumentation arguments:
 `-e mochiResponsesDiagnostic true -e mochiAzureResourceHost <host>
 -e mochiAzureDeployment <deployment>`. It sends a fixed synthetic Agent prompt,
 executes only a local no-side-effect fixture tool, and checks the final reply
-through the production Agent loop with the normal 30-second foreground deadline.
+through the production Agent loop with the saved Provider request timeout.
 It consumes model quota, but sends no user history/persona, real Tool definitions,
 or business data. Logs contain only request durations and counts.
 Only with explicit permission, `-e mochiEnableResponses true` switches that
@@ -776,8 +776,8 @@ scripted, local `tool_search`. No captured Agent prompt is sent to a provider.
 The live requests use only a fixed synthetic prompt and zero, base, or
 base-plus-large Tool definitions. Returned calls are never dispatched.
 Two repetitions alternate default OkHttp gzip negotiation and explicit
-`Accept-Encoding: identity`, for twelve non-streaming requests with the normal
-30-second deadline. These share a test-owned connection pool; the first request
+`Accept-Encoding: identity`, for twelve non-streaming requests with the saved
+Provider request timeout. These share a test-owned connection pool; the first request
 can include cold-connection cost, so raw variant timings are not a causal
 compression benchmark.
 

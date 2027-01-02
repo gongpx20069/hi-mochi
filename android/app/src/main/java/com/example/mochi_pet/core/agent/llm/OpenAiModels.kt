@@ -43,20 +43,6 @@ class OpenAiProviderConfig(
     val apiProtocol: ApiProtocol = ApiProtocol.CHAT_COMPLETIONS,
     val contextIdentity: String? = null,
 ) {
-    fun forForegroundRequest(): OpenAiProviderConfig =
-        OpenAiProviderConfig(
-            providerType = providerType,
-            endpoint = endpoint,
-            apiKey = apiKey,
-            model = model,
-            apiVersion = apiVersion,
-            timeoutSeconds = minOf(timeoutSeconds, 30L),
-            maxResponseBytes = maxResponseBytes,
-            imageInputEnabled = imageInputEnabled,
-            apiProtocol = apiProtocol,
-            contextIdentity = contextIdentity,
-        )
-
     init {
         require(endpoint.isNotBlank()) { "Provider endpoint must not be empty" }
         require(apiKey.isNotBlank()) { "Provider API key must not be empty" }

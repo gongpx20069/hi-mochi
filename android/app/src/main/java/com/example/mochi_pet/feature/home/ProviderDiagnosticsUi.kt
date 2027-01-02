@@ -80,6 +80,11 @@ private fun TelemetryPanel(
     val snapshot = state.snapshot
     val context = state.context
     val budget = context?.let { ContextBudget.from(it) }
+    val discoveryUnavailable = context?.metadataState == "discovery-unavailable"
+    val metadataState = if (discoveryUnavailable) "Automatic lookup unavailable" else context?.metadataState ?: "unknown"
+    val unknownCapacity = if (discoveryUnavailable) {
+        "Automatic capacity lookup is not supported for this connection. Requests can still run; capacity remains unknown until the provider reports an explicit limit."
+    } else "No applicable capacity information. This does not mean the connection is unavailable."
     LazyColumn(modifier.testTag("provider-telemetry-list"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Box {
@@ -119,11 +124,11 @@ private fun TelemetryPanel(
                     style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.secondary)
                 Text(budget?.trigger?.let {
                     localizeUiText("Compaction trigger: %s tokens").format(tokenNumber(it))
-                } ?: localizeUiText("No applicable capacity information. This does not mean the connection is unavailable."),
+                } ?: localizeUiText(unknownCapacity),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(context?.metadataState ?: "unknown", Modifier.align(Alignment.CenterVertically),
+                    Text(metadataState, Modifier.align(Alignment.CenterVertically),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton({ budgetDetails = true }) { Text("How is the budget calculated?") }
                 }
@@ -196,7 +201,11 @@ private fun TelemetryPanel(
         DiagnosticLine("Compaction trigger", tokenNumber(budget?.trigger))
         DiagnosticLine("Summary soft target", "30% of selected old content")
         DiagnosticLine("Capacity source", capacitySource(context?.limits?.source))
-        DiagnosticLine("Metadata freshness", context?.metadataState ?: "unknown")
+        DiagnosticLine("Metadata freshness", metadataState)
+        if (discoveryUnavailable) {
+            Text("Azure deployment aliases and custom endpoints are not matched to public model capacities. Successful token usage is not a capacity limit.",
+                style = MaterialTheme.typography.bodySmall)
+        }
         Text("Input capacity is the smaller known context window or independent input limit. Compaction starts at 90%. The summary aims for 30% of selected old content, not 30% of the window. The complete request must fit its input or recovery budget. Unknown capacity does not trigger proactive compaction. These are estimates, not provider guarantees.",
             style = MaterialTheme.typography.bodySmall)
     }

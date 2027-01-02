@@ -206,49 +206,48 @@ class OkHttpOpenAiChatClientTest {
     }
 
     @Test
-    fun `foreground timeout preserves shorter limits and all provider options`() {
-        for (timeout in listOf(1L, 10L, 20L, 25L, 30L, 31L, 60L, 300L)) {
-            val original = OpenAiProviderConfig(
+    fun `transport uses the configured timeout without a foreground cap`() = runBlocking {
+        for (timeout in listOf(1L, 30L, 60L, 300L)) {
+            val transport = OkHttpOpenAiChatClient(OkHttpClient.Builder().addInterceptor { chain ->
+                assertEquals(TimeUnit.SECONDS.toNanos(timeout), chain.call().timeout().timeoutNanos())
+                assertEquals((timeout * 1000).toInt(), chain.connectTimeoutMillis())
+                assertEquals((timeout * 1000).toInt(), chain.readTimeoutMillis())
+                assertEquals((timeout * 1000).toInt(), chain.writeTimeoutMillis())
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(200).message("fixture")
+                    .body("""{"choices":[{"message":{"role":"assistant","content":"{}"}}]}""".toResponseBody())
+                    .build()
+            }.build())
+            transport.complete(OpenAiProviderConfig(
                 providerType = ProviderType.AZURE_OPENAI,
                 endpoint = server.url("/").toString(),
                 apiKey = "test-key",
                 model = "test-deployment",
                 apiVersion = "2024-10-21",
                 timeoutSeconds = timeout,
-                maxResponseBytes = 1234,
-                imageInputEnabled = false,
-            )
-            val foreground = original.forForegroundRequest()
-
-            assertEquals(minOf(timeout, 30L), foreground.timeoutSeconds)
-            assertEquals(timeout, original.timeoutSeconds)
-            assertEquals(original.providerType, foreground.providerType)
-            assertEquals(original.endpoint, foreground.endpoint)
-            assertEquals(original.apiKey, foreground.apiKey)
-            assertEquals(original.model, foreground.model)
-            assertEquals(original.apiVersion, foreground.apiVersion)
-            assertEquals(original.maxResponseBytes, foreground.maxResponseBytes)
-            assertEquals(original.imageInputEnabled, foreground.imageInputEnabled)
+            ), request())
         }
     }
 
-    @Test(timeout = 45_000)
-    fun `stalled foreground request times out at thirty seconds without replay`() {
+    @Test(timeout = 10_000)
+    fun `stalled request times out at the configured deadline without replay`() {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
         val start = System.nanoTime()
 
         val error = assertThrows(ProviderNetworkException::class.java) {
             runBlocking {
                 client.complete(
-                    config = config(server.url("/").toString()).forForegroundRequest(),
+                    config = OpenAiProviderConfig(endpoint = server.url("/").toString(),
+                        apiKey = "fixture", model = "fixture", timeoutSeconds = 1),
                     request = request(),
                 )
             }
         }
 
         val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
-        assertTrue("Elapsed: $elapsed ms", elapsed in 29_000L..35_000L)
+        assertTrue("Elapsed: $elapsed ms", elapsed in 700L..8_000L)
         assertTrue(error.cause is InterruptedIOException)
+        assertEquals("timeout", com.example.mochi_pet.core.diagnostics.providerFailure(error).code)
         assertEquals(1, server.requestCount)
     }
 

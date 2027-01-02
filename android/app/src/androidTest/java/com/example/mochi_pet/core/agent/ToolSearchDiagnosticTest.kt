@@ -307,7 +307,7 @@ class ToolSearchDiagnosticTest {
         val before = app.providerSettingsRepository.loadProfiles()
         val speechBefore = app.speechSettingsRepository.loadProfiles()
         check(app.toolCatalogRepository.isToolAvailable("amap_weather")) { "Amap weather must already be enabled" }
-        val config = app.providerSettingsRepository.loadRuntimeConfig().forForegroundRequest()
+        val config = app.providerSettingsRepository.loadRuntimeConfig()
         var rounds = 0
         var searchCalls = 0
         var weatherCalls = 0
